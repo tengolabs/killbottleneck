@@ -13,6 +13,7 @@ import {
 import { useToast } from '@/components/ui/use-toast';
 import { useTranslation } from 'react-i18next';
 import { Square, Timer, Check } from 'lucide-react';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const NONE = '__none__';
 
@@ -65,7 +66,7 @@ export default function TimerWidget() {
       await start();
       toast({ title: t('timerWidget.started'), description: t('timerWidget.startedDesc') });
     } catch (e) {
-      toast({ title: t('timerWidget.startFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('timerWidget.startFailed'), e);
     } finally {
       setBusy(false);
     }
@@ -79,7 +80,7 @@ export default function TimerWidget() {
       toast({ title: t('timerWidget.assigned'), description: t('timerWidget.assignedDesc') });
       setOpen(false);
     } catch (e) {
-      toast({ title: t('tasksPage.assignFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.assignFailed'), e);
     } finally {
       setBusy(false);
     }
@@ -100,7 +101,7 @@ export default function TimerWidget() {
         description: `${t('common:time.minutesShort', { count: rec?.duration_min ?? 0 })}${rec?.label ? ` — ${rec.label}` : ''}${toInbox ? t('timerWidget.inboxSuffix') : ''}`,
       });
     } catch (e) {
-      toast({ title: t('timerWidget.stopFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('timerWidget.stopFailed'), e);
     } finally {
       setBusy(false);
     }

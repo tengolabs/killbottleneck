@@ -13,7 +13,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CalendarClock, CalendarCheck, Star } from 'lucide-react';
-import { availableActions, markDone, setStatus, plan, unplan, planState, toTarget } from '@/lib/taskActions';
+import { availableActions, rowActionAccess, markDone, setStatus, plan, unplan, planState, toTarget } from '@/lib/taskActions';
+import { toast } from '@/components/ui/use-toast';
+import { DENIED_CLASS as DENIED, deniedTitle } from '@/lib/permissions';
 import { focusStateOf, setFocus, clearFocusOf, restoreFocus } from '@/lib/focus';
 import { useAuth } from '@/lib/AuthContext';
 
@@ -34,7 +36,11 @@ const doneGuarded = () => doneGuard.inFlight || Date.now() < doneGuard.until;
 // only: zúžení nabídky pro pohledy, kde už některou akci obsluhuje něco jiného
 // (v tabulce úkolů cykluje stav klik na štítek stavu — druhé „hotovo" vedle něj
 // by bylo zdvojení bez užitku, což zakazuje anti-bloat pravidlo).
-export default function TaskRowActions({ item, onDone, onError, className = '', only = null }) {
+// access: { level, mine, locked } of the row (lib/permissions.js) — an action I may not do stays
+// in its place, greyed, and explains itself (title = what it does + why not; a tap shows the
+// sentence — touch has no hover).
+
+export default function TaskRowActions({ item, onDone, onError, className = '', only = null, access = null }) {
   const { t } = useTranslation('common');
   const { user, patchUser } = useAuth();
   const [busy, setBusy] = useState('');
@@ -57,10 +63,20 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
   const doneSent = useRef(false);
   useEffect(() => () => { if (doneSent.current) doneGuard.until = Date.now() + DONE_SETTLE_MS; }, []);
 
+  // stopPropagation: řádek pod lištou otevírá detail — akce ho otevřít nesmí
+  const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
+
   const actions = only ? availableActions(item).filter((a) => only.includes(a)) : availableActions(item);
   if (actions.length === 0) return null;
 
   const target = toTarget(item);
+  const { denied, reasonKey } = rowActionAccess(item, access);
+  const why = reasonKey ? t(reasonKey) : '';
+  // title + aria-label of a button; a denied one adds why it cannot be used (and is marked for tests)
+  const label = (key, text) => (denied[key]
+    ? { title: deniedTitle(text, why), 'aria-label': deniedTitle(text, why), 'aria-disabled': 'true', 'data-denied': key }
+    : { title: text, 'aria-label': text });
+  const sayWhy = (e) => { stop(e); setOpen(false); setFocusOpen(false); toast({ title: why }); };
   // `planned` = datum plánu; volající ho bere z planned_on / node.data.plannedOn
   const state = planState(item.planned);
 
@@ -80,15 +96,13 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
       setOpen(false);
       onDone?.(res, note, undo);
     } catch (e) {
-      onError?.(e);
+      // the second argument repeats the very same action ("Try again" in the message)
+      onError?.(e, () => run(key, fn, note, undo));
     } finally {
       if (isDone) doneGuard.inFlight = false;
       setBusy('');
     }
   };
-
-  // stopPropagation: řádek pod lištou otevírá detail — akce ho otevřít nesmí
-  const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
 
   return (
     <span
@@ -99,11 +113,11 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
       {actions.includes('done') && (
         <button
           type="button"
-          className={BTN}
+          className={`${BTN} ${denied.done ? DENIED : ''}`}
           disabled={!!busy}
-          title={t('rowActions.done')}
-          aria-label={t('rowActions.done')}
+          {...label('done', t('rowActions.done'))}
           onClick={(e) => {
+            if (denied.done) { sayWhy(e); return; }
             stop(e);
             const back = item.status || 'todo'; // stav PŘED odbavením, ať se vrátí přesně
             run('done', () => markDone(target), t('rowActions.doneNote'), () => setStatus(target, back));
@@ -121,12 +135,11 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
           <button
             type="button"
             data-focus-btn
-            className={`${BTN} ${focusStateOf(user, item) ? 'text-amber-500' : ''}`}
+            className={`${BTN} ${focusStateOf(user, item) ? 'text-amber-500' : ''} ${denied.focus ? DENIED : ''}`}
             disabled={!!busy}
-            title={t('rowActions.focus')}
-            aria-label={t('rowActions.focus')}
+            {...label('focus', t('rowActions.focus'))}
             aria-expanded={focusOpen}
-            onClick={(e) => { stop(e); setFocusOpen((o) => !o); setOpen(false); }}
+            onClick={(e) => { if (denied.focus) { sayWhy(e); return; } stop(e); setFocusOpen((o) => !o); setOpen(false); }}
           >
             <Star className="w-4 h-4" fill={focusStateOf(user, item) ? 'currentColor' : 'none'} />
           </button>
@@ -179,12 +192,11 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
         <>
           <button
             type="button"
-            className={`${BTN} ${state ? 'text-primary' : ''}`}
+            className={`${BTN} ${state ? 'text-primary' : ''} ${denied.plan ? DENIED : ''}`}
             disabled={!!busy}
-            title={state ? t(`rowActions.planned.${state}`) : t('rowActions.plan')}
-            aria-label={state ? t(`rowActions.planned.${state}`) : t('rowActions.plan')}
+            {...label('plan', state ? t(`rowActions.planned.${state}`) : t('rowActions.plan'))}
             aria-expanded={open}
-            onClick={(e) => { stop(e); setOpen((o) => !o); setFocusOpen(false); }}
+            onClick={(e) => { if (denied.plan) { sayWhy(e); return; } stop(e); setOpen((o) => !o); setFocusOpen(false); }}
           >
             {state ? <CalendarCheck className="w-4 h-4" /> : <CalendarClock className="w-4 h-4" />}
           </button>

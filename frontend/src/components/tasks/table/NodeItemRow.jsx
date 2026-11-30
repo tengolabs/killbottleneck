@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { useTaskTable } from './TaskTableContext';
 import AssigneePicker from './AssigneePicker';
 import { RowTimerButton, StatusBadge, NodeIconPopover, deadlineClass } from './RowBits';
+import { toast } from '@/components/ui/use-toast';
+import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
 
 // Řádek uzlu mapy — osnova projektu. Data žijí v mapě (mapa je nadřazená),
 // ale jdou upravit i odsud — stav klikem, osoba pickerem, zbytek dialogem.
@@ -16,17 +18,33 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
   const { t } = useTranslation('tasks');
   const {
     members,
+    meEmail,
     onRowAction,
     rhythms,
+    stepPerms,
+    isMyWork,
     node: { onEdit, onCycle, onAssign, onAddChild, onOpen: onOpenNode, onSetIcon: onSetNodeIcon, onStash: onStashNodeItem },
   } = useTaskTable();
   const isDone = item.status === 'done';
+  // what I may do with THIS step (project level + is it my work + instance lock); a denied
+  // control stays in its place, greyed, with the reason — the server would refuse it (x7-1)
+  const mine = isMyWork(item.map_id, item.node_id);
+  const p = stepPerms(item.map_id, mine);
+  // `what` = what the button does; a denied one says both (what + why not)
+  const deniedBtn = (action, what) => (p[action] ? {} : {
+    'aria-disabled': 'true', 'data-denied': action, title: deniedTitle(what, p.why),
+    onClick: (e) => { e.stopPropagation(); toast({ title: p.why }); },
+  });
+  const deniedCls = (action) => (p[action] ? '' : `${DENIED_CLASS} hover:bg-transparent`);
+  // who may not edit the step gets the short window (reads, own status, comments) — the pencil
+  // must not promise "deadline, assignee…"
+  const pencilTitle = p.edit ? null : t('taskTable.openTask');
   const planned = planState(item.plannedOn);
   const rytmus = item.inProcess ? rhythms?.[item.map_id]?.[item.node_id] : null;
   return (
     <TableRow className="group cursor-pointer bg-secondary/20 hover:bg-secondary/40" onClick={() => onOpenNode(item)}>
       <TableCell className="w-[110px]">
-        <StatusBadge task={item} onCycle={onCycle} />
+        <StatusBadge task={item} onCycle={onCycle} denied={p.status ? '' : p.why} />
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-1.5" style={{ paddingLeft: `${depth * 1.5}rem` }}>
@@ -76,19 +94,19 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
           )}
           <button
             onClick={(e) => { e.stopPropagation(); onEdit(item); }}
-            title={t('taskTable.editGoalTitle')}
+            title={pencilTitle || t('taskTable.editGoalTitle')}
             className="shrink-0 text-muted-foreground hover:text-primary transition-colors"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
-          {onSetNodeIcon && <NodeIconPopover item={item} onSetNodeIcon={onSetNodeIcon} />}
+          {onSetNodeIcon && <NodeIconPopover item={item} onSetNodeIcon={onSetNodeIcon} denied={p.icon ? '' : p.why} />}
         </div>
       </TableCell>
       <TableCell className="hidden md:table-cell">
         <span className="text-xs text-muted-foreground">—</span>
       </TableCell>
       <TableCell className="w-[90px]">
-        <AssigneePicker value={item.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(item, email) : undefined} />
+        <AssigneePicker value={item.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(item, email) : undefined} denied={p.assign ? '' : p.why} />
         {item.created_by && item.assignee_email && item.created_by !== item.assignee_email && (
           <span className="block text-[10px] text-muted-foreground truncate mt-0.5" title={item.created_by}>
             {t('taskTable.assignedByShort', { email: item.created_by })}
@@ -116,21 +134,22 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
           {/* „hotovo" tu záměrně NENÍ — cykluje ho štítek stavu vlevo */}
           {onRowAction && (
             <TaskRowActions item={{ ...item, planned: item.plannedOn }} only={['plan']}
-              onDone={(res, note) => onRowAction(null, note)} onError={(e) => onRowAction(e)} />
+              access={{ level: p.level, mine, locked: p.locked }}
+              onDone={(res, note) => onRowAction(null, note)} onError={(e, retry) => onRowAction(e, null, retry)} />
           )}
           {onStashNodeItem && !item.isApex && (
-            <Button variant="ghost" size="icon" className="h-7 w-7" title={t('taskTable.stashTitle')}
-              onClick={(e) => { e.stopPropagation(); onStashNodeItem(item); }}>
+            <Button variant="ghost" size="icon" className={`h-7 w-7 ${deniedCls('defer')}`} title={t('taskTable.stashTitle')}
+              onClick={(e) => { e.stopPropagation(); onStashNodeItem(item); }} {...deniedBtn('defer', t('taskTable.stashTitle'))}>
               <Inbox className="w-3.5 h-3.5" />
             </Button>
           )}
           {onAddChild && (
-            <Button variant="ghost" size="icon" className="h-7 w-7" title={t('taskTable.addSubgoal')}
-              onClick={(e) => { e.stopPropagation(); onAddChild(item); }}>
+            <Button variant="ghost" size="icon" className={`h-7 w-7 ${deniedCls('addChild')}`} title={t('taskTable.addSubgoal')}
+              onClick={(e) => { e.stopPropagation(); onAddChild(item); }} {...deniedBtn('addChild', t('taskTable.addSubgoal'))}>
               <Plus className="w-3.5 h-3.5" />
             </Button>
           )}
-          <Button variant="ghost" size="icon" className="h-7 w-7" title={t('common:actions.edit')}
+          <Button variant="ghost" size="icon" className="h-7 w-7" title={pencilTitle || t('common:actions.edit')}
             onClick={(e) => { e.stopPropagation(); onEdit(item); }}>
             <Pencil className="w-3.5 h-3.5" />
           </Button>

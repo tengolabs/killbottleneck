@@ -110,13 +110,21 @@ export function useTaskTrees({
     return res;
   }, [rawTrees, mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, todayKey]);
 
-  // kanban zůstává jen o rozpracovanosti — z uzlů ukazuje dál jen ty s termínem
+  // The board shows what the table shows under the same filters, dated or not (decision 26 Nov 2026;
+  // until then only nodes with a deadline: a member with 17 open items saw 8 cards, a new admin an
+  // empty board above 34 table rows) — but only the nodes that match the filters THEMSELVES. The
+  // table keeps a parent row because of a matching child, as the context of the outline; the board
+  // has no outline, so such a card would be somebody else's work under "My tasks" or a "to do" card
+  // under the status filter "done". Order of the map is kept; the board puts undated cards last.
   const boardNodeItems = useMemo(() => {
     const out = [];
-    const walk = (list) => list.forEach((n) => { if (n.deadline && matchesFilters(n)) out.push(n); walk(n.children); });
+    const walk = (list) => list.forEach((n) => { if (matchesFilters(n)) out.push(n); walk(n.children); });
     for (const roots of Object.values(nodeTrees)) walk(roots);
     return out;
   }, [nodeTrees]);
+
+  // The calendar shows the same nodes, only those with a deadline.
+  const calendarNodeItems = useMemo(() => boardNodeItems.filter((n) => n.deadline), [boardNodeItems]);
 
   // C3 kalendář: úkoly (i podúkoly) a uzly map s termínem, sjednocené na jeden seznam
   const calendarItems = useMemo(() => {
@@ -133,13 +141,13 @@ export function useTaskTrees({
       });
     };
     topLevel.forEach((task) => { pushTask(task); (byParent[task.id] || []).forEach(pushTask); });
-    boardNodeItems.forEach((n) => out.push({
+    calendarNodeItems.forEach((n) => out.push({
       key: n.id, title: n.title, deadline: n.deadline, status: n.status, kind: 'node',
       map_id: n.map_id, node_id: n.node_id, created_by: n.created_by, assignedBy: n.assignedBy,
       deadlineChangeWanted: n.deadlineChangeWanted, deadlineChangeRequestedBy: n.deadlineChangeRequestedBy, raw: n,
     }));
     return out;
-  }, [topLevel, byParent, boardNodeItems, mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, user, todayKey]);
+  }, [topLevel, byParent, calendarNodeItems, mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, user, todayKey]);
 
   const bufferItems = useMemo(() => {
     if (!bufferVisible) return [];

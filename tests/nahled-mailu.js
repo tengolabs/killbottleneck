@@ -157,6 +157,8 @@ const predmetZ = (raw) => {
       ],
       edges: [{ id: 'e1', source: 'root', target: 'n1' }],
     } })).json;
+    // the solver must see the project to be told about a comment (wave-1 review) — shared quietly, as the editor does on assignment
+    await api('POST', '/api/kb/share', { token: UT, body: { action: 'share', mapId: mapaN.id, email: 'kolega@firma.cz', permission: 'work', quiet: true } });
     maily.length = 0;
     await api('POST', '/api/collections/comments/records', { token: UT, body: { goalmap: mapaN.id, node_id: 'n1', text: 'Stihneš návrh do pátku?' } });
     zachyceno.push({ soubor: 'notifikace.html', popis: 'Notifikace e-mailem (komentář k cíli)', raw: await mailPro('kolega@firma.cz') });

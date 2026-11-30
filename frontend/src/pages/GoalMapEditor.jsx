@@ -81,6 +81,9 @@ import { DelegatedGroupingBar } from '@/components/goal-map/editor/PersonalTabs'
 import TitleStrip from '@/components/goal-map/editor/TitleStrip';
 import LeftRail from '@/components/goal-map/editor/LeftRail';
 import EditorDialogs from '@/components/goal-map/editor/EditorDialogs';
+import { notifyFailure } from '@/lib/notifyFailure';
+import TrialBanner from '@/components/shared/TrialBanner';
+import { useWriteLock } from '@/hooks/useWriteLock';
 
 const nodeTypes = { goalNode: GoalNode, apexNode: ApexGoalNode, note: StickyNoteNode, personalRoot: PersonalRootNode };
 const edgeTypes = { deletable: DeletableEdge };
@@ -95,6 +98,7 @@ function EditorContent({ mapId, personalMap = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
+  const writeLock = useWriteLock();
   const { user, patchUser } = useAuth();
   const { t } = useTranslation('editor');
   const [title, setTitle] = useState('');
@@ -826,7 +830,7 @@ function EditorContent({ mapId, personalMap = false }) {
           : { title: t('toasts.archived'), description: t('toasts.archivedDesc') })
         : { title: t('toasts.unarchived') });
     } catch (e) {
-      toast({ title: t('toasts.changeFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('toasts.changeFailed'), e);
     }
   }, [activeMapId, archived, toast, mapKind, title]);
 
@@ -865,7 +869,7 @@ function EditorContent({ mapId, personalMap = false }) {
       toast({ title: t(doProcesu ? 'process.switchedToProcess' : 'process.switchedToProject') });
       setStyleDialogOpen(false);
     } catch (e) {
-      toast({ title: t('toasts.changeFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('toasts.changeFailed'), e);
     } finally {
       setStyleBusy(false);
     }
@@ -1263,6 +1267,19 @@ function EditorContent({ mapId, personalMap = false }) {
     rulesOpen, setRulesOpen, rulesDefaults, setRulesDefaults, mapRules, setMapRules,
     ruleNodes, recurrenceNodes, kanbanAktivni, kanbanNsReady, openRulesFromNode, handleEnableWaiting,
   } = useMapRules({ activeMapId, canEdit, isPublicView, setNodes, mapRulesNow });
+
+  // Deep-link /map/:id?node=<id>&open=1 — a notification about assigned work opens the STEP itself,
+  // not only the map around it (analysis 5, c3-5). Once per address: the parameter leaves it, so a
+  // reload or a step back does not open the window again. Who may not open the step keeps the highlight.
+  useEffect(() => {
+    if (loading) return;
+    const q = new URLSearchParams(location.search);
+    const id = q.get('node');
+    if (q.get('open') !== '1' || !id || !nodes.some((n) => n.id === id)) return;
+    q.delete('open');
+    navigate({ pathname: location.pathname, search: `?${q.toString()}` }, { replace: true });
+    if (canEdit || canWork || ctenarSPraci) setEditNodeId(id);
+  }, [loading, nodes, location.search, location.pathname, navigate, canEdit, canWork, ctenarSPraci]);
   // rytmus kroků + zdraví běhu (proces) — vidí ho i čtenář, na rozdíl od pravidel
   const { health: processHealth, rhythmById: rytmusZeServeru } = useProcessHealth({
     mapId: activeMapId, enabled: !!activeMapId && !personalMap && !isTemplatePreview && mapKind !== 'org', nodes, rules: mapRules,
@@ -1299,9 +1316,9 @@ function EditorContent({ mapId, personalMap = false }) {
         // kdo smí co, rozhoduje server (garant NEBO řešitel úkolu na uzlu) —
         // lokální predikát řešitelskou větev neznal a lhal by
         if (err?.status === 403) {
-          toast({ title: t('node.workOwnOnly'), description: t('node.workOwnOnlyHint'), variant: 'destructive' });
+          toast({ title: t('common:permissions.othersWork'), variant: 'destructive' });
         } else {
-          toast({ title: t('common:misc.statusChangeFailed'), description: err?.message, variant: 'destructive' });
+          notifyFailure(t('common:misc.statusChangeFailed'), err);
         }
       }
     },
@@ -1529,6 +1546,10 @@ function EditorContent({ mapId, personalMap = false }) {
       // štítek stavu i tužka jen tam, kde má svou práci. Kdo smí doopravdy,
       // rozhoduje server (/node-status) — tohle je jen to, co má smysl nabídnout.
       statusCycleNodeIds: canEdit || canWork ? null : mojePracovniUzly,
+      // Whoever may not save the map changes the status ONLY on their own work (the server's
+      // rule for /node-status). A collaborator opens every step, but the badge of somebody
+      // else's step is greyed with the reason instead of answering 403 after the click (x7-5).
+      statusOwnNodeIds: canEdit ? null : mojePracovniUzly,
       onUpdateNote: canEdit ? handleUpdateNote : undefined,
       getProgress: (nodeId) => progressMap[nodeId] || 0,
       childCount: (nodeId) => hiddenCounts[nodeId] || 0,
@@ -1611,6 +1632,10 @@ function EditorContent({ mapId, personalMap = false }) {
   // by tiše nic nedělala (headless to nepozná — obě výšky jsou tam stejné).
   return (
     <div className="h-screen supports-[height:100dvh]:h-dvh flex flex-col bg-background" data-testid="editor-koren">
+      {/* the editor has its own bar, so the strip "trial / subscription over — writing is paused" was
+          missing exactly where nothing gets saved (analysis 5, x7-4). Only once the instance IS
+          locked — the trial countdown stays out of the editor. */}
+      {writeLock && user && !isPublicView && <TrialBanner />}
       <ConflictBanners
         conflict={conflict}
         exporting={exporting}
@@ -1912,7 +1937,7 @@ function EditorContent({ mapId, personalMap = false }) {
           activeMapId, mapId, mapKind, title, nodes, edges, members, effectiveMapAccess,
           ownerOptions, isMapOwner, mapRules,
         }}
-        access={{ user, canEdit, canWork, ctenarSPraci, isPublicView, bufferEnabled }}
+        access={{ user, canEdit, canWork, ctenarSPraci, isPublicView, bufferEnabled, mojePracovniUzly }}
         node={{
           editNode, handleSaveNode, setEditNodeId, handleShareAdd, handleStashNode,
           setTaskStatsVersion, reloadMembers, setNodes, zrcadliStavDoZakladny, baseUpdated, handleDeadlineRequestChanged,

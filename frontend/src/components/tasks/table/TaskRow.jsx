@@ -90,7 +90,7 @@ export default function TaskRow({ task, sub, subCount, expanded, onToggle, nodeL
           {/* „hotovo" tu záměrně NENÍ — cykluje ho štítek stavu vlevo */}
           {onRowAction && (
             <TaskRowActions item={{ ...task, planned: task.planned_on }} only={['plan']}
-              onDone={(res, note) => onRowAction(null, note)} onError={(e) => onRowAction(e)} />
+              onDone={(res, note) => onRowAction(null, note)} onError={(e, retry) => onRowAction(e, null, retry)} />
           )}
           {!sub && onStashTask && canDelete && (
             <Button variant="ghost" size="icon" className="h-7 w-7" title={t('taskTable.stashTitle')}

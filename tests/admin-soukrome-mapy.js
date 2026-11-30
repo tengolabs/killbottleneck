@@ -94,7 +94,7 @@ H.beh(async () => {
   expect(zm.length === 1 && zm[0].from === clen.email && zm[0].to === admin.email && zm[0].actor_email === admin.email,
     `převod je v záznamu změn projektu (${zm.length}: ${zm[0] && zm[0].from} → ${zm[0] && zm[0].to}, provedl ${zm[0] && zm[0].actor_email})`);
   let zv = (await zvonecek(clen)).filter((n) => n.map === S.id);
-  expect(zv.length === 1 && zv[0].type === 'org_notice' && /admin@as\.cz převedl váš projekt „SDILENA-S-ADMINEM"/.test(zv[0].text) && /spolusprávcem/.test(zv[0].text),
+  expect(zv.length === 1 && zv[0].type === 'org_notice' && /admin@as\.cz: váš projekt „SDILENA-S-ADMINEM“ převeden/.test(zv[0].text) && /spolusprávcem/.test(zv[0].text),
     `původní vlastník dostal oznámení (${zv.length}: ${zv[0] && zv[0].text})`);
   const sPo = (await get(clen, S.id));
   expect(sPo.status === 200 && (sPo.json.shared_with_edit || []).includes(clen.email), 'původní vlastník zůstal spolusprávcem');
@@ -129,7 +129,7 @@ H.beh(async () => {
   const tPo = await get(clen, T.id);
   expect(tPo.status === 200 && tPo.json.owner === admin.id && (tPo.json.shared_with_edit || []).includes(clen.email), 'převzatý projekt živý účet dál vidí jako spolusprávce');
   zv = (await zvonecek(clen)).filter((n) => n.map === T.id);
-  expect(zv.length === 1 && /převedl váš projekt „TYMOVA"/.test(zv[0].text), `o hromadném převzetí dostal oznámení (${zv.length})`);
+  expect(zv.length === 1 && /váš projekt „TYMOVA“ převeden/.test(zv[0].text), `o hromadném převzetí dostal oznámení (${zv.length})`);
   expect((await zmeny(T.id)).length === 1, 'a převod je v záznamu změn');
   expect((await get(admin, P.id)).status === 404, 'soukromý projekt admin nevidí ani potom');
 
@@ -166,7 +166,7 @@ H.beh(async () => {
   zm = await zmeny(K.id);
   expect(zm.length === 1 && zm[0].from === clen.email && zm[0].to === kolega.email && zm[0].actor_email === admin.email, `předání je v záznamu změn (${zm.length})`);
   zv = (await zvonecek(kolega)).filter((n) => n.map === K.id && /byl smazán/.test(n.text));
-  expect(zv.length === 1 && /Účet clen@as\.cz byl smazán\. Projekt „SDILENA-S-KOLEGOU" přešel na vás/.test(zv[0].text), `spolusprávce dostal oznámení (${zv[0] && zv[0].text})`);
+  expect(zv.length === 1 && /Účet clen@as\.cz byl smazán\. Projekt „SDILENA-S-KOLEGOU“ přešel na vás/.test(zv[0].text), `spolusprávce dostal oznámení (${zv[0] && zv[0].text})`);
   // the notification of the administrator's action must not reach the administrator's bell with a hidden title
   expect(!(await zvonecek(admin)).some((n) => /SDILENA-S-KOLEGOU|SOUKROMA/.test(n.text)), 'admin nedostal oznámení s názvem projektu, který nevidí');
 }, { nazev: 'ADMIN-SOUKROME-MAPY' });

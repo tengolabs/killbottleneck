@@ -11,6 +11,7 @@ import MapCard from '@/components/home/MapCard';
 import { useToast } from '@/components/ui/use-toast';
 import { compareLocale, fmtDateShort } from '@/lib/locale';
 import { PAGE_CONTAINER } from '@/lib/layout';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Archiv dokončených projektů. Mapy z číslované šablony se seskupují do sérií
 // (Nabídka 1, 2, 3…) podle pole `series`; nadpis skupiny drží snapshot
@@ -74,7 +75,7 @@ export default function Archive() {
       toast({ title: t('editor:toasts.unarchived') });
     } catch (e) {
       console.error(e);
-      toast({ title: t('toasts.restoreFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('toasts.restoreFailed'), e);
     }
   };
 

@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { serverOrigin } from '@/lib/serverUrl';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const EMPTY = { id: '', name: '', description: '', webhook_url: '', secret: '', enabled: true, allowed_emails: [] };
 
@@ -29,7 +30,7 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
   const [callback, setCallback] = useState({ url: '', warn: false });
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState(EMPTY);
-  const f = useDialogForm({ open, onClose, onError: (err) => toast({ title: err?.response?.message || err?.message || t('aiAgents.saveFailed'), variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, onError: (err) => notifyFailure(t('aiAgents.saveFailed'), err) });
 
   const load = () => {
     setLoading(true);

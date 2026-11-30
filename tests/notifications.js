@@ -60,21 +60,18 @@ const EDGES = [{ id: 'e1', source: 'root', target: 'n1' }];
     });
     let n = await notifs(B, 'node_assigned');
     expect(n.totalItems === 1, `přiřazení v existující mapě → node_assigned (${n.totalItems})`);
-    expect(/2026-09-01/.test(n.items[0]?.text || ''), 'souhrn nese nejbližší termín');
+    // since the analysis-5 wave the text names the step and the day is in the reader's shape
+    // (it used to be "1 cíl, nejbližší termín 2026-09-01")
+    expect(/úkol „První krok“ v projektu „Projekt X“, termín 1\. 9\. 2026/.test(n.items[0]?.text || ''), `oznámení nese název kroku a termín (${n.items[0]?.text})`);
 
-    // autosave beze změny garanta nesmí notifikovat znovu
+    // autosave beze změny garanta nesmí notifikovat znovu. The autosave moves the node on the
+    // canvas: a changed TITLE of somebody else's step is news for the solver since the analysis-5
+    // wave (its own row under node_assigned — tests/notify-changes.js), a moved node is not.
     await api('PATCH', `/api/collections/goalmaps/records/${map.id}`, {
       token: A,
-      body: { nodes: nodesWith('b@example.com').map((x) => (x.id === 'n1' ? { ...x, data: { ...x.data, title: 'Jiný název' } } : x)), edges: EDGES },
+      body: { nodes: nodesWith('b@example.com').map((x) => (x.id === 'n1' ? { ...x, position: { x: 40, y: 140 } } : x)), edges: EDGES },
     });
     expect((await notifs(B, 'node_assigned')).totalItems === 1, 'autosave beze změny garanta nedubluje');
-
-    console.log('== komentář u uzlu mapy ==');
-    const c = await api('POST', '/api/collections/comments/records', {
-      token: A, body: { goalmap: map.id, node_id: 'n1', text: 'Co s tím?' },
-    });
-    n = await notifs(B, 'node_comment');
-    expect(c.status === 200 && n.totalItems === 1, `komentář u uzlu → node_comment (${n.totalItems})`);
 
     console.log('== sdílení projektu ==');
     const s = await api('POST', '/api/flowmap/share', {
@@ -82,6 +79,15 @@ const EDGES = [{ id: 'e1', source: 'root', target: 'n1' }];
     });
     n = await notifs(B, 'map_shared');
     expect(s.status === 200 && n.totalItems === 1, `sdílení → map_shared (${n.totalItems})`);
+
+    console.log('== komentář u uzlu mapy ==');
+    // (since the wave-1 review a comment is announced only to a solver who SEES the project — the
+    // step was assigned by a raw PATCH, so the project is shared first, as the editor does it)
+    const c = await api('POST', '/api/collections/comments/records', {
+      token: A, body: { goalmap: map.id, node_id: 'n1', text: 'Co s tím?' },
+    });
+    n = await notifs(B, 'node_comment');
+    expect(c.status === 200 && n.totalItems === 1, `komentář u uzlu → node_comment (${n.totalItems})`);
 
     console.log('== uživatelské preference (vynucené serverem) ==');
     let r = await api('PATCH', `/api/collections/users/records/${rB.json.id}`, {

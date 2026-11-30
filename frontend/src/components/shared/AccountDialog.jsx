@@ -14,6 +14,7 @@ import { UserCog, Loader2, Download, Upload, ChevronDown, ChevronRight, KeyRound
 import { useLazyNs } from '@/i18n/lazyNs';
 import InvoicingSection from '@/components/shared/InvoicingSection';
 import { useAsistent } from '@/lib/AsistentContext';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Můj účet (Richard 8. 8. 2026): jméno + ZOBRAZOVANÉ jméno (přezdívka, pod
 // kterou člověka zná tým — ukazuje se v uzlech a seznamech místo e-mailu)
@@ -51,7 +52,7 @@ export default function AccountDialog({ open, onClose, sekce }) {
       ].filter(Boolean).join(' ');
       toast({ title: t('account.data.uploaded', { maps: r.maps_imported, nodes: r.nodes_imported, rules: r.rules_imported, ideas: r.ideas_imported }), description: desc || undefined });
     } catch (e) {
-      toast({ title: t('account.data.uploadFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('account.data.uploadFailed'), e);
     } finally {
       setSaving(false);
     }
@@ -74,7 +75,7 @@ export default function AccountDialog({ open, onClose, sekce }) {
       patchUser({ full_name: fullName.trim(), name: displayName.trim() });
       toast({ title: t('account.savedNames') });
     } catch (e) {
-      toast({ title: t('account.saveFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('account.saveFailed'), e);
     } finally {
       setSaving(false);
     }
@@ -98,7 +99,7 @@ export default function AccountDialog({ open, onClose, sekce }) {
       setTimeout(() => logout(), 1200);
     } catch (e) {
       markLeavingOnPurpose(false);
-      toast({ title: t('account.passwordFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('account.passwordFailed'), e);
     } finally {
       setSaving(false);
     }

@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { rulesApi } from './rulesApi';
 import RuleBuilder from './RuleBuilder';
 import KanbanWizard from './KanbanWizard';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // lidský souhrn triggeru do řádku seznamu
 function triggerSummary(t, trig) {
@@ -79,7 +80,7 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
       await rulesApi.toggle(mapId, rule.id, enabled);
       reload();
     } catch (e) {
-      toast({ title: t('rules.saveFailed'), description: e?.response?.error || e?.message, variant: 'destructive' });
+      notifyFailure(t('rules.saveFailed'), e);
     }
   };
   const handleDelete = async (rule) => {
@@ -98,7 +99,7 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
       toast({ title: t('rules.templateSaved', { name: rule.name }) });
       if (templates !== null) rulesApi.templates().then(setTemplates).catch(() => {});
     } catch (e) {
-      toast({ title: t('rules.templateSaveFailed'), description: e?.response?.error || e?.message, variant: 'destructive' });
+      notifyFailure(t('rules.templateSaveFailed'), e);
     }
   };
   const toggleTemplates = () => {
@@ -112,7 +113,7 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
       rulesApi.templates().then(setTemplates).catch(() => {});
     } catch (e) {
       // smí jen autor nebo admin — důvod ze serveru doslova
-      toast({ title: t('rules.templateDeleteFailed'), description: e?.response?.error || e?.message, variant: 'destructive' });
+      notifyFailure(t('rules.templateDeleteFailed'), e);
     }
   };
 

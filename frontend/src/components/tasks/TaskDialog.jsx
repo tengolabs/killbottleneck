@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import OdkazyVPopisu from '@/components/shared/OdkazyVPopisu';
 import PopisEditor from '@/components/shared/PopisEditor';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // hodnota „bez výběru" pro shadcn Select (neumí prázdný string jako item value)
 const NONE = '__none__';
@@ -66,7 +67,7 @@ export default function TaskDialog({ open, task, defaults, maps = [], emailOptio
     // serverové odmítnutí (např. err.taskNotOnApex u legacy dat) NESMÍ být
     // němé — dřív se tu chyba spolkla a uživatel nevěděl, proč se nic nestalo
     onError: (e) => {
-      const zprava = e?.response?.message || e?.message || '';
+      const zprava = e?.message || '';
       if (zprava) toast({ title: zprava, variant: 'destructive' });
     },
   });
@@ -337,7 +338,7 @@ export default function TaskDialog({ open, task, defaults, maps = [], emailOptio
                 variant="ghost"
                 className={timerRunsHere ? 'text-red-500 hover:text-red-600' : 'text-muted-foreground'}
                 onClick={() => (timerRunsHere ? timer.stop() : timer.start({ task_id: task.id, map_id: task.map_id || '', label: task.title }))
-                  .catch((err) => toast({ title: t('common:misc.timerToggleFailed'), description: err?.message, variant: 'destructive' }))}
+                  .catch((err) => notifyFailure(t('common:misc.timerToggleFailed'), err))}
                 title={timerRunsHere ? t('taskDialog.timerStopTitle') : t('taskDialog.timerStartTitle')}
               >
                 <Timer className={`w-4 h-4 ${timerRunsHere ? 'animate-spin' : ''}`} />

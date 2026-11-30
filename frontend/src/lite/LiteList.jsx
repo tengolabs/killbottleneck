@@ -45,7 +45,7 @@ const ICON = { node: Target, idea: Lightbulb, delegated: Send };
 // člověka identifikuje líp a je třikrát kratší; celý e-mail zůstává v title.
 const shortEmail = (email) => String(email || '').split('@')[0] || email;
 
-function Row({ item, onChanged, onFailed }) {
+function Row({ item, onChanged, onFailed, access }) {
   const { t } = useTranslation('lite');
   const { t: tc } = useTranslation('common');
   const { user } = useAuth();
@@ -110,12 +110,12 @@ function Row({ item, onChanged, onFailed }) {
         )}
       </div>
       {/* na dotyku žádný hover — akce jsou vidět pořád, jinak pro mobil neexistují */}
-      <TaskRowActions item={item} onDone={onChanged} onError={onFailed} />
+      <TaskRowActions item={item} onDone={onChanged} onError={onFailed} access={access} />
     </div>
   );
 }
 
-export default function LiteList({ kind, day, failed, onReload, onChanged, onFailed }) {
+export default function LiteList({ kind, day, failed, onReload, onChanged, onFailed, accessOf }) {
   const { t, i18n } = useTranslation('lite');
   // Hotová práce se ze seznamu schovává schválně — ale úplně zmizet nesmí.
   // Richard 27. 7. 2026: „ať si v hlavě potvrdím, že to mám a někde to nevisí,
@@ -225,7 +225,7 @@ export default function LiteList({ kind, day, failed, onReload, onChanged, onFai
           </p>
           <div className="bg-card border-y">
             {g.items.map((item) => (
-              <Row key={`${item.kind}-${item.id}`} item={item} onChanged={onChanged || onReload} onFailed={onFailed} />
+              <Row key={`${item.kind}-${item.id}`} item={item} onChanged={onChanged || onReload} onFailed={onFailed} access={accessOf ? accessOf(item) : null} />
             ))}
           </div>
         </section>

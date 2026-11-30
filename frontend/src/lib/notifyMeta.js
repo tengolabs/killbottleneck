@@ -84,14 +84,30 @@ export const notifyMeta = (type) => META[type] || { icon: UserPlus, className: '
 
 // Kam notifikace vede po kliknutí. Typy vázané na uzel/mapu otevírají mapu
 // s vybraným uzlem, ostatní úkoly.
+// ⚠️ The server has a twin of this function (pb_hooks/helpers.js notifyTargetPath) for the
+// button in the e-mail — change both together.
+// The step's id goes into the address encoded (an id with & or # would cut the address short); the
+// map reads it through URLSearchParams, which decodes it. An ordinary id comes out unchanged.
+const nodeQuery = (n, tail = '') => (n.node_id ? `?node=${encodeURIComponent(n.node_id)}${tail}` : '');
+
 export const notifyTarget = (n) => {
+  const kind = n.extra && n.extra.kind;
   // pobídka asistenta z pravidla (akce offer_assistant): otevřít mapu a rovnou spustit balíček asistenta
-  if (n.extra && n.extra.asistent && n.map_id) return `/map/${n.map_id}?asistent=${encodeURIComponent(n.extra.asistent)}${n.node_id ? `&node=${n.node_id}` : ''}`;
+  if (n.extra && n.extra.asistent && n.map_id) return `/map/${n.map_id}?asistent=${encodeURIComponent(n.extra.asistent)}${n.node_id ? `&node=${encodeURIComponent(n.node_id)}` : ''}`;
+  // access removed: the project can no longer be opened
+  if (kind === 'unshared') return '/';
+  // work assigned / its due date or brief changed / done → the STEP itself, opened (&open=1);
+  // a deleted step and an archived project have no step to open
+  if (n.type === 'node_assigned' && n.map_id) {
+    return `/map/${n.map_id}${kind !== 'deleted' && kind !== 'archived' ? nodeQuery(n, '&open=1') : ''}`;
+  }
+  // a comment opens the task itself — its window carries the thread
+  if (n.type === 'node_comment' && n.map_id) return `/map/${n.map_id}${nodeQuery(n, '&open=1')}`;
   const nodeBound = n.type?.startsWith('node_') || n.type?.startsWith('agent_') ||
     n.type === 'map_created' || n.type === 'map_shared' || n.type === 'ai_request' ||
     n.type === 'automation_ready' || n.type?.startsWith('deadline_request') ||
     n.type?.startsWith('rule_'); // pravidla jsou vždy vázaná na mapu (příp. uzel)
-  if (nodeBound && n.map_id) return `/map/${n.map_id}${n.node_id ? `?node=${n.node_id}` : ''}`;
+  if (nodeBound && n.map_id) return `/map/${n.map_id}${nodeQuery(n)}`;
   // Organizační struktura: buď rovnou mapa (uvolněné pozice po odchodu člena),
   // nebo Správa organizace — tam žije tabulka struktury i seznam lidí.
   // ⚠️ Bez tohohle spadl klik na oznámení „jste správcem struktury" do TABULKY
@@ -102,8 +118,8 @@ export const notifyTarget = (n) => {
   if (n.type === 'org_notice') return n.map_id ? `/map/${n.map_id}` : '/admin/users';
   // připomínka: událost → kalendář s otevřeným detailem; uzel → mapa s uzlem
   if (n.type === 'reminder' || n.type === 'event_invited' || n.type === 'absence_requested' || n.type === 'absence_decided') {
-    if (n.event_id) return `/kalendar?udalost=${encodeURIComponent(n.event_id)}`;
-    if (n.map_id) return `/map/${n.map_id}${n.node_id ? `?node=${n.node_id}` : ''}`;
+    if (n.event_id && kind !== 'cancelled') return `/kalendar?udalost=${encodeURIComponent(n.event_id)}`; // a cancelled event no longer exists
+    if (n.map_id) return `/map/${n.map_id}${nodeQuery(n)}`;
     return '/kalendar';
   }
   // a new member → Users; alarms and news that belong to no task stay on the notifications page
@@ -111,8 +127,10 @@ export const notifyTarget = (n) => {
   if (n.type === 'user_joined') return '/admin/users';
   if (n.type === 'password_reset' || n.type === 'new_version') return '/notifications';
   if (n.type === 'deadline') {
+    // several items: My day lists them all — the first one alone would hide the rest
+    if (n.extra && Number(n.extra.items) > 1) return '/';
     if (n.task_id) return `/tasks?task=${n.task_id}`;
-    if (n.map_id) return `/map/${n.map_id}${n.node_id ? `?node=${n.node_id}` : ''}`;
+    if (n.map_id) return `/map/${n.map_id}${nodeQuery(n)}`;
     return '/tasks';
   }
   return n.task_id ? `/tasks?task=${n.task_id}` : '/tasks';

@@ -342,7 +342,7 @@ export default function UserAdmin() {
       // PocketBase („Something went wrong…"). Když se čte jen `message`,
       // uživatel dostane „něco se pokazilo" místo věty, proč to nešlo
       // (Richardův klik-test 18. 8.).
-      showNotice(e?.response?.error || e?.response?.message || e?.message || t('userAdmin.deputyFailed'));
+      showNotice(duvod(e, t('userAdmin.deputyFailed')));
     }
   };
 

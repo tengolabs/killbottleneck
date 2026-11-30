@@ -295,7 +295,7 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/events/decide', { token: B, body: { id: ZADOST, decision: 'approved', note: 'Přeju hezkou dovolenou' } });
   expect(r.status === 200 && r.json.event.status === 'approved' && r.json.event.decision_note === 'Přeju hezkou dovolenou', `manažer schválil (${r.status} ${r.json && r.json.error})`);
   const rozh = await notif(D, 'type = "absence_decided"');
-  expect(rozh.length === 1 && /schválil|approved/i.test(rozh[0].text) && /Přeju hezkou dovolenou/.test(rozh[0].text) && rozh[0].event_id === ZADOST, `žadatel dostal rozhodnutí s poznámkou (${rozh[0] && rozh[0].text})`);
+  expect(rozh.length === 1 && /schválena|approved/i.test(rozh[0].text) && /Přeju hezkou dovolenou/.test(rozh[0].text) && rozh[0].event_id === ZADOST, `žadatel dostal rozhodnutí s poznámkou (${rozh[0] && rozh[0].text})`);
   r = await inst.api('GET', `/api/kb/away?from=${den(30)}&to=${den(34)}`, { token: C });
   expect(r.json.away.length === 1 && r.json.away[0].email === 'd@e2e.cz', 'schválená nepřítomnost je v „kdo je pryč“');
   r = await inst.api('POST', '/api/kb/events/decide', { token: A, body: { id: ZADOST, decision: 'rejected', note: 'Kolize s inventurou' } });

@@ -15,6 +15,7 @@ import { Briefcase, Trash2, Pencil, Loader2, Plus, Check, X as XIcon, ChevronDow
 import { Textarea } from '@/components/ui/textarea';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Číselník klientů (měření času, přiřazení projektů). Vidí ho každý přihlášený,
 // upravovat/mazat smí autor záznamu nebo admin — stejná pravidla vynucuje server (RLS).
@@ -39,7 +40,7 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
   const FAKT_POLE = ['address', 'ico', 'dic', 'email', 'currency'];
   // jen zakládání nového klienta; `loading` (načtení seznamu) a úpravy/mazání
   // řádků mají vlastní mechaniku
-  const f = useDialogForm({ open, onClose, submit: () => create(), onError: (e) => toast({ title: t('clients.createFailed'), description: e?.message, variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, submit: () => create(), onError: (e) => notifyFailure(t('clients.createFailed'), e) });
 
   const zacniUpravu = (c) => { setEditId(c.id); setEditName(c.name); setEditColor(c.color || ''); const fk = {}; for (const k of FAKT_POLE) fk[k] = c[k] || ''; setEditFakt(fk); setFaktOpen(FAKT_POLE.some((k) => c[k]));  };
   const load = () => {
@@ -74,7 +75,7 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
       load();
       onChanged?.();
     } catch (e) {
-      toast({ title: t('clients.billingSaveFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('clients.billingSaveFailed'), e);
     }
   };
 
@@ -85,7 +86,7 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
       load();
       onChanged?.();
     } catch (e) {
-      toast({ title: t('tasksPage.deleteFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.deleteFailed'), e);
     }
   };
 

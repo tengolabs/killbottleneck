@@ -224,7 +224,7 @@ H.beh(async () => {
   let zmv = await zmenyVlastnika(COAD.id);
   expect(zmv.length === 1 && zmv[0].from === odch.email && zmv[0].to === kolega.email && zmv[0].actor_email === admin.email, `předání je v záznamu změn projektu (${zmv.length}: ${zmv[0] && zmv[0].from} → ${zmv[0] && zmv[0].to}, provedl ${zmv[0] && zmv[0].actor_email})`);
   let zv = await zvon(kolega, COAD.id);
-  expect(zv.length === 1 && zv[0].type === 'org_notice' && /Účet odchazejici@sm\.cz byl smazán\. Projekt „SE-SPOLUSPRAVCI" přešel na vás/.test(zv[0].text), `nový vlastník dostal oznámení (${zv.length}: ${zv[0] && zv[0].text})`);
+  expect(zv.length === 1 && zv[0].type === 'org_notice' && /Účet odchazejici@sm\.cz byl smazán\. Projekt „SE-SPOLUSPRAVCI“ přešel na vás/.test(zv[0].text), `nový vlastník dostal oznámení (${zv.length}: ${zv[0] && zv[0].text})`);
   expect((await inst.api('GET', `/api/collections/goalmaps/records/${COAD.id}`, { token: kolega.token })).status === 200 && (await inst.api('PATCH', `/api/collections/goalmaps/records/${COAD.id}`, { token: kolega.token, body: { description: 'spravuje kolega' } })).status === 200, 'nový vlastník projekt otevře a upraví');
   const ct = await po(CTENI.id);
   expect(ct.owner === admin.id, `projekt bez spolusprávce (sdílený jen ke čtení) převzal mazající administrátor (${ct.owner_email})`);

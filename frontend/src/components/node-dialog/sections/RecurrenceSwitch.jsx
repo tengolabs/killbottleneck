@@ -4,8 +4,8 @@ import { Label } from '@/components/ui/label';
 import { rulesApi } from '@/components/rules/rulesApi';
 import { recurrenceOf, buildRecurrenceRule, RECURRENCE_FREQS } from '@/lib/recurrenceRule';
 import { nextDue, firstOccurrence, todayStr, weekday, addDays, rhythmLabel, formatDay } from '@/lib/rhythm';
-import { useToast } from '@/components/ui/use-toast';
 import { useTranslation } from 'react-i18next';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Přepínač „Opakování" v detailu cíle (jen plné okno editoru — pravidla jsou
 // mapová). Pod kapotou spravuje obyčejné pravidlo (viz lib/recurrenceRule.js);
@@ -102,7 +102,6 @@ export function terminProDen(md) {
 
 export default function RecurrenceSwitch({ mapId, nodeId, nodeTitle, rules, onRulesChanged, processMap = false, deadline = '', childCount = 0, onDeadline }) {
   const { t, i18n } = useTranslation('editor');
-  const { toast } = useToast();
   const [saving, setSaving] = useState(false);
   const stav = recurrenceOf(rules, nodeId);
 
@@ -122,7 +121,7 @@ export default function RecurrenceSwitch({ mapId, nodeId, nodeTitle, rules, onRu
       }
       onRulesChanged?.(await rulesApi.list(mapId));
     } catch (e) {
-      toast({ title: t('recurrence.saveFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('recurrence.saveFailed'), e);
     } finally {
       setSaving(false);
     }

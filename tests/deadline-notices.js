@@ -16,6 +16,7 @@ const SU = { email: 'su@example.com', pw: 'superheslo123' };
 let pass = 0, fail = 0;
 const expect = (c, m) => (c ? (pass++, console.log(`  ✅ ${m}`)) : (fail++, console.log(`  ❌ ${m}`)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const csDen = (ymd) => { const [y, m, d] = String(ymd).split('-').map(Number); return `${d}. ${m}. ${y}`; }; // the date as a Czech reader sees it in a notification (i18n.fmtDay)
 
 const api = async (method, p, { token, body } = {}) => {
   const res = await fetch(BASE + p, {
@@ -100,8 +101,8 @@ const pragueDate = (offset = 0) => {
     expect(n1.totalItems === 3, `tři kbelíky = tři zprávy (${n1.totalItems})`);
     const texts = n1.items.map((x) => x.text).join(' | ');
     n1.items.forEach((x) => console.log(`     • ${x.text}`));
-    expect(/2 položky/.test(texts), 'kbelík „po termínu" sloučil uzel i úkol do 2 položek');
-    expect(new RegExp(OLD).test(texts), 'zpráva nese nejstarší prošlý termín');
+    expect(/2 úkoly po termínu/.test(texts), 'kbelík „po termínu" sloučil uzel i úkol do 2 položek');
+    expect(texts.includes(csDen(OLD)), 'zpráva nese nejstarší prošlý termín');
     expect(!/Daleko|V archivu|Hotov/.test(texts), 'vzdálený termín, archiv ani hotové položky se nepřipomínají');
 
     console.log('== idempotence ==');
@@ -148,7 +149,7 @@ const pragueDate = (offset = 0) => {
     const textC = nC.items.map((x) => x.text).join(' | ');
     nC.items.forEach((x) => console.log(`     • C: ${x.text}`));
     expect(nC.totalItems === 1, `s plánem na příští týden zbyla jediná zpráva (${nC.totalItems})`);
-    expect(new RegExp(OLD).test(textC), 'a je to ta o PROPADLÉM termínu — zpoždění se schovat nesmí');
+    expect(textC.includes(csDen(OLD)), 'a je to ta o PROPADLÉM termínu — zpoždění se schovat nesmí');
     const nD = await deadlineNotifs(D);
     nD.items.forEach((x) => console.log(`     • D: ${x.text}`));
     expect(nD.totalItems === 3, `bez plánu chodí všechny tři kbelíky (${nD.totalItems}) — rozdíl dělá vážně plán`);

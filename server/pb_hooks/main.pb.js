@@ -375,7 +375,11 @@ onRecordUpdate((e) => {
   const orig = e.record.original();
   if (orig && orig.getString("role") === "admin" && e.record.getString("role") !== "admin") {
     const { jePosledniAdmin } = require(`${__hooks}/helpers.js`);
-    if (jePosledniAdmin(e.app, e.record.id)) throw new BadRequestError("The last administrator cannot be demoted.");
+    if (jePosledniAdmin(e.app, e.record.id)) {
+      // no caller here (a route, a cron, the admin UI): the language of the account it is about
+      const { t, userLang } = require(`${__hooks}/i18n.js`);
+      throw new BadRequestError(t(userLang(e.record), "err.lastAdminDemote"));
+    }
   }
   e.next();
 }, "users");
@@ -396,7 +400,8 @@ onRecordDelete((e) => {
       e.app = tx;
       const H = require(`${__hooks}/helpers.js`);
       if (e.record.getString("role") === "admin" && H.jePosledniAdmin(tx, e.record.id)) {
-        throw new BadRequestError("The last administrator cannot be deleted.");
+        const { t, userLang } = require(`${__hooks}/i18n.js`);
+        throw new BadRequestError(t(userLang(e.record), "err.lastAdminDelete"));
       }
       // Who deletes: stamped on the record by the request hook below (not a schema field,
       // never stored). Without it (superuser, a delete from code) the shared projects
@@ -428,7 +433,8 @@ onRecordUpdateExecute((e) => {
   if (rows[0].c > 0) return;
   e.app.db().newQuery("UPDATE users SET role = 'admin' WHERE id = {:id}").bind({ id: e.record.id }).execute();
   e.record.set("role", "admin");
-  throw new BadRequestError("The last administrator cannot be demoted.");
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  throw new BadRequestError(t(userLang(e.record), "err.lastAdminDemote"));
 }, "users");
 
 
@@ -1108,6 +1114,21 @@ onRecordUpdateRequest((e) => {
   } catch (err) {
     try { e.app.logger().warn("goalmaps update: notifikace přiřazení selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
   }
+  // somebody else's step changed (due date, brief), was deleted, or assigned work is done → the
+  // solver / the assigner, under the assignment switch (helpers.notifyWorkChanges, shared with v1SaveMapData)
+  try {
+    require(`${__hooks}/helpers.js`).notifyWorkChanges(e.app, origNodes, e.record, e.auth ? e.auth.email() : "");
+  } catch (err) {
+    try { e.app.logger().warn("goalmaps update: work-change notifications failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
+  // the project went to the archive (or back) → one row for everybody with open steps in it
+  if (e.record.getBool("archived") !== orig.getBool("archived")) {
+    try {
+      require(`${__hooks}/helpers.js`).notifyMapArchived(e.app, e.record, e.auth ? e.auth.email() : "", e.record.getBool("archived"));
+    } catch (err) {
+      try { e.app.logger().warn("goalmaps update: archive notifications failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
+  }
   // nový požadavek na automatizaci → správcům AI agentů
   try {
     notifyAutomationRequests(e.app, origNodes, e.record, e.auth ? e.auth.email() : "");
@@ -1168,6 +1189,8 @@ onRecordCreateRequest((e) => {
   const { notify, jsonVal } = require(`${__hooks}/helpers.js`);
   e.record.set("author", e.auth.id);
   e.record.set("author_email", e.auth.email());
+  // node_id is NOT checked against the saved project: the editor lets people comment on a step
+  // the autosave has not written yet. Links built from it encode the id (notifyTargetPath).
   e.next();
   // komentář u uzlu mapy oznámit garantovi uzlu i vlastníkovi projektu (kromě autora)
   // — dosud notifikoval jen komentář u ÚKOLU (task_comments), u uzlu nic.
@@ -1176,15 +1199,50 @@ onRecordCreateRequest((e) => {
     const nodeId = e.record.getString("node_id");
     const node = jsonVal(map, "nodes", []).find((n) => n.id === nodeId);
     const d = (node && node.data) || {};
+    const author = e.auth.email();
+    const about = { title: d.title || d.apexText || "", project: map.getString("title") };
     const payload = {
-      actorEmail: e.auth.email(),
+      actorEmail: author,
       type: "node_comment",
       mapId: map.id,
       nodeId: nodeId,
       textKey: "notify.nodeComment",
-      params: { actor: e.auth.email(), title: d.title || d.apexText || "", project: map.getString("title") },
+      params: Object.assign({ actor: author }, about),
+      extra: { actors: [author] },
+      // A coalesced row keeps the names of ALL who wrote since the person last read: "(×2)" under
+      // the first author's name alone hid that somebody else answered (analysis 5, c5-9).
+      onMerge: (prev, ex) => {
+        const actors = (Array.isArray(ex.actors) ? ex.actors : []).filter((x) => x !== author).concat([author]);
+        const spec = actors.length > 1
+          ? { textKey: "notify.nodeCommentMany", params: about, lists: { actors: { key: "names", items: actors } } }
+          : { textKey: "notify.nodeComment", params: Object.assign({ actor: author }, about) };
+        return Object.assign(spec, { counted: true, extra: Object.assign({}, ex, { actors: actors }) });
+      },
     };
-    const targets = new Set([d.owner || "", map.getString("owner_email")].filter(Boolean));
+    const { mapAccessLevel } = require(`${__hooks}/helpers.js`);
+    const targets = new Set([map.getString("owner_email")].filter(Boolean));
+    // the solver of the step — while they still see the project (a step may stay theirs after the access was removed)
+    if (d.owner) {
+      try {
+        const solver = e.app.findFirstRecordByFilter("users", "email = {:e}", { e: d.owner });
+        if (mapAccessLevel(e.app, map, solver.id, d.owner) !== "") targets.add(d.owner);
+      } catch (err2) { /* no such account (an external contact): nobody to tell */ }
+    }
+    // …and everybody who already wrote in this thread and still sees the project
+    try {
+      const thread = e.app.findRecordsByFilter("comments", "goalmap = {:m} && node_id = {:n}", "-created", 200, 0, { m: map.id, n: nodeId });
+      const seen = {};
+      for (const c of thread) {
+        const writer = c.getString("author_email");
+        if (!writer || seen[writer] || targets.has(writer)) continue;
+        seen[writer] = true;
+        try {
+          if (mapAccessLevel(e.app, map, c.getString("author"), writer) !== "") targets.add(writer);
+        } catch (err2) { /* a deleted account */ }
+      }
+    } catch (err) {
+      try { e.app.logger().warn("comments: thread authors not loaded", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
     for (const email of targets) notify(e.app, Object.assign({ email: email }, payload));
   } catch (err) {
     try { e.app.logger().warn("comments: notifikace komentáře selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
@@ -1876,6 +1934,15 @@ cronAdd("reminders", "* * * * *", () => {
   } catch (err) {
     try { $app.logger().warn("reminders: běh selhal", "error", String(err)); } catch (e2) { /* log je bonus */ }
   }
+  // the same minute tick sends the notification e-mails that waited for the final state of
+  // their row (a change that may still be rewritten or taken back inside the coalescing window)
+  try {
+    const { runDeferredNotifyMails } = require(`${__hooks}/helpers.js`);
+    const m = runDeferredNotifyMails($app);
+    if (m > 0) $app.logger().info("reminders: deferred notification e-mails sent", "count", m);
+  } catch (err) {
+    try { $app.logger().warn("reminders: deferred notification e-mails failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
 });
 
 // B1: denní e-mailový souhrn (notify_email_mode='digest'): cron HODINOVĚ
@@ -2149,6 +2216,17 @@ kbRoute("POST", "/run-reminders", (e) => {
   const { runReminders } = require(`${__hooks}/helpers.js`);
   const info = e.requestInfo().body || {};
   return e.json(200, { sent: runReminders($app, { at: info.at }) });
+});
+
+// manual run of the notification e-mails that wait for the end of the coalescing window (suites +
+// debugging) — superuser only. `at` (ms since the epoch) fakes "now"; honoured only with KB_TEST_CLOCK=1.
+kbRoute("POST", "/run-notify-mails", (e) => {
+  if (!e.hasSuperuserAuth()) {
+    return e.json(404, { error: "Not found." }); // do not reveal the route
+  }
+  const { runDeferredNotifyMails } = require(`${__hooks}/helpers.js`);
+  const info = e.requestInfo().body || {};
+  return e.json(200, { sent: runDeferredNotifyMails($app, { nowMs: info.at }) });
 });
 
 // B1: ruční spuštění denního e-mailového souhrnu (testy + ladění na instanci)
@@ -4072,6 +4150,10 @@ kbRoute("POST", "/share", (e) => {
     // adresát se dosud o nasdíleném projektu nedozvěděl nijak. Jen akce `share` —
     // set_team_access/update_permission jsou hromadné a jejich oznamování je šum.
     // `quiet` (zadání práce) mlčí — přijde souhrnná notifikace o přidělené práci.
+    // shared again: a still unread "access removed" is no longer true — "shared with you" replaces it
+    try {
+      require(`${__hooks}/helpers.js`).retractPendingNotification($app, email, { type: "map_shared", mapId: map.id, kind: "unshared" });
+    } catch (err) { /* the worst case is one stale row */ }
     if (!quiet) {
       try {
         notify($app, {
@@ -4107,14 +4189,37 @@ kbRoute("POST", "/share", (e) => {
       $app.save(ceka);
       return e.json(200, { success: true, permission: perm, updated: map.getString("updated") });
     }
+    const permBefore = permOf(memberEmail);
     setPermLists(memberEmail, perm);
     ulozSeSdilenim(map);
+    // A wider access through this picker stays silent (noise). A NARROWER one is told: the person
+    // may have the project open and would only meet a refused save (analysis 5, c5-5). Repeated
+    // changes within the coalescing window keep one row with the current level; back at (or above)
+    // the level the person knew, the unread row goes away.
+    try {
+      const RANK = { read: 0, work: 1, edit: 2 };
+      if (RANK[perm] !== RANK[permBefore]) {
+        const spec = {
+          textKey: "notify.mapShareReduced", params: { actor: e.auth.email(), project: map.getString("title") },
+          parts: { level: perm === "work" ? "notify.levelWork" : "notify.levelRead" },
+        };
+        notify($app, Object.assign({}, spec, {
+          email: memberEmail, actorEmail: e.auth.email(), type: "map_shared", mapId: map.id, kind: "reduced",
+          extra: { from: permBefore },
+          onlyMerge: RANK[perm] > RANK[permBefore], // a raise only corrects an unread "reduced" row
+          onMerge: (prev, ex) => (RANK[perm] >= RANK[ex.from] ? { drop: true } : Object.assign({}, spec, { extra: { from: ex.from } })),
+        }));
+      }
+    } catch (err) {
+      try { $app.logger().warn("share: reduced-access notification failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
     return e.json(200, { success: true, permission: perm, updated: map.getString("updated") });
   }
 
   if (action === "unshare") {
     const memberEmail = String(info.memberEmail || "").trim().toLowerCase();
     if (!memberEmail) return e.json(400, { error: t(L, "err.emailRequired") });
+    const hadAccess = maILc(sharedWith, memberEmail);
     map.set("shared_with", sharedWith.filter((x) => !eqi(x, memberEmail)));
     map.set("shared_with_edit", sharedWithEdit.filter((x) => !eqi(x, memberEmail)));
     map.set("shared_with_work", sharedWithWork.filter((x) => !eqi(x, memberEmail)));
@@ -4123,6 +4228,23 @@ kbRoute("POST", "/share", (e) => {
       const { shareInviteRow } = require(`${__hooks}/helpers.js`);
       const ceka = shareInviteRow($app, map.id, memberEmail);
       if (ceka) $app.delete(ceka);
+    }
+    // The person learns that the project is no longer theirs to open (analysis 5, c5-5). One row,
+    // never two: it replaces what is still unread about this sharing from the coalescing window
+    // ("shared with you", "access changed") — they may have glimpsed it, so the end is always told.
+    if (hadAccess) {
+      try {
+        const { retractPendingNotification } = require(`${__hooks}/helpers.js`);
+        retractPendingNotification($app, memberEmail, { type: "map_shared", mapId: map.id, kind: "reduced" });
+        retractPendingNotification($app, memberEmail, { type: "map_shared", mapId: map.id });
+        const spec = { textKey: "notify.mapUnshared", params: { actor: e.auth.email(), project: map.getString("title") } };
+        notify($app, Object.assign({}, spec, {
+          email: memberEmail, actorEmail: e.auth.email(), type: "map_shared", mapId: map.id, kind: "unshared",
+          onMerge: () => spec,
+        }));
+      } catch (err) {
+        try { $app.logger().warn("share: removed-access notification failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+      }
     }
     return e.json(200, { success: true, updated: map.getString("updated") });
   }

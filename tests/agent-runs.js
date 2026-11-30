@@ -203,7 +203,7 @@ H.beh(async () => {
     // ze tří cest, kterými se selhání hlásí.
     expect(/Vygeneruj report/.test(mgrFailed.items[0]?.text || ''),
       `hláška o selhání odeslání uvádí název cíle (${(mgrFailed.items[0]?.text || '').slice(0, 90)})`);
-    expect(!/cíle „"|goal ""/.test(mgrFailed.items[0]?.text || ''), 'název cíle není prázdný');
+    expect(!/úkolu „“|task ""/.test(mgrFailed.items[0]?.text || ''), 'název cíle není prázdný');
 
     // Σ count agent_failed napříč slitými řádky (B1 slévání slévá kusy do count)
     const failCount = async () => {
@@ -392,7 +392,7 @@ H.beh(async () => {
     // čtvrtá cesta k téže hlášce (hlídač) — po sjednocení do notifyAgentFailure
     // musí uvádět název stejně jako zbylé tři
     const wdNotif = (await api('GET', `/api/collections/notifications/records?perPage=5&sort=-created&filter=${encodeURIComponent('type="agent_failed"')}`, { token: MGR2 })).json;
-    expect(!/cíle „"|goal ""/.test(wdNotif.items[0]?.text || ''),
+    expect(!/úkolu „“|task ""/.test(wdNotif.items[0]?.text || ''),
       `hláška hlídače nemá prázdný název cíle (${(wdNotif.items[0]?.text || '').slice(0, 90)})`);
 
     // watchdog se testuje přes helpers přímo — cron má hodinovou periodu; tady

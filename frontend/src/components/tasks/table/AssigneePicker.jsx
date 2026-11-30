@@ -12,11 +12,13 @@ import FormerMemberBadge from '@/components/shared/FormerMemberBadge';
 import { isExternalOwner } from '@/lib/externalContacts';
 import { getInitials } from '@/lib/nodeMeta';
 import { useTranslation } from 'react-i18next';
+import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
 
 // Inline výběr přiřazené osoby — klik na avatar/ikonku otevře seznam členů.
 // Externí kontakty (members s external:true) mají vlastní sekci; jméno i iniciály
 // se berou z popisku (labelForEmail) — pseudo-e-mail kontaktu se nikdy neukazuje.
-export default function AssigneePicker({ value, members, onAssign }) {
+// denied = why I may not reassign here (the picker shows who has it, greyed, and says why)
+export default function AssigneePicker({ value, members, onAssign, denied = '' }) {
   const { t } = useTranslation('tasks');
   const label = value ? labelForEmail(members, value) : '';
   // externí kontakt vypadá jinak než člen (Richard 21. 8. 2026) — nikdo na tom
@@ -31,6 +33,17 @@ export default function AssigneePicker({ value, members, onAssign }) {
     : 'w-6 h-6 rounded-full bg-primary/20 text-primary text-[10px] font-bold inline-flex items-center justify-center';
   const bublina = ext ? t('nav:externalContacts.cardHint', { name: label }) : former ? t('nav:formerMember.hint', { email: value }) : label;
   const obsah = ext ? <Handshake className="w-3.5 h-3.5" /> : getInitials(label);
+  if (denied) {
+    return (
+      <span data-denied="assign" aria-disabled="true" title={deniedTitle(value ? bublina : t('taskTable.assignPerson'), denied)} className={`inline-flex ${DENIED_CLASS}`}>
+        {value ? (former ? <FormerMemberBadge email={value} /> : <span className={kruh}>{obsah}</span>) : (
+          <span className="w-6 h-6 rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground inline-flex items-center justify-center">
+            <UserPlus className="w-3 h-3" />
+          </span>
+        )}
+      </span>
+    );
+  }
   if (!onAssign || members.length === 0) {
     return value ? (former ? <FormerMemberBadge email={value} /> : (
       <span className={kruh} title={bublina}>

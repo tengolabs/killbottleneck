@@ -7,6 +7,7 @@ import { loadKbConfig } from '@/hooks/useKbConfig';
 import { useAuth } from '@/lib/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { linkKind } from './linkKind';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Veškerý STAV a HANDLERY dialogu uzlu na jednom místě — sekce
 // (components/node-dialog/sections/*) jsou čistě prezentační a dostávají
@@ -85,7 +86,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
       }
       toast({ title: t(okKey) });
     } catch (e) {
-      toast({ title: t('nodeDialog.dlRequestFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('nodeDialog.dlRequestFailed'), e);
     }
     setDlReqBusy(false);
   };
@@ -239,7 +240,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
       await base44.nodeFiles.upload(mapId, node.id, file);
       loadFiles();
     } catch (err) {
-      toast({ title: err?.response?.message || t('nodeDialog.files.uploadFailed'), variant: 'destructive' });
+      notifyFailure(t('nodeDialog.files.uploadFailed'), err);
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -271,7 +272,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
       setLinkUrl(''); setLinkName(''); setLinkOpen(false);
       loadFiles();
     } catch (err) {
-      toast({ title: err?.response?.message || t('nodeDialog.files.linkFailed'), variant: 'destructive' });
+      notifyFailure(t('nodeDialog.files.linkFailed'), err);
     } finally {
       setSavingLink(false);
     }

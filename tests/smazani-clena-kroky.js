@@ -129,9 +129,9 @@ H.beh(async () => {
   expect((await pocet('map_shares', `map="${CIZI.id}"`)).length === 0 && (await pocet('share_invites', `map="${CIZI.id}"`)).length === 0, 'v cizím projektu nevzniklo žádné sdílení ani čekající pozvánka');
   expect((await resitele(ARCH.id)).f1 === odch.email, 'archivovaný projekt zůstal, jak byl');
   expect((await su('GET', `/api/collections/goalmaps/records/${PRIV.id}`)).status === 404, 'soukromý projekt člena zanikl s účtem');
-  const zvon = (await pocet('notifications', `user="${novy.id}"`)).filter((n) => /přešly jeho otevřené kroky|open steps/.test(n.text));
+  const zvon = (await pocet('notifications', `user="${novy.id}"`)).filter((n) => /na vás (přešel|přešly|přešlo) jeho|open tasks?/.test(n.text));
   expect(zvon.length === 3 && [SDIL.id, PRED.id, TYM.id].every((id) => zvon.some((n) => n.map === id)), `nový řešitel dostal jedno upozornění na každý ze 3 projektů (${zvon.length})`);
-  expect(zvon.some((n) => n.map === SDIL.id && /SDILENY/.test(n.text) && /2/.test(n.text)), 'upozornění jmenuje projekt a počet kroků');
+  expect(zvon.some((n) => n.map === SDIL.id && /SDILENY/.test(n.text) && /přešly jeho 2 otevřené úkoly\.$/.test(n.text)), `upozornění jmenuje projekt a počet úkolů lidsky, ne „(počet: 2)“ (${(zvon.find((n) => n.map === SDIL.id) || {}).text})`);
   const zmeny = await pocet('map_changes', `map="${SDIL.id}" && field="owner"`);
   expect(zmeny.filter((z) => z.item_id === 'b1' || z.item_id === 'b2').length === 2 && zmeny.filter((z) => z.item_id === "b1" || z.item_id === "b2").every((z) => z.actor_email === admin.email),
     `změna řešitele je v záznamu změn projektu (${zmeny.length})`);

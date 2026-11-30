@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { base44 } from '@/api/base44Client';
 import { layoutTree } from '@/lib/treeLayout';
 import { ALIGN_OPTS, KLIC_ZAMEK, zamcenyStyl, platnyStyl } from '@/lib/alignStyles';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
@@ -8,6 +7,7 @@ import { PERSONAL_LAYOUT } from '@/lib/personalMap';
 import { KLIC_USPORADANI, platneKriterium, poradiSourozencu, sPoradimVPricneOse } from '@/lib/nodeOrder';
 import { labelForEmail } from '@/lib/memberLabel';
 import { compareLocale } from '@/lib/locale';
+import { saveAccountPref } from '@/lib/accountPref';
 
 // Rozložení mapy — POZDNÍ část (F1-07, krok 12, doména LAYOUT): efekt přepnutí
 // směru (view-only přerovnání), plný přelayout (layoutAllForView), styl
@@ -204,13 +204,16 @@ export function useMapLayout({
   // klikám jinam… předělal bych vše jako uspořádat") — podržení se s otevřením
   // nabídky pere a v seznamu je zámek vidět i bez nápovědy.
   const ulozZamek = useCallback((styl) => {
+    const prev = alignLock;
     ulozKlic(KLIC_ZAMEK, styl);
     setAlignLock(styl);
     if (user?.id) {
-      base44.entities.User.update(user.id, { align_lock: styl }).catch(() => {});
+      saveAccountPref(user.id, { align_lock: styl }, () => {
+        ulozKlic(KLIC_ZAMEK, prev); setAlignLock(prev); patchUser({ align_lock: prev });
+      });
       patchUser({ align_lock: styl });
     }
-  }, [user, patchUser]);
+  }, [user, patchUser, alignLock]);
 
   const zamkniAktualniStyl = useCallback(() => {
     const styl = alignStyle || 'classic';

@@ -14,6 +14,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useTranslation } from 'react-i18next';
 import { Clock } from 'lucide-react';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const NONE = '__none__';
 
@@ -29,7 +30,7 @@ export default function TimeEntryDialog({ open, onClose, onSaved, maps = [] }) {
   const [clientId, setClientId] = useState('');
   const [note, setNote] = useState('');
   const [clients, setClients] = useState([]);
-  const f = useDialogForm({ open, onClose, submit: () => save(), onError: (e) => toast({ title: t('timeEntry.saveFailed'), description: e?.message, variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, submit: () => save(), onError: (e) => notifyFailure(t('timeEntry.saveFailed'), e) });
 
   useEffect(() => {
     if (!open) return;

@@ -64,26 +64,15 @@ export const reducer = (state, action) => {
     case actionTypes.DISMISS_TOAST: {
       const { toastId } = action;
 
-      // ! Side effects ! - This could be extracted into a dismissToast() action,
-      // but I'll keep it here for simplicity
-      if (toastId) {
-        addToRemoveQueue(toastId);
-      } else {
-        state.toasts.forEach((toast) => {
-          addToRemoveQueue(toast.id);
-        });
+      // Dismissed = gone at once. The toast is a plain <div> (no Radix, no exit animation), so
+      // `open: false` alone left it on the screen until its 5 s timer ran out — a failure
+      // message stayed under the result of a successful "Try again" (analysis 5, wave 1).
+      for (const t of state.toasts) {
+        if (toastId === undefined || t.id === toastId) _clearFromRemoveQueue(t.id);
       }
-
       return {
         ...state,
-        toasts: state.toasts.map((t) =>
-          t.id === toastId || toastId === undefined
-            ? {
-                ...t,
-                open: false,
-              }
-            : t
-        ),
+        toasts: toastId === undefined ? [] : state.toasts.filter((t) => t.id !== toastId),
       };
     }
     case actionTypes.REMOVE_TOAST:

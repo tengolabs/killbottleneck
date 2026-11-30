@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
@@ -14,6 +13,7 @@ import { validateSkin, fontStack } from '@/lib/skinValidator';
 import { setSkin, hlidejRotaci } from '@/lib/theme';
 import { Switch } from '@/components/ui/switch';
 import { Check, Download, Upload, ExternalLink, Palette, Shuffle, Sun as SunIcon, Moon as MoonIcon } from 'lucide-react';
+import { saveAccountPref, revertSkin } from '@/lib/accountPref';
 
 // PŘED VYDÁNÍM (RENAME CHECKLIST): přepnout na veřejné repo pod org killbottleneck.
 // Do té doby privátní vývojové repo na osobním účtu (rozhodnutí 30. 7. 2026).
@@ -91,7 +91,8 @@ export default function SkinDialog({ open, onClose }) {
 
   const persist = (fields) => {
     if (!user?.id) return;
-    base44.entities.User.update(user.id, fields).catch(() => {});
+    const prev = user;
+    saveAccountPref(user.id, fields, () => revertSkin(prev, patchUser));
     patchUser(fields);
   };
 

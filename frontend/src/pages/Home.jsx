@@ -25,6 +25,7 @@ import { PAGE_CONTAINER } from '@/lib/layout';
 import { useMembersWithContacts } from '@/lib/externalContacts';
 import { chipTasksUrl } from '@/lib/myDayChips';
 import { listAllPages } from '@/lib/listAll';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -149,7 +150,7 @@ export default function Home() {
       toast({ title: t('editor:toasts.archived'), description: t('editor:toasts.archivedDesc') });
     } catch (e) {
       console.error(e);
-      toast({ title: t('toasts.archiveFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('toasts.archiveFailed'), e);
     }
   };
 
@@ -159,7 +160,7 @@ export default function Home() {
       await base44.entities.GoalMap.delete(mapId);
       setMaps(maps.filter((m) => m.id !== mapId));
     } catch (e) {
-      console.error(e);
+      notifyFailure(t('common:failure.deleteFailed'), e);
     }
   };
 
@@ -202,6 +203,7 @@ export default function Home() {
             {user && (
               <MyDaySection
                 user={user}
+                maps={maps}
                 ideas={buffer.items}
                 onOpenIdea={() => { if (!bufferOpen) toggleBuffer(); }}
                 orgName={org?.name}

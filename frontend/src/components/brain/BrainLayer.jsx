@@ -141,7 +141,8 @@ export default function BrainLayer({ lite = false }) {
       round.current = null;
       const res = { game, level, won: !!d.won, score: Number(d.score) || 0, durationMs: Number(d.durationMs) || 0, hints: Number(d.hints) || 0 };
       const done = r && r.game === game && r.level === level ? finishRound(r.id, res) : Promise.reject(new Error('no open round'));
-      done.then((out) => { if (out && out.summary) setSummary(out.summary); }, () => refresh());
+      // a round the server did not record is SAID in the result bar — it used to look saved (c14-5)
+      done.then((out) => { if (out && out.summary) setSummary(out.summary); }, () => { setLast((l) => (l === res ? { ...l, unsaved: true } : l)); refresh(); });
       setLast(res);
       openRound(game, level); // the game's own "Play again" will start without asking us
     };
@@ -230,6 +231,7 @@ export default function BrainLayer({ lite = false }) {
                 <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-card/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur" data-testid="brain-vysledek" data-won={last.won ? '1' : '0'}>
                   <span className="font-medium">{last.won ? t('resultWon') : t('resultLost')}</span>
                   <span>{t('score')}: <b className="tabular-nums">{formatScore(game, last.score)}{unitLabel(t, game, last.score)}</b></span>
+                  {last.unsaved && <span className="font-medium text-destructive" data-testid="brain-vysledek-neulozeno">{t('resultNotSaved')}</span>}
                   {best !== undefined && <span className="text-muted-foreground">{t('best')}: {formatScore(game, best)}{unitLabel(t, game, best)}</span>}
                   {summary && summary.today && <span className="text-muted-foreground" data-testid="brain-vysledek-dnes" data-splneno={summary.today.dailyDone ? '1' : '0'}>{summary.today.dailyDone ? t('todayShort') : t('todayShortOpen', { game: t(`game.${summary.today.game}`) })}{summary.today.bonus > 0 ? ` · ${t('bonusLabel', { count: summary.today.bonus })}` : ''}{summary.week ? ` · ${t('weekShort', { done: summary.week.count, total: summary.week.total })}` : ''}</span>}
                   <button type="button" onClick={leaveGame} className="rounded-md border px-2 py-0.5 hover:bg-secondary" data-testid="brain-vysledek-zpet">{t('backToList')}</button>

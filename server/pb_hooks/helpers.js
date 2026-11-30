@@ -817,13 +817,202 @@ function externalContactRows(app, userId) {
     .map((c) => ({ id: c.id, owner_email: extPseudoEmail(c.id), name: c.getString("name") }));
 }
 
+// ---------- notification texts speak like people (analysis 5, x5-3) ----------
+// The ONE place where raw values turn into what a person reads: an address into the person's
+// name, YYYY-MM-DD into the reader's date. Callers keep passing e-mails and ISO days; the
+// meaning comes from the placeholder's name. The same text then goes into the bell, the
+// e-mail and the daily digest.
+const NOTIFY_PERSON_PARAMS = ["actor", "who", "by", "admin", "user", "member", "owner"];
+const NOTIFY_DAY_PARAMS = ["deadline", "date", "day", "from", "to"];
+
+// full name, else display name, else the address (a deleted or unknown account, an agent's name)
+function personLabel(app, email, cache) {
+  const e = String(email || "");
+  if (!e.includes("@")) return e;
+  if (cache && cache[e] !== undefined) return cache[e];
+  let label = e;
+  try {
+    const u = app.findFirstRecordByFilter("users", "email = {:e}", { e: e });
+    label = String(u.getString("full_name") || u.getString("name") || "").trim() || e;
+  } catch (err) { /* no such account: the address stays */ }
+  if (cache) cache[e] = label;
+  return label;
+}
+
+function humanizeNotifyParams(app, lang, params, cache) {
+  const i18n = require(`${__hooks}/i18n.js`);
+  const out = Object.assign({}, params);
+  for (const k of Object.keys(out)) {
+    const v = out[k];
+    if (typeof v !== "string" || !v) continue;
+    if (NOTIFY_DAY_PARAMS.includes(k)) out[k] = i18n.fmtDay(lang, v); // only an exact YYYY-MM-DD changes
+    else if (NOTIFY_PERSON_PARAMS.includes(k)) out[k] = v.split(", ").map((x) => personLabel(app, x, cache)).join(", ");
+  }
+  return out;
+}
+
+// "the step A" / "the steps A and B" / "the steps A, B and 3 more"; the same for names of people
+function notifyList(app, lang, spec, cache) {
+  const i18n = require(`${__hooks}/i18n.js`);
+  const people = spec.key === "names";
+  const cut = (x) => {
+    const v = String(x || "").replace(/\s+/g, " ").trim() || i18n.t(lang, "misc.untitled");
+    return v.length > 60 ? v.slice(0, 59).trimEnd() + "…" : v;
+  };
+  const items = (spec.items || []).map((x) => (people ? personLabel(app, x, cache) : cut(x)));
+  const rest = items.length - 2;
+  if (people) {
+    if (items.length <= 1) return items[0] || "";
+    if (items.length === 2) return i18n.t(lang, "notify.namesTwo", { a: items[0], b: items[1] });
+    return i18n.t(lang, "notify.namesMany", { a: items[0], b: items[1], n: rest, moreWord: i18n.plural(lang, rest, "more") });
+  }
+  if (items.length <= 1) return i18n.t(lang, "notify.stepOne", { a: items[0] || cut("") });
+  if (items.length === 2) return i18n.t(lang, "notify.stepTwo", { a: items[0], b: items[1] });
+  return i18n.t(lang, "notify.stepMany", { a: items[0], b: items[1], n: rest, moreWord: i18n.plural(lang, rest, "more") });
+}
+
+// the finished text of one notification in the recipient's language
+function notifyText(app, lang, spec) {
+  const i18n = require(`${__hooks}/i18n.js`);
+  const cache = {};
+  const p = humanizeNotifyParams(app, lang, spec.params, cache);
+  // a parameter may itself be a text in the reader's language: { textKey, params } — who acted
+  // when it was not a person ("Rule „Weekly closing“")
+  for (const k of Object.keys(p)) {
+    if (p[k] && typeof p[k] === "object" && p[k].textKey) p[k] = i18n.t(lang, p[k].textKey, p[k].params || {});
+  }
+  // a plural form may be a whole phrase carrying its number as {n} ("Vaše {n} otevřené úkoly…")
+  for (const k of Object.keys(spec.plurals || {})) p[k] = i18n.plural(lang, spec.plurals[k].count, spec.plurals[k].key).split("{n}").join(String(spec.plurals[k].count));
+  for (const k of Object.keys(spec.lists || {})) p[k] = notifyList(app, lang, spec.lists[k], cache);
+  for (const k of Object.keys(spec.parts || {})) p[k] = spec.parts[k] ? i18n.t(lang, spec.parts[k]) : "";
+  return i18n.t(lang, spec.textKey, p);
+}
+
+// Where a notification leads. ⚠️ The server-side twin of `notifyTarget` in
+// frontend/src/lib/notifyMeta.js — the e-mail button and the click in the bell must open the
+// same place; change both together.
+function notifyTargetPath(n) {
+  const enc = encodeURIComponent;
+  const type = String(n.type || "");
+  const extra = n.extra && typeof n.extra === "object" ? n.extra : {};
+  const mapPath = (withNode, open) => "/map/" + n.mapId + (withNode && n.nodeId ? "?node=" + enc(n.nodeId) + (open ? "&open=1" : "") : "");
+  if (extra.asistent && n.mapId) return "/map/" + n.mapId + "?asistent=" + enc(extra.asistent) + (n.nodeId ? "&node=" + enc(n.nodeId) : "");
+  if (extra.kind === "unshared") return "/";
+  if (type === "node_assigned" && n.mapId) return mapPath(extra.kind !== "deleted" && extra.kind !== "archived", true);
+  // a comment opens the task itself — its window carries the thread
+  if (type === "node_comment" && n.mapId) return mapPath(true, true);
+  const nodeBound = type.startsWith("node_") || type.startsWith("agent_") || type === "map_created" || type === "map_shared"
+    || type === "ai_request" || type === "automation_ready" || type.startsWith("deadline_request") || type.startsWith("rule_");
+  if (nodeBound && n.mapId) return mapPath(true);
+  if (type === "org_notice" && extra.pozvat) return "/admin/users?pozvat=" + enc(extra.pozvat);
+  if (type === "org_notice") return n.mapId ? "/map/" + n.mapId : "/admin/users";
+  if (type === "reminder" || type === "event_invited" || type === "absence_requested" || type === "absence_decided") {
+    if (n.eventId && extra.kind !== "cancelled") return "/kalendar?udalost=" + enc(n.eventId);
+    if (n.mapId) return mapPath(true);
+    return "/kalendar";
+  }
+  if (type === "user_joined") return "/admin/users";
+  if (type === "password_reset" || type === "new_version") return "/notifications";
+  if (type === "deadline") {
+    if (Number(extra.items) > 1) return "/"; // several items: My day lists them all, the first one alone would hide the rest
+    if (n.taskId) return "/tasks?task=" + n.taskId;
+    if (n.mapId) return mapPath(true);
+    return "/tasks";
+  }
+  return n.taskId ? "/tasks?task=" + n.taskId : "/tasks";
+}
+
+// A meeting whose own name starts with the word ("Schůzka s klientem", "Meeting with Acme", any
+// letter case, Czech or English) is not called a meeting once more in front of its name.
+const startsWithMeetingWord = (title) => /^(schůzka|meeting)(?![a-z0-9à-ž])/.test(String(title || "").trim().toLowerCase());
+// the `parts` value of {meeting} in the notify.event* texts; form = "Nom" | "Acc" | "Loc"
+const meetingWordPart = (title, form) => (startsWithMeetingWord(title) ? "" : "notify.eventWord" + form);
+
+// What the e-mail of a notification calls the thing behind its button: the button says what it
+// opens ("Open task" / "Open meeting" / "Open project", else plain "Open") and the heading
+// carries the thing's name ("Task „Zaměření“"); without a name the heading stays the app's.
+// The kind follows the address the button leads to, so the two can never disagree.
+function notifyMailLabels(lang, n, spec) {
+  const i18n = require(`${__hooks}/i18n.js`);
+  const { uvoz } = require(`${__hooks}/chat-spolecne.js`);
+  const path = notifyTargetPath(n);
+  const p = (spec && spec.params) || {};
+  const steps = (spec && spec.lists && spec.lists.steps && spec.lists.steps.items) || [];
+  const kind = /^\/map\/[^?]+\?node=/.test(path) || path.startsWith("/tasks?task=") ? "Task"
+    : path.startsWith("/map/") ? "Project"
+      : n.type === "event_invited" && path.startsWith("/kalendar?udalost=") ? "Event" : "";
+  let name = kind === "Project" ? p.project : kind ? (p.title || (steps.length === 1 ? steps[0] : "")) : "";
+  let head = kind;
+  // several tasks behind one button (or a task without a title): the project names the e-mail
+  if (kind === "Task" && !name && p.project) { name = p.project; head = "Project"; }
+  name = String(name || "").replace(/\s+/g, " ").trim();
+  if (name.length > 60) name = name.slice(0, 59).trimEnd() + "…";
+  return {
+    button: i18n.t(lang, kind ? "mail.open" + kind : "mail.openItem"),
+    heading: !name ? i18n.t(lang, "mail.subjectPrefix").replace(/:\s*$/, "")
+      : head === "Event" && startsWithMeetingWord(name) ? uvoz(name, lang) : i18n.t(lang, "mail.head" + head, { name: uvoz(name, lang) }),
+  };
+}
+
+// absolute address for an e-mail; "" without a configured address of the instance
+function notifyTargetUrl(app, n) {
+  const base = String(app.settings().meta.appURL || "").replace(/\/+$/, "");
+  return base ? base + notifyTargetPath(n) : "";
+}
+
+// Unread notifications of one person about the SAME thing from the coalescing window — what
+// a new event of that kind may be folded into (or what it takes back). `key.kind` separates
+// the sub-kinds living under one type (extra.kind: "changed", "deleted", "moved"…); rows
+// without a kind match only a key without one. `key.anyNode` leaves the node out.
+function pendingNotifications(app, userId, key, minutes) {
+  const since = new Date(Date.now() - minutes * 60 * 1000).toISOString().replace("T", " ");
+  // ⚠️ The item (node / task / event) is compared in JS, not in the filter: an empty relation
+  // does not compare reliably in a PocketBase filter (coalescing once stopped working that way).
+  let rows = [];
+  try {
+    rows = app.findRecordsByFilter("notifications",
+      "user = {:u} && type = {:t} && read = false && created >= {:since}" + (key.mapId ? " && map = {:m}" : ""),
+      "-created", 50, 0, { u: userId, t: key.type, m: key.mapId || "", since: since }) || [];
+  } catch (err) { rows = []; }
+  return rows.filter((k) => k.getString("map") === (key.mapId || "")
+    && (key.anyNode || k.getString("node_id") === (key.nodeId || ""))
+    && k.getString("task") === (key.taskId || "")
+    && k.getString("event_id") === (key.eventId || "")
+    && String((jsonVal(k, "extra", {}) || {}).kind || "") === String(key.kind || ""));
+}
+
+// Takes back an unread notification that the next step made untrue (deleted → restored,
+// invited → removed, archived → restored, done → reopened) — inside the coalescing window only,
+// the same brake that folds repeated events. Returns true when a row went away; the caller then
+// sends nothing for the step that undid it. `accept(extra)` narrows the match.
+function retractPendingNotification(app, email, key, accept) {
+  const minutes = notifyBudget().coalesceMin;
+  if (!email || !(minutes > 0)) return false;
+  let user;
+  try { user = app.findFirstRecordByFilter("users", "email = {:email}", { email: email }); } catch (err) { return false; }
+  let gone = false;
+  for (const row of pendingNotifications(app, user.id, key, minutes)) {
+    if (accept && !accept(jsonVal(row, "extra", {}) || {})) continue;
+    try { app.delete(row); gone = true; } catch (err) { /* stays: the worst case is one stale row */ }
+  }
+  return gone;
+}
+
 // In-app notifikace (+ e-mail, když je SMTP nakonfigurováno a uživatel ho chce).
 // email = komu; actorEmail = kdo akci provedl (sám sobě se neoznamuje).
 // Text se skládá dle JAZYKA PŘÍJEMCE (i18n.js): textKey + params, volitelně
 // plurals = { paramName: { count, key } } → server dopočte správný tvar podle jazyka.
 // dedupKey (volitelný) = idempotence: partial UNIQUE index nad notifications.dedup_key
 // zaručí, že se stejná notifikace nepošle dvakrát ani při souběhu (termínový cron).
-function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, textKey, params, plurals, dedupKey, bezVychozihoEmailu, extra }) {
+// lists = { paramName: { key: "step" | "names", items: [...] } } and parts = { paramName: textKey | "" }
+// are rendered here as well (the caller does not know the recipient's language).
+// kind = a sub-kind inside one type (stored as extra.kind): rows coalesce only within the same
+// kind. onMerge(prev, prevExtra) decides what happens when an unread row about the same thing
+// from the window exists: nothing returned = the default "(×n)"; { drop: true } = the new event
+// undid the previous one, the row goes away; { textKey, params, plurals, lists, parts, extra,
+// counted } = the row is rewritten to the current state (a counter only with `counted`).
+// onlyMerge = the event is worth telling only as a correction of such a row; without one, nothing.
+function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, textKey, params, plurals, lists, parts, dedupKey, bezVychozihoEmailu, extra, kind, onMerge, onlyMerge }) {
   if (!email || email === actorEmail) return;
   let user;
   try {
@@ -840,11 +1029,8 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
   const always = NOTIFY_ALWAYS.includes(type);
   const i18n = require(`${__hooks}/i18n.js`);
   const lang = i18n.userLang(user);
-  const p = Object.assign({}, params);
-  if (plurals) {
-    for (const k of Object.keys(plurals)) p[k] = i18n.plural(lang, plurals[k].count, plurals[k].key);
-  }
-  const text = i18n.t(lang, textKey, p);
+  const text = notifyText(app, lang, { textKey: textKey, params: params, plurals: plurals, lists: lists, parts: parts });
+  const rowExtra = Object.assign({}, extra && typeof extra === "object" ? extra : {}, kind ? { kind: kind } : {});
 
   // ---------- B1: rozpočet notifikací (slévání dávek + denní stropy) ----------
   // Zásada: NIKDY nic tiše nezahodit — slévat a PŘIZNÁVAT počty. Zvoneček je
@@ -853,6 +1039,15 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
   const nowMs = Date.now();
   const dayUtc = new Date(nowMs).toISOString().slice(0, 10);
   let savedRec = null;
+  // A row with a sub-kind may still be rewritten or taken back inside the coalescing window
+  // (due date moved again, a meeting moved back, "done" reopened). Its e-mail therefore waits
+  // for the end of that window and says the row's FINAL state; a row taken back sends none
+  // (runDeferredNotifyMails, the minute cron). The wait lives on the row itself: extra.mail =
+  // { at, title, project } with `emailed` still false. Without a row (the bell switched off)
+  // or without a window there is nothing to wait for and the e-mail goes at once, as before.
+  const deferMail = !!kind && !always && !dedupKey && B.coalesceMin > 0 && ch.inApp && ch.email && app.settings().smtp.enabled;
+  if (deferMail) rowExtra.mail = Object.assign({ at: nowMs + B.coalesceMin * 60 * 1000 }, notifyMailSubject({ params: params, lists: lists }));
+  const hasExtra = Object.keys(rowExtra).length > 0;
 
   if (ch.inApp) {
     const col = app.findCollectionByNameOrId("notifications");
@@ -863,33 +1058,43 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
     // jsou už samy souhrnné a idempotentní.
     if (!always && !dedupKey && B.coalesceMin > 0) {
       try {
-        const since = new Date(nowMs - B.coalesceMin * 60 * 1000).toISOString().replace("T", " ");
-        // ⚠️ Sdružuje se i podle KONKRÉTNÍ položky (uzel/úkol). Bez toho se
+        // ⚠️ Sdružuje se i podle KONKRÉTNÍ položky (uzel/úkol/událost). Bez toho se
         // „přiřadil ti úkol Alfa" a „…Beta" slily do jednoho řádku s textem
         // o Alfě — a o Betě se člověk nedozvěděl, ačkoli komentář výš slibuje,
-        // že se agregací nic neztratí (nález kontroly 5. 8. 2026).
-        // Shoda položky se porovnává v JS, ne ve filtru: prázdná vazba se
-        // v PocketBase filtru neporovnává spolehlivě a slévání tím přestalo
-        // fungovat úplně (naraženo při téže opravě).
-        const kandidati = app.findRecordsByFilter(
-          "notifications",
-          "user = {:u} && type = {:t} && map = {:m} && read = false && created >= {:since}",
-          "-created", 20, 0,
-          { u: user.id, t: type, m: mapId || "", since: since }
-        );
-        const prev = (kandidati || []).find((k) =>
-          k.getString("node_id") === (nodeId || "") && k.getString("task") === (taskId || ""));
+        // že se agregací nic neztratí (nález kontroly 5. 8. 2026). The event belongs to
+        // the item too: an invitation to another meeting, or its cancellation, used to
+        // disappear in "(×2)" of the first invitation (analysis 5).
+        const prev = pendingNotifications(app, user.id,
+          { type: type, mapId: mapId, nodeId: nodeId, taskId: taskId, eventId: eventId, kind: kind }, B.coalesceMin)[0];
         if (prev) {
-          const n = (Number(prev.get("count")) || 1) + 1;
-          const base = prev.getString("base_text") || prev.getString("text");
+          const merged = onMerge ? onMerge(prev, jsonVal(prev, "extra", {}) || {}) : null;
+          if (merged && merged.drop) {
+            app.delete(prev);
+            return;
+          }
+          let n = Number(prev.get("count")) || 1;
+          let base = prev.getString("base_text") || prev.getString("text");
+          if (merged && merged.textKey) {
+            base = notifyText(app, lang, merged);
+            if (merged.counted) n += 1;
+            // the waiting e-mail stays with the row (same time) and learns what the row is about now
+            const prevExtra = jsonVal(prev, "extra", {}) || {};
+            const mail = prevExtra.mail && typeof prevExtra.mail === "object"
+              ? { mail: Object.assign({ at: prevExtra.mail.at }, notifyMailSubject(merged)) } : {};
+            if (merged.extra) prev.set("extra", Object.assign({}, merged.extra, kind ? { kind: kind } : {}, mail));
+            else if (mail.mail) prev.set("extra", Object.assign({}, prevExtra, mail));
+          } else {
+            n += 1;
+          }
           prev.set("count", n);
           prev.set("base_text", base);
-          prev.set("text", base + " " + i18n.t(lang, "notify.coalesced", { n: n }));
+          prev.set("text", n > 1 ? base + " " + i18n.t(lang, "notify.coalesced", { n: n }) : base);
           app.save(prev);
           return; // e-mail za slitou dávku ne — první z okna už případně odešel
         }
       } catch (err) { /* žádný kandidát ke slití → normální cesta */ }
     }
+    if (onlyMerge) return;
 
     // 2) DENNÍ STROP PŘÍJEMCE: nad strop se místo dalších řádků udržuje JEDEN
     // přetokový souhrn s rostoucím počítadlem (typ 'overflow', dedup na den).
@@ -929,7 +1134,7 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
     if (mapId) rec.set("map", mapId);
     if (nodeId) rec.set("node_id", nodeId);
     if (eventId) rec.set("event_id", eventId);
-    if (extra && typeof extra === "object") rec.set("extra", extra); // {asistent: režim} → klient otevře asistenta v balíčku
+    if (hasExtra) rec.set("extra", rowExtra); // {asistent: režim} → klient otevře asistenta v balíčku; {kind} → sub-kind
     rec.set("text", text);
     rec.set("count", 1);
     rec.set("read", false);
@@ -957,17 +1162,15 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
     savedRec = rec;
   }
 
+  if (onlyMerge) return;
+  if (deferMail && savedRec) return; // the e-mail waits for the row's final state
   if (ch.email && app.settings().smtp.enabled) {
     // 3) DENNÍ E-MAILOVÝ STROP: e-mail je nejdražší kanál na důvěru.
     // ⚠️ Počítá se z kolekce `mail_budget`, NE z příznaku `emailed` na
     // notifikacích: ty si uživatel smí MAZAT, takže smazáním si počítadlo
     // vynuloval a posílal dál (reprodukováno 5. 8. 2026: strop 2 → 4 maily).
     // `mail_budget` je zamčená (všechna pravidla null), takže se k ní nedostane.
-    try {
-      const mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}",
-        { u: user.id, d: dayUtc });
-      if (!always && mb && (Number(mb.get("sent")) || 0) >= B.emailDailyCap) return;
-    } catch (err) { /* žádný záznam = dnes ještě nic neodešlo → posílat */ }
+    if (!always && notifyMailCapReached(app, user.id, dayUtc)) return;
     // E-mail-only příjemce (zvoneček vypnutý): dedup závoru nesla jen kolekce
     // notifications, takže mu termínový e-mail chodil znovu po každém restartu
     // cronu (nález S2-02, 27. 8. 2026). Závora = řádek mail_budget s
@@ -989,53 +1192,129 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
         try { app.logger().warn("notify: závora e-mailu se neuložila", "type", type, "error", zprava); } catch (e2) { /* log je bonus */ }
       }
     }
-    try {
-      // jednotný vzhled se systémovými maily (mailTemplate.js) — jinak by
-      // uživatel dostával dvě různě vypadající pošty z jedné aplikace
-      const { mailHtml, mailText, patickaRadky, predmetOrg, nazevOrganizace } = require(`${__hooks}/mailTemplate.js`);
-      const podklad = {
-        nadpis: i18n.t(lang, "mail.subjectPrefix").replace(/:\s*$/, ""),
-        odstavce: [text],
-        tlacitko: { text: i18n.t(lang, "mail.openButton"), url: app.settings().meta.appURL || "" },
-        tlacitkoNahrada: i18n.t(lang, "mail.linkFallback"),
-        paticka: patickaRadky(i18n.t, lang),
-        org: nazevOrganizace(app), // organizace v hlavičce (Richard 24. 10. 2026)
-      };
-      const message = new MailerMessage({
-        from: { address: app.settings().meta.senderAddress, name: app.settings().meta.senderName },
-        to: [{ address: email }],
-        // předmět začíná názvem organizace; bez ní zůstává „killBottleneck: " jako dřív
-        subject: predmetOrg(app, text.length > 150 ? text.slice(0, 149).trimEnd() + "…" : text, { bezOrg: i18n.t(lang, "mail.subjectPrefix") }), // the body carries the whole text (S7-07)
-        html: mailHtml(podklad),
-        text: mailText(podklad),
-      });
-      app.newMailClient().send(message);
-      // účet do zamčené evidence (viz strop výš) — tohle je zdroj pravdy
-      try {
-        let mb = null;
-        try { mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: user.id, d: dayUtc }); } catch (e2) { /* první dnes */ }
-        if (mb) {
-          mb.set("sent", (Number(mb.get("sent")) || 0) + 1);
-          app.save(mb);
-        } else {
-          const nove = new Record(app.findCollectionByNameOrId("mail_budget"));
-          nove.set("user", user.id); nove.set("day", dayUtc); nove.set("sent", 1);
-          app.save(nove);
-        }
-      } catch (e2) { /* účetnictví je pojistka, ne podmínka odeslání */ }
-      if (savedRec) {
-        savedRec.set("emailed", true);   // informativní příznak na řádku
-        app.save(savedRec);
-      } else {
-        // Uživatel s vypnutou in-app notifikací nemá řádek, na který by se dal
-        // příznak zapsat — ale strop se dnes počítá z `mail_budget` výš, takže
-        // to nevadí a NEZAKLÁDÁME kvůli tomu falešnou notifikaci (dřív tu byla
-        // a ukusovala z in-app stropu i lidem, co si in-app vypnuli).
-      }
-    } catch (err) {
-      // e-mail je bonus — in-app notifikace už je uložená
+    const sent = sendNotifyMail(app, user, lang, text,
+      { type: type, mapId: mapId, nodeId: nodeId, eventId: eventId, taskId: taskId, extra: rowExtra }, { params: params, lists: lists });
+    if (sent && savedRec) {
+      savedRec.set("emailed", true);   // informativní příznak na řádku
+      try { app.save(savedRec); } catch (err) { /* the flag is informative */ }
     }
+    // Uživatel s vypnutou in-app notifikací nemá řádek, na který by se dal
+    // příznak zapsat — ale strop se dnes počítá z `mail_budget` výš, takže
+    // to nevadí a NEZAKLÁDÁME kvůli tomu falešnou notifikaci (dřív tu byla
+    // a ukusovala z in-app stropu i lidem, co si in-app vypnuli).
   }
+}
+
+// what the e-mail of a notification is about — kept on a row whose e-mail waits (extra.mail),
+// so the heading and the button can be composed later exactly as they would be at once
+function notifyMailSubject(spec) {
+  const p = (spec && spec.params) || {};
+  const steps = (spec && spec.lists && spec.lists.steps && spec.lists.steps.items) || [];
+  const cut = (v) => String(v || "").slice(0, 200);
+  return { title: cut(p.title || (steps.length === 1 ? steps[0] : "")), project: cut(p.project) };
+}
+
+// the daily e-mail cap of one recipient (the locked `mail_budget` is the source of truth)
+function notifyMailCapReached(app, userId, dayUtc) {
+  try {
+    const mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: userId, d: dayUtc });
+    return (Number(mb.get("sent")) || 0) >= notifyBudget().emailDailyCap;
+  } catch (err) { return false; } // no record = nothing sent today yet
+}
+
+// One notification e-mail: the same look as the system e-mails, the button opens the thing the
+// text talks about. Counts the e-mail into the day's budget. Returns true when it was handed
+// to the mail server; a failure is swallowed — the row in the bell is the notification.
+function sendNotifyMail(app, user, lang, text, target, spec) {
+  const i18n = require(`${__hooks}/i18n.js`);
+  const dayUtc = new Date().toISOString().slice(0, 10);
+  try {
+    // jednotný vzhled se systémovými maily (mailTemplate.js) — jinak by
+    // uživatel dostával dvě různě vypadající pošty z jedné aplikace
+    const { mailHtml, mailText, patickaRadky, predmetOrg, nazevOrganizace } = require(`${__hooks}/mailTemplate.js`);
+    const labels = notifyMailLabels(lang, target, spec);
+    const podklad = {
+      nadpis: labels.heading,
+      odstavce: [text],
+      // the button opens the thing the e-mail talks about — the same place as the click in the bell
+      tlacitko: { text: labels.button, url: notifyTargetUrl(app, target) },
+      tlacitkoNahrada: i18n.t(lang, "mail.linkFallback"),
+      paticka: patickaRadky(i18n.t, lang),
+      org: nazevOrganizace(app), // organizace v hlavičce (Richard 24. 10. 2026)
+    };
+    const message = new MailerMessage({
+      from: { address: app.settings().meta.senderAddress, name: app.settings().meta.senderName },
+      to: [{ address: user.getString("email") }],
+      // předmět začíná názvem organizace; bez ní zůstává „killBottleneck: " jako dřív
+      subject: predmetOrg(app, text.length > 150 ? text.slice(0, 149).trimEnd() + "…" : text, { bezOrg: i18n.t(lang, "mail.subjectPrefix") }), // the body carries the whole text (S7-07)
+      html: mailHtml(podklad),
+      text: mailText(podklad),
+    });
+    app.newMailClient().send(message);
+  } catch (err) {
+    return false; // e-mail je bonus — in-app notifikace už je uložená
+  }
+  // účet do zamčené evidence (viz strop výš) — tohle je zdroj pravdy
+  try {
+    let mb = null;
+    try { mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: user.id, d: dayUtc }); } catch (e2) { /* první dnes */ }
+    if (mb) {
+      mb.set("sent", (Number(mb.get("sent")) || 0) + 1);
+      app.save(mb);
+    } else {
+      const nove = new Record(app.findCollectionByNameOrId("mail_budget"));
+      nove.set("user", user.id); nove.set("day", dayUtc); nove.set("sent", 1);
+      app.save(nove);
+    }
+  } catch (e2) { /* účetnictví je pojistka, ne podmínka odeslání */ }
+  return true;
+}
+
+// The e-mails that waited for the final state of their row (see `deferMail` in notify()).
+// Called by the minute cron `reminders` and the superuser route /run-notify-mails. A row whose
+// window is over is sent as it stands NOW — the text it ended with; a row that was taken back
+// no longer exists, so nothing goes out for it. Read or unread does not matter (the e-mail
+// used to leave at once, before anybody could read the row). The daily e-mail cap and the
+// person's current e-mail preferences hold at the moment of sending. The mark is removed
+// BEFORE the e-mail leaves: a crash in between loses one e-mail, never sends one twice.
+// opts.nowMs fakes "now" for the suites — honoured only with KB_TEST_CLOCK=1.
+const NOTIFY_MAIL_MAX_AGE_H = 48; // older waiting e-mails (a long outage, SMTP switched off) are dropped, not sent late
+function runDeferredNotifyMails(app, opts) {
+  if (pracovatSeNesmi()) return 0;
+  if (!app.settings().smtp.enabled) return 0;
+  const o = opts || {};
+  const nowMs = env("TEST_CLOCK") === "1" && Number(o.nowMs) > 0 ? Number(o.nowMs) : Date.now();
+  const i18n = require(`${__hooks}/i18n.js`);
+  let rows = [];
+  try {
+    rows = app.findRecordsByFilter("notifications", "emailed = false && extra ~ {:mark} && created >= {:since}", "created", 200, 0,
+      { mark: '"mail"', since: new Date(Date.now() - (NOTIFY_MAIL_MAX_AGE_H + 24) * 3600 * 1000).toISOString().replace("T", " ") }) || [];
+  } catch (err) {
+    try { app.logger().warn("runDeferredNotifyMails: waiting rows not loaded", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    return 0;
+  }
+  let sent = 0;
+  for (const row of rows) {
+    const extra = jsonVal(row, "extra", {}) || {};
+    const mail = extra.mail;
+    if (!mail || typeof mail !== "object" || !(Number(mail.at) <= nowMs)) continue;
+    const rest = Object.assign({}, extra);
+    delete rest.mail;
+    row.set("extra", Object.keys(rest).length ? rest : null);
+    try { app.save(row); } catch (err) { continue; } // not claimed → the next run tries again
+    if (nowMs - Number(mail.at) > NOTIFY_MAIL_MAX_AGE_H * 3600 * 1000) continue;
+    let user;
+    try { user = app.findRecordById("users", row.getString("user")); } catch (err) { continue; }
+    const type = row.getString("type");
+    if (!notifyChannels(user, type).email) continue;
+    if (!NOTIFY_ALWAYS.includes(type) && notifyMailCapReached(app, user.id, new Date().toISOString().slice(0, 10))) continue;
+    const target = { type: type, mapId: row.getString("map"), nodeId: row.getString("node_id"), eventId: row.getString("event_id"), taskId: row.getString("task"), extra: rest };
+    if (!sendNotifyMail(app, user, i18n.userLang(user), row.getString("text"), target, { params: { title: mail.title, project: mail.project } })) continue;
+    row.set("emailed", true);
+    try { app.save(row); } catch (err) { /* the flag is informative */ }
+    sent++;
+  }
+  return sent;
 }
 
 // „Čekající" uzly: uzel s data.waitForChildren je blokovaný, dokud nejsou hotové
@@ -2213,6 +2492,45 @@ function notifyOwnerChanges(app, origNodes, record, actorEmail) {
     if (n.type === "note" || !d.owner) continue;
     if ((prev[n.id] || "") !== d.owner) { changed[n.id] = true; any = true; }
   }
+  // Undo right after a deletion (Ctrl+Z): the restored steps are not "newly assigned". When the
+  // person has not read "deleted …" yet, that row goes away and nothing new comes — the pair
+  // deleted → restored within the coalescing window ends as no notification at all. A row that
+  // was already read stays in the history and the restored step is announced as an assignment.
+  try {
+    const existed = {};
+    for (const n of origNodes || []) if (n && n.id && n.type !== "note") existed[n.id] = true;
+    const back = {};
+    for (const n of nodes) {
+      const d = n.data || {};
+      if (n.type === "note" || !d.owner || existed[n.id] || !changed[n.id]) continue;
+      (back[d.owner] = back[d.owner] || {})[n.id] = true;
+    }
+    const byId = {};
+    for (const n of nodes) if (n && n.id) byId[n.id] = n;
+    for (const email of Object.keys(back)) {
+      const known = {}; // id → the due date and the brief the person knew before the deletion
+      retractPendingNotification(app, email, { type: "node_assigned", mapId: record.id, kind: "deleted", anyNode: true }, (extra) => {
+        const ids = Array.isArray(extra.nodes) ? extra.nodes : [];
+        if (!ids.length || !ids.every((id) => back[email][id])) return false;
+        for (const id of ids) {
+          delete changed[id];
+          if (extra.was && extra.was[id]) known[id] = extra.was[id];
+        }
+        return true;
+      });
+      // back under the same id, but not the same work: the person knew another due date or
+      // brief → told as a change of that step (not as a new assignment, not silently)
+      for (const id of Object.keys(known)) {
+        const d = byId[id].data || {};
+        if (d.status === "done") continue;
+        const st = { dl: String(known[id].dl || "") !== String(d.deadline || ""), from: String(known[id].dl || ""), brief: String(known[id].brief || "") !== briefMark(d), was: String(known[id].brief || "") };
+        if (st.dl || st.brief) notifyStepChanged(app, record, byId[id], st, { email: actorEmail, param: actorEmail });
+      }
+    }
+    any = Object.keys(changed).length > 0;
+  } catch (err) {
+    try { app.logger().warn("notifyOwnerChanges: restoring after a deletion failed", "map", record.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
   if (any) notifyAssignedFromNodes(app, record, actorEmail, changed);
   // Komu se práce ODEBRALA nebo PŘEDALA, ten se to musí dozvědět (nález P3-02,
   // změřeno: dřív +0 zpráv). Jen uzly, které dál existují — smazání uzlu je jiná
@@ -2224,6 +2542,8 @@ function notifyOwnerChanges(app, origNodes, record, actorEmail) {
       const d = n.data || {};
       const nowOwner = d.owner || "";
       if (nowOwner === prev[n.id]) continue;
+      // no longer theirs: a still unread "due date moved / brief edited" of that step is replaced by this row
+      retractPendingNotification(app, prev[n.id], { type: "node_assigned", mapId: record.id, nodeId: n.id, kind: "changed" });
       notify(app, {
         email: prev[n.id],
         actorEmail: actorEmail,
@@ -2994,7 +3314,8 @@ function reassignMemberSteps(app, email, target, actorEmail) {
         notify(app, {
           email: targetEmail, actorEmail: actorEmail || "", type: "org_notice", mapId: id,
           textKey: "notify.stepsReassigned",
-          params: { member: email, project: String(title || "").slice(0, 80), n: res.n },
+          params: { member: email, project: String(title || "").slice(0, 80) },
+          plurals: { tasks: { count: res.n, key: "openTasksPassed" } },
           // own key: without it the notice would melt into the handover notice of the same
           // project (same type, same project → "… and 1 more") and the steps would go unsaid
           dedupKey: "stepsre:" + id + ":" + em + ":" + target.id,
@@ -3556,6 +3877,12 @@ function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts)
     // jako pravidlo, ne jako jeho autor (viz executeRuleActions)
     logMapChanges(app, map.id, origNodes, finalNodes, actorEmail || "", origEdges, norm.edges, (opts && opts.via) || "");
   } catch (err) { /* historie je bonus, uložení mapy kvůli ní padnout nesmí */ }
+  // a changed / deleted / finished step → the solver or the assigner (the UI path calls it from the update hook)
+  try {
+    notifyWorkChanges(app, origNodes, map, actorEmail || "", { via: (opts && opts.via) || "" });
+  } catch (err) {
+    try { app.logger().warn("v1SaveMapData: work-change notifications failed", "map", map.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
   // žádosti o termín: nová žádost → zadavateli; vyřízená → žadateli.
   // Notifikace až PO úspěšném zápisu a nikdy nesmí shodit uložení.
   try {
@@ -3693,8 +4020,10 @@ function assignProjectNumber(app, record) {
   return n;
 }
 
-// Souhrnná notifikace node_assigned per přiřazená osoba (počet uzlů + nejbližší
-// termín) — sdílí goalmaps create hook a cron auto_templates.
+// Souhrnná notifikace node_assigned per přiřazená osoba — sdílí goalmaps create hook a cron
+// auto_templates. It names the work (the step's title; with more of them the first two and
+// "and N more") and carries the nearest due date; the click opens the step (the one with the
+// nearest due date when there are several).
 function notifyAssignedFromNodes(app, record, actorEmail, onlyIds) {
   try {
     const nodes = jsonVal(record, "nodes", []);
@@ -3703,8 +4032,8 @@ function notifyAssignedFromNodes(app, record, actorEmail, onlyIds) {
       const d = n.data || {};
       if (onlyIds && !onlyIds[n.id]) continue; // v1 add_nodes: jen nově přidané uzly
       if (n.type === "note" || !d.owner) continue;
-      const b = (byOwner[d.owner] = byOwner[d.owner] || { count: 0, nearest: null, nodeId: n.id });
-      b.count += 1;
+      const b = (byOwner[d.owner] = byOwner[d.owner] || { titles: [], nearest: null, nodeId: n.id });
+      b.titles.push(d.title || d.apexText || "");
       if (d.deadline && (!b.nearest || d.deadline < b.nearest)) {
         b.nearest = d.deadline;
         b.nodeId = n.id;
@@ -3719,13 +4048,256 @@ function notifyAssignedFromNodes(app, record, actorEmail, onlyIds) {
         type: "node_assigned",
         mapId: record.id,
         nodeId: b.nodeId,
-        textKey: b.nearest ? "notify.nodesAssignedNearest" : "notify.nodesAssigned",
-        params: { who: who, project: record.getString("title"), count: b.count, deadline: b.nearest || "" },
-        plurals: { goalWord: { count: b.count, key: "goal" } },
+        textKey: !b.nearest ? "notify.nodesAssigned" : (b.titles.length === 1 ? "notify.nodesAssignedNearest" : "notify.nodesAssignedNearestMany"),
+        params: { who: who, project: record.getString("title"), deadline: b.nearest || "" },
+        lists: { steps: { key: "step", items: b.titles } },
       });
     }
   } catch (err) {
     try { app.logger().warn("notifyAssignedFromNodes selhalo", "map", record.id, "error", String(err)); } catch (e2) { /* log je bonus */ }
+  }
+}
+
+// ---------- a change and the end of somebody's work (analysis 5, x11-1) ----------
+// Who would be told that the work is theirs is told as well when it changes or disappears —
+// under the same switch ("node_assigned"), no new type. Compares the stored graph before and
+// after one write, like notifyOwnerChanges; called from the two places every map write goes
+// through (the goalmaps update hook and v1SaveMapData).
+//   • the solver: somebody else moved the due date or rewrote the brief (title / description)
+//     of their open step, or deleted it;
+//   • the assigner: the assigned work is done.
+// A change the solver makes to their own step is not announced to them (notify() skips the actor).
+// Repeated edits inside the coalescing window keep ONE row that says the current state
+// ("from" stays the value the person last knew); an edit that puts everything back removes it.
+
+// a short stable fingerprint of the brief — the row keeps it to recognise "put back as it was"
+function briefMark(d) {
+  const v = String((d || {}).title || "") + "\u0000" + String((d || {}).description || "");
+  let h = 5381;
+  for (let i = 0; i < v.length; i++) h = ((h << 5) + h + v.charCodeAt(i)) | 0;
+  return String(h) + ":" + v.length;
+}
+
+// The project runs its own rule "step done → notify somebody" for this step. Then the default
+// notification stays silent — the people of that project decided who hears about finished work,
+// and nobody may get two rows for one tick. Deliberately broad: neither the rule's conditions nor
+// its addressee are evaluated (a rule that tells somebody else silences the default as well).
+// Returns a check for one node; the project's rules are read once, at the first question.
+function doneRuleCheck(app, map) {
+  let scopes = null; // node ids covered by such a rule; "" = every step of the project
+  const load = () => {
+    scopes = {};
+    if (rulesDisabled()) return;
+    let rules = [];
+    try {
+      rules = app.findRecordsByFilter("automation_rules", "map = {:m} && enabled = true", "created", 200, 0, { m: map.id });
+    } catch (err) { return; }
+    for (const r of rules) {
+      const trig = ruleJson(r, "trigger", {});
+      if (trig.type !== "node_status_changed") continue;
+      const want = String(trig.status || "");
+      if (want && want !== "done") continue;
+      if (ruleJson(r, "actions", []).some((a) => a && a.type === "notify")) scopes[r.getString("node_id")] = true;
+    }
+  };
+  return (node) => {
+    if (!scopes) load();
+    return !!(scopes[""] || scopes[node.id]);
+  };
+}
+
+// who acted, as the texts say it: a person (the address, turned into a name later) — or the rule
+// whose action made the write (opts.via = "rule:<id>"): then the rule is named, not its author
+function notifyActorOf(app, actorEmail, via) {
+  const m = /^rule:(.+)$/.exec(String(via || ""));
+  if (!m) return { email: actorEmail, param: actorEmail, rule: false };
+  let name = m[1];
+  try { name = app.findRecordById("automation_rules", m[1]).getString("name"); } catch (err) { /* not an id: the name itself */ }
+  name = String(name || "").replace(/\s+/g, " ").trim();
+  if (name.length > 60) name = name.slice(0, 59).trimEnd() + "…";
+  // a rule's step is nobody's own act: its author is told like everybody else (no actor to skip)
+  return { email: "", param: name ? { textKey: "notify.ruleActor", params: { rule: name } } : { textKey: "notify.ruleActorUnnamed" }, rule: true };
+}
+
+// does the person (still) see the project? Who lost the access is not told what goes on in it.
+function mapAudience(app, map) {
+  const known = {};
+  return (email) => {
+    const e = String(email || "");
+    if (!e) return false;
+    if (known[e] === undefined) {
+      try {
+        const u = app.findFirstRecordByFilter("users", "email = {:e}", { e: e });
+        known[e] = mapAccessLevel(app, map, u.id, e) !== "";
+      } catch (err) { known[e] = false; } // no such account: nobody to tell
+    }
+    return known[e];
+  };
+}
+
+// One row about ONE changed step of somebody else (due date and / or brief). `st` = what the
+// person does not know yet: { dl, from, brief, was }. Repeated edits inside the coalescing
+// window keep one row with the current state; back at what the person knew = the row goes away.
+function notifyStepChanged(app, record, node, st, actor) {
+  const d = node.data || {};
+  const project = record.getString("title");
+  const title = d.title || d.apexText || "";
+  const compose = (x) => (x.dl
+    ? {
+      textKey: !x.from ? "notify.stepDeadlineSet" : (!d.deadline ? "notify.stepDeadlineRemoved" : "notify.stepDeadlineMoved"),
+      params: { actor: actor.param, title: title, from: x.from || "", to: String(d.deadline || "") },
+      parts: { also: x.brief ? "notify.stepAlsoBrief" : "" },
+    }
+    : { textKey: "notify.stepBriefChanged", params: { actor: actor.param, title: title, project: project } });
+  notify(app, Object.assign({ type: "node_assigned", mapId: record.id, nodeId: node.id }, compose(st), {
+    email: d.owner, actorEmail: actor.email, kind: "changed", extra: st,
+    onMerge: (prev, ex) => {
+      const now = {
+        dl: !!ex.dl || st.dl, from: ex.dl ? String(ex.from || "") : st.from,
+        brief: !!ex.brief || st.brief, was: ex.brief ? String(ex.was || "") : st.was,
+      };
+      if (now.dl && String(d.deadline || "") === now.from) now.dl = false;
+      if (now.brief && briefMark(d) === now.was) now.brief = false;
+      if (!now.dl && !now.brief) return { drop: true };
+      return Object.assign(compose(now), { extra: now });
+    },
+  }));
+}
+
+// from how many changed steps of one solver in one write a single row replaces the rows per step
+const NOTIFY_BULK_FROM = 3;
+
+function notifyWorkChanges(app, origNodes, record, actorEmail, opts) {
+  if (!String(actorEmail || "")) return; // a system write (handover after a deleted account…) has its own notifications
+  const actor = notifyActorOf(app, String(actorEmail), (opts || {}).via);
+  const project = record.getString("title");
+  const sees = mapAudience(app, record);
+  const ruleCovers = doneRuleCheck(app, record);
+  const now = {};
+  for (const n of jsonVal(record, "nodes", [])) if (n && n.id) now[n.id] = n;
+  const titleOf = (d) => d.title || d.apexText || "";
+  const deleted = {}; // solver → [{ id, title, dl, brief }]
+  const changed = {}; // solver → [{ node, st }]
+  for (const o of origNodes || []) {
+    if (!o || !o.id || o.type === "note") continue;
+    const od = o.data || {};
+    const n = now[o.id];
+    if (!n || n.type === "note") {
+      // finished work is history — its deletion asks nothing of the solver
+      if (od.owner && od.owner !== actor.email && od.status !== "done") {
+        (deleted[od.owner] = deleted[od.owner] || []).push({ id: o.id, title: titleOf(od), dl: String(od.deadline || ""), brief: briefMark(od) });
+      }
+      continue;
+    }
+    const d = n.data || {};
+    const key = { type: "node_assigned", mapId: record.id, nodeId: n.id };
+
+    // ---- done → the assigner (who set the due date; without that stamp the project's owner) ----
+    const assigner = String(d.assignedBy || od.assignedBy || record.getString("owner_email") || "");
+    if (d.owner && assigner && assigner !== d.owner) {
+      if (od.status !== "done" && d.status === "done") {
+        if (sees(assigner) && !ruleCovers(n)) {
+          notify(app, Object.assign({}, key, {
+            email: assigner, actorEmail: actor.email, kind: "done",
+            textKey: "notify.stepDone", params: { actor: actor.param, title: titleOf(d), project: project },
+          }));
+        }
+      } else if (od.status === "done" && d.status !== "done") {
+        // ticked by mistake and reopened: the unread "done" would no longer be true
+        retractPendingNotification(app, assigner, Object.assign({}, key, { kind: "done" }));
+      }
+    }
+
+    // ---- somebody else's open work changed (the same solver before and after) ----
+    if (!d.owner || d.owner !== (od.owner || "") || d.owner === actor.email) continue;
+    if (od.status === "done" && d.status === "done") continue;
+    let dl = String(od.deadline || "") !== String(d.deadline || "");
+    // the solver asked for this very change: "your request has been resolved" already says it
+    if (dl && od.deadlineChangeWanted && od.deadlineChangeRequestedBy === d.owner) dl = false;
+    const brief = briefMark(od) !== briefMark(d);
+    if (!dl && !brief) continue;
+    (changed[d.owner] = changed[d.owner] || []).push({ node: n, st: { dl: dl, from: String(od.deadline || ""), brief: brief, was: briefMark(od) } });
+  }
+
+  for (const email of Object.keys(changed)) {
+    if (!sees(email)) continue;
+    const items = changed[email];
+    if (items.length < NOTIFY_BULK_FROM) {
+      for (const it of items) notifyStepChanged(app, record, it.node, it.st, actor);
+      continue;
+    }
+    // Many steps of one solver changed by one write (a shifted schedule, a rule): ONE row that
+    // leads to the project. The rows about single steps of that write's steps still unread
+    // from the window go away — the person must not have two rows about one step.
+    for (const it of items) retractPendingNotification(app, email, { type: "node_assigned", mapId: record.id, nodeId: it.node.id, kind: "changed" });
+    const compose = (ids, dl, brief) => ({
+      textKey: dl && brief ? "notify.stepsChanged" : (dl ? "notify.stepsDeadlineChanged" : "notify.stepsBriefChanged"),
+      params: { actor: actor.param, project: project },
+      lists: { steps: { key: "step", items: ids.map((id) => titleOf(now[id].data || {})) } },
+      extra: { nodes: ids, dl: dl, brief: brief },
+    });
+    const ids = items.map((it) => it.node.id);
+    const anyDl = items.some((it) => it.st.dl), anyBrief = items.some((it) => it.st.brief);
+    notify(app, Object.assign({}, compose(ids, anyDl, anyBrief), {
+      email: email, actorEmail: actor.email, type: "node_assigned", mapId: record.id, kind: "changed",
+      // a further bulk change inside the window: the same row, the steps of both together
+      onMerge: (prev, ex) => {
+        const both = {};
+        for (const id of (Array.isArray(ex.nodes) ? ex.nodes : []).concat(ids)) both[id] = true;
+        // in the project's own order, and only what is still that person's step
+        const all = Object.keys(now).filter((id) => both[id] && now[id].type !== "note" && ((now[id].data || {}).owner || "") === email);
+        return compose(all, !!ex.dl || anyDl, !!ex.brief || anyBrief);
+      },
+    }));
+  }
+
+  // one row per solver, however many of their steps went with the deleted subtree
+  for (const email of Object.keys(deleted)) {
+    if (!sees(email)) continue;
+    const items = deleted[email];
+    // `was` = the due date and the brief the person knew: a step that comes back under the same
+    // id but different is announced as changed (notifyOwnerChanges)
+    const was = {};
+    for (const x of items.slice(0, 50)) was[x.id] = { dl: x.dl, brief: x.brief };
+    const spec = {
+      textKey: "notify.stepsDeleted", params: { actor: actor.param, project: project },
+      lists: { steps: { key: "step", items: items.map((x) => x.title) } },
+      plurals: { deleted: { count: items.length, key: "deletedWord" } },
+    };
+    const extra = { nodes: items.map((x) => x.id), was: was };
+    notify(app, Object.assign({}, spec, {
+      email: email, actorEmail: actor.email, type: "node_assigned", mapId: record.id, nodeId: items[0].id,
+      kind: "deleted", extra: extra,
+      onMerge: () => Object.assign({}, spec, { extra: extra }),
+    }));
+  }
+}
+
+// Archiving a project takes its open steps out of everybody's work overview: each of those
+// people gets ONE row (not one per step). Restoring it within the coalescing window takes the
+// unread row back; a later restore is silent, the work simply returns.
+function notifyMapArchived(app, record, actorEmail, archived) {
+  const open = {};
+  for (const n of jsonVal(record, "nodes", [])) {
+    const d = (n && n.data) || {};
+    if (!n || n.type === "note" || !d.owner || d.status === "done") continue;
+    open[d.owner] = (open[d.owner] || 0) + 1;
+  }
+  const sees = mapAudience(app, record);
+  for (const email of Object.keys(open)) {
+    if (!archived) {
+      retractPendingNotification(app, email, { type: "node_assigned", mapId: record.id, kind: "archived" });
+      continue;
+    }
+    if (!sees(email)) continue; // who no longer sees the project is not told about its archiving
+    const spec = {
+      textKey: "notify.mapArchived", params: { actor: actorEmail || record.getString("owner_email"), project: record.getString("title") },
+      plurals: { tasks: { count: open[email], key: "openTasksGone" } },
+    };
+    notify(app, Object.assign({}, spec, {
+      email: email, actorEmail: actorEmail, type: "node_assigned", mapId: record.id, kind: "archived",
+      onMerge: () => spec,
+    }));
   }
 }
 
@@ -6954,7 +7526,8 @@ function runDeadlineNotices(app, opts) {
           nodeId: b.nodeId,
           textKey: keys[bucket],
           params: { count: b.count, deadline: b.nearest },
-          plurals: { itemWord: { count: b.count, key: "item" } },
+          plurals: { itemWord: { count: b.count, key: "task" } },
+          extra: { items: b.count }, // the click: one item → the item, several → where they all are
           dedupKey: dedupPrefix + bucket + ":" + email + ":" + today,
         });
         if (countNotifications(app, email) > before) sent++;
@@ -7311,12 +7884,21 @@ function runEmailDigests(app, opts) {
       // stejná šablona jako u ostatních mailů (mailTemplate.js)
       const { mailHtml, mailText, patickaRadky, predmetOrg, nazevOrganizace } = require(`${__hooks}/mailTemplate.js`);
       const odstavce = [t(L, "digest.emailIntro", { n: rowsAktualni.length, itemWord: plural(L, rowsAktualni.length, "notification") })];
-      for (const r of rowsAktualni.slice(0, MAX_LINES)) odstavce.push("• " + r.getString("text"));
+      // every line links to the thing it talks about — the same place as the click in the bell
+      const base = String(app.settings().meta.appURL || "").replace(/\/+$/, "");
+      for (const r of rowsAktualni.slice(0, MAX_LINES)) {
+        const url = notifyTargetUrl(app, {
+          type: r.getString("type"), mapId: r.getString("map"), nodeId: r.getString("node_id"),
+          eventId: r.getString("event_id"), taskId: r.getString("task"), extra: jsonVal(r, "extra", {}) || {},
+        });
+        odstavce.push(url ? { text: "• " + r.getString("text"), url: url, urlText: t(L, "mail.openItem") } : "• " + r.getString("text"));
+      }
       if (rowsAktualni.length > MAX_LINES) odstavce.push(t(L, "digest.emailMore", { n: rowsAktualni.length - MAX_LINES, itemWord: plural(L, rowsAktualni.length - MAX_LINES, "notification") }));
       const podklad = {
         nadpis: t(L, "digest.emailSubject"),
         odstavce: odstavce,
-        tlacitko: { text: t(L, "mail.openButton"), url: app.settings().meta.appURL || "" },
+        // the button opens the list of those notifications, not the home page
+        tlacitko: { text: t(L, "mail.openButton"), url: base ? base + "/notifications" : "" },
         tlacitkoNahrada: t(L, "mail.linkFallback"),
         paticka: patickaRadky(t, L),
         org: nazevOrganizace(app), // organizace v hlavičce (Richard 24. 10. 2026)
@@ -9487,6 +10069,7 @@ function zrusApiKlice(app, userId) {
 }
 
 module.exports = { isRealDay, badDayError, ASSIST_MODES,
+  notifyWorkChanges, notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
   zrusApiKlice,
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,

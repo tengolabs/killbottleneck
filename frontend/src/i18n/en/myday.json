@@ -12,7 +12,6 @@
   "panel": {
     "title": "My day",
     "nameDay": "name day of",
-    "untitled": "Untitled",
     "summaryFailed": "Couldn't generate the encouragement",
     "thinking": "Thinking…",
     "noSummaryYet": "Your morning encouragement is generated automatically — or click ⟳.",

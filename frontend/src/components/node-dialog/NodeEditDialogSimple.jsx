@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CalendarClock, User } from 'lucide-react';
-import DatePicker from '@/components/DatePicker';
+import DatePicker, { formatDay } from '@/components/DatePicker';
 import CommentThread from '@/components/shared/CommentThread';
 import NodeTaskComments from '@/components/shared/NodeTaskComments';
 import { STATUSES as statuses } from '@/lib/statusMeta';
@@ -22,6 +22,9 @@ import { useNodeEditState } from './useNodeEditState';
 import FilesSection from './sections/FilesSection';
 import FormatovanyPopis from '@/components/shared/FormatovanyPopis';
 import OdkazyVPopisu from '@/components/shared/OdkazyVPopisu';
+import { notifyFailure } from '@/lib/notifyFailure';
+import { labelForEmail } from '@/lib/memberLabel';
+import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
 
 // ZJEDNODUŠENÉ okno uzlu pro SPOLUPRACOVNÍKA (sdílení „work") a ČTENÁŘE
 // s vlastní prací — Richard 14. 8. 2026: běžný uživatel nemá dostat přeplněný
@@ -30,7 +33,11 @@ import OdkazyVPopisu from '@/components/shared/OdkazyVPopisu';
 // řešitel úkolu na uzlu), požádá o změnu termínu a komentuje. Přílohy jen
 // VIDÍ (FilesSection readOnly — nahrání by u automatizovaného kroku krok
 // spustilo, Richard 20. 8.). Mapu tenhle dialog NEUKLÁDÁ — žádné onSave.
-export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, onWorkStatusSaved, canRequestDeadline, onDeadlineRequestChanged }) {
+// statusDenied = why I may not change the status of THIS step (somebody else's work, locked
+// instance): the buttons stay, greyed, with the reason. limitedNote = one line under the title
+// saying why the window is the short one (used when it is opened from Tasks).
+// members = the directory (GET /members) — the assignee is shown by NAME, like in the full window.
+export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, onWorkStatusSaved, canRequestDeadline, onDeadlineRequestChanged, statusDenied = '', limitedNote = '', members = [] }) {
   const { t } = useTranslation('editor');
   const { toast } = useToast();
   const { user } = useAuth();
@@ -38,6 +45,8 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
   const s = useNodeEditState({ node, mapId, onSave: () => {}, mapAccess, onDeadlineRequestChanged });
   const [savingStatus, setSavingStatus] = useState(false);
   const d = node?.data || {};
+  // the day as the full window's date field shows it (the same function), never the stored YYYY-MM-DD
+  const dayLabel = formatDay;
 
   const changeStatus = async (next) => {
     if (savingStatus || next === s.status) return;
@@ -49,9 +58,9 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
     } catch (err) {
       // kdo smí co, rozhoduje server (garant NEBO řešitel úkolu na uzlu)
       if (err?.status === 403) {
-        toast({ title: t('node.workOwnOnly'), description: t('node.workOwnOnlyHint'), variant: 'destructive' });
+        toast({ title: t('common:permissions.othersWork'), variant: 'destructive' });
       } else {
-        toast({ title: t('common:misc.statusChangeFailed'), description: err?.message, variant: 'destructive' });
+        notifyFailure(t('common:misc.statusChangeFailed'), err);
       }
     }
     setSavingStatus(false);
@@ -67,6 +76,7 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2 flex-1 min-h-0 overflow-y-auto pr-1">
+          {limitedNote && <p className="text-xs text-muted-foreground" data-testid="node-limited-note">{limitedNote}</p>}
           {s.description && (
             <FormatovanyPopis text={s.description} className="text-sm text-muted-foreground" />
           )}
@@ -80,8 +90,11 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
                 <button
                   key={st.value}
                   disabled={savingStatus}
-                  onClick={() => changeStatus(st.value)}
-                  className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border-2 text-sm font-medium transition-all ${
+                  aria-disabled={statusDenied ? 'true' : undefined}
+                  data-denied={statusDenied ? 'status' : undefined}
+                  title={statusDenied ? deniedTitle(t('tasks:taskDialog.labelStatus'), statusDenied) : undefined}
+                  onClick={() => (statusDenied ? toast({ title: statusDenied }) : changeStatus(st.value))}
+                  className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border-2 text-sm font-medium transition-all ${statusDenied ? `${DENIED_CLASS} ` : ''}${
                     s.status === st.value
                       ? st.activeClass
                       : 'border-border hover:border-muted-foreground/30'
@@ -96,12 +109,12 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
             {d.deadline && (
               <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <CalendarClock className="w-3.5 h-3.5" /> {d.deadline}
+                <CalendarClock className="w-3.5 h-3.5" /> <span data-testid="node-simple-deadline">{dayLabel(d.deadline)}</span>
               </span>
             )}
             {d.owner && (
               <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <User className="w-3.5 h-3.5" /> {d.owner}
+                <User className="w-3.5 h-3.5" /> <span data-testid="node-simple-owner">{labelForEmail(members, d.owner)}</span>
               </span>
             )}
           </div>
@@ -131,7 +144,7 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
           {canRequestDeadline && s.dlWanted && s.dlBy === user?.email && (
             <p className="text-xs text-muted-foreground flex items-center gap-2">
               <CalendarClock className="w-3.5 h-3.5 shrink-0" />
-              {t('nodeDialog.dlRequestMine', { date: s.dlWanted })}
+              {t('nodeDialog.dlRequestMine', { date: dayLabel(s.dlWanted) })}
               <button type="button" className="underline hover:text-foreground" disabled={s.dlReqBusy}
                 onClick={() => s.dlAction({ action: 'cancel' }, { wanted: '', note: '', by: '' }, 'nodeDialog.dlRequestCanceled')}>
                 {t('nodeDialog.dlRequestCancel')}

@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { Timer, Square, Play, X as XIcon, Trash2 } from 'lucide-react';
 import FixEndDialog from '@/components/time/FixEndDialog';
 import { isAutoStopped, noteForDisplay } from '@/lib/timeFix';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const NONE = '__none__';
 const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
@@ -72,7 +73,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
     try {
       await start();
     } catch (e) {
-      toast({ title: t('timeLog.startFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('timeLog.startFailed'), e);
     } finally {
       setBusy(false);
     }
@@ -92,7 +93,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
         description: t(unassigned && rec?.note ? 'timeLog.recordedDescInbox' : 'timeLog.recordedDesc', { minutes: rec?.duration_min ?? 0 }),
       });
     } catch (e) {
-      toast({ title: t('timeLog.stopFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('timeLog.stopFailed'), e);
     } finally {
       setBusy(false);
     }
@@ -103,7 +104,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
       const rec = await base44.entities.TimeEntry.update(id, patch);
       setEntries((prev) => prev.map((e) => (e.id === id ? rec : e)));
     } catch (e) {
-      toast({ title: t('common:misc.saveFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('common:misc.saveFailed'), e);
     }
   };
 
@@ -116,7 +117,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
       await base44.entities.TimeEntry.delete(entry.id);
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
     } catch (e) {
-      toast({ title: t('tasksPage.deleteFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.deleteFailed'), e);
     }
   };
 

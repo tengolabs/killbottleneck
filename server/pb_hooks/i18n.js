@@ -64,6 +64,18 @@ function plural(lang, n, key) {
   return forms[2];
 }
 
+// A calendar day in the reader's language: cs "4. 12. 2026", en "4 Dec 2026" — the month by name,
+// "10/11/2026" reads as October in the US and November in Europe (S7-08). The one server-side shape
+// for notification texts, their e-mails and the morning summary e-mail. Anything that is not
+// YYYY-MM-DD comes back unchanged.
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function fmtDay(lang, ymd) {
+  const m = String(ymd == null ? "" : ymd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(ymd == null ? "" : ymd);
+  const d = Number(m[3]), mo = Number(m[2]);
+  return lang === "en" ? `${d} ${MONTHS_EN[mo - 1] || mo} ${m[1]}` : `${d}. ${mo}. ${m[1]}`;
+}
+
 const PLURALS = {
   // ⚠️ Bez plurálu vznikalo „dalších 1 notifikací" — a n=1 je u přetoku
   // NEJČASTĚJŠÍ případ (nález kontroly 5. 8. 2026).
@@ -72,10 +84,26 @@ const PLURALS = {
     en: ["notification", "notifications"],
   },
   goal: { cs: ["cíl", "cíle", "cílů"], en: ["goal", "goals"] },
+  // "… and 3 more" after the first two names of a list (assigned / deleted steps, comment authors)
+  more: { cs: ["další", "další", "dalších"], en: ["more", "more"] },
   // termínové souhrny: všechny tři hlášky začínají „Máte …" → tvar je AKUZATIV
   // (Máte 1 položku / 3 položky / 5 položek). Nemíchat s nominativem („končí…").
   item: { cs: ["položku", "položky", "položek"], en: ["item", "items"] },
+  // the unit of work in notifications is a "task" (decision 26 Nov 2026); accusative = nominative in Czech
+  task: { cs: ["úkol", "úkoly", "úkolů"], en: ["task", "tasks"] },
   request: { cs: ["požadavek", "požadavky", "požadavků"], en: ["request", "requests"] },
+  // Whole phrases that change with the number ({n} = the number; one item needs none). Czech
+  // 1 / 2–4 / 5+: "Váš otevřený úkol … zmizel" / "Vaše 3 … zmizely" / "Vašich 5 … zmizelo".
+  openTasksGone: {
+    cs: ["Váš otevřený úkol v něm zmizel", "Vaše {n} otevřené úkoly v něm zmizely", "Vašich {n} otevřených úkolů v něm zmizelo"],
+    en: ["Your open task in it has left", "Your {n} open tasks in it have left"],
+  },
+  openTasksPassed: {
+    cs: ["přešel jeho otevřený úkol", "přešly jeho {n} otevřené úkoly", "přešlo jeho {n} otevřených úkolů"],
+    en: ["Their open task", "Their {n} open tasks"],
+  },
+  // the participle follows the number of deleted tasks, never the gender of the person
+  deletedWord: { cs: ["smazán", "smazány", "smazány"], en: ["deleted", "deleted"] },
   minute: { cs: ["minuty", "minut", "minut"], en: ["minute", "minutes"] },
 };
 
@@ -106,6 +134,15 @@ const STRINGS = {
     en: "Your sign-in address:",
   },
   "mail.openButton": { cs: "Otevřít killBottleneck", en: "Open killBottleneck" },
+  // the short link after one line of the daily digest
+  "mail.openItem": { cs: "Otevřít", en: "Open" },
+  // the button and the heading of a notification e-mail name the thing it opens ({name} comes quoted)
+  "mail.openTask": { cs: "Otevřít úkol", en: "Open task" },
+  "mail.openEvent": { cs: "Otevřít schůzku", en: "Open meeting" },
+  "mail.openProject": { cs: "Otevřít projekt", en: "Open project" },
+  "mail.headTask": { cs: "Úkol {name}", en: "Task {name}" },
+  "mail.headEvent": { cs: "Schůzka {name}", en: "Meeting {name}" },
+  "mail.headProject": { cs: "Projekt {name}", en: "Project {name}" },
   "mail.linkFallback": {
     cs: "Nefunguje tlačítko? Zkopírujte si tento odkaz do prohlížeče:",
     en: "Button not working? Copy this link into your browser:",
@@ -371,23 +408,23 @@ const STRINGS = {
 
   // ── notifikace (skládá server dle jazyka příjemce) ───────────────
   "notify.nodeUnblocked": {
-    cs: "Všechny podřízené cíle uzlu „{title}\" v projektu „{project}\" jsou hotové — můžete začít",
-    en: "All sub-goals of node \"{title}\" in project \"{project}\" are done — you can start",
+    cs: "Všechny podúkoly úkolu „{title}“ v projektu „{project}“ jsou hotové — můžete začít",
+    en: "All subtasks of the task \"{title}\" in project \"{project}\" are done — you can start",
   },
   // pobídka asistenta z pravidla (akce offer_assistant): klik na notifikaci otevře asistenta v balíčku
-  "notify.ruleAssist.porada": { cs: "Pravidlo „{rule}\": uděláme ranní poradu? — {title}", en: "Rule \"{rule}\": shall we do the morning briefing? — {title}" },
-  "notify.ruleAssist.nocni": { cs: "Pravidlo „{rule}\": uděláme noční plánování? — {title}", en: "Rule \"{rule}\": shall we do the evening planning? — {title}" },
-  "notify.ruleAssist.rozbor": { cs: "Pravidlo „{rule}\": rozebereme s asistentem „{title}\"?", en: "Rule \"{rule}\": shall we review \"{title}\" with the assistant?" },
-  "notify.ruleAssist.trideni": { cs: "Pravidlo „{rule}\": roztřídíme poznámky? — {title}", en: "Rule \"{rule}\": shall we sort the notes? — {title}" },
-  "notify.ruleAssist.po_schuzce": { cs: "Pravidlo „{rule}\": zapíšeme, jak dopadlo „{title}\"? (Po schůzce)", en: "Rule \"{rule}\": shall we write up how \"{title}\" went? (After the meeting)" },
-  "notify.ruleAssist.revize": { cs: "Pravidlo „{rule}\": uděláme týdenní revizi? — {project}", en: "Rule \"{rule}\": shall we do the weekly review? — {project}" },
-  "notify.ruleAssist.priprava": { cs: "Pravidlo „{rule}\": připravíme se na „{title}\"?", en: "Rule \"{rule}\": shall we prepare for \"{title}\"?" },
+  "notify.ruleAssist.porada": { cs: "Pravidlo „{rule}“: uděláme ranní poradu? — {title}", en: "Rule \"{rule}\": shall we do the morning briefing? — {title}" },
+  "notify.ruleAssist.nocni": { cs: "Pravidlo „{rule}“: uděláme noční plánování? — {title}", en: "Rule \"{rule}\": shall we do the evening planning? — {title}" },
+  "notify.ruleAssist.rozbor": { cs: "Pravidlo „{rule}“: rozebereme s asistentem „{title}“?", en: "Rule \"{rule}\": shall we review \"{title}\" with the assistant?" },
+  "notify.ruleAssist.trideni": { cs: "Pravidlo „{rule}“: roztřídíme poznámky? — {title}", en: "Rule \"{rule}\": shall we sort the notes? — {title}" },
+  "notify.ruleAssist.po_schuzce": { cs: "Pravidlo „{rule}“: zapíšeme, jak dopadlo „{title}“? (Po schůzce)", en: "Rule \"{rule}\": shall we write up how \"{title}\" went? (After the meeting)" },
+  "notify.ruleAssist.revize": { cs: "Pravidlo „{rule}“: uděláme týdenní revizi? — {project}", en: "Rule \"{rule}\": shall we do the weekly review? — {project}" },
+  "notify.ruleAssist.priprava": { cs: "Pravidlo „{rule}“: připravíme se na „{title}“?", en: "Rule \"{rule}\": shall we prepare for \"{title}\"?" },
   "notify.ruleNotice": {
-    cs: "Pravidlo „{rule}\": {message} — {title}",
+    cs: "Pravidlo „{rule}“: {message} — {title}",
     en: "Rule \"{rule}\": {message} — {title}",
   },
   "notify.ruleBroken": {
-    cs: "Pravidlo „{rule}\" v projektu „{project}\" selhalo: {reason}. Opravte ho, nebo ho vypněte.",
+    cs: "Pravidlo „{rule}“ v projektu „{project}“ selhalo: {reason}. Opravte ho, nebo ho vypněte.",
     en: "Rule \"{rule}\" in project \"{project}\" failed: {reason}. Fix it or disable it.",
   },
   "notify.orgManagerGranted": {
@@ -399,35 +436,89 @@ const STRINGS = {
     en: "Member {member} was removed — these positions are now vacant: {positions}. Appoint new holders in Organization settings.",
   },
   "notify.taskAssigned": {
-    cs: "{actor} vám přiřadil úkol „{title}\"",
+    cs: "{actor} vám přiřazuje úkol „{title}“",
     en: "{actor} assigned you the task \"{title}\"",
   },
   "notify.taskComment": {
-    cs: "{actor} komentoval úkol „{title}\"",
+    cs: "{actor} komentuje úkol „{title}“",
     en: "{actor} commented on the task \"{title}\"",
   },
+  // {steps} = the step's title, or the first two titles and "and N more" (helpers.js stepList)
   "notify.nodesAssigned": {
-    cs: "{who} vám v projektu „{project}\" přiřadil {count} {goalWord}",
-    en: "{who} assigned you {count} {goalWord} in project \"{project}\"",
+    cs: "{who} vám přiřazuje {steps} v projektu „{project}“",
+    en: "{who} assigned you {steps} in project \"{project}\"",
   },
   "notify.nodesAssignedNearest": {
-    cs: "{who} vám v projektu „{project}\" přiřadil {count} {goalWord}, nejbližší termín {deadline}",
-    en: "{who} assigned you {count} {goalWord} in project \"{project}\", nearest due date {deadline}",
+    cs: "{who} vám přiřazuje {steps} v projektu „{project}“, termín {deadline}",
+    en: "{who} assigned you {steps} in project \"{project}\", due {deadline}",
+  },
+  "notify.nodesAssignedNearestMany": {
+    cs: "{who} vám přiřazuje {steps} v projektu „{project}“, nejbližší termín {deadline}",
+    en: "{who} assigned you {steps} in project \"{project}\", nearest due date {deadline}",
+  },
+  "notify.stepOne": { cs: "úkol „{a}“", en: "the task \"{a}\"" },
+  "notify.stepTwo": { cs: "úkoly „{a}“ a „{b}“", en: "the tasks \"{a}\" and \"{b}\"" },
+  "notify.stepMany": { cs: "úkoly „{a}“, „{b}“ a {n} {moreWord}", en: "the tasks \"{a}\", \"{b}\" and {n} {moreWord}" },
+  // ── a change or the end of work somebody else has (same switch as the assignment) ──
+  "notify.stepDeadlineSet": {
+    cs: "{actor}: termín úkolu „{title}“ nastaven na {to}{also}",
+    en: "{actor} set the due date of the task \"{title}\" to {to}{also}",
+  },
+  "notify.stepDeadlineMoved": {
+    cs: "{actor}: termín úkolu „{title}“ posunut z {from} na {to}{also}",
+    en: "{actor} moved the due date of the task \"{title}\" from {from} to {to}{also}",
+  },
+  "notify.stepDeadlineRemoved": {
+    cs: "{actor}: termín úkolu „{title}“ zrušen (byl {from}){also}",
+    en: "{actor} removed the due date of the task \"{title}\" (it was {from}){also}",
+  },
+  "notify.stepAlsoBrief": { cs: ", upraveno i zadání", en: " and edited its brief" },
+  "notify.stepBriefChanged": {
+    cs: "{actor}: zadání úkolu „{title}“ v projektu „{project}“ upraveno",
+    en: "{actor} edited the brief of the task \"{title}\" in project \"{project}\"",
+  },
+  // one row for three or more steps of one person changed by a single write ({steps} is always plural)
+  "notify.stepsDeadlineChanged": {
+    cs: "{actor}: {steps} v projektu „{project}“ mají změněný termín",
+    en: "{actor} changed the due dates of {steps} in project \"{project}\"",
+  },
+  "notify.stepsBriefChanged": {
+    cs: "{actor}: {steps} v projektu „{project}“ mají upravené zadání",
+    en: "{actor} edited the briefs of {steps} in project \"{project}\"",
+  },
+  "notify.stepsChanged": {
+    cs: "{actor}: {steps} v projektu „{project}“ mají změněný termín nebo zadání",
+    en: "{actor} changed the due dates or the briefs of {steps} in project \"{project}\"",
+  },
+  // {actor} of the texts above when the write was made by a rule's action, not by a person
+  "notify.ruleActor": { cs: "Pravidlo „{rule}“", en: "Rule \"{rule}\"" },
+  "notify.ruleActorUnnamed": { cs: "Pravidlo", en: "A rule" },
+  "notify.stepsDeleted": {
+    cs: "{actor}: {steps} v projektu „{project}“ {deleted}",
+    en: "{actor} {deleted} {steps} in project \"{project}\"",
+  },
+  "notify.stepDone": {
+    cs: "{actor}: úkol „{title}“ v projektu „{project}“ je hotový",
+    en: "{actor} completed the task \"{title}\" in project \"{project}\"",
+  },
+  "notify.mapArchived": {
+    cs: "{actor}: projekt „{project}“ archivován. {tasks} z přehledu práce.",
+    en: "{actor} archived the project \"{project}\". {tasks} your work overview.",
   },
   "notify.mapCreated": {
-    cs: "Ze šablony „{template}\" vznikl nový projekt „{project}\"",
+    cs: "Ze šablony „{template}“ vznikl nový projekt „{project}“",
     en: "Template \"{template}\" created a new project \"{project}\"",
   },
   "notify.passwordResetByAdmin": {
-    cs: "{admin} vám obnovil heslo — nové jste dostali od něj, po přihlášení si ho změňte",
+    cs: "{admin}: vaše heslo bylo obnoveno. Nové vám předá osobně — po přihlášení si ho změňte",
     en: "{admin} reset your password — they will pass you the new one; change it after signing in",
   },
   "notify.userJoined": {
-    cs: "{user} přijal pozvánku a poprvé se přihlásil — je uvnitř",
+    cs: "{user}: pozvánka přijata, první přihlášení proběhlo",
     en: "{user} accepted the invitation and signed in for the first time — they are in",
   },
   "notify.timerAutostop": {
-    cs: "Stopky „{label}\" běžely přes 12 hodin — automaticky zastaveno, upravte záznam podle skutečnosti",
+    cs: "Stopky „{label}“ běžely přes 12 hodin — automaticky zastaveno, upravte záznam podle skutečnosti",
     en: "Timer \"{label}\" ran for over 12 hours — stopped automatically, adjust the entry to reality",
   },
   "timer.ideaMeasured": {
@@ -439,74 +530,92 @@ const STRINGS = {
     en: "time tracking",
   },
   "notify.nodeComment": {
-    cs: "{actor} komentoval cíl „{title}\" v projektu „{project}\"",
-    en: "{actor} commented on the goal \"{title}\" in project \"{project}\"",
+    cs: "{actor} komentuje úkol „{title}“ v projektu „{project}“",
+    en: "{actor} commented on the task \"{title}\" in project \"{project}\"",
   },
+  // a coalesced row written by more than one person names them all (helpers.js nameList)
+  "notify.nodeCommentMany": {
+    cs: "{actors} komentují úkol „{title}“ v projektu „{project}“",
+    en: "{actors} commented on the task \"{title}\" in project \"{project}\"",
+  },
+  "notify.namesTwo": { cs: "{a} a {b}", en: "{a} and {b}" },
+  "notify.namesMany": { cs: "{a}, {b} a {n} {moreWord}", en: "{a}, {b} and {n} {moreWord}" },
+  "notify.mapShareReduced": {
+    cs: "{actor}: váš přístup k projektu „{project}“ změněn na „{level}“",
+    en: "{actor} changed your access to the project \"{project}\" to \"{level}\"",
+  },
+  "notify.mapUnshared": {
+    cs: "{actor}: váš přístup k projektu „{project}“ odebrán",
+    en: "{actor} removed your access to the project \"{project}\"",
+  },
+  // the same words as the sharing dialog (frontend editor.json permRead / permWork)
+  "notify.levelRead": { cs: "Číst", en: "View" },
+  "notify.levelWork": { cs: "Spolupracovat", en: "Collaborate" },
   "notify.mapShared": {
-    cs: "{actor} vám nasdílel projekt „{project}\"",
+    cs: "{actor} s vámi sdílí projekt „{project}“",
     en: "{actor} shared the project \"{project}\" with you",
   },
   // žádost správci: člen sdílel projekt s adresou bez účtu na zavřené instanci
   "notify.mapTransferred": {
-    cs: "{actor} převedl váš projekt „{project}\" na nového vlastníka ({owner}). Zůstáváte spolusprávcem.",
+    cs: "{actor}: váš projekt „{project}“ převeden na nového vlastníka ({owner}). Zůstáváte spolusprávcem.",
     en: "{actor} transferred your project \"{project}\" to a new owner ({owner}). You stay a co-admin.",
   },
   // deleting a member hands their shared projects over (decision 11 Nov 2026)
   "notify.mapHandedOver": {
-    cs: "Účet {member} byl smazán. Projekt „{project}\" přešel na vás — jste jeho novým vlastníkem.",
+    cs: "Účet {member} byl smazán. Projekt „{project}“ přešel na vás — jste jeho novým vlastníkem.",
     en: "The account {member} was deleted. The project \"{project}\" passed to you — you are its new owner.",
   },
   // deleting a member: their open steps passed to the member the administrator chose
   "notify.stepsReassigned": {
-    cs: "Účet {member} byl smazán. V projektu „{project}\" na vás přešly jeho otevřené kroky (počet: {n}).",
-    en: "The account {member} was deleted. Their open steps in the project \"{project}\" passed to you (number: {n}).",
+    cs: "Účet {member} byl smazán. V projektu „{project}“ na vás {tasks}.",
+    en: "The account {member} was deleted. {tasks} in the project \"{project}\" passed to you.",
   },
   "notify.inviteRequest": {
-    cs: "{actor} sdílí projekt „{project}\" s {email} — ten zatím nemá účet. Pozvěte ho do organizace.",
+    cs: "{actor} sdílí projekt „{project}“ s adresou {email}, která zatím nemá účet. Pozvěte ji do organizace.",
     en: "{actor} shared the project \"{project}\" with {email}, who has no account yet. Invite them to the organization.",
   },
   "notify.mapShareUpgraded": {
-    cs: "{actor} vám rozšířil přístup k projektu „{project}\"",
+    cs: "{actor}: váš přístup k projektu „{project}“ rozšířen",
     en: "{actor} expanded your access to the project \"{project}\"",
   },
   // práce odebrána / předána — tichý přesun působil jako trest (P3-02)
   "notify.nodeUnassigned": {
-    cs: "{actor} vám odebral cíl „{title}\" v projektu „{project}\"",
-    en: "{actor} took the goal \"{title}\" in project \"{project}\" off your plate",
+    cs: "{actor}: úkol „{title}“ v projektu „{project}“ už nemáte na starosti",
+    en: "{actor} took the task \"{title}\" in project \"{project}\" off your plate",
   },
   "notify.nodeReassigned": {
-    cs: "{actor} předal cíl „{title}\" v projektu „{project}\" jinému řešiteli",
-    en: "{actor} handed the goal \"{title}\" in project \"{project}\" to someone else",
+    cs: "{actor}: úkol „{title}“ v projektu „{project}“ předán jinému řešiteli",
+    en: "{actor} handed the task \"{title}\" in project \"{project}\" to someone else",
   },
 
   // ── požadavky na automatizaci (chodí správcům AI agentů) ──
   "notify.automationWantedOne": {
-    cs: "{actor} by uvítal automatizaci u cíle „{title}\" v projektu „{project}\"",
-    en: "{actor} would like an automation on the goal \"{title}\" in project \"{project}\"",
+    cs: "{actor} žádá o automatizaci úkolu „{title}“ v projektu „{project}“",
+    en: "{actor} would like an automation on the task \"{title}\" in project \"{project}\"",
   },
   "notify.automationWanted": {
-    cs: "{actor} zadal {count} {requestWord} na automatizaci v projektu „{project}\"",
+    cs: "{actor} má {count} {requestWord} na automatizaci v projektu „{project}“",
     en: "{actor} raised {count} automation {requestWord} in project \"{project}\"",
   },
   // uzavření smyčky — zpátky tomu, kdo o automatizaci požádal
   "notify.automationReady": {
-    cs: "U cíle „{title}\" v projektu „{project}\" už běží automatizace „{automation}\"",
-    en: "The goal \"{title}\" in project \"{project}\" is now handled by the automation \"{automation}\"",
+    cs: "U úkolu „{title}“ v projektu „{project}“ už běží automatizace „{automation}“",
+    en: "The task \"{title}\" in project \"{project}\" is now handled by the automation \"{automation}\"",
   },
   "notify.deadlineRequest": {
-    cs: "{actor} žádá o změnu termínu cíle „{title}\" na {date}",
+    cs: "{actor} žádá o změnu termínu úkolu „{title}“ na {date}",
     en: "{actor} requests changing the due date of \"{title}\" to {date}",
   },
   "notify.deadlineRequestApproved": {
-    cs: "Termín cíle „{title}\" byl změněn na {date} — vaše žádost je vyřízená",
+    cs: "Termín úkolu „{title}“ byl změněn na {date} — vaše žádost je vyřízená",
     en: "The due date of \"{title}\" was changed to {date} — your request has been resolved",
   },
   "notify.deadlineRequestClosed": {
-    cs: "Termín cíle „{title}\" byl zrušen — vaše žádost tím je vyřízená",
+    cs: "Termín úkolu „{title}“ byl zrušen — vaše žádost tím je vyřízená",
     en: "The due date of \"{title}\" was removed — your request is closed",
   },
   "notify.deadlineRequestDeclined": {
-    cs: "{actor} zamítl žádost o změnu termínu cíle „{title}\" — platí {date}",
+    cs: "{actor}: žádost o změnu termínu úkolu „{title}“ zamítnuta — platí {date}",
     en: "{actor} declined the due date change request for \"{title}\" — {date} stands",
   },
 
@@ -572,13 +681,34 @@ const STRINGS = {
     cs: "Připomínka: „{title}“ v projektu „{map}“ má termín {deadline}",
     en: "Reminder: \"{title}\" in project \"{map}\" is due {deadline}",
   },
+  // {meeting} = the word "meeting" in the case the sentence needs, with its space — or nothing when
+  // the meeting's own name already starts with that word (helpers.js meetingWordPart)
+  "notify.eventWordNom": { cs: "schůzka ", en: "the meeting " },
+  "notify.eventWordAcc": { cs: "schůzku ", en: "the meeting " },
+  "notify.eventWordLoc": { cs: "schůzce ", en: "the meeting " },
   "notify.eventInvited": {
-    cs: "{by} vás pozval(a) na „{title}“ {day}{time}",
-    en: "{by} invited you to \"{title}\" on {day}{time}",
+    cs: "{by} vás zve na {meeting}„{title}“ {day}{time}",
+    en: "{by} invited you to {meeting}\"{title}\" on {day}{time}",
   },
   "notify.eventsInvited": {
-    cs: "{by} vás pozval(a) na „{title}“ ({count}×, od {day})",
-    en: "{by} invited you to \"{title}\" ({count}×, from {day})",
+    cs: "{by} vás zve na {meeting}„{title}“ ({count}×, od {day})",
+    en: "{by} invited you to {meeting}\"{title}\" ({count}×, from {day})",
+  },
+  "notify.eventMoved": {
+    cs: "{by}: {meeting}„{title}“ přesunuta z {from}{fromTime} na {day}{time}",
+    en: "{by} moved {meeting}\"{title}\" from {from}{fromTime} to {day}{time}",
+  },
+  "notify.eventRemoved": {
+    cs: "{by}: už nejste na {meeting}„{title}“ {day}{time}",
+    en: "{by} removed you from {meeting}\"{title}\" on {day}{time}",
+  },
+  "notify.eventCancelled": {
+    cs: "{by}: {meeting}„{title}“ {day}{time} zrušena",
+    en: "{by} cancelled {meeting}\"{title}\" on {day}{time}",
+  },
+  "notify.eventsCancelled": {
+    cs: "{by}: {meeting}„{title}“ ({count}×, od {day}) zrušena",
+    en: "{by} cancelled {meeting}\"{title}\" ({count}×, from {day})",
   },
   // ── nepřítomnost se schvalováním (týmový kalendář) ──
   "notify.absenceRequested": {
@@ -586,28 +716,28 @@ const STRINGS = {
     en: "{by} requests time off: {who} {from}–{to} (\"{title}\") — review it in the calendar",
   },
   "notify.absenceApproved": {
-    cs: "{by} schválil(a) nepřítomnost {from}–{to} („{title}“){note}",
+    cs: "{by}: nepřítomnost {from}–{to} („{title}“) schválena{note}",
     en: "{by} approved the time off {from}–{to} (\"{title}\"){note}",
   },
   "notify.absenceRejected": {
-    cs: "{by} zamítl(a) nepřítomnost {from}–{to} („{title}“){note}",
+    cs: "{by}: nepřítomnost {from}–{to} („{title}“) zamítnuta{note}",
     en: "{by} declined the time off {from}–{to} (\"{title}\"){note}",
   },
 
   // ── agentní běhy (webhook → callback) ──
   "notify.agentDone": {
-    cs: "Automatizace „{agent}\" dokončila cíl „{title}\" v projektu „{project}\"",
-    en: "Automation \"{agent}\" completed the goal \"{title}\" in project \"{project}\"",
+    cs: "Automatizace „{agent}“ dokončila úkol „{title}“ v projektu „{project}“",
+    en: "Automation \"{agent}\" completed the task \"{title}\" in project \"{project}\"",
   },
   // s výsledkem od agenta — bez samostatného klíče by prázdný výsledek nechal
   // v textu viset dvojtečku s ničím
   "notify.agentDoneResult": {
-    cs: "Automatizace „{agent}\" dokončila cíl „{title}\" v projektu „{project}\": {reason}",
-    en: "Automation \"{agent}\" completed the goal \"{title}\" in project \"{project}\": {reason}",
+    cs: "Automatizace „{agent}“ dokončila úkol „{title}“ v projektu „{project}“: {reason}",
+    en: "Automation \"{agent}\" completed the task \"{title}\" in project \"{project}\": {reason}",
   },
   "notify.agentFailed": {
-    cs: "Automatizace „{agent}\" selhala u cíle „{title}\" v projektu „{project}\": {reason}",
-    en: "Automation \"{agent}\" failed on the goal \"{title}\" in project \"{project}\": {reason}",
+    cs: "Automatizace „{agent}“ selhala u úkolu „{title}“ v projektu „{project}“: {reason}",
+    en: "Automation \"{agent}\" failed on the task \"{title}\" in project \"{project}\": {reason}",
   },
 
   // ── chybové hlášky rout/validací (err) ───────────────────────────
@@ -1739,4 +1869,4 @@ const STRINGS = {
 
 // STRINGS/PLURALS exportované i kvůli paritnímu testu (product/tests/i18n-server-catalog.js);
 // goja extra exporty ignoruje, pb_hooks používá jen t/plural/userLang/requestLang.
-module.exports = { t, plural, userLang, requestLang, LANGS, STRINGS, PLURALS };
+module.exports = { t, plural, userLang, requestLang, fmtDay, LANGS, STRINGS, PLURALS };

@@ -65,6 +65,10 @@ const notifs = async (token, filter) => (await api(
         { id: 'n1', type: 'goalNode', position: { x: 0, y: 380 }, data: { title: 'Úkol', status: 'todo', owner: 'b@example.com' } },
       ], edges: [{ id: 'e1', source: 'apex', target: 'n1' }] },
     });
+    // the solver must SEE the project to be told about comments (wave-1 review); the raw PATCH above
+    // assigns without sharing, so share quietly the way the editor does on assignment (no notification row)
+    const sh = await api('POST', '/api/kb/share', { token: A, body: { action: 'share', mapId: map.id, email: 'b@example.com', permission: 'work', quiet: true } });
+    expect(sh.status === 200, `the project is shared with the solver (${sh.status})`);
     const comment = (text) => api('POST', '/api/collections/comments/records', {
       token: A, body: { goalmap: map.id, node_id: 'n1', text },
     });

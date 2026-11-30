@@ -67,5 +67,6 @@
     "steps_one": " step",
     "steps_few": " steps",
     "steps_other": " steps"
-  }
+  },
+  "resultNotSaved": "The result of this round was not saved"
 }

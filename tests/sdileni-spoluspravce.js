@@ -178,9 +178,13 @@ const share = (token, body) => api('POST', '/api/kb/share', { token, body });
     // Richard 21. 8.: povýšení sdílení má adresáta informovat, ALE nesmí chodit
     // 2 notifikace — přisdílení v rámci zadání práce (quiet) mlčí, protože hned
     // nato přijde souhrnná notifikace o přidělené práci.
+    // Counted are the rows that say "shared with you / access widened" (no extra.kind). Since the
+    // analysis-5 wave a removal from sharing is announced as well (extra.kind "unshared") and
+    // REPLACES the still unread "shared" rows of that project, and sharing again replaces an unread
+    // "removed" (tests/notify-changes.js) — a sum over all map_shared rows would mix the two.
     const mapSharedCount = async (token) =>
       ((await api('GET', '/api/collections/notifications/records?perPage=100', { token })).json?.items || [])
-        .filter((n) => n.type === 'map_shared').reduce((a, n) => a + (n.count || 1), 0);
+        .filter((n) => n.type === 'map_shared' && !(n.extra && n.extra.kind)).reduce((a, n) => a + (n.count || 1), 0);
     // NOVY už notifikace z dřívějších sekcí MÁ — měří se ROZDÍL, ne absolutní počet
     const zaklad = await mapSharedCount(N);
     r = await share(V, { action: 'share', mapId, email: NOVY, permission: 'read' });
@@ -189,10 +193,12 @@ const share = (token, body) => api('POST', '/api/kb/share', { token, body });
     expect(r.status === 200 && r.json?.upgraded === true, `povýšení read→work prošlo (${r.status})`);
     expect((await mapSharedCount(N)) === zaklad + 2, `povýšení poslalo druhou notifikaci (+${(await mapSharedCount(N)) - zaklad})`);
     await share(V, { action: 'unshare', mapId, memberEmail: NOVY });
+    // the removal took the two unread rows above with it → the quiet steps get a fresh baseline
+    const zaklad2 = await mapSharedCount(N);
     r = await share(V, { action: 'share', mapId, email: NOVY, permission: 'read', quiet: true });
-    expect(r.status === 200 && (await mapSharedCount(N)) === zaklad + 2, `quiet sdílení (zadání práce) NEposlalo notifikaci (+${(await mapSharedCount(N)) - zaklad})`);
+    expect(r.status === 200 && (await mapSharedCount(N)) === zaklad2, `quiet sdílení (zadání práce) NEposlalo notifikaci (+${(await mapSharedCount(N)) - zaklad2})`);
     r = await share(V, { action: 'share', mapId, email: NOVY, permission: 'work', quiet: true });
-    expect(r.status === 200 && (await mapSharedCount(N)) === zaklad + 2, `quiet povýšení NEposlalo notifikaci (+${(await mapSharedCount(N)) - zaklad})`);
+    expect(r.status === 200 && (await mapSharedCount(N)) === zaklad2, `quiet povýšení NEposlalo notifikaci (+${(await mapSharedCount(N)) - zaklad2})`);
 
     // Pro UI část zpět týmové „edit": TYMAK má být plnohodnotný EDITOR mapy,
     // a přesto bez tlačítka Sdílet — to je ta zajímavá hranice.

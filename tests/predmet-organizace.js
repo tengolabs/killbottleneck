@@ -105,6 +105,8 @@ H.beh(async () => {
     ],
     edges: [{ id: 'e1', source: 'apex', target: 'n1' }],
   } })).json;
+  // the solver must see the project to be told about a comment (wave-1 review) — shared quietly, as the editor does on assignment
+  await T.inst.api('POST', '/api/kb/share', { token: T.A, body: { action: 'share', mapId: mapa.id, email: 'clen@predmet-tengo.cz', permission: 'work', quiet: true } });
   od = sink.maily.length;
   r = await T.inst.api('POST', '/api/collections/comments/records', { token: T.A, body: { goalmap: mapa.id, node_id: 'n1', text: 'Jak to vypadá?' } });
   expect(r.status === 200, `komentář zapsán (${r.status})`);
@@ -161,6 +163,7 @@ H.beh(async () => {
     ],
     edges: [{ id: 'e1', source: 'apex', target: 'n1' }],
   } })).json;
+  await N.inst.api('POST', '/api/kb/share', { token: N.A, body: { action: 'share', mapId: mapaN.id, email: 'clen@predmet-nic.cz', permission: 'work', quiet: true } });
   od = sink.maily.length;
   await N.inst.api('POST', '/api/collections/comments/records', { token: N.A, body: { goalmap: mapaN.id, node_id: 'n1', text: 'Dotaz.' } });
   m = await cekej('clen@predmet-nic.cz', od);

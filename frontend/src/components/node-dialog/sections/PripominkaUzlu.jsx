@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { fmtDen } from '@/hooks/useKalendarZapis';
 import { listPripominkyUzlu, ulozPripominkuUzlu, smazPripominkuUzlu } from '@/api/udalosti';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Připomínka k uzlu (19. 9. 2026): „den před termínem v 16:00“ — SOUKROMÁ,
 // per uživatel, RELATIVNÍ k termínu (posun termínu ji přepočítá server) a termín
@@ -49,7 +50,7 @@ export default function PripominkaUzlu({ mapId, nodeId, deadline }) {
       window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
       toast({ title: t('pripominka.ulozena', { at: `${fmtDen(r.reminder.day)} ${r.reminder.time}` }) });
     } catch (e) {
-      toast({ title: t('pripominka.selhala'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('pripominka.selhala'), e);
     } finally { setBusy(false); }
   };
   const zrus = async () => {
@@ -61,7 +62,7 @@ export default function PripominkaUzlu({ mapId, nodeId, deadline }) {
       window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
       toast({ title: t('pripominka.zrusena') });
     } catch (e) {
-      toast({ title: t('pripominka.selhala'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('pripominka.selhala'), e);
     } finally { setBusy(false); }
   };
 

@@ -174,7 +174,7 @@ H.beh(async () => {
   const nove = sink.maily.slice(mailuPred).filter((m) => /b@e2e\.cz/.test(m));
   expect(nove.length >= 1, `B (digest) dostal denní souhrn (${nove.length})`);
   expect(nove.every((m) => !/P.ipom.nka|Reminder:/.test(m)), 'souhrn B NEOBSAHUJE připomínku (ta šla hned, ne podruhé)');
-  expect(nove.some((m) => /pozval|invited/i.test(m)), 'ale obsahuje pozvání na událost (běžný typ)');
+  expect(nove.some((m) => /zve na sch|invited/i.test(m.replace(/=\r?\n/g, ''))), 'ale obsahuje pozvání na událost (běžný typ)');
 
   console.log('== catch-up okno: stará připomínka se jen označí ==');
   const DAVNO = den(-5);

@@ -4,7 +4,6 @@ import { Handle, Position } from '@xyflow/react';
 import { Plus, Pencil, ChevronDown, Loader2, Flag, TrendingUp, AlertTriangle, List, Wand2, Check, MessageSquare, CheckSquare, Timer } from 'lucide-react';
 import { useGoalMap } from './GoalMapContext';
 import { useTimer } from '@/lib/TimerContext';
-import { useToast } from '@/components/ui/use-toast';
 import { statusConfig } from '@/lib/statusMeta';
 import { getActiveSkin } from '@/lib/theme';
 import { tridaVrcholu, tridyCitelnosti } from '@/lib/citelnost';
@@ -16,6 +15,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Typy mise/vize/strategie/cíl zrušeny; vrchol = „projekt". Barvy tu zůstávají
 // jen jako default accent podle staré hodnoty goalType (existující mapy beze
@@ -54,14 +54,13 @@ function ApexGoalNode({ id, data, selected }) {
   const isH = direction === 'horizontal';
   // Měření času na vrcholu = práce na projektu jako celku; stav uzlu nemění
   const timer = useTimer();
-  const { toast } = useToast();
   const timerRunsHere = timer.running?.node_id === id;
   const handleTimer = (e) => {
     e.stopPropagation();
     (timerRunsHere
       ? timer.stop()
       : timer.start({ map_id: activeMapId || '', node_id: id, label: data.title || data.apexText || '' })
-    ).catch((err) => toast({ title: t('common:misc.timerToggleFailed'), description: err?.message, variant: 'destructive' }));
+    ).catch((err) => notifyFailure(t('common:misc.timerToggleFailed'), err));
   };
   const isExpanding = expandingNodeId === id;
   const count = childCount(id);

@@ -46,6 +46,9 @@ import { rhythmLabel } from '@/lib/rhythm';
 import { useToast } from '@/components/ui/use-toast';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 import { useTodayKey } from '@/hooks/useTodayKey';
+import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
+import { projectLevel } from '@/lib/permissions';
+import { useWriteLock } from '@/hooks/useWriteLock';
 
 const PER_SECTION = 5;
 
@@ -63,11 +66,15 @@ const PER_SECTION = 5;
 // storageKey + defaultCollapsed: každá stránka si pamatuje sbalení SAMA (Richard
 // 11. 8.: „když to minimalizuji v jednom, je to v obou propojené" — Projekty mají
 // být rozbalené, Úkoly sbalené; jeden sdílený klíč to svazoval dohromady).
-export default function MyDaySection({ user, ideas = [], onOpenTask, onOpenNode, onOpenIdea, onChipClick, onChanged, orgName = '', orgLogo = '', storageKey = 'kb-myday', defaultCollapsed = false }) {
+// maps: the projects the page has loaded anyway — the access level of a row is read from them
+// (lib/permissions.js); a project not in the list yet denies nothing (as before).
+export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask, onOpenNode, onOpenIdea, onChipClick, onChanged, orgName = '', orgLogo = '', storageKey = 'kb-myday', defaultCollapsed = false }) {
   const { t, i18n } = useTranslation('myday');
   const { t: tCommon } = useTranslation('common');
   const navigate = useNavigate();
   const { toast } = useToast();
+  const locked = useWriteLock();
+  const levelByMap = useMemo(() => Object.fromEntries((maps || []).map((m) => [m.id, projectLevel(m, user)])), [maps, user]);
   const ai = useAiModes();
   // propojení s asistentem (fáze D, 1. 10. 2026): povzbuzení → „Probrat na ranní poradě“, řádek po termínu →
   // „Zasekl ses?“ (rozbor toho uzlu); jen kde asistent běží
@@ -116,7 +123,7 @@ export default function MyDaySection({ user, ideas = [], onOpenTask, onOpenNode,
       const data = await refreshMySummary();
       setSummary(data?.summary ? { ...data.summary, updated_date: data.summary.updated } : null);
     } catch (e) {
-      toast({ title: t('panel.summaryFailed'), description: e?.response?.error || e?.message, variant: 'destructive' });
+      notifyFailure(t('panel.summaryFailed'), e);
     } finally {
       setRefreshing(false);
     }
@@ -179,7 +186,7 @@ export default function MyDaySection({ user, ideas = [], onOpenTask, onOpenNode,
       } catch (e) {
         // zavření nativního sdílecího dialogu není chyba
         if (e?.name !== 'AbortError') {
-          toast({ title: t('export.failed'), description: e?.message, variant: 'destructive' });
+          notifyFailure(t('export.failed'), e);
         }
       } finally {
         setExporting(null);
@@ -476,6 +483,8 @@ export default function MyDaySection({ user, ideas = [], onOpenTask, onOpenNode,
                       a i na počítači nemá uživatel jak tušit, že tam akce jsou. */}
                   <TaskRowActions
                     item={item}
+                    // every row here is my own work (the server builds the list that way)
+                    access={{ level: levelByMap[item.mapId] || 'owner', mine: true, locked }}
                     className="pr-2"
                     // Hláška říká, CO se stalo, a u odbavení nabídne vrácení —
                     // jinak úkol jen zmizí a člověk neví kam (Richard 27. 7. 2026).
@@ -486,7 +495,7 @@ export default function MyDaySection({ user, ideas = [], onOpenTask, onOpenNode,
                           action: undo ? (
                             <button
                               type="button"
-                              onClick={async () => { try { await undo(); } finally { { reloadDay(); onChanged?.(); } } }}
+                              onClick={async () => { try { await undo(); } catch (e) { notifyFailure(tCommon('rowActions.undoFailed'), e); } finally { { reloadDay(); onChanged?.(); } } }}
                               className="shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-secondary"
                             >
                               {tCommon('rowActions.undo')}
@@ -496,7 +505,7 @@ export default function MyDaySection({ user, ideas = [], onOpenTask, onOpenNode,
                       }
                       { reloadDay(); onChanged?.(); }
                     }}
-                    onError={(e) => toast({ title: t('rowActions.failed', { ns: 'common' }), description: e?.message, variant: 'destructive' })}
+                    onError={(e, retry) => notifyFailureRetry(t('rowActions.failed', { ns: 'common' }), e, retry)}
                   />
                   </div>
                 ))}

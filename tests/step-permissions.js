@@ -1,0 +1,193 @@
+// "What may I do with this step?" — frontend/src/lib/permissions.js (analysis 5, x7-1 / x7-3).
+// Unit, no Docker: the table level × action, the level read from a project's sharing, and what
+// the row actions (lib/taskActions.js `rowActionAccess`) grey out, and which steps are "my work"
+// (lib/nodePermissions.js + lib/myWorkNodes.js — one rule for the map editor and the Tasks page).
+// The same table is checked against the SERVER in tests/step-permissions-server.js.
+const fs = require('fs');
+const path = require('path');
+
+let pass = 0, fail = 0;
+const ok = (c, m) => (c ? (pass++, console.log('  ✅ ' + m)) : (fail++, console.log('  ❌ ' + m)));
+
+const SRC = path.join(__dirname, '../frontend/src');
+const permSrc = fs.readFileSync(path.join(SRC, 'lib/permissions.js'), 'utf8');
+const P = new Function(permSrc.replace(/^export /gm, '') + '\nreturn { LEVELS, STEP_ACTIONS, projectLevel, stepPermissions, deniedReasonKey, deniedTitle, DENIED_CLASS };')();
+
+// The table — written here by hand from the server's rules (NOT generated from the function).
+// Columns: status plan edit assign addChild defer icon attach delete deadlineRequest comment share
+const A = ['status', 'plan', 'edit', 'assign', 'addChild', 'defer', 'icon', 'attach', 'delete', 'deadlineRequest', 'comment', 'share'];
+const TABLE = {
+  'owner/mine':      '1 1 1 1 1 1 1 1 1 1 1 1',
+  'owner/other':     '1 1 1 1 1 1 1 1 1 1 1 1',
+  'comanager/mine':  '1 1 1 1 1 1 1 1 1 1 1 1',
+  'comanager/other': '1 1 1 1 1 1 1 1 1 1 1 1',
+  'edit/mine':       '1 1 1 1 1 1 1 1 1 1 1 0',
+  'edit/other':      '1 1 1 1 1 1 1 1 1 1 1 0',
+  'work/mine':       '1 0 0 0 0 0 0 0 0 1 1 0',
+  'work/other':      '0 0 0 0 0 0 0 0 0 1 1 0',
+  'read/mine':       '1 0 0 0 0 0 0 0 0 1 1 0',
+  'read/other':      '0 0 0 0 0 0 0 0 0 0 1 0',
+  'none/mine':       '0 0 0 0 0 0 0 0 0 0 0 0',
+  'none/other':      '0 0 0 0 0 0 0 0 0 0 0 0',
+};
+module.exports = { A, TABLE };
+if (require.main !== module) return;
+
+console.log('== level × action ==');
+ok(JSON.stringify(P.STEP_ACTIONS) === JSON.stringify(A), 'the function knows exactly the twelve actions of the table');
+for (const [row, bits] of Object.entries(TABLE)) {
+  const [level, whose] = row.split('/');
+  const perms = P.stepPermissions({ level, mine: whose === 'mine' });
+  const got = A.map((a) => (perms[a] ? '1' : '0')).join(' ');
+  ok(got === bits, `${row.padEnd(16)} ${got}${got === bits ? '' : `  (expected ${bits})`}`);
+}
+
+console.log('== reasons and the lock ==');
+{
+  ok(P.stepPermissions({ level: 'owner' }).reason === '', 'owner: nothing denied, no reason');
+  ok(P.stepPermissions({ level: 'work', mine: true }).reason === 'ownWork', 'collaborate, my work: reason „my own work“');
+  ok(P.stepPermissions({ level: 'read', mine: true }).reason === 'ownWork', 'read, my work: the same reason (the same three things are allowed)');
+  ok(P.stepPermissions({ level: 'work', mine: false }).reason === 'othersWork', 'collaborate, not my work: „not yours — comment and propose a date“');
+  ok(P.stepPermissions({ level: 'read', mine: false }).reason === 'othersRead', 'read, not my work: „not yours — read and comment“');
+  ok(P.stepPermissions({ level: 'none' }).reason === 'readOnly', 'no membership (public board): „read only“');
+  ok(P.stepPermissions().reason === 'readOnly' && !P.stepPermissions().status, 'no input at all = nothing allowed (safe default)');
+  for (const level of P.LEVELS) {
+    const perms = P.stepPermissions({ level, mine: true, locked: 'subscription.ended' });
+    ok(A.every((a) => perms[a] === false) && perms.reason === 'locked', `locked instance, ${level}: every action denied`);
+  }
+  ok(P.deniedReasonKey(P.stepPermissions({ level: 'owner', locked: 'subscription.ended' }), 'subscription.ended') === 'subscription.ended', 'lock reason = the sentence of the strip (subscription)');
+  ok(P.deniedReasonKey(P.stepPermissions({ level: 'owner', locked: 'trial.expired' }), 'trial.expired') === 'trial.expired', 'lock reason = the sentence of the strip (trial)');
+  ok(P.deniedReasonKey(P.stepPermissions({ level: 'work', mine: true }), '') === 'permissions.ownWork', 'collaborate, mine → permissions.ownWork');
+  ok(P.deniedReasonKey(P.stepPermissions({ level: 'none' }), '') === 'permissions.readOnly', 'none → permissions.readOnly');
+  const cat = (l) => JSON.parse(fs.readFileSync(path.join(SRC, `i18n/${l}/common.json`), 'utf8'));
+  // The sentence of a reason names EXACTLY what the table allows on that row (wave 1 review: "you
+  // can only change the status" was not true — commenting and proposing a date go too).
+  const SAYS = {
+    cs: { status: /měnit stav/, deadlineRequest: /navrhnout (jiný )?termín/, comment: /komentovat/ },
+    en: { status: /change the status/, deadlineRequest: /propose a (different )?due date/, comment: /comment/ },
+  };
+  for (const [row, reason] of [['work/mine', 'ownWork'], ['read/mine', 'ownWork'], ['work/other', 'othersWork'], ['read/other', 'othersRead']]) {
+    const bits = TABLE[row].split(' ');
+    const allowed = (a) => bits[A.indexOf(a)] === '1';
+    for (const l of ['cs', 'en']) {
+      const s = cat(l).permissions[reason];
+      ok(typeof s === 'string' && Object.keys(SAYS[l]).every((a) => SAYS[l][a].test(s) === allowed(a)), `${l} ${row}: the sentence names exactly what is allowed — ${s}`);
+      ok(/\.$/.test(s || ''), `${l} ${row}: the sentence ends with a full stop`);
+    }
+  }
+  // one short sentence (it wrapped to three lines in the toast and left a lone "O" on the phone)
+  ok(cat('cs').permissions.ownWork === 'V tomto projektu můžete u své práce měnit stav, komentovat a navrhnout termín.'
+    && cat('en').permissions.ownWork === 'In this project you can change the status of your own work, comment and propose a due date.', 'own work: one short sentence, no second one about the owner');
+  ok(/není váš/.test(cat('cs').permissions.othersRead) && /není váš/.test(cat('cs').permissions.othersWork), 'somebody else\'s task says so (true for an unassigned one too)');
+  ok(/\.$/.test(cat('cs').permissions.readOnly) && /\.$/.test(cat('en').permissions.readOnly), 'read only: with a full stop');
+  ok(!('ownWorkOnly' in cat('cs').permissions) && !('ownWorkOnly' in cat('en').permissions), 'the old one-size sentence is gone');
+  // the tooltip of a denied control says both: what it does and why not
+  ok(P.deniedTitle('Odložit do zásobníku', 'Proč ne.') === 'Odložit do zásobníku\nProč ne.' && P.deniedTitle('', 'Proč ne.') === 'Proč ne.', 'deniedTitle = what + why (why alone when there is no label)');
+  // one look for every denied control; every component takes it from here
+  ok(/opacity-40/.test(P.DENIED_CLASS) && /grayscale/.test(P.DENIED_CLASS) && /cursor-not-allowed/.test(P.DENIED_CLASS), `one look of a denied control: ${P.DENIED_CLASS}`);
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.jsx$/.test(e.name) ? [path.join(d, e.name)] : []));
+  const own = walk(SRC).filter((f) => /data-denied/.test(fs.readFileSync(f, 'utf8')) && !/DENIED_CLASS|DENIED\b/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(SRC, f));
+  ok(own.length === 0, `every file that marks a control as denied uses the shared look (${own.join(', ') || 'all'})`);
+}
+
+console.log('== the level from a project\'s sharing ==');
+{
+  const me = { id: 'u1', email: 'me@x.cz' };
+  const map = (o) => Object.assign({ id: 'm', created_by_id: 'boss', created_by: 'boss@x.cz', shared_with: [], shared_with_edit: [], shared_with_work: [], team_access: '' }, o);
+  ok(P.projectLevel(map({ created_by_id: 'u1', created_by: 'me@x.cz' }), me) === 'owner', 'my own project → owner');
+  ok(P.projectLevel(map({ created_by_id: 'u1', created_by: 'me@x.cz' }), { email: 'me@x.cz' }) === 'owner', 'owner recognised by e-mail alone (the Tasks table knows only the e-mail)');
+  ok(P.projectLevel(map({ shared_with: ['me@x.cz'], shared_with_edit: ['me@x.cz'] }), me) === 'comanager', 'named „Edit“ → comanager');
+  ok(P.projectLevel(map({ team_access: 'edit' }), me) === 'edit', 'team edit → edit');
+  ok(P.projectLevel(map({ shared_with: ['me@x.cz'], shared_with_work: ['me@x.cz'] }), me) === 'work', 'named „Collaborate“ → work');
+  ok(P.projectLevel(map({ shared_with: ['me@x.cz'] }), me) === 'read', 'named read → read');
+  ok(P.projectLevel(map({ team_access: 'read' }), me) === 'read', 'team read → read');
+  ok(P.projectLevel(map({ team_access: 'read', shared_with: ['me@x.cz'], shared_with_work: ['me@x.cz'] }), me) === 'work', 'team read + named collaborate → the higher one (work)');
+  ok(P.projectLevel(map({ team_access: 'edit', shared_with_work: ['me@x.cz'] }), me) === 'edit', 'team edit + named collaborate → edit');
+  ok(P.projectLevel(map({ is_public: true }), me) === 'none', 'somebody else\'s public board → none (public gives no write)');
+  ok(P.projectLevel(map({ shared_with_edit: ['other@x.cz'] }), me) === 'none', 'shared with somebody else → none');
+  ok(P.projectLevel(null, me) === 'none' && P.projectLevel(map({}), null) === 'none', 'no project / no user → none');
+}
+
+console.log('== row actions (My day, Tasks, lite) ==');
+{
+  const taSrc = fs.readFileSync(path.join(SRC, 'lib/taskActions.js'), 'utf8');
+  const fn = (name) => {
+    const start = taSrc.search(new RegExp('(export )?function ' + name + '\\b'));
+    let i = taSrc.indexOf('{', taSrc.indexOf(')', start)), depth = 0;
+    for (; i < taSrc.length; i++) { if (taSrc[i] === '{') depth++; else if (taSrc[i] === '}') { depth--; if (depth === 0) { i++; break; } } }
+    return taSrc.slice(start, i).replace(/^export /, '');
+  };
+  const T = new Function('stepPermissions', 'deniedReasonKey', `${fn('toTarget')}\n${fn('availableActions')}\n${fn('rowActionAccess')}\nreturn { availableActions, rowActionAccess };`)(P.stepPermissions, P.deniedReasonKey);
+  const step = { kind: 'node', id: 'n1', mapId: 'm1', status: 'todo' };
+  const d = (item, access) => Object.keys(T.rowActionAccess(item, access).denied).sort().join(',');
+  ok(JSON.stringify(T.availableActions(step)) === '["done","plan"]', 'the OFFER of a row stays the same for everybody (done, plan) — nothing disappears');
+  ok(d(step, null) === '', 'no access information → nothing denied (as before)');
+  ok(d(step, { level: 'owner', mine: true, locked: '' }) === '', 'owner: nothing denied');
+  ok(d(step, { level: 'edit', mine: false, locked: '' }) === '', 'team edit: nothing denied');
+  ok(d(step, { level: 'work', mine: true, locked: '' }) === 'plan', 'collaborate, my step: only the plan is denied (done goes)');
+  ok(d(step, { level: 'read', mine: true, locked: '' }) === 'plan', 'read, my step: only the plan is denied');
+  ok(d(step, { level: 'work', mine: false, locked: '' }) === 'done,plan', 'collaborate, somebody else\'s step: done and plan denied');
+  ok(T.rowActionAccess(step, { level: 'work', mine: true, locked: '' }).reasonKey === 'permissions.ownWork', 'the reason of the denied plan on my step = „my own work“');
+  ok(T.rowActionAccess(step, { level: 'work', mine: false, locked: '' }).reasonKey === 'permissions.othersWork', 'the reason on somebody else\'s step = „not yours“');
+  ok(d(step, { level: 'owner', mine: true, locked: 'subscription.ended' }) === 'done,focus,plan', 'locked instance: done, plan and the focus star denied');
+  ok(T.rowActionAccess(step, { level: 'owner', mine: true, locked: 'subscription.ended' }).reasonKey === 'subscription.ended', 'the reason on a locked instance = the strip\'s sentence');
+  const idea = { kind: 'idea', id: 'b1' };
+  ok(d(idea, { level: 'none', mine: true, locked: '' }) === '', 'an idea is my own record — the project level does not apply');
+  ok(d(idea, { level: 'owner', mine: true, locked: 'trial.expired' }).includes('plan'), 'an idea on a locked instance: plan denied');
+  ok(d({ kind: 'task', id: 't1', mapId: 'm1' }, { level: 'work', mine: true, locked: '' }) === '', 'a leftover task record is not a step — not denied by the project level');
+}
+
+console.log('== "my work" — one rule for the map editor and the Tasks page ==');
+{
+  // lib/nodePermissions.js has no imports — the same rule as the server's `nodeIsMine`:
+  // I am the step's assignee OR I have a task hung on it
+  const npSrc = fs.readFileSync(path.join(SRC, 'lib/nodePermissions.js'), 'utf8');
+  // lib/myWorkNodes.js = the same rule for every project at once; its only import is that function
+  const mwSrc = fs.readFileSync(path.join(SRC, 'lib/myWorkNodes.js'), 'utf8');
+  ok((mwSrc.match(/^import /gm) || []).length === 1 && /^import \{ mojePracovniUzlyZ \} from '@\/lib\/nodePermissions';$/m.test(mwSrc), 'myWorkNodes.js imports the one rule and nothing else (no second copy of it)');
+  ok(!/\.owner\b|assignee_email/.test(mwSrc.replace(/^\/\/.*$/gm, '')), 'and does not decide „mine“ itself');
+  const N = new Function((npSrc + mwSrc.replace(/^import .*$/gm, '')).replace(/^export /gm, '') + '\nreturn { mojePracovniUzlyZ, myWorkNodesByMap };')();
+  const node = (id, owner) => ({ id, data: { owner } });
+  const maps = [
+    { id: 'm1', nodes: [node('a', 'me@x.cz'), node('b', 'boss@x.cz'), node('c', 'boss@x.cz'), node('d', '')] },
+    { id: 'm2', nodes: [node('b', 'boss@x.cz'), node('z', 'boss@x.cz')] },
+    { id: 'm3' },
+  ];
+  const tasks = [
+    { id: 't1', map_id: 'm1', node_id: 'b', assignee_email: 'me@x.cz' },      // my task on the boss's step
+    { id: 't2', map_id: 'm1', node_id: 'c', assignee_email: 'other@x.cz' },   // somebody else's task
+    { id: 't3', map_id: 'm2', node_id: 'z', assignee_email: 'me@x.cz' },
+    { id: 't4', map_id: 'm1', node_id: '', assignee_email: 'me@x.cz' },       // a task hung on no step
+    { id: 't5', map_id: '', node_id: 'd', assignee_email: 'me@x.cz' },        // a task of no project
+  ];
+  const set = (x) => [...x].sort().join(',');
+  ok(set(N.mojePracovniUzlyZ(maps[0].nodes, tasks.filter((t) => t.map_id === 'm1'), 'me@x.cz')) === 'a,b', 'one project: my step (a) + the step with my task (b), nothing else');
+  const by = N.myWorkNodesByMap(maps, tasks, 'me@x.cz');
+  ok(set(by.m1) === 'a,b', `all projects, m1 → a,b (got ${set(by.m1)})`);
+  ok(set(by.m2) === 'z', `m2 → z only: my task on step „b“ of m1 does NOT make step „b“ of m2 mine (got ${set(by.m2)})`);
+  ok(by.m3 instanceof Set && by.m3.size === 0, 'a project without steps → an empty set (no crash)');
+  ok(Object.keys(by).sort().join(',') === 'm1,m2,m3', 'one entry per project');
+  ok(set(N.myWorkNodesByMap(maps, tasks, 'boss@x.cz').m1) === 'b,c', 'the same data seen by the boss → b,c');
+  ok(set(N.myWorkNodesByMap(maps, tasks, 'other@x.cz').m1) === 'c', 'the other solver → only the step with their task');
+  ok(N.myWorkNodesByMap(maps, tasks, '').m1.size === 0 && N.myWorkNodesByMap(maps, tasks, undefined).m1.size === 0, 'nobody signed in → nothing is mine (an unassigned step „d“ does not match an empty e-mail)');
+  ok(N.myWorkNodesByMap(null, null, 'me@x.cz') && Object.keys(N.myWorkNodesByMap(null, null, 'me@x.cz')).length === 0, 'no data yet → an empty answer');
+  // the answer of the whole chain: a reader with a task on the boss's step may change its status
+  const perms = (mapId, nodeId) => P.stepPermissions({ level: 'read', mine: by[mapId].has(nodeId) });
+  ok(perms('m1', 'b').status === true && perms('m1', 'b').reason === 'ownWork', 'reader + my task on the step → status allowed („own work“)');
+  ok(perms('m1', 'c').status === false && perms('m1', 'c').reason === 'othersRead', 'reader + somebody else\'s task on the step → status denied');
+
+  // wiring: nobody on the Tasks page decides "mine" by comparing the assignee alone any more
+  const tt = fs.readFileSync(path.join(SRC, 'components/tasks/TaskTable.jsx'), 'utf8');
+  const row = fs.readFileSync(path.join(SRC, 'components/tasks/table/NodeItemRow.jsx'), 'utf8');
+  const page = fs.readFileSync(path.join(SRC, 'pages/Tasks.jsx'), 'utf8');
+  const editor = fs.readFileSync(path.join(SRC, 'pages/GoalMapEditor.jsx'), 'utf8');
+  ok(/myWorkNodesByMap\(maps, items, user\?\.email\)/.test(page) && /myWorkNodes=\{myWorkNodes\}/.test(page), 'Tasks page computes it from ALL loaded tasks and hands it to the table');
+  ok(/mine: !!myWorkNodes\[map\.id\]\?\.has\(rawNode\.id\)/.test(page), 'the step window opened from Tasks asks the same set');
+  ok(/myWorkNodes\[mapId\]\?\.has\(nodeId\)/.test(tt) && /isMyWork\(item\.map_id, item\.node_id\)/.test(row), 'the table row asks the same set');
+  const alone = [['TaskTable.jsx', tt], ['NodeItemRow.jsx', row], ['Tasks.jsx', page]].filter(([, src]) => /mine:[^,}\n]*(assignee(_email)?|owner)\s*===/.test(src)).map(([f]) => f);
+  ok(alone.length === 0, `no „mine: assignee === me“ left (${alone.join(', ') || 'none'})`);
+  ok(/mojePracovniUzlyZ\(nodes, mapTasks, user\?\.email\)/.test(editor), 'the map editor uses the same function');
+}
+
+console.log(`\n${fail === 0 ? '🟢' : '🔴'} STEP PERMISSIONS PASS ${pass} / FAIL ${fail}`);
+process.exit(fail === 0 ? 0 : 1);

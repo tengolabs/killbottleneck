@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import ScrollToTop from './components/ScrollToTop';
 import DocumentTitle from '@/components/shared/DocumentTitle';
-import ProtectedRoute from '@/components/ProtectedRoute';
+import ProtectedRoute, { PageSpinner as Spinner } from '@/components/ProtectedRoute';
 import { shouldUseLite } from '@/lib/liteMode';
 // Přihlašovací stránky zůstávají v hlavním balíku — jsou to první obrazovky,
 // které nový člověk uvidí, a lazy chunk by tam přidal jen prodlevu navíc.
@@ -49,12 +49,6 @@ const RelaxVrstva = lazy(() => import('./components/relax/RelaxVrstva'));
 // Brain training zone (9 Nov 2026): sibling of relax — mounted only while the zone is open (AsistentContext.brain)
 const BrainLayer = lazy(() => import('./components/brain/BrainLayer'));
 const ObrazekVrstva = lazy(() => import('./components/asistent/ObrazekVrstva'));
-
-const Spinner = () => (
-  <div className="fixed inset-0 flex items-center justify-center">
-    <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 dark:border-slate-700 dark:border-t-slate-200 rounded-full animate-spin"></div>
-  </div>
-);
 
 // Titulní strana: přihlášenému na úzkém displeji (nebo tomu, kdo si lite zvolil)
 // naskočí zjednodušené zobrazení. NEPŘIHLÁŠENÝ vidí vždycky plnou titulku —

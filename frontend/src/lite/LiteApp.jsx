@@ -12,7 +12,7 @@
 // viz product/tests/scale-limits.js; za komprimující proxy zhruba třetina).
 // Hlídá to product/tests/lite-bundle.js; když sáhnete po hotové komponentě
 // z components/ui/, ověřte si, co za sebou táhne.
-import { serverReason } from '@/lib/serverReason';
+import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
 import { useState, useEffect, useCallback } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +21,6 @@ import { useAuth } from '@/lib/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { fetchMyDay } from '@/api/myDay';
 import { saveMode, MODE_FULL } from '@/lib/liteMode';
-import { base44 } from '@/api/base44Client';
 import { BUILTIN_SKINS, DEFAULT_SKIN_ID, getBuiltinSkin, skinDne, ROTACE_ID } from '@/lib/skins';
 import { validateSkin } from '@/lib/skinValidator';
 import { setSkin, setTheme, effectiveTheme, hlidejRotaci } from '@/lib/theme';
@@ -33,6 +32,10 @@ import SkinPattern from '@/components/shared/SkinPattern';
 import LiteNotifications from './LiteNotifications';
 import LiteQuickAdd from './LiteQuickAdd';
 import LiteKalendar from './LiteKalendar';
+import { saveAccountPref, revertSkin } from '@/lib/accountPref';
+import { base44 } from '@/api/base44Client';
+import { listAllPages } from '@/lib/listAll';
+import { projectLevel } from '@/lib/permissions';
 
 const NAV = [
   { to: '/lite', end: true, key: 'today', icon: Sun },
@@ -76,6 +79,26 @@ export default function LiteApp() {
     return () => { zivy = false; };
   }, []);
 
+  // My access level in every project — ONE request for the whole screen, not one per row. The
+  // rows grey what the level does not allow and say why after a tap (lib/permissions.js; x7-1).
+  // Until it arrives (or when it fails) nothing is greyed, as before.
+  const [levels, setLevels] = useState({});
+  const userId = user?.id || '';
+  const userEmail = user?.email || '';
+  useEffect(() => {
+    if (!userEmail) return undefined;
+    let alive = true;
+    listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, {
+      rawFilter: 'archived != true',
+      fields: 'id,owner,owner_email,shared_with,shared_with_edit,shared_with_work,team_access',
+    })
+      .then((list) => { if (alive) setLevels(Object.fromEntries((list || []).map((m) => [m.id, projectLevel(m, { id: userId, email: userEmail })]))); })
+      .catch(() => { /* without the levels the rows behave as before */ });
+    return () => { alive = false; };
+  }, [userId, userEmail]);
+  // every row of "today" is my own work (the server builds the list that way)
+  const accessOf = useCallback((item) => ({ level: levels[item.mapId] || 'owner', mine: true, locked: zamceno }), [levels, zamceno]);
+
   const reload = useCallback(() => {
     if (!user?.email) return;
     fetchMyDay()
@@ -101,7 +124,7 @@ export default function LiteApp() {
         action: undo ? (
           <button
             type="button"
-            onClick={async () => { try { await undo(); } finally { reload(); } }}
+            onClick={async () => { try { await undo(); } catch (e) { notifyFailure(tCommon('rowActions.undoFailed'), e); } finally { reload(); } }}
             className="shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-secondary"
           >
             {tCommon('rowActions.undo')}
@@ -115,10 +138,11 @@ export default function LiteApp() {
   // Neúspěch se nesmí spolknout. Řádek by se po reloadu vrátil do původního
   // stavu a vypadalo by to, že akce prostě „nezabrala" — přesně ten tichý
   // neúspěch, kvůli kterému lidi nástroji přestanou věřit.
-  const failedAction = useCallback((err) => {
-    toast({ title: t('error.actionFailed'), description: serverReason(err) || undefined, variant: 'destructive' });
+  const failedAction = useCallback((err, retry) => {
+    // the same conversion as everywhere (api/pb.js): what happened + "Try again" where it can help
+    notifyFailureRetry(tCommon('rowActions.failed'), err, retry);
     reload();
-  }, [toast, reload, t]);
+  }, [reload, tCommon]);
 
   const toFull = () => {
     saveMode(MODE_FULL); // volba se pamatuje — nikoho neuvěznit v ořezaném zobrazení
@@ -148,7 +172,8 @@ export default function LiteApp() {
     hlidejRotaci(rotace ? { skin_rotace: true } : null);
     if (user?.id) {
       const pole = rotace ? { skin_rotace: true } : { skin_id: id, skin_rotace: false };
-      base44.entities.User.update(user.id, pole).catch(() => {});
+      const prev = user;
+      saveAccountPref(user.id, pole, () => revertSkin(prev, patchUser));
       patchUser(pole);
     }
   };
@@ -215,7 +240,7 @@ export default function LiteApp() {
       )}
       <Routes>
         <Route index element={
-          <LiteList kind="today" day={day} failed={failed} onReload={reload} onChanged={changed} onFailed={failedAction} />
+          <LiteList kind="today" day={day} failed={failed} onReload={reload} onChanged={changed} onFailed={failedAction} accessOf={accessOf} />
         } />
         <Route path="delegated" element={
           <LiteList kind="delegated" day={day} failed={failed} onReload={reload} onChanged={changed} onFailed={failedAction} />
@@ -294,7 +319,7 @@ export default function LiteApp() {
 
       <button
         onClick={() => setAdding(true)}
-        aria-label={t('add.button')}
+        aria-label={t('add.title')}
         data-testid="lite-pridat"
         className="fixed right-4 bottom-20 z-30 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95 transition-transform"
       >

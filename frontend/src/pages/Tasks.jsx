@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { askConfirm, askDelete } from '@/lib/appDialogs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -60,6 +60,10 @@ import { useMapNodeActions } from '@/hooks/useMapNodeActions';
 import { PAGE_CONTAINER } from '@/lib/layout';
 import { chipFilters } from '@/lib/myDayChips';
 import { useTodayKey } from '@/hooks/useTodayKey';
+import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
+import { projectLevel, stepPermissions, deniedReasonKey } from '@/lib/permissions';
+import { myWorkNodesByMap } from '@/lib/myWorkNodes';
+import { useWriteLock } from '@/hooks/useWriteLock';
 
 // kalendar = stránka /kalendar (Richard 14. 10. 2026): stejné jádro (data, dialogy, filtry), jen zamčený pohled
 // kalendáře bez lišty pohledů a bez panelu Můj den; staré /tasks?view=calendar sem přesměruje
@@ -69,6 +73,7 @@ export default function Tasks({ kalendar = false }) {
   const navigate = useNavigate();
   const { user, isLoadingAuth } = useAuth();
   const { toast } = useToast();
+  const writeLock = useWriteLock();
   const { t } = useTranslation('tasks');
   const [searchParams, setSearchParams] = useSearchParams();
   const tasksApi = useTasks(user);
@@ -195,6 +200,10 @@ export default function Tasks({ kalendar = false }) {
     mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, t, todayKey,
   });
 
+  // where I have work of my own, project by project — one rule with the map editor and the server
+  // (assignee of the step OR of a task hung on it); the table and the step window both ask this
+  const myWorkNodes = useMemo(() => myWorkNodesByMap(maps, items, user?.email), [maps, items, user?.email]);
+
   const openNodeInMap = (item) => navigate(`/map/${item.map_id}?node=${item.node_id}`);
   // Projekt, na který je seznam zúžený (?map=<id> z mapy nebo volba v nabídce).
   // Hledá se ve VŠECH mapách, ne jen v aktivních — z archivované mapy sem vede
@@ -267,7 +276,7 @@ export default function Tasks({ kalendar = false }) {
     try {
       await addNodeToMap(mapId, 'auto', title);
     } catch (e) {
-      toast({ title: t('tasksPage.addGoalFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.addGoalFailed'), e);
       throw e;
     }
   };
@@ -290,7 +299,7 @@ export default function Tasks({ kalendar = false }) {
         node_id: newId,
       });
     } catch (e) {
-      toast({ title: t('tasksPage.addSubgoalFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.addSubgoalFailed'), e);
     } finally {
       addingChild.current = false;
     }
@@ -385,7 +394,7 @@ export default function Tasks({ kalendar = false }) {
         node_id: newId,
       });
     } catch (e) {
-      toast({ title: t('newNode.createFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('newNode.createFailed'), e);
       throw e;
     }
   };
@@ -452,6 +461,7 @@ export default function Tasks({ kalendar = false }) {
         {!kalendar && (
         <MyDaySection
           user={user}
+          maps={maps}
           ideas={buffer.items}
           onOpenIdea={(item) => setEditBufferItem(item.raw)}
           orgName={org?.name}
@@ -785,9 +795,10 @@ export default function Tasks({ kalendar = false }) {
             onConvertBuffer={handleConvertBuffer}
             onStashTask={handleStashTask}
             onStashNodeItem={handleStashNodeItem}
+            myWorkNodes={myWorkNodes}
             // řádková akce (odložit / připnout) — chyba přijde jako argument
-            onRowAction={(err, note) => {
-              if (err) { toast({ title: t('common:rowActions.failed'), description: err?.message, variant: 'destructive' }); return; }
+            onRowAction={(err, note, retry) => {
+              if (err) { notifyFailureRetry(t('common:rowActions.failed'), err, retry); return; }
               if (note) toast({ title: note });
               tasksApi.refresh(); loadMaps();
             }}
@@ -880,8 +891,18 @@ export default function Tasks({ kalendar = false }) {
         const map = maps.find((m) => m.id === editNodeItem.map_id);
         const rawNode = (map?.nodes || []).find((n) => n.id === editNodeItem.node_id);
         if (!rawNode) return null;
+        // Who may not save the project gets the SAME simplified window as a collaborator has in the
+        // map editor (reads the assignment, changes the status of their own work, asks for another
+        // deadline, comments) — the full one offered fields the server refuses (analysis 5, x7-1).
+        const perms = stepPermissions({ level: projectLevel(map, user), mine: !!myWorkNodes[map.id]?.has(rawNode.id), locked: writeLock });
+        const deniedWhy = perms.reason ? t(`common:${deniedReasonKey(perms, writeLock)}`) : '';
         return (
           <NodeEditDialog
+            variant={perms.edit ? undefined : 'work'}
+            canRequestDeadline={perms.deadlineRequest}
+            statusDenied={perms.status ? '' : deniedWhy}
+            limitedNote={deniedWhy}
+            onWorkStatusSaved={(nodeId, next) => handleDeadlineRequestChanged(nodeId, { status: next })}
             node={rawNode}
             mapId={editNodeItem.map_id}
             mapAccess={{ ownerEmail: map.created_by, sharedWith: map.shared_with || [], teamAccess: map.team_access || '' }}

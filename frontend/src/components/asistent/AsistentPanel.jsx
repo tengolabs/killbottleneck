@@ -16,7 +16,6 @@ import { useAiModes, stavAsistenta, refreshAiModes } from '@/hooks/useAiEnabled'
 import { setSkin, effectiveTheme, hlidejRotaci } from '@/lib/theme';
 import { getBuiltinSkin, DEFAULT_SKIN_ID, skinDne, ROTACE_ID } from '@/lib/skins';
 import { validateSkin } from '@/lib/skinValidator';
-import { base44 } from '@/api/base44Client';
 import { pripravObrazek, obrazekZeSchranky } from '@/lib/obrazek';
 import { loadKbConfig, useKbConfig } from '@/hooks/useKbConfig';
 import { useHlasovka, HlasovkaTlacitko, HlasovkaPruh } from './Hlasovka';
@@ -32,6 +31,7 @@ import { savedMode } from '@/lib/liteMode';
 import { nactiStupen } from '@/lib/citelnost';
 import { pb } from '@/api/pb';
 import { zacniTah, startMove } from '@/lib/tahSirky';
+import { saveAccountPref, revertSkin } from '@/lib/accountPref';
 
 // AI chat na boku (13. 9. 2026): vpravo, přes celou výšku, minimalizovatelný na
 // ouško. Rozhovor drží AsistentContext (nad Routerem); tahle komponenta jen
@@ -444,7 +444,8 @@ export default function AsistentPanel({ lite = false }) {
 
   const persistSkin = useCallback((fields) => {
     if (!user?.id) return;
-    base44.entities.User.update(user.id, fields).catch(() => {});
+    const prev = user;
+    saveAccountPref(user.id, fields, () => revertSkin(prev, patchUser));
     patchUser(fields);
   }, [user, patchUser]);
   // txt = čip/volba (posílá se sám, bez obrázku); bez argumentu = políčko + vložený obrázek

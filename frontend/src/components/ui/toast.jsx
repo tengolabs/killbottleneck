@@ -3,11 +3,14 @@ import { cva } from "class-variance-authority";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// one string for both wrappers — the phone (lite) bundle carries this file and is at its size limit
+const VIEWPORT_CLASS = "pointer-events-none fixed top-[var(--kb-toast-top,0px)] z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-[var(--kb-toast-right,0px)] sm:top-auto sm:flex-col md:max-w-[420px]";
+
 const ToastProvider = React.forwardRef(({ ...props }, ref) => (
   <div
     ref={ref}
     data-testid="toast-viewport"
-    className="pointer-events-none fixed top-[var(--kb-toast-top,0px)] z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-[var(--kb-toast-right,0px)] sm:top-auto sm:flex-col md:max-w-[420px]"
+    className={VIEWPORT_CLASS}
     {...props}
   />
 ));
@@ -17,7 +20,7 @@ const ToastViewport = React.forwardRef(({ ...props }, ref) => (
   <div
     ref={ref}
     data-testid="toast-viewport"
-    className="pointer-events-none fixed top-[var(--kb-toast-top,0px)] z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-[var(--kb-toast-right,0px)] sm:top-auto sm:flex-col md:max-w-[420px]"
+    className={VIEWPORT_CLASS}
     {...props}
   />
 ));

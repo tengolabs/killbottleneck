@@ -28,6 +28,7 @@ import { mapToTemplateNodes } from '@/lib/templateConvert';
 import { recurrenceOf } from '@/lib/recurrenceRule';
 import { remapRuleIds } from '@/lib/ruleRemap';
 import { categoryLabels } from '@/lib/templateCategories';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // labely dnů přes common:weekdayAcc.* (4. pád)
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -49,7 +50,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
   const [autoCreate, setAutoCreate] = useState(''); // '' | weekly | monthly
   const [autoDay, setAutoDay] = useState(1);
   const [myTemplates, setMyTemplates] = useState([]);
-  const f = useDialogForm({ open, onClose, onError: (e) => toast({ title: t('saveTemplate.saveFailed'), description: e?.message, variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, onError: (e) => notifyFailure(t('saveTemplate.saveFailed'), e) });
 
   useEffect(() => {
     if (!open) return;

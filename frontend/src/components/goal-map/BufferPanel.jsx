@@ -19,6 +19,8 @@ import DatePicker from '@/components/DatePicker';
 import { intlLocale } from '@/lib/locale';
 import { popisJakoText } from '@/lib/popisFormat';
 import { useAsistent } from '@/lib/AsistentContext';
+import { notifyFailure } from '@/lib/notifyFailure';
+import i18next from 'i18next';
 
 export const BUFFER_DRAG_MIME = 'application/kb-buffer';
 
@@ -68,8 +70,10 @@ export function useBufferNodes(user) {
     setItems((prev) => prev.filter((i) => i.id !== id));
     try {
       await base44.entities.BufferNode.delete(id);
-    } catch {
+    } catch (e) {
+      // the idea comes back into the list — say why, it used to reappear without a word
       refresh();
+      notifyFailure(i18next.t('common:failure.deleteFailed'), e);
     }
   }, [refresh]);
 
@@ -111,6 +115,8 @@ export function BufferEditDialog({ item, onSave, onClose }) {
     try {
       await onSave(item.id, { title: title.trim(), description, deadline });
       onClose();
+    } catch (e) {
+      notifyFailure(t('common:misc.saveFailed'), e); // the dialog stays open with the text
     } finally {
       setSaving(false);
     }
@@ -197,6 +203,8 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
     try {
       await buffer.add({ title });
       setNewTitle('');
+    } catch (e) {
+      notifyFailure(t('common:misc.saveFailed'), e); // the text stays in the field
     } finally {
       setAdding(false);
     }

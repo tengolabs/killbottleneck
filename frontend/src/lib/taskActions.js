@@ -15,6 +15,7 @@
 import { base44 } from '@/api/base44Client';
 import { nodeStatus } from '@/api/kb';
 import { ulozDoMapy } from '@/lib/mapNodes';
+import { stepPermissions, deniedReasonKey } from '@/lib/permissions';
 
 // 'en-CA' = datový klíč YYYY-MM-DD v LOKÁLNÍ zóně (formát DB), NE zobrazení —
 // neměnit podle jazyka (stejná konvence jako v MyDaySection).
@@ -195,4 +196,23 @@ export function availableActions(item) {
   if (item.kind === 'delegated') return [];
   if (target.kind === 'idea') return ['plan'];
   return ['done', 'plan'];
+}
+
+// Which of the offered row actions I MAY do — the offer above stays the same for everybody (the
+// row keeps its layout), the denied ones are greyed with the reason (analysis 5, x7-1).
+// access = { level, mine, locked } (lib/permissions.js); without it nothing is denied — the
+// caller does not know the project (the row then behaves as before).
+// Returns { denied: { <action>: true }, reasonKey } — reasonKey = i18n key in `common`.
+// A step of a project follows the project's level; an idea and a leftover task record are my
+// own records, only the instance lock stops them. The focus star is kept on my account.
+export function rowActionAccess(item, access) {
+  const denied = {};
+  if (!access) return { denied, reasonKey: '' };
+  const target = toTarget(item);
+  const step = !!target && target.kind === 'node';
+  const perms = stepPermissions(step ? access : { level: 'owner', locked: access.locked });
+  if (!perms.status) denied.done = true;
+  if (!perms.plan) denied.plan = true;
+  if (perms.reason === 'locked') denied.focus = true;
+  return { denied, reasonKey: Object.keys(denied).length ? deniedReasonKey(perms, access.locked) : '' };
 }

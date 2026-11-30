@@ -14,7 +14,7 @@ import { useDialogForm } from '@/hooks/useDialogForm';
 import { base44 } from '@/api/base44Client';
 import { listExternalContacts } from '@/lib/externalContacts';
 import { useAuth } from '@/lib/AuthContext';
-import { useToast } from '@/components/ui/use-toast';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Adresář EXTERNÍCH kontaktů (Richard 11. 8. 2026) — lidé mimo systém (účetní,
 // dodavatelé), kterým jde zadávat uzly/úkoly s termínem. Nemají účet, NIC jim
@@ -26,7 +26,6 @@ import { useToast } from '@/components/ui/use-toast';
 // onCreated(contact) → volající může nový kontakt rovnou vybrat jako řešitele.
 export default function ExternalContactDialog({ open, onClose, onCreated }) {
   const { t } = useTranslation('nav');
-  const { toast } = useToast();
   const { user } = useAuth();
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -36,7 +35,7 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
   const [isPrivate, setIsPrivate] = useState(false);
   const [editId, setEditId] = useState(null);
   const [edit, setEdit] = useState({ name: '', email: '', note: '', private: false });
-  const f = useDialogForm({ open, onClose, submit: () => create(), onError: (e) => toast({ title: t('externalContacts.saveFailed'), description: e?.message, variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, submit: () => create(), onError: (e) => notifyFailure(t('externalContacts.saveFailed'), e) });
 
   const load = () => {
     setLoading(true);
@@ -76,7 +75,7 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
       setEditId(null);
       load();
     } catch (e) {
-      toast({ title: t('common:misc.saveFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('common:misc.saveFailed'), e);
     }
   };
 
@@ -88,7 +87,7 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
       if (editId === c.id) setEditId(null);
       load();
     } catch (e) {
-      toast({ title: t('externalContacts.deleteFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('externalContacts.deleteFailed'), e);
     }
   };
 

@@ -19,6 +19,7 @@ const EDITOR = 'editor@e2e.cz';
 const CTENAR = 'ctenar@e2e.cz'; // sdíleno KE ČTENÍ, garant uzlu n2
 const TERMIN = '2026-08-20';
 const NAVRH = '2026-09-15';
+const csDen = (ymd) => { const [y, m, d] = String(ymd).split('-').map(Number); return `${d}. ${m}. ${y}`; }; // the date as a Czech reader sees it in a notification (i18n.fmtDay)
 
 let pass = 0, fail = 0;
 const expect = (c, m) => (c ? (pass++, console.log(`  ✅ ${m}`)) : (fail++, console.log(`  ❌ ${m}`)));
@@ -79,7 +80,7 @@ const notifCount = async (token, type) => (await notifsOf(token, type)).reduce((
       `uzel nese žádost s razítkem žadatele (${node?.data?.deadlineChangeRequestedBy})`);
     expect(node?.data?.deadline === TERMIN, 'samotný termín se žádostí NEZMĚNIL');
     let ntf = await notifsOf(V, 'deadline_request');
-    expect(ntf.length === 1 && (ntf[0].text || '').includes(NAVRH), `zadavatel dostal 1 notifikaci s datem (${ntf.length})`);
+    expect(ntf.length === 1 && (ntf[0].text || '').includes(csDen(NAVRH)), `zadavatel dostal 1 notifikaci s datem (${ntf.length}: ${ntf[0] && ntf[0].text})`);
     r = await api('POST', '/api/kb/deadline-requests', { token: W, body: { action: 'request', mapId, nodeId: 'n1', date: '2026-09-16', note: 'jiný návrh' } });
     ntf = await notifsOf(V, 'deadline_request');
     expect(ntf.length === 1, `dedup: opakovaná žádost v téže hodině nespamuje (${ntf.length})`);

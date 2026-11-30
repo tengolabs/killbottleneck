@@ -116,8 +116,15 @@ function mailHtml(o) {
     ? `<div style="margin:6px 0 0;font-size:19px;font-weight:700;letter-spacing:-0.01em;color:${BARVA_TEXT};">${esc(org)}</div>
           <div style="margin:2px 0 0;font-size:13px;font-weight:600;color:${BARVA_SEDA};">${esc(znacka)}</div>`
     : `<div style="margin:6px 0 0;font-size:17px;font-weight:700;letter-spacing:-0.01em;color:${BARVA_TEXT};">${esc(znacka)}</div>`;
-  const odstavec = (t) =>
-    `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${BARVA_TEXT};">${odkazuj(esc(t))}</p>`;
+  // a paragraph is plain text, or { text, url, urlText } — the text followed by a short link to the
+  // thing it talks about (a line of the daily digest)
+  const odstavec = (t) => {
+    const veta = t && typeof t === "object" ? t.text : t;
+    const odkaz = t && typeof t === "object" && t.url
+      ? ` <a href="${esc(t.url)}" style="color:${BARVA_HLAVNI};text-decoration:underline;white-space:nowrap;">${esc(t.urlText || t.url)}</a>`
+      : "";
+    return `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${BARVA_TEXT};">${odkazuj(esc(veta))}${odkaz}</p>`;
+  };
   const odstavce = (o.odstavce || []).map(odstavec).join("");
   const odstavcePo = (o.odstavcePo || []).map(odstavec).join("");
   const karta = karticka(o.karta);
@@ -176,7 +183,7 @@ function mailText(o) {
   const casti = [];
   if (org) casti.push(org + " · " + (o.znacka || "killBottleneck"), ""); // organizace nahoře jako v HTML
   casti.push(o.nadpis || "", "");
-  for (const t of (o.odstavce || [])) casti.push(t, "");
+  for (const t of (o.odstavce || [])) casti.push(t && typeof t === "object" ? t.text + (t.url ? " — " + t.url : "") : t, "");
   if (o.tlacitko && o.tlacitko.url) casti.push(o.tlacitko.text + ": " + o.tlacitko.url, "");
   if (o.karta) {
     if (o.karta.nadpis) casti.push((o.karta.ikona ? o.karta.ikona + " " : "") + o.karta.nadpis);

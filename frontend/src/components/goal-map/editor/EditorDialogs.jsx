@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import NodeEditDialog from '@/components/shared/NodeEditDialog';
 import RecurrenceSwitch from '@/components/node-dialog/sections/RecurrenceSwitch';
 import RulesDialog from '@/components/rules/RulesDialog';
@@ -20,7 +21,7 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
     activeMapId, mapId, mapKind, title, nodes, edges, members, effectiveMapAccess,
     ownerOptions, isMapOwner, mapRules,
   } = mapa;
-  const { user, canEdit, canWork, ctenarSPraci, isPublicView, bufferEnabled } = access;
+  const { user, canEdit, canWork, ctenarSPraci, isPublicView, bufferEnabled, mojePracovniUzly } = access;
   const {
     editNode, handleSaveNode, setEditNodeId, handleShareAdd, handleStashNode,
     setTaskStatsVersion, reloadMembers, setNodes, zrcadliStavDoZakladny, baseUpdated, handleDeadlineRequestChanged,
@@ -44,6 +45,7 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
         // žádost o jiný termín: spolupracovník kdekoli, čtenář jen u své práce
         // (dialog se mu jinde ani neotevře — tužku má jen u svých kroků)
         canRequestDeadline={canWork || ctenarSPraci}
+        statusDenied={!canEdit && editNode && mojePracovniUzly && !mojePracovniUzly.has(editNode.id) ? i18next.t(`common:permissions.${canWork ? 'othersWork' : 'othersRead'}`) : ''}
         members={members}
         onShareAdd={user && activeMapId ? handleShareAdd : undefined}
         onStash={bufferEnabled && canEdit ? handleStashNode : undefined}

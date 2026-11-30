@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { intlLocale, parsePbDate } from '@/lib/locale';
 import { notifyMeta, notifyTarget } from '@/lib/notifyMeta';
 import { openTimeFix } from '@/lib/timeFix';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const PREVIEW = 20; // kolik se vejde do rozbalovátka; zbytek je na /notifications
 
@@ -84,7 +85,17 @@ export default function NotificationBell() {
   };
 
   const markAllRead = () => {
-    base44.notifications.markAllRead().catch(() => {});
+    const flipped = new Set(items.filter((i) => !i.read).map((i) => i.id));
+    const unreadBefore = unread;
+    // Marked at once. When the server did not take it, the list is loaded again from the server and
+    // the person is told (x1-2). No snapshot of the list is put back — it would wipe out what arrived
+    // in the meantime; only the marks made here are taken off, for the case the reload fails too.
+    base44.notifications.markAllRead().catch((e) => {
+      setItems((prev) => prev.map((i) => (flipped.has(i.id) ? { ...i, read: false } : i)));
+      setUnread(unreadBefore);
+      load();
+      notifyFailure(t('common:rowActions.failed'), e);
+    });
     setItems((prev) => prev.map((i) => ({ ...i, read: true })));
     setUnread(0);
   };

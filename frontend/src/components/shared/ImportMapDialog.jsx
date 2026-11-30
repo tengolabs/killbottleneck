@@ -71,7 +71,7 @@ export default function ImportMapDialog({ open, onClose }) {
     try {
       setSummary(await base44.maps.importJson(payload));
     } catch (err) {
-      setError(err?.response?.message || err?.message || t('importMap.failed'));
+      setError(err?.message || t('importMap.failed'));
     } finally {
       setBusy(false);
     }

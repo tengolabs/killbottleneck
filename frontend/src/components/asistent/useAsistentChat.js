@@ -11,6 +11,9 @@ import { setLang } from '@/lib/lang';
 import { saveMode, MODE_AUTO, MODE_LITE, MODE_FULL } from '@/lib/liteMode';
 import { KLIC_CITELNOST, platnyStupen } from '@/lib/citelnost';
 import { KLIC_ZAMEK } from '@/lib/alignStyles';
+import { serverReason } from '@/lib/serverReason';
+import { notifyFailure } from '@/lib/notifyFailure';
+import i18next from 'i18next';
 
 // Logika rozhovoru chatu na boku — v líném chunku panelu (ne v hlavním balíku).
 // Aktivní rozhovor (kb-chat-id) a model (kb-chat-model) přežívají v localStorage,
@@ -132,7 +135,7 @@ const prevedChybu = (e) => {
   // 'rate' = hodinový strop (ai_rate). Jiné 429 mají vlastní text ze serveru — měsíční limit přepisu u brány,
   // strop zkušebky — a „hodinový strop“ by u nich lhal (panel 1. 10. 2026); 429 bez textu (proxy) = rate
   if (e && e.status === 429 && !(e.response && e.response.error && e.response.code !== 'ai_rate')) return 'rate';
-  return (e && e.response && (e.response.error || e.response.message)) || 'generic';
+  return serverReason(e) || 'generic'; // never PocketBase's own English sentence
 };
 
 export function useAsistentChat({ open, klient }) {
@@ -403,7 +406,12 @@ export function useAsistentChat({ open, klient }) {
 
   const novy = useCallback(() => { setChat(null); setChatId(''); setError(null); }, [setChatId]);
   const smaz = useCallback(async (id) => {
-    try { await chatSmazat(id); } catch { /* už není */ }
+    try {
+      await chatSmazat(id);
+    } catch (e) {
+      // 404 = it is gone already (deleted elsewhere) — the same result; anything else is said (x1-2)
+      if (e?.status !== 404) { notifyFailure(i18next.t('common:failure.deleteFailed'), e); nactiSeznam(); return; }
+    }
     if (id === chatId) novy();
     nactiSeznam();
   }, [chatId, novy, nactiSeznam]);

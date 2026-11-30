@@ -1,3 +1,4 @@
+import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
 import { TableHead } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Check, ArrowUpDown, ArrowUp, ArrowDown, Palette, Timer } from 'lucide-react';
@@ -6,8 +7,9 @@ import { EmojiNabidka } from '@/components/shared/EmojiPicker';
 import { statusConfig } from '@/lib/statusMeta';
 import { getDeadlineStatus } from '@/lib/nodeMeta';
 import { useTimer } from '@/lib/TimerContext';
-import { useToast } from '@/components/ui/use-toast';
 import { useTranslation } from 'react-i18next';
+import { notifyFailure } from '@/lib/notifyFailure';
+import { toast } from '@/components/ui/use-toast';
 
 // Stopky u řádku (úkol I cíl-uzel mapy) — VŽDY viditelné hodinky: klik = start
 // měření (běžící timer jinde se zavře); běží-li na TÉTO položce, hodinky se
@@ -15,7 +17,6 @@ import { useTranslation } from 'react-i18next';
 // v hlavičce se aktualizuje sám. Měření nemění stav položky.
 export function RowTimerButton({ target }) {
   const { running, start, stop } = useTimer();
-  const { toast } = useToast();
   const { t } = useTranslation('tasks');
   const isMine = target.task_id
     ? running?.task_id === target.task_id
@@ -26,7 +27,7 @@ export function RowTimerButton({ target }) {
       if (isMine) await stop();
       else await start(target);
     } catch (err) {
-      toast({ title: t('common:misc.timerToggleFailed'), description: err?.message, variant: 'destructive' });
+      notifyFailure(t('common:misc.timerToggleFailed'), err);
     }
   };
   return (
@@ -45,14 +46,17 @@ export const deadlineClass = (task) => {
   return 'text-muted-foreground';
 };
 
-export function StatusBadge({ task, onCycle }) {
+// denied = why I may not change the status here: the badge stays, greyed, and says why
+export function StatusBadge({ task, onCycle, denied = '' }) {
   const { t } = useTranslation('tasks');
   const s = statusConfig[task.status] || statusConfig.todo;
   return (
     <button
-      onClick={(e) => { e.stopPropagation(); onCycle?.(task); }}
-      title={onCycle ? t('taskTable.statusCycleTitle') : t('taskTable.statusNodeTitle')}
-      className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${onCycle ? 'hover:opacity-80' : 'cursor-default'} ${s.badge}`}
+      onClick={(e) => { e.stopPropagation(); if (denied) toast({ title: denied }); else onCycle?.(task); }}
+      title={denied ? deniedTitle(t('taskDialog.labelStatus'), denied) : (onCycle ? t('taskTable.statusCycleTitle') : t('taskTable.statusNodeTitle'))}
+      aria-disabled={denied ? 'true' : undefined}
+      data-denied={denied ? 'status' : undefined}
+      className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${denied ? DENIED_CLASS : onCycle ? 'hover:opacity-80' : 'cursor-default'} ${s.badge}`}
     >
       <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
       {task.status === 'done' && <Check className="w-3 h-3" />}
@@ -62,8 +66,17 @@ export function StatusBadge({ task, onCycle }) {
 }
 
 // Rychlá paleta ikony uzlu (jen emoji) — vedle tužky na řádku uzlu v tabulce.
-export function NodeIconPopover({ item, onSetNodeIcon }) {
+export function NodeIconPopover({ item, onSetNodeIcon, denied = '' }) {
   const { t } = useTranslation('tasks');
+  if (denied) {
+    return (
+      <button type="button" aria-disabled="true" data-denied="icon" title={deniedTitle(t('taskTable.nodeIconTitle'), denied)}
+        onClick={(e) => { e.stopPropagation(); toast({ title: denied }); }}
+        className={`shrink-0 text-muted-foreground ${DENIED_CLASS}`}>
+        <Palette className="w-3.5 h-3.5" />
+      </button>
+    );
+  }
   return (
     <Popover>
       <PopoverTrigger asChild>

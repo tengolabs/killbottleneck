@@ -7,6 +7,42 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.8.0 — 2026-11-30
+
+**The app tells you: why something failed, why a button is grey, and when somebody changed your work**
+
+**Upgrade notes:** no schema migration. Four behaviours change. (1) Notifications are sent in more situations than
+before — when somebody changes the deadline or the brief of your task, deletes it, finishes work you assigned, moves
+or cancels a meeting you are invited to, or reduces or removes your access to a project; a comment now reaches
+everybody who wrote in the thread and still sees the project. The new kinds have no switches of their own: they
+follow the existing ones ("My tasks — assignments and changes", "Meetings — invitations and changes", project
+sharing). The bell is on by default, e-mail is off unless you switched it on for that kind or the instance sets
+`KB_NOTIFY_EMAIL_DEFAULT=1`. (2) The e-mail about such a change leaves ten minutes after it with the final state,
+so a correction made right away does not send a wrong e-mail; a change taken back sends none. Assignments, comments
+and reminders are e-mailed at once as before. (3) The board on the Tasks page shows every task that matches the
+filters itself, with or without a deadline (before it showed only a part); parent rows the table keeps for context
+are not cards. (4) Controls your access level in a project does not allow are greyed with the reason instead of
+failing after the click. Notification texts were rewritten and call the unit of work a task; notifications stored
+before the upgrade keep their old wording.
+
+- **Failures speak.** A failed save, tick, move or delete always says so in your language, puts the optimistic
+  change back and, where it makes sense, offers **Try again**. The server's raw English sentences no longer reach
+  the screen.
+- **Greyed instead of refused.** On Home, in Tasks, in the step window, in the map and in the simple phone view the
+  actions you may not do in that project are greyed and say why (for example: "In this project you can change the
+  status of your own work, comment and propose a deadline.").
+- **You learn about changes to your work.** A changed deadline or brief, a deleted task, finished work you assigned,
+  a moved or cancelled meeting, reduced or removed access — each sends one notification to the people it concerns
+  and only to those who still see the project. Three or more tasks changed in one save are one row, not one each.
+  A change made by a rule is signed by the rule, not by its author.
+- **Notifications read like sentences.** For example: Karel Novotný moved the due date of the task "Order doors"
+  from 12 Mar 2031 to 20 Mar 2031.
+- **A notification opens the thing itself.** Clicking a notification or the button in its e-mail opens the task,
+  not just the project.
+- **Board in Tasks** shows the tasks without a deadline too.
+- **Stash.** When the map refuses a new idea from the stash, the idea is taken back instead of staying twice; when
+  the connection is lost in the middle, the idea stays in the stash so the text is never lost.
+
 ## v1.7.1 — 2026-11-26
 
 **Fixes from a walk through the whole app: no more silently lost work in the map, two people edit one map without overwriting each other**

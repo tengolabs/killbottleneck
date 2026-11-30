@@ -141,8 +141,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
         setEmail('');
       }
     } catch (e) {
-      const msg = e.response?.error || e.response?.message;
-      setError(msg || t('shareDialog.addFailed'));
+      setError(e?.message || t('shareDialog.addFailed'));
     }
   };
 
@@ -203,7 +202,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
       });
       setMembers(prev => prev.map((x) => (x.email === m.email ? { ...x, invite_valid: true } : x)));
     } catch (e) {
-      setError(e.response?.error || e.response?.message || t('shareDialog.addFailed'));
+      setError(e?.message || t('shareDialog.addFailed'));
     }
   });
 
@@ -216,7 +215,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
       bump(res);
       setMembers(prev => prev.map((x) => (x.email === m.email ? { ...x, ...res.member, pending: false } : x)));
     } catch (e) {
-      setError(e.response?.error || e.response?.message || t('shareDialog.addFailed'));
+      setError(e?.message || t('shareDialog.addFailed'));
     }
   });
 

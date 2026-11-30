@@ -7,6 +7,7 @@ import { cleanMapData as cleanMap } from '@/lib/cleanMap';
 import { trojcestnyMerge, mergeKeepMine, stableJson } from '@/lib/mergeMap';
 import { createProjectRecord } from '@/lib/createProject';
 import { isDesktopShell } from '@/lib/shell';
+import { failureKind, serverReason } from '@/lib/serverReason';
 
 // Ukládání mapy (F1-07, krok 13, doména AUTOSAVE): stav konfliktu a pruhu
 // cizí změny, ZÁKLADNA tříčestného merge (serverNodes/Edges/Title/Color,
@@ -27,10 +28,12 @@ import { isDesktopShell } from '@/lib/shell';
 // answer (connection down, server unreachable).
 export function saveFailure(e) {
   const status = Number(e?.status) || 0;
-  const message = status ? String(e?.response?.message || e?.message || '') : '';
-  if (!status) return { kind: 'offline', status, message: '' };
-  if (status >= 500 || status === 408 || status === 429) return { kind: 'server', status, message };
-  return { kind: 'rejected', status, message };
+  const kind = failureKind(e);
+  // the reason is a sentence for the banner: the one our server wrote, or (a refusal) the
+  // translated one from api/pb.js — never PocketBase's English "Something went wrong."
+  if (kind === 'offline') return { kind, status, message: '' };
+  if (kind === 'server') return { kind, status, message: serverReason(e) };
+  return { kind: 'rejected', status, message: String(e?.message || '') };
 }
 // A request sent with `keepalive` is finished by the browser even after the page is gone, but all
 // such requests of a page may carry 64 KiB of body together — a bigger one is refused outright.

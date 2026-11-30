@@ -7,6 +7,7 @@ import { Columns3, ArrowRight, Loader2 } from 'lucide-react';
 import OwnerSelect from '@/components/OwnerSelect';
 import { useToast } from '@/components/ui/use-toast';
 import { rulesApi } from './rulesApi';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
@@ -73,7 +74,7 @@ export default function KanbanWizard({ mapId, nodes = [], edges = [], members, m
       onDone?.(made);
     } catch (e) {
       // co už vzniklo, zůstává (vidět v přehledu, jde smazat) — přiznat důvod
-      toast({ title: t('rules.saveFailed'), description: e?.response?.error || e?.message, variant: 'destructive' });
+      notifyFailure(t('rules.saveFailed'), e);
       if (made.length) onDone?.(made);
     }
     setSaving(false);

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { setLang } from '@/lib/lang';
 import { useAuth } from '@/lib/AuthContext';
-import { base44 } from '@/api/base44Client';
+import { saveAccountPref } from '@/lib/accountPref';
 
 // Přepínač jazyka CZ/EN (vzor ThemeToggle). Popisky jsou záměrně natvrdo
 // v CÍLOVÉM jazyce (nepřekládají se — kdo hledá angličtinu, hledá „English").
@@ -15,10 +15,11 @@ export function useLanguageSwitch() {
   const title = next === 'en' ? 'Switch to English' : 'Přepnout do češtiny';
 
   const toggle = () => {
-    setLang(next);
-    // Volba se ukládá k účtu (přenos mezi zařízeními); selhání nevadí,
-    // localStorage drží jazyk lokálně tak jako tak.
-    if (user?.id) base44.entities.User.update(user.id, { language: next }).catch(() => {});
+    const prev = i18n.language;
+    const switched = setLang(next);
+    // The choice is kept on the account (it travels between devices). When the account refuses it,
+    // the language goes back: after a reload the account's language would win anyway (x1-2).
+    saveAccountPref(user?.id, { language: next }, async () => { await switched; await setLang(prev); });
   };
 
   return { next, label, title, toggle };

@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.8.0": {
+    cs: [
+      "Když se něco nepovede uložit, aplikace to řekne česky, vrátí změnu zpět a nabídne „Zkusit znovu“.",
+      "Co v projektu nesmíte, je zašedlé a řekne proč — už to neselže až po kliknutí.",
+      "Dozvíte se, když vám někdo změní termín nebo zadání úkolu, úkol smaže, dokončí práci, kterou jste zadali, přesune nebo zruší schůzku, nebo vám změní přístup k projektu.",
+      "Oznámení jsou psaná jako věty a kliknutí otevře přímo úkol, ne jen projekt. E-mail o změně přijde po deseti minutách s konečným stavem.",
+      "Nástěnka v Úkolech ukazuje i úkoly bez termínu.",
+    ],
+    en: [
+      "When something fails to save, the app says so in your language, puts the change back and offers \"Try again\".",
+      "What you may not do in a project is greyed and says why — it no longer fails after the click.",
+      "You are told when somebody changes the deadline or the brief of your task, deletes it, finishes work you assigned, moves or cancels a meeting, or changes your access to a project.",
+      "Notifications read like sentences and a click opens the task itself, not just the project. The e-mail about a change comes ten minutes later with the final state.",
+      "The board in Tasks shows tasks without a deadline too.",
+    ],
+  },
   "v1.7.1": {
     cs: [
       "Zpět po přetažení kroku v mapě vrátí jen jeho pozici — už nesmaže název nebo popis, který jste napsali předtím.",

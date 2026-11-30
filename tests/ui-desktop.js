@@ -182,6 +182,8 @@ H.beh(async () => {
 
   console.log('== klik na upozornění Windows: web otevře cíl a označí přečtené ==');
   {
+    // the solver must see the project to be told about a comment — shared quietly, as the editor does on assignment
+    await inst.api('POST', '/api/kb/share', { token: anna, body: { action: 'share', mapId: mapa.id, email: 'petr@e2e.cz', permission: 'work', quiet: true } });
     await inst.api('PATCH', `/api/collections/goalmaps/records/${mapa.id}`, { token: anna, body: { nodes: uzly('petr@e2e.cz'), edges: hrany } });
     await inst.api('POST', '/api/collections/comments/records', { token: anna, body: { goalmap: mapa.id, node_id: 'n1', text: 'Mrkni na to' } });
     const radek = await waitFor(async () => ((await inst.api('GET', '/api/collections/notifications/records?filter=type%3D%22node_comment%22', { token: petr })).json.items || [])[0], { popis: 'notifikace pro Petra' });

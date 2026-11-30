@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { toast } from '@/components/ui/use-toast';
 import { intlLocale, parsePbDate } from '@/lib/locale';
+import { serverReason } from '@/lib/serverReason';
 
 // Globální stopky (měření času práce). Běžící záznam žije v DB (time_entries,
 // ended = '') — přežije reload i zavřený prohlížeč; context ho drží pro
@@ -136,7 +137,7 @@ export function TimerProvider({ children }) {
       }
       await refresh();
       // said here, once, for every Stop button (header, panel, node, task row)
-      if (err.status === 409 && err?.response?.message) toast({ title: err.response.message });
+      if (err.status === 409 && serverReason(err)) toast({ title: serverReason(err) });
       return { ...(rec || {}), alreadyEnded: true };
     }
   }, [running, refresh]);

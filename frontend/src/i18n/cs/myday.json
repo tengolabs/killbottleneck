@@ -12,7 +12,6 @@
   "panel": {
     "title": "Můj den",
     "nameDay": "svátek má",
-    "untitled": "Bez názvu",
     "summaryFailed": "Povzbuzení se nepodařilo vygenerovat",
     "thinking": "Přemýšlím…",
     "noSummaryYet": "Ranní povzbuzení se generuje automaticky — nebo klikněte na ⟳.",

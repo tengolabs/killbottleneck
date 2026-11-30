@@ -2,7 +2,6 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getOrgStructure, createOrgMap } from '@/api/kb';
-import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
 import InviteDialog from '@/components/tasks/InviteDialog';
 import AboutDialog from '@/components/shared/AboutDialog';
@@ -28,6 +27,7 @@ import {
 import { User as UserIcon, LogOut, Shield, UserPlus, Info, BookOpen, KeyRound, Clock, Languages, Bot, Cable, Smartphone, Palette, UserCog, Network, Bug, LayoutDashboard } from 'lucide-react';
 import { useLanguageSwitch } from '@/components/LanguageToggle';
 import { useKbConfig } from '@/hooks/useKbConfig';
+import { notifyFailure } from '@/lib/notifyFailure';
 // líně — dialog i jeho texty jsou mimo hlavní balík (viz AgentSetupGate)
 const AgentSetupDialog = lazy(() => import('@/components/shared/AgentSetupDialog'));
 
@@ -120,7 +120,7 @@ export default function UserMenu({ onInvited }) {
     } catch (e) {
       console.error(e);
       // the menu item used to do nothing at all when the creation failed (code analysis 4, F6-09)
-      toast({ title: t('menu.orgStructureFailed'), description: e?.response?.error || e?.message, variant: 'destructive' });
+      notifyFailure(t('menu.orgStructureFailed'), e);
     } finally {
       setZakladamStrukturu(false);
     }

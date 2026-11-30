@@ -31,17 +31,14 @@
     "assignee": "řeší {{email}}"
   },
   "notifications": {
-    "title": "Zprávy",
     "empty": "Žádné nové zprávy.",
     "markAll": "Označit vše jako přečtené"
   },
   "add": {
-    "button": "Nový úkol",
     "title": "Nový úkol",
     "name": "Co je potřeba udělat",
     "deadline": "Termín (nepovinný)",
     "project": "Projekt",
-    "noProject": "Nejdřív si založte projekt v celé aplikaci.",
     "save": "Přidat",
     "failed": "Úkol se nepodařilo přidat",
     "toBuffer": "Bez projektu (do zásobníku nápadů)",
@@ -56,9 +53,6 @@
   },
   "loadFailed": "Nepodařilo se načíst data.",
   "retry": "Zkusit znovu",
-  "error": {
-    "actionFailed": "Akci se nepodařilo provést"
-  },
   "truncated": "Přehled je zkrácený — máš víc práce, než se sem vejde. Otevři celou aplikaci.",
   "skins": {
     "label": "Vzhled",

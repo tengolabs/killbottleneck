@@ -4,6 +4,7 @@ import { pb } from '@/api/pb';
 import { patchNodeData } from '@/lib/taskActions';
 import { ulozUdalost } from '@/api/udalosti';
 import { fmtDate } from '@/lib/locale';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Zápisová vrstva kalendáře na stránce Úkoly (Richard 7. 9. 2026):
 //   • termín — přetažení + potvrzovací dialog; uzel přes patchNodeData se zámkem
@@ -24,9 +25,8 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
   const { t: tEditor } = useTranslation('editor');
 
   const chyba = useCallback((e, titulek) => {
-    const msg = e?.message === 'mapNotFound' ? tTasks('tasksPage.mapNotFound') : e?.message;
-    toast({ title: titulek || tTasks('tasksPage.saveToMapFailed'), description: msg, variant: 'destructive' });
-  }, [toast, tTasks]);
+    notifyFailure(titulek || tTasks('tasksPage.saveToMapFailed'), e);
+  }, [tTasks]);
 
   const vratit = useCallback((fn) => (
     <button

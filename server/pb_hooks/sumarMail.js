@@ -51,10 +51,9 @@ function bannerDne(app, den, vlastnik, L) {
   return "";
 }
 
+// the day in the reader's language — one shape with the notification texts (i18n.fmtDay)
 function datumLidsky(den, L) {
-  const [y, m, d] = String(den).split("-").map(Number);
-  // "10/11/2026" reads as October in the US and November in Europe — the month by name (S7-08)
-  return L === "en" ? `${d} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1] || m} ${y}` : `${d}. ${m}. ${y}`;
+  return require(`${__hooks}/i18n.js`).fmtDay(L, den);
 }
 
 // podklad mailu jednoho uživatele (stejná data jako panel Můj den)

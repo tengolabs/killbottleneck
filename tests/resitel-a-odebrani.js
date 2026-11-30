@@ -130,7 +130,7 @@ const notifs = async (token, type) => ((await api('GET', '/api/collections/notif
     r = await api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: A, body: { nodes } });
     expect(r.status === 200, `odebrání řešitele PATCHem mapy (${r.status})`);
     un = await notifs(C, 'node_unassigned');
-    expect(un.length === 1 && /odebral|off your plate/.test(un[0].text || ''), `Cyril: node_unassigned „odebral" (${un.length}: ${(un[0] || {}).text})`);
+    expect(un.length === 1 && /už nemáte na starosti|off your plate/.test(un[0].text || ''), `Cyril: node_unassigned „odebral" (${un.length}: ${(un[0] || {}).text})`);
     expect((await notifs(B, 'node_unassigned')).length === 1, 'Bára nedostala nic navíc (jen původní předání)');
     // sám sobě nic: Anna si krok vezme a zase pustí
     const nodes2 = nodes.map((n) => (n.id === (proBaru || {}).id ? { ...n, data: { ...n.data, owner: 'anna@x.cz' } } : n));

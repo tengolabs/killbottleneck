@@ -9,6 +9,7 @@ import { base44 } from '@/api/base44Client';
 import { copyToClipboard } from '@/lib/clipboard';
 import { useToast } from '@/components/ui/use-toast';
 import { linkKind, isGmailUrl } from '../linkKind';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // stejná cesta jako v GoogleDrivePickerButton — monochrom, kreslí se currentColor
 const DriveIcon = ({ className }) => (
@@ -93,7 +94,7 @@ export default function FilesSection({ s, mapId, readOnly }) {
               await base44.nodeFiles.addLink(mapId, s.node.id, link.url, link.name);
               s.loadFiles();
             } catch (err) {
-              toast({ title: err?.response?.message || t('nodeDialog.files.linkFailed'), variant: 'destructive' });
+              notifyFailure(t('nodeDialog.files.linkFailed'), err);
             } finally {
               s.setSavingLink(false);
             }

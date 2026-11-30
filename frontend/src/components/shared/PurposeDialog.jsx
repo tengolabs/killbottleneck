@@ -10,6 +10,7 @@ import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { PURPOSES } from '@/lib/purpose';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Dotazník účelu (Richard 25. 8. 2026, analýza „sedm pohledů"): „sólo" se
 // z počtu lidí poznat nedá — každý je při registraci sám a teprve pak zve.
@@ -29,8 +30,8 @@ export default function PurposeDialog() {
   const { t } = useTranslation('ucel');
   const [open, setOpen] = useState(true);
   const [choice, setChoice] = useState('team');
-  // selhání se tiše polyká (jako dřív) — dialog zůstane otevřený a jde to zkusit znovu
-  const f = useDialogForm({ open, onError: () => {} });
+  // a failure is said; the dialog stays open and the choice can be made again (x1-2)
+  const f = useDialogForm({ open, onError: (e) => notifyFailure(t('common:misc.saveFailed'), e) });
 
   // replace:true = jen z tohoto dialogu smí server nahradit nedotčené úvodní
   // projekty variantou pro účel (select ve Správě organizace ho neposílá)

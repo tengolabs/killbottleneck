@@ -5,6 +5,8 @@ import { shareMap } from '@/api/kb';
 import { cycleStatus } from '@/lib/statusMeta';
 import { patchNodeData } from '@/lib/taskActions';
 import { addNodeToMap as addNodeToMapShared, ulozDoMapy } from '@/lib/mapNodes';
+import { notifyFailure, failureText } from '@/lib/notifyFailure';
+import { stashFailureKeepsStep } from '@/lib/stashOutcome';
 
 // Akce nad uzly map ze stránky Úkoly (zápis do uzlu, odstranění, sdílení,
 // přiřazení, stash do zásobníku, ikony/vzhled). Vytaženo z pages/Tasks.jsx
@@ -24,8 +26,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
         nodeType ? { type: nodeType } : null);
       setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes } : m)));
     } catch (e) {
-      const msg = e?.message === 'mapNotFound' ? t('tasksPage.mapNotFound') : e?.message;
-      toast({ title: t('tasksPage.saveToMapFailed'), description: msg, variant: 'destructive' });
+      notifyFailure(t('tasksPage.saveToMapFailed'), e);
       throw e;
     }
   }, [setMaps, t, toast]);
@@ -60,6 +61,26 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
     const { nodes, edges } = vysl;
     setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, nodes, edges } : m)));
   }, [nodeRemovalBlockedBy, setMaps, t]);
+
+  // Step → buffer, so that a failure never loses the text (analysis 5, x7-2). The idea is created
+  // first (the step's text must exist somewhere at every moment), then the step leaves the map.
+  // The idea just created is taken back ONLY when the step certainly stayed in the map
+  // (stashFailureKeepsStep). When nobody knows whether the write arrived (no answer, a server
+  // failure, a timeout), the idea stays: a duplicate next to the step can be deleted, a lost text
+  // cannot be brought back. The message then says so: the reason + "Stashed for later: <title>".
+  const stashNode = useCallback(async (mapId, nodeId, idea) => {
+    const created = await buffer.add(idea);
+    try {
+      await removeMapNode(mapId, nodeId);
+    } catch (e) {
+      if (!created?.id) throw e;
+      if (stashFailureKeepsStep(e)) { await buffer.remove(created.id); throw e; }
+      // existing sentences only: why the map did not answer + where the text is now
+      const kept = new Error(`${failureText(e)} ${t('tasksPage.stashedToBuffer')}: ${idea.title}`);
+      kept.ideaKept = true;
+      throw kept;
+    }
+  }, [buffer, removeMapNode, t]);
 
   // přisdílení mapy (spolupracovník) při přiřazení člena bez přístupu — smí jen vlastník
   const shareMapWith = useCallback(async (mapId, email) => {
@@ -100,7 +121,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
       const updated = await base44.entities.GoalMap.update(map.id, patch);
       setMaps((prev) => prev.map((m) => (m.id === map.id ? { ...m, ...patch, updated_date: updated.updated_date } : m)));
     } catch (e) {
-      toast({ title: t('tasksPage.appearanceFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.appearanceFailed'), e);
     }
   }, [setMaps, t, toast]);
 
@@ -131,18 +152,17 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
         toast({ title: t('tasksPage.stashFailed'), description: t('tasksPage.nodeRemoveAssignerOnly', { email: blocked }), variant: 'destructive' });
         return;
       }
-      await buffer.add({
+      await stashNode(item.map_id, item.node_id, {
         title: item.title,
         description: raw?.data?.description || '',
         color: raw?.data?.color || '',
         deadline: item.deadline || '',
       });
-      await removeMapNode(item.map_id, item.node_id);
       toast({ title: t('tasksPage.stashedToBuffer'), description: item.title });
     } catch (e) {
-      toast({ title: t('tasksPage.stashFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t(e?.ideaKept ? 'tasksPage.saveToMapFailed' : 'tasksPage.stashFailed'), e);
     }
-  }, [buffer, nodeRemovalBlockedBy, removeMapNode, t, toast]);
+  }, [nodeRemovalBlockedBy, stashNode, t, toast]);
 
   const handleCycleNodeItem = useCallback(async (item) => {
     if (item.status === 'todo' && item.waiting) {
@@ -182,21 +202,20 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
         toast({ title: t('tasksPage.stashFailed'), description: t('tasksPage.nodeRemoveAssignerOnly', { email: blocked }), variant: 'destructive' });
         return;
       }
-      await buffer.add({
+      await stashNode(item.map_id, nodeId, {
         title: nodeTitle,
         description: override?.description ?? '',
         color: override?.color ?? '',
         deadline: override?.deadline ?? '',
       });
-      await removeMapNode(item.map_id, nodeId);
       setEditNodeItem(null);
       toast({ title: t('tasksPage.stashedToBuffer'), description: nodeTitle });
     } catch (e) {
-      toast({ title: t('tasksPage.stashFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t(e?.ideaKept ? 'tasksPage.saveToMapFailed' : 'tasksPage.stashFailed'), e);
     } finally {
       stashing.current = false;
     }
-  }, [buffer, editNodeItem, nodeRemovalBlockedBy, removeMapNode, setEditNodeItem, t, toast]);
+  }, [editNodeItem, nodeRemovalBlockedBy, stashNode, setEditNodeItem, t, toast]);
 
   const handleDeleteNodeFromTable = useCallback(async (nodeId) => {
     const item = editNodeItem;
@@ -206,7 +225,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
       setEditNodeItem(null);
       toast({ title: t('tasksPage.nodeDeletedToast'), description: item?.title });
     } catch (e) {
-      toast({ title: t('tasksPage.deleteFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.deleteFailed'), e);
     }
   }, [editNodeItem, removeMapNode, setEditNodeItem, t, toast]);
 

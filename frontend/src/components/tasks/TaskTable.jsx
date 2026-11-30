@@ -1,4 +1,4 @@
-import { useState, useMemo, Fragment } from 'react';
+import { useState, useMemo, useCallback, Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Table,
@@ -22,11 +22,14 @@ import BufferRow from './table/BufferRow';
 import AppearancePopover from './table/AppearancePopover';
 import { SortHead } from './table/RowBits';
 import { useProcessRhythms } from '@/hooks/useProcessHealth';
+import { projectLevel, stepPermissions, deniedReasonKey, DENIED_CLASS } from '@/lib/permissions';
+import { useWriteLock } from '@/hooks/useWriteLock';
 
 const STATUS_ORDER = { todo: 0, in_progress: 1, done: 2 };
 
 // Průběžná osnova: řádek pro rychlé psaní cílů projektu (Enter = uložit a psát dál)
-function QuickAddNodeRow({ onAdd, process = false }) {
+// denied = why I may not add here (the row stays in its place, greyed, and says why)
+function QuickAddNodeRow({ onAdd, process = false, denied = '' }) {
   const { t } = useTranslation('tasks');
   const [val, setVal] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,15 +46,17 @@ function QuickAddNodeRow({ onAdd, process = false }) {
   return (
     <TableRow className="hover:bg-transparent">
       <TableCell colSpan={6} className="py-1">
-        <div className="flex items-center gap-2 pl-2">
+        <div className="flex items-center gap-2 pl-2" title={denied || undefined}>
           <Plus className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
           <input
             value={val}
             onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
             placeholder={t(process ? 'taskTable.quickAddPlaceholderProcess' : 'taskTable.quickAddPlaceholder')}
-            disabled={busy}
-            className="flex-1 h-7 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
+            disabled={busy || !!denied}
+            title={denied || undefined}
+            data-denied={denied ? 'addChild' : undefined}
+            className={`flex-1 h-7 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 ${denied ? DENIED_CLASS : ''}`}
           />
         </div>
       </TableCell>
@@ -62,9 +67,19 @@ function QuickAddNodeRow({ onAdd, process = false }) {
 // tasks = úkoly nejvyšší úrovně (už profiltrované), byParent = všechny podúkoly,
 // nodeTrees = { mapId: [kořeny stromu uzlů] } — osnova projektu (editovatelná),
 // bufferItems = nápady ze zásobníku (editovatelné, sekce na konci)
-export default function TaskTable({ tasks, byParent, maps, members = [], nodeTrees = {}, bufferItems = [], meEmail, onEditAppearance, onSetProjectIcon, onEditProject, onSetNodeIcon, onEdit, onCycle, onDelete, onAssign, onOpenNode, onOpenTaskMap, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onQuickAddNode, onEditBuffer, onDeleteBuffer, onConvertBuffer, onStashTask, onStashNodeItem, onRowAction, commentCounts = {} }) {
+export default function TaskTable({ tasks, byParent, maps, members = [], nodeTrees = {}, bufferItems = [], meEmail, onEditAppearance, onSetProjectIcon, onEditProject, onSetNodeIcon, onEdit, onCycle, onDelete, onAssign, onOpenNode, onOpenTaskMap, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onQuickAddNode, onEditBuffer, onDeleteBuffer, onConvertBuffer, onStashTask, onStashNodeItem, onRowAction, commentCounts = {}, myWorkNodes = {} }) {
   const { t } = useTranslation('tasks');
-  const canEditMap = (m) => !!m && (m.created_by === meEmail || (m.shared_with_edit || []).includes(meEmail) || m.team_access === 'edit');
+  // what I may do in which project — one answer for the whole table (lib/permissions.js)
+  const locked = useWriteLock();
+  const levels = useMemo(() => Object.fromEntries((maps || []).map((m) => [m.id, projectLevel(m, { email: meEmail })])), [maps, meEmail]);
+  // "My work" = the same rule as the map editor and the server (lib/nodePermissions.js, lib/myWorkNodes.js): I am the
+  // step's assignee OR I have a task hung on it. myWorkNodes = { mapId: Set(nodeId) } from the page.
+  const isMyWork = useCallback((mapId, nodeId) => !!nodeId && !!myWorkNodes[mapId]?.has(nodeId), [myWorkNodes]);
+  const stepPerms = useCallback((mapId, mine) => {
+    const perms = stepPermissions({ level: levels[mapId] || 'none', mine: !!mine, locked });
+    return { ...perms, level: levels[mapId] || 'none', locked, why: perms.reason ? t(`common:${deniedReasonKey(perms, locked)}`) : '' };
+  }, [levels, locked, t]);
+  const canEditMap = (m) => !!m && stepPerms(m.id, false).edit;
   const [expanded, setExpanded] = useState(() => new Set());
   const [collapsedNodes, setCollapsedNodes] = useState(() => new Set());
   const [collapsedSections, setCollapsedSections] = useState(() => {
@@ -223,7 +238,9 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
     project: { onEditAppearance, onSetProjectIcon },
     onRowAction,
     rhythms,
-  }), [rhythms, members, meEmail, commentCounts, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onOpenNode, onSetNodeIcon, onStashNodeItem, onEdit, onCycle, onDelete, onAssign, onOpenTaskMap, onStashTask, onEditBuffer, onDeleteBuffer, onConvertBuffer, onEditAppearance, onSetProjectIcon, onRowAction]);
+    stepPerms,
+    isMyWork,
+  }), [stepPerms, isMyWork, rhythms, members, meEmail, commentCounts, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onOpenNode, onSetNodeIcon, onStashNodeItem, onEdit, onCycle, onDelete, onAssign, onOpenTaskMap, onStashTask, onEditBuffer, onDeleteBuffer, onConvertBuffer, onEditAppearance, onSetProjectIcon, onRowAction]);
 
   if (tasks.length === 0 && Object.keys(nodeTrees).length === 0 && bufferItems.length === 0) {
     return (
@@ -309,7 +326,8 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
                 <Fragment>
               {renderNodeRows(sec.nodeRoots, 0)}
               {sec.mapId && onQuickAddNode && (
-                <QuickAddNodeRow process={sec.map?.kind === 'process'} onAdd={(title) => onQuickAddNode(sec.mapId, title)} />
+                <QuickAddNodeRow process={sec.map?.kind === 'process'} onAdd={(title) => onQuickAddNode(sec.mapId, title)}
+                  denied={stepPerms(sec.mapId, false).addChild ? '' : stepPerms(sec.mapId, !!meEmail).why} />
               )}
               {sec.tasks.map((task) => (
                 <Fragment key={task.id}>

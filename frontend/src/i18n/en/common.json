@@ -97,7 +97,8 @@
       "today": "Marked as most important for today",
       "tomorrow": "Marked as most important for tomorrow"
     },
-    "focusCleared": "Most-important mark removed"
+    "focusCleared": "Most-important mark removed",
+    "undoFailed": "Could not undo"
   },
   "labels": {
     "project": "Project",
@@ -215,5 +216,21 @@
     },
     "today": "today",
     "yesterday": "yesterday"
+  },
+  "failure": {
+    "400": "The change could not be saved. Please check what you entered.",
+    "403": "You do not have permission to do this.",
+    "404": "This item no longer exists, or you do not have access to it.",
+    "409": "Somebody changed this in the meantime. Reload the page and try again.",
+    "413": "What you are sending is too large.",
+    "429": "That is a lot at once — wait a moment and try again.",
+    "500": "Something failed on the server. Try again in a moment.",
+    "deleteFailed": "Could not delete"
+  },
+  "permissions": {
+    "ownWork": "In this project you can change the status of your own work, comment and propose a due date.",
+    "othersWork": "This task is not yours — you can only comment on it and propose a different due date.",
+    "othersRead": "This task is not yours — you can only read it and comment on it.",
+    "readOnly": "You can only read this project."
   }
 }

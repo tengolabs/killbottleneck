@@ -12,6 +12,7 @@ import { base44 } from '@/api/base44Client';
 import { getOrgStructure } from '@/api/kb';
 import { useToast } from '@/components/ui/use-toast';
 import { rulesApi, parseOutline, outlineToText } from './rulesApi';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // dynamický cíl = rozřeší se až za běhu pravidla (zástupce / pozice org struktury)
 const isDynamicTarget = (v) => v === 'deputy_of_node_owner'
@@ -173,7 +174,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
       onSaved?.(saved);
     } catch (e) {
       // důvod ze serveru doslova — validace je tam (jedna pravda o tvaru)
-      toast({ title: t('rules.saveFailed'), description: e?.response?.error || e?.message, variant: 'destructive' });
+      notifyFailure(t('rules.saveFailed'), e);
     }
     setSaving(false);
   };

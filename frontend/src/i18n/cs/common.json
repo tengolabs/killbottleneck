@@ -97,7 +97,8 @@
       "today": "Označeno jako nejdůležitější na dnešek",
       "tomorrow": "Označeno jako nejdůležitější na zítřek"
     },
-    "focusCleared": "Označení nejdůležitějšího zrušeno"
+    "focusCleared": "Označení nejdůležitějšího zrušeno",
+    "undoFailed": "Vrácení se nepovedlo"
   },
   "labels": {
     "project": "Projekt",
@@ -111,7 +112,7 @@
   "misc": {
     "untitled": "(bez názvu)",
     "saveFailed": "Uložení se nepovedlo",
-    "requestFailed": "Požadavek se nepovedl. Zkuste to prosím znovu.",
+    "requestFailed": "Nepovedlo se to. Zkuste to prosím znovu.",
     "serverUnreachable": "Server neodpověděl. Zkontrolujte připojení a zkuste to znovu.",
     "statusChangeFailed": "Změna stavu se nepovedla",
     "timerToggleFailed": "Stopky se nepodařilo přepnout",
@@ -215,5 +216,21 @@
     },
     "today": "dnes",
     "yesterday": "včera"
+  },
+  "failure": {
+    "400": "Změnu se nepodařilo uložit. Zkontrolujte zadané údaje.",
+    "403": "K této akci nemáte oprávnění.",
+    "404": "Tato položka už neexistuje, nebo k ní nemáte přístup.",
+    "409": "Mezitím to změnil někdo jiný. Načtěte stránku a zkuste to znovu.",
+    "413": "Odesílaný obsah je příliš velký.",
+    "429": "Je toho moc najednou — chvíli počkejte a zkuste to znovu.",
+    "500": "Na serveru se něco pokazilo. Zkuste to za chvíli znovu.",
+    "deleteFailed": "Smazání se nepovedlo"
+  },
+  "permissions": {
+    "ownWork": "V tomto projektu můžete u své práce měnit stav, komentovat a navrhnout termín.",
+    "othersWork": "Tento úkol není váš — můžete ho jen komentovat a navrhnout jiný termín.",
+    "othersRead": "Tento úkol není váš — můžete ho jen číst a komentovat.",
+    "readOnly": "Tento projekt můžete jen číst."
   }
 }

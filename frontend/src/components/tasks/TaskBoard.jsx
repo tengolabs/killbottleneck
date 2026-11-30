@@ -31,6 +31,14 @@ const orderCmp = (a, b) =>
   (a.sort_order || Number.MAX_SAFE_INTEGER) - (b.sort_order || Number.MAX_SAFE_INTEGER)
   || ((a.created_date || '') < (b.created_date || '') ? -1 : 1);
 
+// Node cards of one column: the dated ones first, the undated ones last (each group keeps the order
+// of the map). `nodes` = both groups, for the counter in the column header.
+const splitByDeadline = (nodes) => {
+  const dated = nodes.filter((n) => n.deadline);
+  const undated = nodes.filter((n) => !n.deadline);
+  return { nodes, dated, undated };
+};
+
 // Kolečko řešitele. EXTERNÍ kontakt vypadá jinak než člen (Richard 21. 8. 2026):
 // plné kolečko budí dojem, že „na tom někdo dělá" — externímu nikdy nic nechodí.
 // Kroužek s iniciálami nestačil (klik-test) → celý štítek se jménem a „externě".
@@ -64,6 +72,7 @@ function TaskCard({ task, mapTitle, subStats, commentCount, onEdit, labelOf, isF
   return (
     <div
       onClick={() => onEdit?.(task)}
+      data-testid="board-card"
       className="rounded-lg border bg-card p-3 shadow-sm cursor-pointer hover:shadow-md hover:border-muted-foreground/40 transition-all"
     >
       <p className={`text-sm font-medium ${task.status === 'done' ? 'line-through opacity-50' : ''}`}>
@@ -135,6 +144,9 @@ function NodeCard({ item, mapTitle, onOpenNode, labelOf, isFormer }) {
     <div
       onClick={() => onOpenNode(item)}
       title={t('board.nodeCardTitle')}
+      data-testid="board-card"
+      data-deadline={item.deadline || ''}
+      data-assignee={item.assignee_email || ''}
       className="rounded-lg border border-dashed bg-secondary/30 p-3 cursor-pointer hover:border-primary/50 transition-all"
     >
       <div className="flex items-start gap-1.5">
@@ -171,6 +183,7 @@ function Column({ col, highlighted, children }) {
   return (
     <div
       ref={setNodeRef}
+      data-testid={`board-col-${col.value}`}
       className={`rounded-xl border bg-secondary/30 p-3 min-h-[200px] transition-colors ${
         highlighted ? 'border-primary/60 bg-primary/5' : ''
       }`}
@@ -178,15 +191,17 @@ function Column({ col, highlighted, children }) {
       <div className="flex items-center gap-2 mb-3 px-1">
         <span className={`w-2 h-2 rounded-full ${col.dot}`} />
         <h3 className="text-sm font-semibold">{col.label}</h3>
-        <span className="text-xs text-muted-foreground tabular-nums">{col.tasks.length + col.nodes.length}</span>
+        <span className="text-xs text-muted-foreground tabular-nums" data-testid="board-col-count">{col.tasks.length + col.nodes.length}</span>
       </div>
       <div className="space-y-2">{children}</div>
     </div>
   );
 }
 
-// tasks = úkoly nejvyšší úrovně (profiltrované); podúkoly jen jako čítač na kartě;
-// nodeItems = odvozené uzly map s termínem (read-only karty).
+// tasks = top-level tasks (already filtered); subtasks only as a counter on the card;
+// nodeItems = the nodes that match the filters themselves, dated or not (read-only cards) — the rows of
+// the table without the parent rows it keeps only as the context of the outline.
+// Order in a column: dated node cards (order of the map), task cards (manual order), undated node cards.
 // DnD přes dnd-kit: myš (od 6 px) i dotyk (podržení 250 ms — krátký tap = otevřít,
 // scroll prstem zůstává volný).
 export default function TaskBoard({ tasks, byParent, maps, nodeItems = [], members = [], onEdit, onUpdate, onOpenNode, commentCounts = {} }) {
@@ -208,7 +223,7 @@ export default function TaskBoard({ tasks, byParent, maps, nodeItems = [], membe
     () => STATUSES.map((s) => ({
       ...s,
       tasks: tasks.filter((task) => task.status === s.value).sort(orderCmp),
-      nodes: nodeItems.filter((n) => n.status === s.value),
+      ...splitByDeadline(nodeItems.filter((n) => n.status === s.value)),
     })),
     [tasks, nodeItems]
   );
@@ -266,6 +281,10 @@ export default function TaskBoard({ tasks, byParent, maps, nodeItems = [], membe
     return { total: subs.length, done: subs.filter((s) => s.status === 'done').length };
   };
 
+  const nodeCard = (n) => (
+    <NodeCard key={n.id} item={n} mapTitle={mapById[n.map_id]?.title || ''} onOpenNode={onOpenNode} labelOf={labelOf} isFormer={isFormer} />
+  );
+
   const activeTask = activeId ? tasks.find((task) => task.id === activeId) : null;
 
   return (
@@ -280,9 +299,7 @@ export default function TaskBoard({ tasks, byParent, maps, nodeItems = [], membe
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
         {columns.map((col) => (
           <Column key={col.value} col={col} highlighted={overCol === col.value}>
-            {col.nodes.map((n) => (
-              <NodeCard key={n.id} item={n} mapTitle={mapById[n.map_id]?.title || ''} onOpenNode={onOpenNode} labelOf={labelOf} isFormer={isFormer} />
-            ))}
+            {col.dated.map(nodeCard)}
             {col.tasks.map((task) => (
               <DraggableTaskCard key={task.id} task={task}>
                 <TaskCard
@@ -295,8 +312,9 @@ export default function TaskBoard({ tasks, byParent, maps, nodeItems = [], membe
                 />
               </DraggableTaskCard>
             ))}
+            {col.undated.map(nodeCard)}
             {col.tasks.length === 0 && col.nodes.length === 0 && (
-              <p className="text-xs text-muted-foreground text-center py-6">{t('board.emptyColumn')}</p>
+              <p className="text-xs text-muted-foreground text-center py-6" data-testid="board-col-empty">{t('board.emptyColumn')}</p>
             )}
           </Column>
         ))}

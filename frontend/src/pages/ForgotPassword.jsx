@@ -8,12 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, ArrowLeft, Loader2 } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
+import { failureKind } from '@/lib/serverReason';
 
 export default function ForgotPassword() {
   const { t } = useTranslation("auth");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [sendError, setSendError] = useState('');
   // ⚠️ DRUHÉ DVEŘE. Skrýt odkaz na přihlašovací stránce nestačí — sem vede záložka,
   // historie prohlížeče i odkaz z vypršelého resetu. Bez pošty by formulář dole
   // bezpodmínečně hlásil „odesláno" (a nic by nedorazilo), takže se místo něj
@@ -30,13 +32,18 @@ export default function ForgotPassword() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setSendError('');
     try {
       await base44.auth.resetPasswordRequest(email);
-    } catch {
-      // Always show success regardless
+      setSent(true);
+    } catch (err) {
+      // A refusal (4xx) still shows success — the page must not tell whether the account exists.
+      // But a request that never arrived or broke the server did NOT send anything: saying
+      // "you will receive a link" then was untrue (analysis 5, x1-2).
+      if (failureKind(err) === 'refused') setSent(true);
+      else setSendError(err?.message || t('common:misc.requestFailed'));
     } finally {
       setLoading(false);
-      setSent(true);
     }
   };
 
@@ -78,6 +85,7 @@ export default function ForgotPassword() {
               />
             </div>
           </div>
+          {sendError && <p role="alert" className="text-sm text-destructive" data-testid="forgot-error">{sendError}</p>}
           <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
             {loading ? (
               <>

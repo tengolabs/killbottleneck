@@ -12,6 +12,7 @@ import { Timer } from 'lucide-react';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { intlLocale } from '@/lib/locale';
 import { noteWithoutMark } from '@/lib/timeFix';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
 const p2 = (n) => String(n).padStart(2, '0');
@@ -26,7 +27,7 @@ export default function FixEndDialog({ entry, onClose, onSaved }) {
   const { toast } = useToast();
   const open = !!entry;
   const [value, setValue] = useState('');
-  const f = useDialogForm({ open, onClose, submit: () => save(), onError: (e) => toast({ title: t('timeFix.saveFailed'), description: e?.message, variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, submit: () => save(), onError: (e) => notifyFailure(t('timeFix.saveFailed'), e) });
 
   const started = parseDate(entry?.started);
   const ended = parseDate(entry?.ended);

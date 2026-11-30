@@ -10,13 +10,13 @@ import {
 import { Button } from '@/components/ui/button';
 import TimeSummary, { formatMinutes } from '@/components/time/TimeSummary';
 import { formatTimeRange } from '@/lib/TimerContext';
-import { useToast } from '@/components/ui/use-toast';
 import { intlLocale } from '@/lib/locale';
 import { useTranslation } from 'react-i18next';
 import { Clock, Trash2, Briefcase } from 'lucide-react';
 import ClientsDialog from '@/components/time/ClientsDialog';
 import FixEndDialog from '@/components/time/FixEndDialog';
 import { isAutoStopped, noteForDisplay } from '@/lib/timeFix';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const NONE = '__none__';
 const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
@@ -26,7 +26,6 @@ const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
 // narychlo bez cíle se sem zpětně roztřídí).
 export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
   const { t } = useTranslation('tasks');
-  const { toast } = useToast();
   const [maps, setMaps] = useState([]);
   const [clients, setClients] = useState([]);
   const [entries, setEntries] = useState([]);
@@ -60,7 +59,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
       setEntries((prev) => prev.map((e) => (e.id === id ? rec : e)));
       setReloadKey((k) => k + 1); // souhrn nahoře se přepočítá
     } catch (e) {
-      toast({ title: t('common:misc.saveFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('common:misc.saveFailed'), e);
     }
   };
 
@@ -73,7 +72,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
       setReloadKey((k) => k + 1);
     } catch (e) {
-      toast({ title: t('tasksPage.deleteFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('tasksPage.deleteFailed'), e);
     }
   };
 

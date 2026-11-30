@@ -26,9 +26,9 @@ import { labelForEmail } from '@/lib/memberLabel';
 import { getInitials, formatDeadline } from '@/lib/nodeMeta';
 import { fmtDate } from '@/lib/locale';
 import { saveDashboardPdf } from '@/lib/dashboardPdf';
-import { useToast } from '@/components/ui/use-toast';
 import { exportPortfolioMarkdown, exportPortfolioCsv, changeValue, actorLabel, whenLabel, accessLabel, excludedLabel } from '@/lib/portfolioExport';
 import { PAGE_CONTAINER } from '@/lib/layout';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const MAX_ROWS = 10;
 
@@ -53,7 +53,6 @@ export default function Organizace() {
   // poslat" (požadavek vlastníka 2. 9. 2026: MD/CSV nejsou pro lidi)
   const pdfRef = useRef(null);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const { toast } = useToast();
   const handlePdf = async (look) => {
     if (pdfBusy || !pdfRef.current) return;
     setPdfBusy(true);
@@ -61,7 +60,7 @@ export default function Organizace() {
       await new Promise((r) => setTimeout(r, 80)); // nechat zavřít menu
       await saveDashboardPdf(pdfRef.current, t('title'), { look });
     } catch (e) {
-      toast({ title: t('pdfFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('pdfFailed'), e);
     } finally {
       setPdfBusy(false);
     }

@@ -11,6 +11,7 @@ import { templateForLang } from '@/lib/templateConvert';
 import { categoryLabels, getCategoryLabel } from '@/lib/templateCategories';
 import { nextSeriesTitle, autoCreateLabel } from '@/lib/seriesFormat';
 import { AlarmClock } from 'lucide-react';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Galerie šablon ve třech úrovních: osobní (vidí jen autor) a firemní nahoře,
 // aby nezapadly mezi předpřipravenými; univerzální dole s filtrem kategorií.
@@ -65,7 +66,7 @@ export default function TemplatesSection() {
       await base44.entities.Template.delete(t.id);
       setTemplates((prev) => prev.filter((x) => x.id !== t.id));
     } catch (e) {
-      console.error(e);
+      notifyFailure(tr('common:failure.deleteFailed'), e);
     }
   };
 

@@ -189,6 +189,8 @@ H.beh(async () => {
     const mapa = (await inst.api('POST', '/api/collections/goalmaps/records', {
       token: petr, body: { title: 'Okno', nodes: uzly(), edges: [{ id: 'e1', source: 'apex', target: 'n1' }] },
     })).json;
+    // the solver must see the project to be told about a comment — shared quietly, as the editor does on assignment
+    await inst.api('POST', '/api/kb/share', { token: petr, body: { action: 'share', mapId: mapa.id, email: 'anna@e2e.cz', permission: 'work', quiet: true } });
     await inst.api('PATCH', `/api/collections/goalmaps/records/${mapa.id}`, {
       token: petr, body: { nodes: uzly('anna@e2e.cz'), edges: [{ id: 'e1', source: 'apex', target: 'n1' }] },
     });

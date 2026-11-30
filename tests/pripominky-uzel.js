@@ -13,6 +13,7 @@
 // Kontejner v TZ=Europe/Prague.
 const H = require('./_harness');
 const { expect } = H;
+const csDen = (ymd) => { const [y, m, d] = String(ymd).split('-').map(Number); return `${d}. ${m}. ${y}`; }; // the date as a Czech reader sees it in a notification (i18n.fmtDay)
 
 const den = (posun) => {
   const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Prague' }));
@@ -75,7 +76,7 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/run-reminders', { token: ST, body: { at: ZA2 + ' 15:00' } });
   expect(r.json.sent === 1, `v 15:00 odesláno 1 (${r.json.sent})`);
   let rem = await notif(A, 'type = "reminder"');
-  expect(rem.length === 1 && rem[0].map === map.id && rem[0].node_id === 'n1' && /Nabídka pro Nováka/.test(rem[0].text) && rem[0].text.indexOf(ZA3) >= 0,
+  expect(rem.length === 1 && rem[0].map === map.id && rem[0].node_id === 'n1' && /Nabídka pro Nováka/.test(rem[0].text) && rem[0].text.indexOf(csDen(ZA3)) >= 0,
     `reminder s map/node_id, názvem a termínem (${rem[0] && rem[0].text})`);
   expect((await notif(B, 'type = "reminder"')).length === 0, 'B nic');
   r = await inst.api('POST', '/api/kb/run-reminders', { token: ST, body: { at: ZA2 + ' 15:01' } });

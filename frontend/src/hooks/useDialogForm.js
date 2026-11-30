@@ -32,7 +32,7 @@ export function useDialogForm({ open, onClose, submit, onError } = {}) {
     try {
       return await fn();
     } catch (e) {
-      const msg = e?.response?.error || e?.message || '';
+      const msg = e?.message || ''; // a failed request carries its sentence already (api/pb.js)
       if (onError) onError(e, msg); else setError(msg);
       return undefined;
     } finally {

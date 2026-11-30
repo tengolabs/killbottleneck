@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { X as XIcon, CalendarClock } from 'lucide-react';
-import DatePicker from '@/components/DatePicker';
+import DatePicker, { formatDay } from '@/components/DatePicker';
 import OwnerSelect from '@/components/OwnerSelect';
 import { lazy, Suspense } from 'react';
 // připomínka k uzlu (19. 9. 2026) — líný chunk, jen u uzlu s uloženým termínem
@@ -59,7 +59,7 @@ export default function AssignmentSection({ s, mapAccess, members, onShareAdd, o
         {!s.isApex && s.dlWanted && s.dlBy === s.user?.email && !s.canEditDeadline && (
           <p className="text-xs text-muted-foreground flex items-center gap-2">
             <CalendarClock className="w-3.5 h-3.5 shrink-0" />
-            {t('nodeDialog.dlRequestMine', { date: s.dlWanted })}
+            {t('nodeDialog.dlRequestMine', { date: formatDay(s.dlWanted) })}
             <button type="button" className="underline hover:text-foreground" disabled={s.dlReqBusy}
               onClick={() => s.dlAction({ action: 'cancel' }, { wanted: '', note: '', by: '' }, 'nodeDialog.dlRequestCanceled')}>
               {t('nodeDialog.dlRequestCancel')}
@@ -70,7 +70,7 @@ export default function AssignmentSection({ s, mapAccess, members, onShareAdd, o
           <div className="space-y-1.5 rounded-lg border border-amber-300/60 bg-amber-500/5 p-2">
             <p className="text-xs font-medium flex items-center gap-1.5">
               <CalendarClock className="w-3.5 h-3.5 shrink-0 text-amber-600" />
-              {t('nodeDialog.dlRequestPanel', { email: s.dlBy, date: s.dlWanted })}
+              {t('nodeDialog.dlRequestPanel', { email: s.dlBy, date: formatDay(s.dlWanted) })}
             </p>
             {s.dlNote && <p className="text-xs text-muted-foreground">{s.dlNote}</p>}
             <div className="flex gap-2 justify-end">

@@ -1,3 +1,4 @@
+import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
 import { memo, useContext, useMemo } from 'react';
 import { askConfirm, askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,6 @@ import { Handle, Position } from '@xyflow/react';
 import { Plus, Pencil, Trash2, ChevronDown, Loader2, Flag, TrendingUp, AlertTriangle, List, Wand2, Check, Calendar, CalendarClock, CalendarCheck, MessageSquare, Inbox, Unlink, CheckSquare, Timer, Bot, Zap, RotateCw , Paperclip, Handshake, Flame } from 'lucide-react';
 import { useGoalMap } from './GoalMapContext';
 import { useTimer } from '@/lib/TimerContext';
-import { useToast } from '@/components/ui/use-toast';
 import { getDeadlineStatus, getInitials, formatDeadline } from '@/lib/nodeMeta';
 import { popisJakoText } from '@/lib/popisFormat';
 import { rhythmLabel } from '@/lib/rhythm';
@@ -21,6 +21,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // action = interní enum (jde do AI požadavku) — labely přes editor:node.aiActions.*
 const aiMenuItems = [
@@ -34,7 +35,7 @@ const aiMenuItems = [
 function GoalNode({ id, data, selected }) {
   const { t } = useTranslation('editor');
   useLazyNs('bottleneck'); // texty důvodů hrdel (tooltip) — líný ns, ať se neveze do lite
-  const { onAddChild, onEditNode, onDeleteNode, onExpandNode, onToggleCollapse, onCycleStatus, statusCycleNodeIds, childCount, collapsed, expandingNodeId, searchQuery, readOnly, getProgress, myTasksOnly, currentUserEmail, commentCounts, fileCounts, onStashNode, onDetachNode, hasParent, taskStats, onShowNodeTasks, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, activeMapId, direction, compactNode, citelnost, orgMap, processMap, processStepIds, rhythmById, showBottlenecks, bottleneckNodeIds, bottleneckAnalysisMap } = useGoalMap();
+  const { onAddChild, onEditNode, onDeleteNode, onExpandNode, onToggleCollapse, onCycleStatus, statusCycleNodeIds, statusOwnNodeIds, childCount, collapsed, expandingNodeId, searchQuery, readOnly, getProgress, myTasksOnly, currentUserEmail, commentCounts, fileCounts, onStashNode, onDetachNode, hasParent, taskStats, onShowNodeTasks, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, activeMapId, direction, compactNode, citelnost, orgMap, processMap, processStepIds, rhythmById, showBottlenecks, bottleneckNodeIds, bottleneckAnalysisMap } = useGoalMap();
   // rytmus opakovaného kroku (ze serveru, vidí ho každý — i čtenář; 21. 10. 2026)
   const rytmus = rhythmById?.[id] || null;
   // PROCES: krok bez rytmu a bez termínu je POPIS procesu, s termínem jednorázový úkol
@@ -61,14 +62,13 @@ function GoalNode({ id, data, selected }) {
   // Měření času na uzlu — jen doplňkové, NIKDY nemění stav uzlu (rozhodnutí
   // Richarda). Funguje i v read-only mapě (měřím svůj čas, mapu neměním).
   const timer = useTimer();
-  const { toast } = useToast();
   const timerRunsHere = timer.running?.node_id === id;
   const handleTimer = (e) => {
     e.stopPropagation();
     (timerRunsHere
       ? timer.stop()
       : timer.start({ map_id: activeMapId || '', node_id: id, label: data.title || data.apexText || '' })
-    ).catch((err) => toast({ title: t('common:misc.timerToggleFailed'), description: err?.message, variant: 'destructive' }));
+    ).catch((err) => notifyFailure(t('common:misc.timerToggleFailed'), err));
   };
   const isExpanding = expandingNodeId === id;
   const count = childCount(id);
@@ -89,6 +89,8 @@ function GoalNode({ id, data, selected }) {
   // Čtenář mapy s vlastní prací dostane akce JEN u svých kroků — množina přijde
   // z editoru (null = bez omezení: vlastník, editor, spolupracovník).
   const mujPracovniUzel = !statusCycleNodeIds || statusCycleNodeIds.has(id);
+  // the status of somebody else's step is not mine to change (greyed, with the reason — x7-5)
+  const statusDenied = !!onCycleStatus && mujPracovniUzel && !!statusOwnNodeIds && !statusOwnNodeIds.has(id);
   const members = useContext(MembersContext);
   const ownerLabel = labelForEmail(members, data.owner);
   const deadlineStatus = getDeadlineStatus(data.deadline, data.status);
@@ -226,10 +228,12 @@ function GoalNode({ id, data, selected }) {
         {/* spolupracovník (work) má mapu readOnly, ale stav SVÝCH uzlů cykluje
             routou /node-status — řídí se tedy přítomností handleru, ne readOnly */}
         <button
-          onClick={(e) => { e.stopPropagation(); if (mujPracovniUzel) onCycleStatus?.(id); }}
+          onClick={(e) => { e.stopPropagation(); if (mujPracovniUzel && !statusDenied) onCycleStatus?.(id); }}
           disabled={!onCycleStatus || !mujPracovniUzel}
-          title={t('tasks:taskTable.statusCycleTitle')}
-          className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${status.badge} ${!onCycleStatus || !mujPracovniUzel ? 'cursor-default' : 'hover:opacity-80 cursor-pointer'}`}
+          aria-disabled={statusDenied ? 'true' : undefined}
+          data-denied={statusDenied ? 'status' : undefined}
+          title={statusDenied ? deniedTitle(t('tasks:taskDialog.labelStatus'), t('common:permissions.othersWork')) : t('tasks:taskTable.statusCycleTitle')}
+          className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${status.badge} ${statusDenied ? DENIED_CLASS : !onCycleStatus || !mujPracovniUzel ? 'cursor-default' : 'hover:opacity-80 cursor-pointer'}`}
         >
           <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
           {isDone && <Check className="w-3 h-3" />}

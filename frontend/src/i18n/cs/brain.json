@@ -67,5 +67,6 @@
     "steps_one": " krok",
     "steps_few": " kroky",
     "steps_other": " kroků"
-  }
+  },
+  "resultNotSaved": "Výsledek tohoto kola se neuložil"
 }

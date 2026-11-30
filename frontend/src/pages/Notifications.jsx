@@ -16,6 +16,7 @@ import NotificationPrefs from '@/components/shared/NotificationPrefs';
 import { intlLocale, parsePbDate } from '@/lib/locale';
 import { NOTIFY_TYPES, notifyMeta, notifyTarget } from '@/lib/notifyMeta';
 import { openTimeFix } from '@/lib/timeFix';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 const PER_PAGE = 30;
 
@@ -96,7 +97,9 @@ export default function Notifications() {
     try {
       await base44.notifications.markAllRead();
     } catch (err) {
-      console.error(err);
+      notifyFailure(t('common:rowActions.failed'), err);
+      load(); // the list shows what the server really has
+      return;
     }
     setUnread(0);
     load();

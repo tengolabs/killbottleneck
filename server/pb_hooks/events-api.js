@@ -584,7 +584,7 @@ function prycIds(ids, rec) { return (ids.length ? ids.slice() : [rec.getString("
 
 function saveEvent(app, user, rec, info, ctx) {
   const { t } = require(`${__hooks}/i18n.js`);
-  const { notify } = require(`${__hooks}/helpers.js`);
+  const { notify, meetingWordPart } = require(`${__hooks}/helpers.js`);
   const lang = ctx.lang;
   let cal = rec ? kalendarUdalosti(app, rec) : null;
   if (rec && !pravaUdalosti(user, rec, cal).meni) return { status: 403, body: { error: t(lang, "err.eventNotEditable") } };
@@ -650,6 +650,7 @@ function saveEvent(app, user, rec, info, ctx) {
     if (kolize) return collisionAnswer(kolize);
   }
   const before = rec ? (rec.get("participants") || []).slice() : [];
+  const whenBefore = rec ? { day: rec.getString("day"), time: rec.getString("time"), title: rec.getString("title") } : null;
   const creating = !rec;
   const statusPred = rec ? rec.getString("status") : "";
   if (!rec) {
@@ -738,12 +739,22 @@ function saveEvent(app, user, rec, info, ctx) {
       } catch (err) { try { app.logger().warn("events: notifikace žádosti o nepřítomnost selhala", "error", String(err)); } catch (e2) { /* log je bonus */ } }
     }
   }
+  // The invited learn about a MOVE and about being REMOVED as well, under the invitation switch
+  // (analysis 5, c8-6) — time off has its own approval flow and stays out of it.
+  if (!creating && !ctx.tise && !absence) {
+    try { notifyEventChange(app, user, rec, before, whenBefore); } catch (err) {
+      try { app.logger().warn("events: change notifications failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
+  }
   // „pozván" jen NOVÝM účastníkům (vlastník je aktér → notify ho sám vynechá);
   // u nepřítomnosti zapsané za druhého (manažer → Jana) je to totéž: Jana ví, že je zapsaná
   if (participantIds && !ctx.tise) {
+    const { retractPendingNotification } = require(`${__hooks}/helpers.js`);
     const novi = participantIds.filter((id) => before.indexOf(id) < 0);
     for (const u of usersByIds(app, novi)) {
       try {
+        // invited again: a still unread "removed you" is no longer true — the invitation replaces it
+        retractPendingNotification(app, u.getString("email"), { type: "event_invited", eventId: rec.id, kind: "removed" });
         notify(app, {
           email: u.getString("email"),
           actorEmail: user.email(),
@@ -751,6 +762,7 @@ function saveEvent(app, user, rec, info, ctx) {
           eventId: rec.id,
           textKey: "notify.eventInvited",
           params: { by: user.email(), title: rec.getString("title"), day: rec.getString("day"), time: rec.getString("time") ? " " + rec.getString("time") : "" },
+          parts: { meeting: meetingWordPart(rec.getString("title"), "Acc") },
         });
       } catch (err) {
         try { app.logger().warn("events: notifikace pozvání selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
@@ -797,7 +809,7 @@ function listEvents(app, user, q) {
 // approved / rejected + poznámka; žadatel i dotyčný dostanou notifikaci. Rozhodnutí jde změnit.
 function decideAbsence(app, user, rec, info, ctx) {
   const { t } = require(`${__hooks}/i18n.js`);
-  const { notify } = require(`${__hooks}/helpers.js`);
+  const { notify, meetingWordPart } = require(`${__hooks}/helpers.js`);
   const lang = ctx.lang;
   const cal = kalendarUdalosti(app, rec);
   if (!cal || cal.getString("kind") !== "absence") return { status: 400, body: { error: t(lang, "err.absenceNotAbsence") } };
@@ -845,12 +857,108 @@ function leaveEvent(app, user, rec, lang) {
   return { status: 200, body: { success: true } };
 }
 
+// ---------- the invited learn about a move, a removal and a cancellation (analysis 5, c8-6) ----------
+// All under "event_invited" (extra.kind = moved / removed / cancelled), no new type. Events in the
+// past are left alone (tidying up the calendar is no news). One row, never two: a removal or a
+// cancellation REPLACES what is still unread about the event from the coalescing window (the
+// invitation, the move) — the person may have glimpsed it in the bell, so the end is always
+// told. Invited again = the invitation replaces an unread "removed"; moved back = no row at all.
+
+const eventWhen = (day, time) => ({ day: day, time: time ? " " + time : "" });
+const eventIsPast = (rec) => {
+  const { fmtDateLocal } = require(`${__hooks}/helpers.js`);
+  return (rec.getString("end_day") || rec.getString("day")) < fmtDateLocal(new Date());
+};
+// who has the event in their calendar besides the one acting: the invited and its author
+const eventPeople = (app, rec, ids) => usersByIds(app, Array.from(new Set((ids || []).concat([rec.getString("owner")]))));
+
+function notifyEventChange(app, user, rec, participantsBefore, whenBefore) {
+  const { notify, retractPendingNotification, meetingWordPart } = require(`${__hooks}/helpers.js`);
+  const now = rec.get("participants") || [];
+  const by = user.email();
+  const when = eventWhen(rec.getString("day"), rec.getString("time"));
+  const removed = participantsBefore.filter((id) => now.indexOf(id) < 0);
+  if (!eventIsPast(rec)) {
+    for (const u of usersByIds(app, removed)) {
+      const email = u.getString("email");
+      retractPendingNotification(app, email, { type: "event_invited", eventId: rec.id });
+      retractPendingNotification(app, email, { type: "event_invited", eventId: rec.id, kind: "moved" });
+      // the removed person hears the name and the time they KNEW — a rename or a move made in
+      // the same save is no longer theirs to follow
+      const knownTitle = whenBefore && whenBefore.title ? whenBefore.title : rec.getString("title");
+      const knownWhen = whenBefore ? eventWhen(whenBefore.day, whenBefore.time) : when;
+      const spec = { textKey: "notify.eventRemoved", params: Object.assign({ by: by, title: knownTitle }, knownWhen), parts: { meeting: meetingWordPart(knownTitle, "Loc") } };
+      notify(app, Object.assign({}, spec, { email: email, actorEmail: by, type: "event_invited", eventId: rec.id, kind: "removed", onMerge: () => spec }));
+    }
+  }
+  const moved = whenBefore && (whenBefore.day !== rec.getString("day") || whenBefore.time !== rec.getString("time"));
+  if (!moved) return;
+  const { fmtDateLocal } = require(`${__hooks}/helpers.js`);
+  const today = fmtDateLocal(new Date());
+  if (whenBefore.day < today && rec.getString("day") < today) return;
+  const stamp = (w) => w.day + " " + w.time;
+  for (const u of eventPeople(app, rec, now.filter((id) => participantsBefore.indexOf(id) >= 0))) {
+    const text = (from) => ({
+      textKey: "notify.eventMoved",
+      params: Object.assign({ by: by, title: rec.getString("title"), from: from.day, fromTime: from.time ? " " + from.time : "" }, when),
+      parts: { meeting: meetingWordPart(rec.getString("title"), "Nom") },
+    });
+    notify(app, Object.assign({}, text(whenBefore), {
+      email: u.getString("email"), actorEmail: by, type: "event_invited", eventId: rec.id, kind: "moved",
+      extra: { from: { day: whenBefore.day, time: whenBefore.time } },
+      // "from" stays the time the person last knew; back at that time = nothing happened
+      onMerge: (prev, ex) => {
+        const from = ex.from && ex.from.day ? { day: String(ex.from.day), time: String(ex.from.time || "") } : whenBefore;
+        if (stamp(from) === stamp({ day: rec.getString("day"), time: rec.getString("time") })) return { drop: true };
+        return Object.assign(text(from), { extra: { from: from } });
+      },
+    }));
+  }
+}
+
+// `rows` = the events of one cancellation (one event, or a whole series), already deleted
+function notifyEventsCancelled(app, user, rows) {
+  const { notify, retractPendingNotification, meetingWordPart } = require(`${__hooks}/helpers.js`);
+  const live = rows.filter((r) => {
+    const cal = kalendarUdalosti(app, r);
+    return !eventIsPast(r) && !(cal && cal.getString("kind") === "absence");
+  }).sort((a, b) => (a.getString("day") + a.getString("time")).localeCompare(b.getString("day") + b.getString("time")));
+  if (!live.length) return;
+  const by = user.email();
+  const perPerson = {}; // e-mail → the events this person was in
+  for (const r of live) {
+    for (const u of eventPeople(app, r, r.get("participants") || [])) {
+      (perPerson[u.getString("email")] = perPerson[u.getString("email")] || []).push(r);
+    }
+  }
+  for (const email of Object.keys(perPerson)) {
+    if (email === by) continue;
+    // what is still unread about these events is no longer true — the cancellation replaces it
+    for (const r of perPerson[email]) {
+      retractPendingNotification(app, email, { type: "event_invited", eventId: r.id });
+      retractPendingNotification(app, email, { type: "event_invited", eventId: r.id, kind: "moved" });
+    }
+    const first = perPerson[email][0];
+    const count = perPerson[email].length;
+    notify(app, {
+      email: email, actorEmail: by, type: "event_invited", eventId: first.id, kind: "cancelled",
+      textKey: count > 1 ? "notify.eventsCancelled" : "notify.eventCancelled",
+      params: Object.assign({ by: by, title: first.getString("title"), count: count }, eventWhen(first.getString("day"), first.getString("time"))),
+      parts: { meeting: meetingWordPart(first.getString("title"), "Nom") },
+    });
+  }
+}
+
 function deleteEvent(app, user, rec, lang) {
   const { t } = require(`${__hooks}/i18n.js`);
   const cal = kalendarUdalosti(app, rec);
   if (!pravaUdalosti(user, rec, cal).meni) return { status: 403, body: { error: t(lang, "err.eventNotEditable") } };
   if (cal && cal.getBool("archived")) return chybaArchivu(cal, lang);
   app.delete(rec);
+  // after the delete went through (the record in memory still carries what the text needs)
+  try { notifyEventsCancelled(app, user, [rec]); } catch (err) {
+    try { app.logger().warn("events: cancellation notifications failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
   return { status: 200, body: { success: true } };
 }
 
@@ -963,7 +1071,7 @@ function rozborDavky(app, user, info, lang) {
 // Založí víc událostí NAJEDNOU (všechno, nebo nic): stejná validace i práva jako saveEvent,
 // společné `series`, duplicity se přeskočí. Pozvaní dostanou JEDNU notifikaci za celou dávku.
 function createEventsBatch(app, user, info, ctx) {
-  const { notify } = require(`${__hooks}/helpers.js`);
+  const { notify, meetingWordPart } = require(`${__hooks}/helpers.js`);
   const lang = ctx.lang;
   const r = rozborDavky(app, user, info, lang);
   if (r.error) return r.error;
@@ -1003,6 +1111,7 @@ function createEventsBatch(app, user, info, ctx) {
           email: u.getString("email"), actorEmail: user.email(), type: "event_invited", eventId: prvni.id,
           textKey: vytvorene.length > 1 ? "notify.eventsInvited" : "notify.eventInvited",
           params: { by: user.email(), title: prvni.title, day: prvni.day, time: prvni.time ? " " + prvni.time : "", count: vytvorene.length },
+          parts: { meeting: meetingWordPart(prvni.title, "Acc") },
         });
       } catch (err) { try { app.logger().warn("events: notifikace pozvání (dávka) selhala", "error", String(err)); } catch (e2) { /* log je bonus */ } }
     }
@@ -1029,6 +1138,9 @@ function deleteSeries(app, user, series, lang) {
   if (!rows.length && vArchivu.length) return chybaArchivu(kalendar(vArchivu[0]), lang);
   if (!rows.length) return { status: 404, body: { error: t(lang, "err.seriesNotFound") } };
   app.runInTransaction((tx) => { for (const r of rows) tx.delete(r); });
+  try { notifyEventsCancelled(app, user, rows); } catch (err) {
+    try { app.logger().warn("events: series cancellation notifications failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
   return { status: 200, body: { success: true, events_deleted: rows.length } };
 }
 

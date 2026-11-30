@@ -12,8 +12,8 @@ import { statusConfig } from '@/lib/statusMeta';
 import { cisloProjektu } from '@/lib/projectColors';
 import ChangesSection from '@/components/goal-map/ChangesSection';
 import { saveDashboardPdf } from '@/lib/dashboardPdf';
-import { useToast } from '@/components/ui/use-toast';
 import ProcessHealthCard from '@/components/goal-map/proces/ProcessHealthCard';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // interní klíč pro skupinu „bez vlastníka" (nesmí kolidovat s e-mailem);
 // zobrazuje se přeložený přes t('dashboard.unassigned')
@@ -57,7 +57,6 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
   const [summarizing, setSummarizing] = useState(false);
   const sheetRef = useRef(null);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const { toast } = useToast();
 
   const handlePdf = async () => {
     if (pdfBusy) return;
@@ -67,7 +66,7 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
       await new Promise((r) => setTimeout(r, 80));
       await saveDashboardPdf(sheetRef.current, mapTitle);
     } catch (e) {
-      toast({ title: t('dashboard.pdfFailed'), description: e?.message, variant: 'destructive' });
+      notifyFailure(t('dashboard.pdfFailed'), e);
     } finally {
       setPdfBusy(false);
     }

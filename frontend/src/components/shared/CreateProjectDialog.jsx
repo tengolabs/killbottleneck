@@ -34,6 +34,7 @@ import ProjectColorPicker from '@/components/shared/ProjectColorPicker';
 import i18next from 'i18next';
 import { useLazyNs, ensureNs } from '@/i18n/lazyNs';
 import { useToast } from '@/components/ui/use-toast';
+import { notifyFailure } from '@/lib/notifyFailure';
 
 // Jednotné zakládání projektu (Home i Úkoly): Prázdný / Ze šablony, volitelně odkaz „navrhnout s AI“.
 // Odkaz od 1. 10. 2026 spouští asistenta (balíček Nový projekt s AI, převedený Poradce) a předává
@@ -62,7 +63,7 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
   const [clientId, setClientId] = useState('');
   const [clients, setClients] = useState([]);
   // 402 (zkušebka), 409 (strop účtů), 503, síť — mlčet se nesmí (nález F4-02)
-  const f = useDialogForm({ open, onClose, submit: () => handleCreate(), onError: (e) => toast({ title: tr('createProject.createFailed'), description: e?.response?.error || e?.message, variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, submit: () => handleCreate(), onError: (e) => notifyFailure(tr('createProject.createFailed'), e) });
 
   useEffect(() => {
     if (!open) return;

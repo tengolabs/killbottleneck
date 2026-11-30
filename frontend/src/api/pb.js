@@ -1,5 +1,7 @@
 import PocketBase from 'pocketbase';
+import i18next from 'i18next';
 import { getServerUrl } from '@/lib/serverUrl';
+import { failureReason } from '@/lib/serverReason';
 
 // V produkci servíruje frontend přímo PocketBase (pb_public) → stejný origin.
 // V dev režimu jde API přes vite proxy (viz vite.config.js), origin sedí taky.
@@ -8,6 +10,26 @@ import { getServerUrl } from '@/lib/serverUrl';
 export const pb = new PocketBase(getServerUrl() || window.location.origin);
 
 pb.autoCancellation(false);
+
+// Every failed request leaves here with a sentence for the screen in `message` (analysis 5,
+// x1-1): the SDK sends ALL its traffic through `pb.send` — collections, auth, files and our
+// own routes — so this is the one place. Until now only `kbSend` did it and a write through
+// an entity or `pb.collection` showed PocketBase's English ("The requested resource wasn't
+// found."). The error object stays the SDK's own (status, response, isAbort, url), only the
+// text changes (the server's original answer stays in `response`).
+const sendRaw = pb.send.bind(pb);
+pb.send = async (path, options) => {
+  try {
+    return await sendRaw(path, options);
+  } catch (err) {
+    if (err && typeof err === 'object') {
+      try {
+        err.message = failureReason(err, i18next.t.bind(i18next));
+      } catch { /* the wrapper must never hide the failure itself */ }
+    }
+    throw err;
+  }
+};
 
 // A request refused as "not signed in" while this tab still believes it is signed in means
 // the sign-in stopped being valid under an open tab (the administrator reset the password,
