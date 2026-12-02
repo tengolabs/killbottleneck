@@ -97,7 +97,7 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
         <span className="font-medium flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5" /> {t('externalContacts.privateLabel')}
         </span>
-        <span className="text-[11px] text-muted-foreground block">{t('externalContacts.privateHint')}</span>
+        <span className="text-2xs text-muted-foreground block">{t('externalContacts.privateHint')}</span>
       </span>
       <Switch checked={checked} onCheckedChange={onCheck} />
     </label>
@@ -129,7 +129,7 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
             <Input value={note} onChange={(e) => setNote(e.target.value)}
               placeholder={t('externalContacts.notePlaceholder')} aria-label={t('externalContacts.noteLabel')} />
           </div>
-          <p className="text-[11px] text-muted-foreground">{t('externalContacts.emailHint')}</p>
+          <p className="text-2xs text-muted-foreground">{t('externalContacts.emailHint')}</p>
           {privateToggle(isPrivate, setIsPrivate)}
         </div>
 
@@ -169,7 +169,7 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
                         {c.private && <Lock className="w-3 h-3 text-muted-foreground shrink-0" aria-label={t('externalContacts.privateBadge')} />}
                       </span>
                       {(c.email || c.note) && (
-                        <span className="text-[11px] text-muted-foreground font-normal truncate block">
+                        <span className="text-2xs text-muted-foreground font-normal truncate block">
                           {[c.email, c.note].filter(Boolean).join(' · ')}
                         </span>
                       )}

@@ -20,7 +20,7 @@ export default function BufferRow({ item }) {
         <div className="flex items-center gap-1.5">
           <Inbox className="w-3.5 h-3.5 text-primary shrink-0" />
           <span className="text-sm">{item.title}</span>
-          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">{t('taskTable.ideaBadge')}</span>
+          <span className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">{t('taskTable.ideaBadge')}</span>
         </div>
       </TableCell>
       <TableCell className="hidden md:table-cell">

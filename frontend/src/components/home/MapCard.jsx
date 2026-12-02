@@ -31,7 +31,7 @@ export default function MapCard({ map, icon: Icon, iconWrapClass = 'bg-primary/1
     <div
       onClick={onClick}
       style={color ? { borderLeftColor: color, borderLeftWidth: 4 } : undefined}
-      className="group relative cursor-pointer rounded-xl border bg-card p-5 hover:shadow-lg hover:border-primary/30 transition-all"
+      className="group relative cursor-pointer rounded-xl border p-5 kb-card kb-card-hover"
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div

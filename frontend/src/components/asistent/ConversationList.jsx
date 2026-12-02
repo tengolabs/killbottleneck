@@ -62,7 +62,7 @@ export default function ConversationList({ items, activeId, modeIcons, t, onOpen
         {(items || []).length > 0 && none && <p className="px-2 py-3 text-sm text-muted-foreground" data-testid="chat-rozhovory-nenalezeno">{t('searchNothing')}</p>}
         {GROUPS.filter((k) => groups[k].length).map((k) => (
           <div key={k} className="mb-2" data-testid="chat-rozhovory-skupina" data-skupina={k}>
-            <p className="px-2 pt-2 pb-1 text-[11px] uppercase tracking-wide text-muted-foreground">{t(`group.${k}`)}</p>
+            <p className="px-2 pt-2 pb-1 text-2xs uppercase tracking-wide text-muted-foreground">{t(`group.${k}`)}</p>
             {groups[k].map((c) => {
               const active = c.id === activeId;
               const label = `${modeIcons[c.mode] || ''}${c.title || t('newChat')}`;

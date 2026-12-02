@@ -108,7 +108,7 @@ export default function Notifications() {
   const totalPages = data?.totalPages || 1;
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen kb-page">
       <AppHeader backTo="/" />
       <div className="max-w-3xl mx-auto px-4 py-6 sm:py-8">
         <div className="flex items-center gap-2.5 mb-6">
@@ -181,7 +181,7 @@ export default function Notifications() {
                   <span className="mt-0.5 shrink-0"><Icon className={`w-4 h-4 ${className}`} /></span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm break-words whitespace-pre-line">{n.text}</span>
-                    <span className="block text-[11px] text-muted-foreground mt-0.5">
+                    <span className="block text-2xs text-muted-foreground mt-0.5">
                       {t(`type.${n.type}`)} · {formatWhen(n.created_date)}
                     </span>
                   </span>

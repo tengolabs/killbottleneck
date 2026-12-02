@@ -545,7 +545,7 @@ export default function TaskTimeline({
             title={t('timeline.sidebarToggleTitle', 'Přepnout zobrazení seznamu projektů na mobilu')}
           >
             {mobileSidebar === 'hidden' ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
-            <span className="text-[11px]">{mobileSidebar === 'hidden' ? t('timeline.sidebarShow', 'Seznam') : mobileSidebar === 'compact' ? t('timeline.sidebarExpand', 'Rozbalit') : t('timeline.sidebarNarrow', 'Zúžit')}</span>
+            <span className="text-2xs">{mobileSidebar === 'hidden' ? t('timeline.sidebarShow', 'Seznam') : mobileSidebar === 'compact' ? t('timeline.sidebarExpand', 'Rozbalit') : t('timeline.sidebarNarrow', 'Zúžit')}</span>
           </Button>
 
           {/* Měřítko (Dny, Týdny, Měsíce) */}
@@ -637,7 +637,7 @@ export default function TaskTimeline({
                   >
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
                     <span className="truncate flex-1 font-medium">{g.title}</span>
-                    <span className="text-[10px] text-muted-foreground font-mono">{g.items.length}</span>
+                    <span className="text-3xs text-muted-foreground font-mono">{g.items.length}</span>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -668,7 +668,7 @@ export default function TaskTimeline({
             <span className="hidden sm:inline">{t('timeline.collapseAll', 'Sbalit')}</span>
           </Button>
 
-          <div className="hidden xl:flex items-center gap-3 pl-3 border-l border-border text-[11px] text-muted-foreground">
+          <div className="hidden xl:flex items-center gap-3 pl-3 border-l border-border text-2xs text-muted-foreground">
             <span className="flex items-center gap-1">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
               {t('common:status.todo', 'K řešení')}
@@ -754,7 +754,7 @@ export default function TaskTimeline({
                           {group.title}
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-background border border-border text-muted-foreground shrink-0 hidden sm:inline-block">
+                      <span className="text-3xs font-mono px-1 py-0.5 rounded bg-background border border-border text-muted-foreground shrink-0 hidden sm:inline-block">
                         {group.items.length}
                       </span>
                     </div>
@@ -786,7 +786,7 @@ export default function TaskTimeline({
                           >
                             <div className="flex items-center gap-1 min-w-0">
                               {item.type === 'node' ? (
-                                <span className="text-[10px] text-primary font-bold shrink-0">◇</span>
+                                <span className="text-3xs text-primary font-bold shrink-0">◇</span>
                               ) : (
                                 <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50 shrink-0" />
                               )}
@@ -807,7 +807,7 @@ export default function TaskTimeline({
                             <div className="flex items-center gap-1 shrink-0">
                               {item.assignee && (
                                 <span
-                                  className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-secondary text-[8px] sm:text-[9px] font-medium flex items-center justify-center text-muted-foreground border border-border"
+                                  className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-secondary text-[8px] sm:text-4xs font-medium flex items-center justify-center text-muted-foreground border border-border"
                                   title={item.assignee}
                                 >
                                   {getInitials(item.assignee)}
@@ -855,7 +855,7 @@ export default function TaskTimeline({
                       <div
                         key={block.key}
                         style={{ left: `${block.left}px`, width: `${block.width}px` }}
-                        className="absolute top-0 bottom-0 border-r-2 border-border/80 px-3 flex items-center text-[11px] font-bold text-foreground truncate uppercase tracking-wider bg-muted/40"
+                        className="absolute top-0 bottom-0 border-r-2 border-border/80 px-3 flex items-center text-2xs font-bold text-foreground truncate uppercase tracking-wider bg-muted/40"
                       >
                         {block.label}
                       </div>
@@ -864,7 +864,7 @@ export default function TaskTimeline({
                       <div
                         key={block.key}
                         style={{ left: `${block.left}px`, width: `${block.width}px` }}
-                        className={`absolute top-0 bottom-0 border-r-2 border-border px-3 flex items-center text-[11px] font-bold text-foreground truncate uppercase tracking-wider ${
+                        className={`absolute top-0 bottom-0 border-r-2 border-border px-3 flex items-center text-2xs font-bold text-foreground truncate uppercase tracking-wider ${
                           block.monthIndex % 2 === 0 ? 'bg-muted/50' : 'bg-muted/20'
                         }`}
                       >
@@ -884,10 +884,10 @@ export default function TaskTimeline({
                         wb.weekIndex % 2 === 0 ? 'bg-muted/40' : 'bg-muted/10'
                       }`}
                     >
-                      <span className="text-[10px] sm:text-[11px] font-bold text-foreground leading-tight">
+                      <span className="text-3xs sm:text-2xs font-bold text-foreground leading-tight">
                         {wb.label}
                       </span>
-                      <span className="text-[9px] sm:text-[10px] text-muted-foreground font-mono leading-tight">
+                      <span className="text-4xs sm:text-3xs text-muted-foreground font-mono leading-tight">
                         {wb.dateRange}
                       </span>
                     </div>
@@ -919,19 +919,19 @@ export default function TaskTimeline({
                       <div
                         key={i}
                         style={{ left: `${i * columnWidth}px`, width: `${columnWidth}px` }}
-                        className={`absolute top-0 bottom-0 flex flex-col items-center justify-center text-[10px] ${
+                        className={`absolute top-0 bottom-0 flex flex-col items-center justify-center text-3xs ${
                           isMonday ? 'border-l-2 border-l-primary/30' : 'border-r border-border/40'
                         } ${isWeekend ? 'bg-muted/50 text-muted-foreground/60' : 'text-muted-foreground'} ${
                           isToday ? 'bg-primary/15 font-bold text-primary' : ''
                         }`}
                       >
-                        <span className="text-[9px] leading-tight">
+                        <span className="text-4xs leading-tight">
                           {t(`calendar.dow.${(d.getDay() + 6) % 7}`)}
                         </span>
                         <span
                           className={`leading-tight ${
                             isToday
-                              ? 'inline-flex items-center justify-center w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] shadow-xs'
+                              ? 'inline-flex items-center justify-center w-4 h-4 rounded-full bg-primary text-primary-foreground text-4xs shadow-xs'
                               : 'font-semibold'
                           }`}
                         >
@@ -987,7 +987,7 @@ export default function TaskTimeline({
                   style={{ left: `${todayLeft}px` }}
                   className="absolute top-0 bottom-0 w-0.5 bg-rose-500 z-20 shadow-[0_0_10px_rgba(244,63,94,0.7)]"
                 >
-                  <div className="sticky top-[72px] -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold shadow-sm whitespace-nowrap">
+                  <div className="sticky top-[72px] -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-4xs font-bold shadow-sm whitespace-nowrap">
                     {t('calendar.todayButton', 'Dnes')}
                   </div>
                 </div>
@@ -1041,7 +1041,7 @@ export default function TaskTimeline({
                               data-testid={`osa-pruh-${item.key}`}
                               data-od={fmtDateKey(item.startDate)}
                               data-dni={duration}
-                              className={`absolute h-6 rounded-md shadow-xs cursor-pointer flex items-center px-1.5 sm:px-2 text-[11px] font-medium transition-all group hover:ring-2 hover:ring-primary hover:z-30 ${
+                              className={`absolute h-6 rounded-md shadow-xs cursor-pointer flex items-center px-1.5 sm:px-2 text-2xs font-medium transition-all group hover:ring-2 hover:ring-primary hover:z-30 ${
                                 item.status === 'done'
                                   ? 'bg-emerald-600 text-white'
                                   : item.status === 'in_progress'
@@ -1062,7 +1062,7 @@ export default function TaskTimeline({
                                   {item.title}
                                 </span>
                                 {item.deadline && (
-                                  <span className="text-[9px] opacity-90 shrink-0 font-mono hidden sm:group-hover:inline">
+                                  <span className="text-4xs opacity-90 shrink-0 font-mono hidden sm:group-hover:inline">
                                     {fmtDate(item.deadline + 'T00:00:00', { day: 'numeric', month: 'numeric' })}
                                   </span>
                                 )}
@@ -1103,7 +1103,7 @@ export default function TaskTimeline({
           )}
         </div>
 
-        <div className="text-[11px] text-muted-foreground hidden sm:block">
+        <div className="text-2xs text-muted-foreground hidden sm:block">
           💡 Posouvejte tažením prstem nebo myší.
         </div>
       </div>

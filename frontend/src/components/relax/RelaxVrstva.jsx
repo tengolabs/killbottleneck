@@ -200,7 +200,7 @@ export default function RelaxVrstva({ lite = false }) {
               className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border transition-colors ${uzke ? 'h-11 min-h-0 w-11 shrink' : 'h-16 w-16'} ${scena === id ? 'border-white bg-white text-[#0b1a1f]' : 'border-white/15 bg-white/5 text-white/90 hover:bg-white/20'}`}
               data-testid={`relax-scena-${id}`}>
               <Ikona className={uzke ? 'w-5 h-5' : 'w-6 h-6'} />
-              {!uzke && <span className="text-[10px] leading-tight">{t(klic)}</span>}
+              {!uzke && <span className="text-3xs leading-tight">{t(klic)}</span>}
             </button>
           ))}
         </div>

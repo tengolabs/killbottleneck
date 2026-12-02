@@ -95,7 +95,7 @@ export default function PripominkaUzlu({ mapId, nodeId, deadline }) {
             </Select>
             <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-8 w-28" data-testid="uzel-pripominka-cas" />
           </div>
-          <p className="text-[11px] text-muted-foreground">{t('pripominka.pozn', { deadline: fmtDen(deadline) })}</p>
+          <p className="text-2xs text-muted-foreground">{t('pripominka.pozn', { deadline: fmtDen(deadline) })}</p>
           <div className="flex gap-2 justify-end">
             <Button variant="ghost" size="sm" onClick={() => setOtevreno(false)} disabled={busy}>{t('common:actions.cancel')}</Button>
             {rec && (

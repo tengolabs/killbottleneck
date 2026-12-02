@@ -38,7 +38,7 @@ const MAX_ROWS = 10;
 const Avatar = ({ label, dashed }) => (
   dashed
     ? <span className="w-6 h-6 rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground inline-flex items-center justify-center shrink-0"><UserPlus className="w-3 h-3" /></span>
-    : <span className="w-6 h-6 rounded-full bg-primary/20 text-primary text-[10px] font-bold inline-flex items-center justify-center shrink-0">{getInitials(label)}</span>
+    : <span className="w-6 h-6 rounded-full bg-primary/20 text-primary text-3xs font-bold inline-flex items-center justify-center shrink-0">{getInitials(label)}</span>
 );
 
 export default function Organizace() {
@@ -96,7 +96,7 @@ export default function Organizace() {
 
   if (!canSee) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-screen kb-page">
         <AppHeader active="organizace" />
         <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4" data-testid="organizace-noperm">
           <Shield className="w-12 h-12 text-muted-foreground" />
@@ -121,7 +121,7 @@ export default function Organizace() {
   // vycentruje a zvýrazní) — Richard 25. 8.: „má se ten uzel přiblížit".
   const itemHref = (row) => `/map/${row.mapId}${row.nodeId ? `?node=${row.nodeId}` : ''}`;
   const mapLink = (row) => (
-    <Link to={`/map/${row.mapId}`} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary whitespace-nowrap">
+    <Link to={`/map/${row.mapId}`} className="inline-flex items-center gap-1 text-2xs text-muted-foreground hover:text-primary whitespace-nowrap">
       <MapIcon className="w-3 h-3" />{row.mapTitle}
     </Link>
   );
@@ -141,7 +141,7 @@ export default function Organizace() {
   const td = 'px-2 py-2 border-b border-border/60 align-middle';
 
   return (
-    <div className="min-h-screen bg-background relative">
+    <div className="min-h-screen kb-page relative">
       <SkinPattern />
       <AppHeader active="organizace" org={org} />
       <div ref={pdfRef} className={`${PAGE_CONTAINER} py-6 sm:py-8`} data-testid="organizace-page">
@@ -190,9 +190,9 @@ export default function Organizace() {
                 <div className={`grid grid-cols-2 ${kpis.length > 4 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-2 mb-6`} data-testid="organizace-kpis">
                   {kpis.map((k) => (
                     <a key={k.key} href={k.href} className="rounded-lg border bg-background p-2.5 hover:border-primary/50 hover:bg-secondary/40 transition-colors flex flex-col" data-testid={`organizace-kpi-${k.key}`}>
-                      <span className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide ${k.cls}`}><k.icon className="w-3 h-3" /> {k.label}</span>
+                      <span className={`flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide ${k.cls}`}><k.icon className="w-3 h-3" /> {k.label}</span>
                       <span className={`text-3xl font-heading font-bold leading-tight mt-0.5 ${k.numCls || ''}`} data-testid={`organizace-kpi-${k.key}-n`}>{k.value}</span>
-                      <span className="text-[11px] text-muted-foreground">{k.sub}</span>
+                      <span className="text-2xs text-muted-foreground">{k.sub}</span>
                     </a>
                   ))}
                 </div>
@@ -211,7 +211,7 @@ export default function Organizace() {
                         <div className="flex items-center gap-2.5 mb-1.5">
                           <MapIcon className="w-4 h-4 text-primary shrink-0" />
                           <span className="font-heading font-bold truncate">{p.title}</span>
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary whitespace-nowrap">
                             {p.access === 'team' ? <Building2 className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
                             {accessLabel(p)}
                           </span>
@@ -238,7 +238,7 @@ export default function Organizace() {
                 <section className="rounded-xl border bg-card p-4 mb-4" id="s-processes" data-testid="organizace-processes">
                   <h2 className="flex flex-wrap items-center gap-2 text-sm font-heading font-semibold mb-3">
                     <RotateCw className="w-4 h-4" /> {t('sections.processes')}
-                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{procesy.length}</span>
+                    <span className="text-2xs px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{procesy.length}</span>
                     <span className="text-xs font-normal text-muted-foreground">{t('sections.processesSort')}</span>
                   </h2>
                   <div className="overflow-x-auto">
@@ -283,7 +283,7 @@ export default function Organizace() {
                 <section className="rounded-xl border bg-card p-4 mb-4" id="s-bottlenecks" data-testid="organizace-bottlenecks">
                   <h2 className="flex flex-wrap items-center gap-2 text-sm font-heading font-semibold text-rose-600 dark:text-rose-400 mb-3">
                     <AlertTriangle className="w-4 h-4" /> {t('sections.bottlenecks')}
-                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.bottlenecks || 0}</span>
+                    <span className="text-2xs px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.bottlenecks || 0}</span>
                     <span className="text-xs font-normal text-muted-foreground">{t('sections.bottlenecksSub')}</span>
                   </h2>
                   {!(c.bottlenecks > 0) ? <p className="text-sm text-muted-foreground">{t('emptyBottlenecks')}</p> : (
@@ -312,7 +312,7 @@ export default function Organizace() {
                 <section className="rounded-xl border bg-card p-4 mb-4" id="s-overdue" data-testid="organizace-overdue">
                   <h2 className="flex items-center gap-2 text-sm font-heading font-semibold text-red-600 dark:text-red-400 mb-3">
                     <Flame className="w-4 h-4" /> {t('sections.overdue')}
-                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.overdue}</span>
+                    <span className="text-2xs px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.overdue}</span>
                   </h2>
                   {c.overdue === 0 ? <p className="text-sm text-muted-foreground">{t('emptyOverdue')}</p> : (
                     <div className="overflow-x-auto">
@@ -338,7 +338,7 @@ export default function Organizace() {
                 <section className="rounded-xl border bg-card p-4 mb-4" id="s-stuck" data-testid="organizace-stuck">
                   <h2 className="flex flex-wrap items-center gap-2 text-sm font-heading font-semibold mb-3">
                     <PauseCircle className="w-4 h-4" /> {t('sections.stuck')}
-                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.stuck}</span>
+                    <span className="text-2xs px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.stuck}</span>
                     <span className="text-xs font-normal text-muted-foreground">{t('sections.stuckSub')}</span>
                   </h2>
                   {c.stuck === 0 ? <p className="text-sm text-muted-foreground">{t('emptyStuck')}</p> : (
@@ -372,7 +372,7 @@ export default function Organizace() {
                         {s.people.map((p) => (
                           <tr key={p.email || '-'} className="hover:bg-secondary/50" data-testid="organizace-person">
                             <td className={td}>{who({ owner: p.email, owner_label: p.owner_label })}</td>
-                            <td className={`${td} text-right tabular-nums ${p.overdue ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground'}`}>{p.overdue}{p.worst ? <span className="text-[11px] font-normal text-muted-foreground"> ({t('worst', { days: days(p.worst) })})</span> : null}</td>
+                            <td className={`${td} text-right tabular-nums ${p.overdue ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground'}`}>{p.overdue}{p.worst ? <span className="text-2xs font-normal text-muted-foreground"> ({t('worst', { days: days(p.worst) })})</span> : null}</td>
                             <td className={`${td} text-right tabular-nums ${p.stuck ? 'font-semibold' : 'text-muted-foreground'}`}>{p.stuck}</td>
                             <td className={`${td} text-right tabular-nums`}>{p.open}</td>
                             <td className={`${td} text-right tabular-nums text-muted-foreground`}>{p.maps}</td>
@@ -386,7 +386,7 @@ export default function Organizace() {
                 <section className="rounded-xl border bg-card p-4 mb-4" id="s-changes" data-testid="organizace-changes">
                   <h2 className="flex items-center gap-2 text-sm font-heading font-semibold mb-3">
                     <History className="w-4 h-4" /> {t('sections.changes')}
-                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.changes}</span>
+                    <span className="text-2xs px-1.5 py-0.5 rounded-full bg-secondary text-foreground">{c.changes}</span>
                   </h2>
                   {c.changes === 0 ? <p className="text-sm text-muted-foreground">{t('emptyChanges')}</p> : (
                     <div className="overflow-x-auto">

@@ -141,7 +141,7 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
                     </button>
                     {faktOpen && (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="client-billing">
-                        <p className="sm:col-span-2 text-[11px] text-muted-foreground">{t('clients.billingHint')}</p>
+                        <p className="sm:col-span-2 text-2xs text-muted-foreground">{t('clients.billingHint')}</p>
                         <div className="sm:col-span-2">
                           <Label htmlFor="client-address" className="text-xs">{t('clients.address')}</Label>
                           <Textarea id="client-address" rows={2} value={editFakt.address} onChange={(e) => setEditFakt((fk) => ({ ...fk, address: e.target.value }))} maxLength={300} className="mt-1 text-sm" data-testid="client-address" />
@@ -158,7 +158,7 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
                 ) : (
                   <div className="flex items-center gap-2.5">
                     <span className="w-3 h-3 rounded-full shrink-0" style={{ background: c.color || '#94a3b8' }} />
-                    <span className="text-sm font-medium truncate flex-1 min-w-0">{c.name}{c.ico ? <span className="ml-1.5 text-[11px] text-muted-foreground font-normal" data-testid="client-ico">{t('clients.ico')} {c.ico}</span> : null}</span>
+                    <span className="text-sm font-medium truncate flex-1 min-w-0">{c.name}{c.ico ? <span className="ml-1.5 text-2xs text-muted-foreground font-normal" data-testid="client-ico">{t('clients.ico')} {c.ico}</span> : null}</span>
                     {canEdit(c) && (
                       <>
                         <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0"

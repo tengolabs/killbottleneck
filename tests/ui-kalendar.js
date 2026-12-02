@@ -517,7 +517,14 @@ H.beh(async () => {
   // v neděli je dnešek vpravo dole a čip zakryjí oznámení „Událost … založena“ z kroků výše → klik myší trefil oznámení
   // a dialog se neotevřel (regrese v0.89 v neděli 25. 10. 2026; čekat na zmizení nejde — buňka se mezitím přeskládá)
   // → klik přímo na prvek
-  await page.$eval(chipSel('18:00 Večírek'), (el) => el.click());
+  // Today holds four events by now and a month cell shows three, in time order: when the calendar reloads after
+  // the save, "Pohovor 11:00" takes the second place and "Večírek 18:00" moves under "+2 další". Its chip was in
+  // the grid only for the ~200 ms before that reload (traced on v1.9.0 and on the new look, 2 Dec 2026: 213 and
+  // 258 ms), and the suite went red whenever it came later. A person opens a hidden event from the day's window
+  // ("+N další") — so does the suite; that button is in the cell before the reload as well as after it.
+  await page.$eval(`[data-testid="gcal-den-${den(0)}"] .gcal-more-btn`, (el) => el.click());
+  const partyCard = await page.waitForFunction(() => [...document.querySelectorAll('[data-testid^="gcal-card-"]')].find((k) => /Večírek/.test(k.textContent)), { timeout: 8000 });
+  await partyCard.evaluate((el) => el.click());
   await page.waitForSelector('[data-testid="kal-dialog-udalost"]', { timeout: 8000 }).catch(() => {});
   const nazevPole = await page.$eval('[data-testid="udalost-nazev"]', (el) => ({ ro: el.readOnly, v: el.value })).catch(() => null);
   expect(!!nazevPole && nazevPole.v === 'Večírek', `detail cizí firemní akce se otevřel (${JSON.stringify(nazevPole)})`);

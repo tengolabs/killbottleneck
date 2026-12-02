@@ -180,7 +180,7 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-background relative">
+    <div className="min-h-screen kb-page relative">
       <SkinPattern />
       <AppHeader
         active={view === 'templates' ? 'templates' : 'projects'}

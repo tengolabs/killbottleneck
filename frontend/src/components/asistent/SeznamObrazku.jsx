@@ -136,7 +136,7 @@ export default function SeznamObrazku() {
           </div>
           {!novy && <Button size="sm" className="h-8 text-xs shrink-0" onClick={() => setNovy(true)} data-testid="chat-obr-novy"><ImagePlus className="w-3.5 h-3.5 mr-1" />{t('obr.novy')}</Button>}
         </div>
-        <p className="text-[11px] text-muted-foreground">{t('obr.uklidHint')}</p>
+        <p className="text-2xs text-muted-foreground">{t('obr.uklidHint')}</p>
       </div>
       <div className="flex-1 overflow-y-auto p-2" data-testid="chat-obr-seznam">
         {rows === null && <Loader2 className="w-4 h-4 animate-spin m-3" />}
@@ -164,7 +164,7 @@ export default function SeznamObrazku() {
                   {o.trvale && <Pin className="w-3 h-3 shrink-0 text-primary" aria-label={t('obr.natrvalo')} />}
                   <span className="truncate">{o.title || t('img.untitled')}</span>
                 </p>
-                <p className="truncate text-[11px] text-muted-foreground" title={pouzito ? o.pouziti.map((x) => x.title).join(', ') : ''}>
+                <p className="truncate text-2xs text-muted-foreground" title={pouzito ? o.pouziti.map((x) => x.title).join(', ') : ''}>
                   {pouzito ? t('obr.pouzitoKratce', { kde: o.pouziti[0].title || '?' }) + (o.pouziti.length > 1 ? ` +${o.pouziti.length - 1}` : '') : fmtDateShort(new Date(o.created.replace(' ', 'T')))}
                 </p>
               </button>

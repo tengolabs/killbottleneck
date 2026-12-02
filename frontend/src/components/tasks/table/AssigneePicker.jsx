@@ -29,8 +29,8 @@ export default function AssigneePicker({ value, members, onAssign, denied = '' }
   // the account behind the address is gone → grey badge, never initials (decision 15 Nov 2026)
   const former = isFormerMember(members, value);
   const kruh = ext
-    ? 'w-6 h-6 rounded-full border border-dashed border-amber-600/70 bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold inline-flex items-center justify-center'
-    : 'w-6 h-6 rounded-full bg-primary/20 text-primary text-[10px] font-bold inline-flex items-center justify-center';
+    ? 'w-6 h-6 rounded-full border border-dashed border-amber-600/70 bg-amber-500/15 text-amber-700 dark:text-amber-400 text-3xs font-bold inline-flex items-center justify-center'
+    : 'w-6 h-6 rounded-full bg-primary/20 text-primary text-3xs font-bold inline-flex items-center justify-center';
   const bublina = ext ? t('nav:externalContacts.cardHint', { name: label }) : former ? t('nav:formerMember.hint', { email: value }) : label;
   const obsah = ext ? <Handshake className="w-3.5 h-3.5" /> : getInitials(label);
   if (denied) {
@@ -84,7 +84,7 @@ export default function AssigneePicker({ value, members, onAssign, denied = '' }
         {external.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-[11px] text-muted-foreground font-normal">
+            <DropdownMenuLabel className="text-2xs text-muted-foreground font-normal">
               {t('nav:externalContacts.group')}
             </DropdownMenuLabel>
             {external.map((m) => (

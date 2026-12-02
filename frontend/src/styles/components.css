@@ -1,0 +1,192 @@
+/* Shared look of the building blocks: button, field, window, veil, menu, card, bar.
+ *
+ * ONE place for how they look. components/ui/* only put these class names on the elements. The lite app
+ * (which must not import the Radix-based primitives) can write the same names by hand; today it takes
+ * only `kb-page`, its own screens get the look in a later part.
+ * Geometry stays what it was (heights, paddings) — the new look changes the coat, not the layout.
+ *
+ * States are written with :where() so a utility passed through `className` still wins over them,
+ * as it did when these were utility strings merged by tailwind-merge.
+ * Tailwind drops component classes it does not find in the sources: never build a name from
+ * pieces (`kb-btn-${variant}`), always write it whole.
+ */
+@layer components {
+  /* ---------- page background (was bg-background on every page wrapper) ---------- */
+  .kb-page {
+    background-color: hsl(var(--background));
+    background-image: var(--page-glow);
+    background-repeat: no-repeat;
+  }
+
+  /* ---------- button ---------- */
+  .kb-btn {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium;
+    height: 2.25rem;
+    padding: 0.5rem 1rem;
+    border-radius: var(--btn-radius);
+    transition-property: color, background-color, border-color, box-shadow, scale, opacity;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  .kb-btn:disabled { pointer-events: none; opacity: 0.5; }
+  .kb-btn svg { pointer-events: none; width: 1rem; height: 1rem; flex-shrink: 0; }
+
+  .kb-btn-sm { height: 2rem; padding: 0 0.75rem; font-size: 0.75rem; line-height: 1rem; }
+  .kb-btn-lg { height: 2.5rem; padding: 0 2rem; }
+  .kb-btn-icon { height: 2.25rem; width: 2.25rem; padding: 0; }
+
+  .kb-btn-primary {
+    background-color: hsl(var(--primary));
+    background-image: var(--btn-primary-image);
+    color: hsl(var(--primary-foreground));
+    box-shadow: var(--btn-primary-shadow);
+  }
+  .kb-btn-primary:where(:hover) {
+    background-color: hsl(var(--primary) / 0.9);
+    box-shadow: var(--btn-primary-shadow-hover);
+  }
+  .kb-btn-destructive {
+    background-color: hsl(var(--destructive));
+    color: hsl(var(--destructive-foreground));
+    box-shadow: var(--elev-1);
+  }
+  .kb-btn-destructive:where(:hover) { background-color: hsl(var(--destructive) / 0.9); }
+  .kb-btn-outline {
+    border: 1px solid var(--btn-outline-border);
+    background-color: var(--btn-outline-bg);
+    box-shadow: var(--elev-1);
+  }
+  .kb-btn-outline:where(:hover) { background-color: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+  .kb-btn-secondary {
+    background-color: hsl(var(--secondary));
+    color: hsl(var(--secondary-foreground));
+    box-shadow: var(--elev-1);
+  }
+  .kb-btn-secondary:where(:hover) { background-color: hsl(var(--secondary) / 0.8); }
+  .kb-btn-ghost:where(:hover) { background-color: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+  .kb-btn-link { color: hsl(var(--primary)); text-underline-offset: 4px; }
+  .kb-btn-link:where(:hover) { text-decoration-line: underline; }
+
+  /* after the variants: same specificity, so the order decides */
+  .kb-btn:where(:active) { scale: var(--press-scale); }
+  /* A pressed button shrinks, and a press near its edge ended outside it: no click (400 px wide, 2 px from the
+     edge: 0 of 1). While pressed, the button therefore reaches 2 % further than it is drawn — the shrunk
+     button still covers its own place. `scale` makes the button the containing block of this layer. */
+  .kb-btn:where(:active)::after { content: ''; position: absolute; inset: -2%; }
+  .kb-btn:where(:focus-visible) { outline: none; box-shadow: var(--focus-ring); }
+
+  /* ---------- text field, select trigger ---------- */
+  /* The border colour lives here, not in a `border-input` utility on the component: a utility comes later in
+     the stylesheet and, at the same specificity, beat the focus colour below — a focused field kept its grey
+     border and showed only the faint glow (review panel, 2 Dec 2026). */
+  .kb-field {
+    border-color: hsl(var(--input));
+    box-shadow: var(--elev-1);
+    transition-property: border-color, box-shadow, background-color;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  .kb-field:where(:focus-visible, [data-state="open"]) {
+    outline: none;
+    border-color: hsl(var(--ring));
+    box-shadow: 0 0 0 3px hsl(var(--ring) / 0.25);
+  }
+
+  /* ---------- window (dialog) and the veil behind it ----------
+     `scale` and `opacity` only: the window is centred by translate(-50%, -50%) and, under the
+     top bar, by an inline `top` — an animation that wrote `transform` would move it. */
+  .kb-veil {
+    background: var(--veil-bg);
+    -webkit-backdrop-filter: var(--veil-filter);
+    backdrop-filter: var(--veil-filter);
+    animation: kb-fade-in var(--motion-base) var(--ease-out) both;
+  }
+  .kb-veil[data-state="closed"] { animation: kb-fade-out var(--motion-fast) var(--ease-out) both; }
+
+  .kb-window {
+    background: var(--window-bg);
+    -webkit-backdrop-filter: var(--window-filter);
+    backdrop-filter: var(--window-filter);
+    box-shadow: var(--window-shadow);
+    border-color: var(--card-border);
+  }
+  .kb-window[data-state="open"] { animation: kb-window-in var(--motion-base) var(--ease-emph) both; }
+  .kb-window[data-state="closed"] { animation: kb-window-out var(--motion-fast) var(--ease-out) both; }
+
+  /* ---------- menu, popover, select list ---------- */
+  .kb-pop {
+    background: var(--pop-bg);
+    -webkit-backdrop-filter: var(--pop-filter);
+    backdrop-filter: var(--pop-filter);
+    box-shadow: var(--pop-shadow);
+    border-color: var(--card-border);
+    --kb-pop-from: 0 -4px;
+  }
+  .kb-pop[data-side="top"] { --kb-pop-from: 0 4px; }
+  .kb-pop[data-side="left"] { --kb-pop-from: 4px 0; }
+  .kb-pop[data-side="right"] { --kb-pop-from: -4px 0; }
+  .kb-pop[data-state="open"] { animation: kb-pop-in var(--motion-fast) var(--ease-emph) both; }
+  .kb-pop[data-state="closed"] { animation: kb-pop-out var(--motion-fast) var(--ease-out) both; }
+
+  /* ---------- card: paint only (radius, border width and padding stay with the caller) ---------- */
+  .kb-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+    box-shadow: var(--card-shadow);
+    transition-property: box-shadow, border-color;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  .kb-card-hover:where(:hover) { box-shadow: var(--card-shadow-hover); }
+
+  /* ---------- top bar ---------- */
+  .kb-bar {
+    background: var(--bar-bg);
+    -webkit-backdrop-filter: var(--bar-filter);
+    backdrop-filter: var(--bar-filter);
+    box-shadow: var(--bar-shadow);
+  }
+
+  /* ---------- the assistant column: stands still while the page changes (styles/tokens.css) ---------- */
+  .kb-panel {
+    view-transition-name: kb-panel;
+  }
+
+  /* ---------- empty state: the icon's tile (components/ui/empty-state.jsx) ---------- */
+  .kb-empty-icon {
+    color: hsl(var(--primary));
+    background-image: linear-gradient(160deg, hsl(var(--primary) / 0.18), hsl(var(--primary) / 0.06));
+    box-shadow: inset 0 0 0 1px hsl(var(--primary) / 0.18), var(--elev-1);
+  }
+
+  /* ---------- loading skeleton ---------- */
+  .kb-skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: hsl(var(--muted));
+    border-radius: calc((var(--radius) - 2px) * var(--radius-k));
+  }
+  .kb-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    translate: -100% 0;
+    background-image: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.07), transparent);
+    animation: kb-shimmer 1.4s ease-in-out infinite;
+  }
+  /* the shine is decoration: with motion off it simply stands. Inside the layer and after the rule above —
+     outside it these two came EARLIER in the built stylesheet and the media query lost at equal specificity */
+  :root[data-kb-motion="off"] .kb-skeleton::after { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .kb-skeleton::after { animation: none; }
+  }
+}
+
+@keyframes kb-fade-in { from { opacity: 0; } }
+@keyframes kb-fade-out { to { opacity: 0; } }
+@keyframes kb-window-in { from { opacity: 0; scale: 0.96; } }
+@keyframes kb-window-out { to { opacity: 0; scale: 0.98; } }
+@keyframes kb-pop-in { from { opacity: 0; scale: 0.96; translate: var(--kb-pop-from); } }
+@keyframes kb-pop-out { to { opacity: 0; scale: 0.98; } }
+@keyframes kb-shimmer { to { translate: 100% 0; } }
+

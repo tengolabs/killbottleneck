@@ -33,7 +33,7 @@ function Dlazdice({ e, vybrana, onVyber, onZapomen, popisOdebrat }) {
           type="button"
           onClick={(ev) => { ev.stopPropagation(); onZapomen(e); }}
           title={popisOdebrat}
-          className="absolute -top-1 -right-1 hidden group-hover:flex items-center justify-center w-3.5 h-3.5 rounded-full bg-muted text-muted-foreground hover:bg-destructive hover:text-destructive-foreground text-[9px] leading-none border"
+          className="absolute -top-1 -right-1 hidden group-hover:flex items-center justify-center w-3.5 h-3.5 rounded-full bg-muted text-muted-foreground hover:bg-destructive hover:text-destructive-foreground text-4xs leading-none border"
         >
           ×
         </button>
@@ -130,7 +130,7 @@ export function EmojiNabidka({ value, onChange, onHotovo }) {
               {/* oblíbené = posledně použité */}
               {oblibene.length > 0 && (
                 <div className="mb-2">
-                  <p className="text-[11px] font-medium text-muted-foreground mb-1">{t?.oblibene}</p>
+                  <p className="text-2xs font-medium text-muted-foreground mb-1">{t?.oblibene}</p>
                   <div className="grid grid-cols-8 gap-0.5">
                     {oblibene.map((e) => (
                       <Dlazdice key={e} e={e} vybrana={value === e} onVyber={vyber}
@@ -142,7 +142,7 @@ export function EmojiNabidka({ value, onChange, onHotovo }) {
               {katalog ? (
                 katalog.KATEGORIE.map((kat) => (
                   <div key={kat.id} className="mb-2">
-                    <p className="text-[11px] font-medium text-muted-foreground mb-1">{kat.nazev[lang]}</p>
+                    <p className="text-2xs font-medium text-muted-foreground mb-1">{kat.nazev[lang]}</p>
                     <div className="grid grid-cols-8 gap-0.5">
                       {kat.ikony.map(([e]) => <Dlazdice key={e} e={e} vybrana={value === e} onVyber={vyber} />)}
                     </div>
@@ -160,7 +160,7 @@ export function EmojiNabidka({ value, onChange, onHotovo }) {
 
         {/* vlastní znak z klávesnice */}
         <div className="mt-2 pt-2 border-t">
-          <p className="text-[11px] font-medium text-muted-foreground mb-1">{t?.vlastni}</p>
+          <p className="text-2xs font-medium text-muted-foreground mb-1">{t?.vlastni}</p>
           <div className="flex items-center gap-1.5">
             <Input
               value={vlastni}
@@ -180,7 +180,7 @@ export function EmojiNabidka({ value, onChange, onHotovo }) {
             </button>
           </div>
           {vlastniChyba && (
-            <p className="mt-1 text-[11px] text-destructive" data-emoji-chyba>{t?.neniIkona}</p>
+            <p className="mt-1 text-2xs text-destructive" data-emoji-chyba>{t?.neniIkona}</p>
           )}
         </div>
 

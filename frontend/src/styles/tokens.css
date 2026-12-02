@@ -1,0 +1,229 @@
+/* Derived look tokens — the "coat" of the app: depth, motion, shape, small type.
+ *
+ * None of these is a SKIN token. A skin stays a whitelist of colours, fonts and one radius
+ * (lib/skinValidator.js); everything here is derived from those values, so every built-in and
+ * custom skin gets the look without a change and without a new field in the skin format.
+ *
+ * Keep them in THIS file: tests/skin-validator-parity.js reads the first `:root {` block of
+ * index.css and expects it to mirror the default skin 1:1.
+ *
+ * Two surfaces instead of two modes: a shadow does not read on a dark page, so a dark surface
+ * gets a hairline, a lit top edge and a deeper black shadow. The switch is `.kb-dark-surface`
+ * (set from the luminance of --background in lib/theme.js), the same class the `dark:` utilities follow.
+ *
+ * The look is "glass and light" (chosen by Richard on 2 Dec 2026 from three looks shown live): bars, menus,
+ * windows and cards are translucent sheets over a page lit by three soft pools in the skin's own colours.
+ * Glass needs blur to stay readable — see the two fallbacks at the end of the base layer.
+ */
+@layer base {
+  :root {
+    /* ---- depth: light surface — soft shadows tinted by the text colour ---- */
+    --elev-1: 0 1px 2px hsl(var(--foreground) / 0.07), 0 1px 1px hsl(var(--foreground) / 0.04);
+    --elev-2: 0 1px 2px hsl(var(--foreground) / 0.06), 0 4px 10px -2px hsl(var(--foreground) / 0.10);
+    --elev-3: 0 2px 4px hsl(var(--foreground) / 0.05), 0 10px 24px -6px hsl(var(--foreground) / 0.16);
+    --elev-4: 0 4px 8px hsl(var(--foreground) / 0.06), 0 24px 48px -12px hsl(var(--foreground) / 0.24);
+
+    /* ---- motion: three lengths and two curve names (one curve today); the ONE place to tune or switch off ---- */
+    --motion-fast: 120ms;   /* hover, press, colour */
+    --motion-base: 200ms;   /* menus, windows, page change */
+    --motion-slow: 260ms;   /* large surfaces */
+    --ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --ease-emph: cubic-bezier(0.2, 0, 0, 1);   /* entrances */
+    --press-scale: 0.97;
+
+    /* ---- shape ---- */
+    --radius-k: 1.3;        /* scales the skin's radius; square skins (radius 0) stay square */
+
+    /* ---- small type (was text-[11px] / [10px] / [9px] written by hand) ---- */
+    --text-2xs: 11px;
+    --text-3xs: 10px;
+    --text-4xs: 9px;
+
+    /* ---- glass: translucent sheets, blurred behind, with a lit edge ---- */
+    --veil-bg: hsl(var(--background) / 0.42);
+    --veil-filter: blur(5px);
+    --window-bg: hsl(var(--background) / 0.82);
+    --window-filter: blur(28px) saturate(1.5);
+    --window-shadow: var(--elev-4);
+    --pop-bg: hsl(var(--popover) / 0.74);
+    --pop-filter: blur(20px) saturate(1.6);
+    --pop-shadow: var(--elev-3);
+    --bar-bg: linear-gradient(180deg, hsl(var(--card) / 0.74), hsl(var(--card) / 0.56));
+    --bar-filter: blur(16px) saturate(1.6);
+    --bar-shadow: 0 4px 14px -8px hsl(var(--foreground) / 0.18);
+    --card-bg: linear-gradient(180deg, hsl(var(--card) / 0.66), hsl(var(--card) / 0.48));
+    --card-border: hsl(var(--foreground) / 0.12);
+    --card-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.35), 0 10px 30px -14px hsl(var(--foreground) / 0.28);
+    --card-shadow-hover: inset 0 1px 0 hsl(0 0% 100% / 0.45), 0 16px 38px -14px hsl(var(--foreground) / 0.36);
+
+    /* ---- light behind the page: three soft pools in the skin's own colours ---- */
+    --page-glow:
+      radial-gradient(70rem 40rem at 6% -6%, hsl(var(--primary) / 0.26), transparent 64%),
+      radial-gradient(56rem 36rem at 98% 2%, hsl(var(--chart-2) / 0.24), transparent 64%),
+      radial-gradient(60rem 40rem at 60% 105%, hsl(var(--chart-5) / 0.16), transparent 64%);
+
+    /* ---- controls ---- */
+    --btn-radius: calc((var(--radius) - 2px) * var(--radius-k));
+    --btn-outline-bg: hsl(var(--card) / 0.5);
+    --btn-outline-border: hsl(var(--foreground) / 0.14);
+    --btn-primary-image: linear-gradient(180deg, hsl(0 0% 100% / 0.22), hsl(0 0% 100% / 0) 55%);
+    --btn-primary-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.35), 0 0 0 1px hsl(var(--primary) / 0.35), 0 6px 18px -6px hsl(var(--primary) / 0.55);
+    --btn-primary-shadow-hover: inset 0 1px 0 hsl(0 0% 100% / 0.45), 0 0 0 1px hsl(var(--primary) / 0.5), 0 8px 26px -6px hsl(var(--primary) / 0.75);
+    --focus-ring: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring) / 0.65);
+  }
+
+  /* map nodes keep their type sizes: a node's height is budgeted (lib/citelnost.js, tests/ui-citelnost.js), so tuning the
+     small sizes for the rest of the app must not move it */
+  .react-flow__node {
+    --text-2xs: 11px;
+    --text-3xs: 10px;
+    --text-4xs: 9px;
+  }
+
+  /* ---- depth: dark surface — hairline + lit top edge + deeper shadow ---- */
+  :root.kb-dark-surface {
+    --elev-1: inset 0 1px 0 hsl(var(--foreground) / 0.05), 0 1px 2px hsl(0 0% 0% / 0.35);
+    --elev-2: inset 0 1px 0 hsl(var(--foreground) / 0.06), 0 0 0 1px hsl(var(--foreground) / 0.04), 0 6px 14px -4px hsl(0 0% 0% / 0.45);
+    --elev-3: inset 0 1px 0 hsl(var(--foreground) / 0.07), 0 0 0 1px hsl(var(--foreground) / 0.05), 0 14px 30px -8px hsl(0 0% 0% / 0.55);
+    --elev-4: inset 0 1px 0 hsl(var(--foreground) / 0.08), 0 0 0 1px hsl(var(--foreground) / 0.06), 0 28px 60px -14px hsl(0 0% 0% / 0.65);
+    --veil-bg: hsl(0 0% 0% / 0.6);   /* a dark page dims with black, a light one with its own colour */
+    --bar-shadow: 0 6px 18px -8px hsl(0 0% 0% / 0.55);
+    --card-shadow: inset 0 1px 0 hsl(var(--foreground) / 0.10), 0 12px 30px -12px hsl(0 0% 0% / 0.55);
+    --card-shadow-hover: inset 0 1px 0 hsl(var(--foreground) / 0.14), 0 18px 40px -12px hsl(0 0% 0% / 0.65);
+    --btn-outline-bg: hsl(var(--foreground) / 0.05);
+    --page-glow:
+      radial-gradient(70rem 40rem at 6% -6%, hsl(var(--primary) / 0.30), transparent 64%),
+      radial-gradient(56rem 36rem at 98% 2%, hsl(var(--chart-2) / 0.30), transparent 64%),
+      radial-gradient(60rem 40rem at 60% 105%, hsl(var(--chart-5) / 0.20), transparent 64%);
+  }
+
+  /* ---- motion OFF: the system setting, or the app's own switch (lib/theme.js → applyMotion).
+     Zeroes the tokens, so everything that reads them stops moving; durations written by hand
+     elsewhere (map edges, spinners) are deliberately left alone — suites rely on them. ---- */
+  :root[data-kb-motion="off"] {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+    --press-scale: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --motion-fast: 0ms;
+      --motion-base: 0ms;
+      --motion-slow: 0ms;
+      --press-scale: 1;
+    }
+  }
+
+  /* ---- the light on a narrow window. The pools above are sized for a wide window; on a narrow one two of
+     them cover the whole top of the page and small labels lose contrast. Measured on the real screens (2 Dec
+     2026; "notably worse" = under the contrast limit and more than 0.5 lower than before the new look):
+       390 px (phone), all 24 skin combinations: wide pools 88 of 4 216 texts, these pools none of 4 080;
+       768 px (tablet), six combinations: wide pools 16 of 2 354 (the default skin's "Po termínu" 5.5 → 4.1),
+         these pools 2 (both in a skin whose own colour is under the limit already);
+       960 px (half of a wide monitor): wide pools 4 of 2 819 — as on a 1440 px window, so the wide pools stay.
+     Same proportion to the window as on 1440 × 900, half the strength. ---- */
+  @media (max-width: 899px) {
+    :root {
+      --page-glow:
+        radial-gradient(78vw 71vh at 6% -6%, hsl(var(--primary) / 0.13), transparent 64%),
+        radial-gradient(62vw 64vh at 98% 2%, hsl(var(--chart-2) / 0.12), transparent 64%),
+        radial-gradient(67vw 71vh at 60% 105%, hsl(var(--chart-5) / 0.08), transparent 64%);
+    }
+    :root.kb-dark-surface {
+      --page-glow:
+        radial-gradient(78vw 71vh at 6% -6%, hsl(var(--primary) / 0.15), transparent 64%),
+        radial-gradient(62vw 64vh at 98% 2%, hsl(var(--chart-2) / 0.15), transparent 64%),
+        radial-gradient(67vw 71vh at 60% 105%, hsl(var(--chart-5) / 0.10), transparent 64%);
+    }
+  }
+
+  /* ---- glass without blur is only a see-through sheet with text showing through it. Where the browser cannot
+     blur what is behind an element, the sheets are solid again; where a person asked the system for less
+     transparency, the light behind the page goes too. ---- */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root, :root.kb-dark-surface {
+      --veil-bg: hsl(0 0% 0% / 0.5);
+      --window-bg: hsl(var(--background));
+      --pop-bg: hsl(var(--popover));
+      --bar-bg: hsl(var(--card));
+      --card-bg: hsl(var(--card));
+      --btn-outline-bg: hsl(var(--card));
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :root, :root.kb-dark-surface {
+      --veil-bg: hsl(0 0% 0% / 0.5);
+      --veil-filter: none;
+      --window-bg: hsl(var(--background));
+      --window-filter: none;
+      --pop-bg: hsl(var(--popover));
+      --pop-filter: none;
+      --bar-bg: hsl(var(--card));
+      --bar-filter: none;
+      --card-bg: hsl(var(--card));
+      --btn-outline-bg: hsl(var(--card));
+      --page-glow: none;
+    }
+  }
+
+  /* the light behind the page (--page-glow): its own fixed layer, so scrolling does not repaint it */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--page-glow);
+  }
+
+  /* keyboard focus: one ring everywhere a control does not draw its own */
+  :where(a, button, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.7);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.28);
+  }
+
+  /* scrollbars coloured from the skin instead of the system grey; the WIDTH stays the system's — a thinner
+     bar would move every scrolling box by a few pixels (layout is not part of the new look) */
+  html {
+    scrollbar-color: hsl(var(--muted-foreground) / 0.4) transparent;
+  }
+}
+
+/* ---- page change: the old page steps back and fades, the new one comes up from the page colour; the top
+   bar stands still.
+   Only the OLD page is a picture. A view transition takes the pointer from everything it captures; with the
+   new page captured too, the app ignored clicks for 290–470 ms after every change of page. lib/KbRouter.jsx
+   sets .kb-vt-live once the new page is rendered: nothing of it is captured, it is the live document under the
+   picture and takes clicks at once. What the eye gets is the same as with two pictures: the old page fades
+   quickly, and a veil in the page colour (the background of the group) fades slowly — that is the new page
+   coming up. Both are cut off under the top bar (--kb-vt-top, measured by KbRouter), so the live bar is never
+   covered. ---- */
+@keyframes kb-page-zoom-out { to { opacity: 0; transform: scale(1.01); } }
+@keyframes kb-page-veil { from { background-color: hsl(var(--background)); } to { background-color: hsl(var(--background) / 0); } }
+
+:root.kb-vt-live,
+:root.kb-vt-live .kb-panel {
+  view-transition-name: none;
+}
+/* The assistant column has its own picture, so that it is cut out of the fading page. That picture stands
+   still above the live column (same pixels) until the change is over — and the column takes clicks, because
+   in the new state it is not captured either. (With a name in both states it was deaf for 0.3 s.) */
+::view-transition-group(kb-panel),
+::view-transition-old(kb-panel) {
+  animation: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(root) {
+  clip-path: inset(var(--kb-vt-top, 0px) 0 0 0);
+  animation: kb-page-veil var(--motion-base) var(--ease-emph) both;
+}
+::view-transition-old(root) {
+  animation: kb-page-zoom-out var(--motion-fast) var(--ease-out) both;
+}

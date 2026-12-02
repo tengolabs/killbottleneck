@@ -48,7 +48,7 @@ function AssigneeDot({ email, labelOf, isFormer }) {
   if (isExternalOwner(email)) {
     return (
       <span
-        className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border border-dashed border-amber-600/70 bg-amber-500/15 text-amber-700 dark:text-amber-400 max-w-[9rem]"
+        className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded border border-dashed border-amber-600/70 bg-amber-500/15 text-amber-700 dark:text-amber-400 max-w-[9rem]"
         title={t('externalContacts.cardHint', { name: label })}
       >
         <Handshake className="w-2.5 h-2.5 shrink-0" />
@@ -59,7 +59,7 @@ function AssigneeDot({ email, labelOf, isFormer }) {
   if (isFormer && isFormer(email)) return <FormerMemberBadge email={email} className="max-w-[9rem]" />;
   return (
     <span
-      className="w-5 h-5 rounded-full bg-primary/20 text-primary text-[9px] font-bold inline-flex items-center justify-center"
+      className="w-5 h-5 rounded-full bg-primary/20 text-primary text-4xs font-bold inline-flex items-center justify-center"
       title={label}
     >
       {getInitials(label)}
@@ -73,7 +73,7 @@ function TaskCard({ task, mapTitle, subStats, commentCount, onEdit, labelOf, isF
     <div
       onClick={() => onEdit?.(task)}
       data-testid="board-card"
-      className="rounded-lg border bg-card p-3 shadow-sm cursor-pointer hover:shadow-md hover:border-muted-foreground/40 transition-all"
+      className="rounded-lg border p-3 kb-card kb-card-hover cursor-pointer"
     >
       <p className={`text-sm font-medium ${task.status === 'done' ? 'line-through opacity-50' : ''}`}>
         {task.title}
@@ -82,25 +82,25 @@ function TaskCard({ task, mapTitle, subStats, commentCount, onEdit, labelOf, isF
           přetahování (dnd-kit listeners), takže tlačítko uvnitř by soupeřilo
           se startem tažení. Plánovat se dá v tabulce a v „Můj den". */}
       {planState(task.planned_on) && (
-        <span className="mt-1 inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
+        <span className="mt-1 inline-flex items-center gap-0.5 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
           <CalendarCheck className="w-2.5 h-2.5" />{tt('common:rowActions.plannedBadge')}
         </span>
       )}
       {(mapTitle || subStats || commentCount > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           {mapTitle && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground min-w-0">
+            <span className="inline-flex items-center gap-1 text-3xs text-muted-foreground min-w-0">
               <MapIcon className="w-3 h-3 shrink-0" />
               <span className="truncate max-w-[140px]">{mapTitle}</span>
             </span>
           )}
           {subStats && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1 text-3xs text-muted-foreground tabular-nums">
               <ListChecks className="w-3 h-3" /> {subStats.done}/{subStats.total}
             </span>
           )}
           {commentCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1 text-3xs text-muted-foreground tabular-nums">
               <MessageSquare className="w-3 h-3" /> {commentCount}
             </span>
           )}
@@ -109,7 +109,7 @@ function TaskCard({ task, mapTitle, subStats, commentCount, onEdit, labelOf, isF
       {(task.deadline || task.assignee_email) && (
         <div className="mt-2 flex items-center justify-between">
           {task.deadline ? (
-            <span className={`inline-flex items-center gap-1 text-[10px] ${deadlineClass(task)}`}>
+            <span className={`inline-flex items-center gap-1 text-3xs ${deadlineClass(task)}`}>
               <Calendar className="w-3 h-3" /> {formatDeadline(task.deadline)}
             </span>
           ) : <span />}
@@ -156,9 +156,9 @@ function NodeCard({ item, mapTitle, onOpenNode, labelOf, isFormer }) {
         </p>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{t('board.nodeBadge')}</span>
+        <span className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{t('board.nodeBadge')}</span>
         {mapTitle && (
-          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground min-w-0">
+          <span className="inline-flex items-center gap-1 text-3xs text-muted-foreground min-w-0">
             <MapIcon className="w-3 h-3 shrink-0" />
             <span className="truncate max-w-[140px]">{mapTitle}</span>
           </span>
@@ -167,7 +167,7 @@ function NodeCard({ item, mapTitle, onOpenNode, labelOf, isFormer }) {
       {(item.deadline || item.assignee_email) && (
         <div className="mt-2 flex items-center justify-between">
           {item.deadline ? (
-            <span className={`inline-flex items-center gap-1 text-[10px] ${deadlineClass(item)}`}>
+            <span className={`inline-flex items-center gap-1 text-3xs ${deadlineClass(item)}`}>
               <Calendar className="w-3 h-3" /> {formatDeadline(item.deadline)}
             </span>
           ) : <span />}

@@ -208,7 +208,7 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
                   { key: 'system', label: tr('templates.system'), icon: LayoutGrid, items: templates.filter((t) => !t.owner) },
                 ].filter((g) => g.items.length > 0).map((g) => (
                   <div key={g.key}>
-                    <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 flex items-center gap-1.5">
+                    <p className="text-2xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 flex items-center gap-1.5">
                       <g.icon className="w-3 h-3" /> {g.label}
                     </p>
                     <div className="space-y-1.5">
@@ -231,11 +231,11 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
                             <p className="text-sm font-medium flex flex-wrap items-center gap-1.5">
                               {disp.title}
                               {tpl.map_kind === 'process' ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary" data-testid="tpl-kind-process">
+                                <span className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary" data-testid="tpl-kind-process">
                                   <RotateCw className="w-2.5 h-2.5" /> {tr('createProject.processTemplateChip')}
                                 </span>
                               ) : isProcessTemplate(tpl) && (
-                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">{tr('createProject.processTemplate')}</span>
+                                <span className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">{tr('createProject.processTemplate')}</span>
                               )}
                             </p>
                             {tpl.number_format && (
@@ -254,7 +254,7 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
                               </p>
                             )}
                             {disp.description && <p className="text-xs text-muted-foreground line-clamp-2">{disp.description}</p>}
-                            {tpl.category && <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wide">{getCategoryLabel(tpl.category)}</p>}
+                            {tpl.category && <p className="text-3xs text-muted-foreground mt-0.5 uppercase tracking-wide">{getCategoryLabel(tpl.category)}</p>}
                           </div>
                         </button>
                         );
@@ -303,7 +303,7 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
                   <div className="space-y-1 pt-1">
                     {owners.map(([email, b]) => (
                       <div key={email} className="flex items-center gap-2 text-xs">
-                        <span className="w-5 h-5 rounded-full bg-primary/20 text-primary text-[9px] font-bold inline-flex items-center justify-center shrink-0" title={email}>
+                        <span className="w-5 h-5 rounded-full bg-primary/20 text-primary text-4xs font-bold inline-flex items-center justify-center shrink-0" title={email}>
                           {getInitials(email)}
                         </span>
                         <span className="truncate">{email}</span>
@@ -312,7 +312,7 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
                         </span>
                       </div>
                     ))}
-                    <p className="text-[11px] text-muted-foreground pt-1">
+                    <p className="text-2xs text-muted-foreground pt-1">
                       {tr('createProject.autoShareNote')}
                     </p>
                   </div>

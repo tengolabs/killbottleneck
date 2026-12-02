@@ -127,7 +127,7 @@ function ApexGoalNode({ id, data, selected }) {
         )}
         {!jenNazev && (
         <div className="relative z-10 flex items-center gap-2">
-          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: accent + '1a', color: accent }}>
+          <span className="inline-flex items-center text-3xs font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: accent + '1a', color: accent }}>
             {t(orgMap ? 'node.orgBadge' : processMap ? 'process.styleProcessCap' : 'node.projectBadge')}
           </span>
           {!bezPokroku && (
@@ -135,7 +135,7 @@ function ApexGoalNode({ id, data, selected }) {
             onClick={(e) => { e.stopPropagation(); onCycleStatus?.(id); }}
             disabled={readOnly}
             title={t('tasks:taskTable.statusCycleTitle')}
-            className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${status.badge} ${readOnly ? 'cursor-default' : 'hover:opacity-80 cursor-pointer'}`}
+            className={`inline-flex items-center gap-1 text-3xs font-medium px-2 py-0.5 rounded-full ${status.badge} ${readOnly ? 'cursor-default' : 'hover:opacity-80 cursor-pointer'}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
             {isDone && <Check className="w-3 h-3" />}
@@ -152,21 +152,21 @@ function ApexGoalNode({ id, data, selected }) {
           <div className="relative z-10 flex flex-wrap justify-center gap-1 max-w-[200px]" data-testid="apex-process-health">
             {processHealth && processHealth.recurring > 0 ? (
               <>
-                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-green-500/15 text-green-700 dark:text-green-400">{t('process.okCount', { count: processHealth.ok })}</span>
+                <span className="text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-green-500/15 text-green-700 dark:text-green-400">{t('process.okCount', { count: processHealth.ok })}</span>
                 {processHealth.late > 0 && (
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-400">{t('process.lateCount', { count: processHealth.late })}</span>
+                  <span className="text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-400">{t('process.lateCount', { count: processHealth.late })}</span>
                 )}
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">{t('process.lastRun', { when: processHealth.last ? fmtRun(processHealth.last.at, t) : '—' })}</span>
+                <span className="text-3xs px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">{t('process.lastRun', { when: processHealth.last ? fmtRun(processHealth.last.at, t) : '—' })}</span>
               </>
             ) : processHealth ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">{t('process.describesOnly')}</span>
+              <span className="text-3xs px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">{t('process.describesOnly')}</span>
             ) : null}
           </div>
         )}
         {hasChildren && !jenNazev && !bezPokroku && (
           <p className="relative z-10 text-xl font-bold tabular-nums leading-none" style={{ color: ringColor }}>
             {progress}%
-            <span className="block text-[10px] font-medium text-muted-foreground mt-0.5">{t('node.overallProgress')}</span>
+            <span className="block text-3xs font-medium text-muted-foreground mt-0.5">{t('node.overallProgress')}</span>
           </p>
         )}
         {(!readOnly || !orgMap) && (
@@ -225,7 +225,7 @@ function ApexGoalNode({ id, data, selected }) {
       </div>
       {commentCounts && commentCounts[id] > 0 && (
         <div className="absolute -top-2 -right-2 z-10">
-          <span title={t('tasks:comments.heading', { count: commentCounts[id] })} className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm">
+          <span title={t('tasks:comments.heading', { count: commentCounts[id] })} className="inline-flex items-center gap-0.5 text-3xs font-bold px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm">
             <MessageSquare className="w-2.5 h-2.5" />
             {commentCounts[id]}
           </span>
@@ -236,7 +236,7 @@ function ApexGoalNode({ id, data, selected }) {
           <button
             onClick={(e) => { e.stopPropagation(); onShowNodeTasks(id); }}
             title={t('node.nodeTasksTitle')}
-            className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full text-white shadow-sm hover:opacity-90 ${
+            className={`inline-flex items-center gap-0.5 text-3xs font-bold px-1.5 py-0.5 rounded-full text-white shadow-sm hover:opacity-90 ${
               taskStats[id].done === taskStats[id].total ? 'bg-green-500' : 'bg-amber-500'
             }`}
           >
@@ -251,7 +251,7 @@ function ApexGoalNode({ id, data, selected }) {
         <button onClick={(e) => { e.stopPropagation(); onToggleCollapse(id); }} className={`absolute z-20 flex items-center justify-center w-8 h-8 rounded-full border-2 border-background bg-primary text-primary-foreground shadow-md hover:bg-primary/90 transition-colors ${isH ? 'top-1/2 -right-4 -translate-y-1/2' : 'left-1/2 -bottom-4 -translate-x-1/2'}`} title={isCollapsed ? t('tasks:taskTable.expandBranch') : t('tasks:taskTable.collapseBranch')}>
           <ChevronDown className={`w-5 h-5 transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
           {isCollapsed && (
-            <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-amber-500 text-white border-2 border-background">
+            <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 flex items-center justify-center text-3xs font-bold rounded-full bg-amber-500 text-white border-2 border-background">
               {count > 99 ? '99+' : count}
             </span>
           )}

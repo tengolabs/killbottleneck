@@ -118,7 +118,7 @@ function GoalNode({ id, data, selected }) {
       >
         <Handle type="target" position={isH ? Position.Left : Position.Top} className="!w-2.5 !h-2.5 !bg-primary !border-2 !border-background" />
         <div className="px-3 py-2 flex items-center justify-between">
-          <span className={`inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full ${isFunction ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'}`}>
+          <span className={`inline-flex items-center gap-1.5 text-3xs font-medium px-2 py-0.5 rounded-full ${isFunction ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'}`}>
             {isFunction ? t('node.orgFunction') : t('node.orgPosition')}
           </span>
           {!readOnly && (
@@ -143,14 +143,14 @@ function GoalNode({ id, data, selected }) {
           <div className="mt-2 space-y-1">
             {data.holder ? (
               <p className="flex items-center gap-1.5 text-xs text-foreground" title={data.holder}>
-                <span className="w-5 h-5 rounded-full bg-primary/20 text-primary text-[9px] font-bold flex items-center justify-center shrink-0">{getInitials(holderLabel)}</span>
+                <span className="w-5 h-5 rounded-full bg-primary/20 text-primary text-4xs font-bold flex items-center justify-center shrink-0">{getInitials(holderLabel)}</span>
                 <span className="truncate">{holderLabel}</span>
               </p>
             ) : (
               <p className="text-xs text-muted-foreground italic">{t('node.orgVacant')}</p>
             )}
             {data.deputy && (
-              <p className="text-[11px] text-muted-foreground truncate" title={data.deputy}>
+              <p className="text-2xs text-muted-foreground truncate" title={data.deputy}>
                 {t('node.orgDeputy')}: {deputyLabel}
               </p>
             )}
@@ -172,7 +172,7 @@ function GoalNode({ id, data, selected }) {
           <button onClick={(e) => { e.stopPropagation(); onToggleCollapse(id); }} className={`absolute z-20 flex items-center justify-center w-8 h-8 rounded-full border-2 border-background bg-primary text-primary-foreground shadow-md hover:bg-primary/90 transition-colors ${isH ? 'top-1/2 -right-4 -translate-y-1/2' : 'left-1/2 -bottom-4 -translate-x-1/2'}`} title={isCollapsed ? t('tasks:taskTable.expandBranch') : t('tasks:taskTable.collapseBranch')}>
             <ChevronDown className={`w-5 h-5 transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
             {isCollapsed && (
-              <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-amber-500 text-white border-2 border-background">
+              <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 flex items-center justify-center text-3xs font-bold rounded-full bg-amber-500 text-white border-2 border-background">
                 {count > 99 ? '99+' : count}
               </span>
             )}
@@ -193,17 +193,20 @@ function GoalNode({ id, data, selected }) {
       } ${selected ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''} ${
         isSearching && !isMatch ? 'opacity-30' : isSearching && isMatch ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-background' : ''
       } ${myTasksOnly && !isMyTask ? 'opacity-30' : ''} ${compactNode ? 'cursor-pointer hover:ring-2 hover:ring-primary/50' : ''} ${
+        // the coloured glow is written out and marked important: `shadow-<colour>` no longer colours a shadow
+        // (tailwind.config.js maps the shadow scale to the look's --elev-* tokens) and the card's own shadow
+        // class comes later in the stylesheet
         isBottleneck && (showBottlenecks || bottleneckInfo?.isCritical)
           ? isPotential
-            ? 'ring-2 ring-amber-500/80 ring-offset-2 shadow-amber-500/15 shadow-md'
-            : 'ring-2 ring-rose-500 ring-offset-2 animate-pulse shadow-rose-500/20 shadow-lg'
+            ? 'ring-2 ring-amber-500/80 ring-offset-2 !shadow-[0_4px_6px_-1px_rgb(245_158_11/0.15),0_2px_4px_-2px_rgb(245_158_11/0.15)]'
+            : 'ring-2 ring-rose-500 ring-offset-2 animate-pulse !shadow-[0_10px_15px_-3px_rgb(244_63_94/0.2),0_4px_6px_-4px_rgb(244_63_94/0.2)]'
           : ''
       }`}
       style={nodeStyle}
     >
       {isBottleneck && (showBottlenecks || bottleneckInfo?.isCritical) && (
         <div
-          className={`absolute -top-3 -right-2 z-30 flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-[9px] font-bold shadow-md ${
+          className={`absolute -top-3 -right-2 z-30 flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-4xs font-bold shadow-md ${
             isPotential ? 'bg-amber-600' : 'bg-rose-600 animate-bounce'
           }`}
           title={(bottleneckInfo?.reasons || [])
@@ -329,7 +332,7 @@ function GoalNode({ id, data, selected }) {
             data-popis-skryt
             title={popisText}
             aria-label={t('node.descriptionHidden')}
-            className={`mt-1 text-[10px] leading-none text-muted-foreground ${isDone ? 'opacity-50' : ''}`}
+            className={`mt-1 text-3xs leading-none text-muted-foreground ${isDone ? 'opacity-50' : ''}`}
           >
             …
           </p>
@@ -343,7 +346,7 @@ function GoalNode({ id, data, selected }) {
       {(deadlineStatus || planovano || waitingSet?.has(id) || data.owner || data.blocks || isAutomated || wantsAutomation || rytmus || procesPopis || procesJednou) && (
         <div className="px-3 pb-1 flex items-center gap-1.5 flex-wrap">
           {deadlineStatus && (
-            <span title={`${t('tasks:taskDialog.labelDeadline')}: ${formatDeadline(data.deadline)}`} className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded ${deadlineBadgeClass}`}>
+            <span title={`${t('tasks:taskDialog.labelDeadline')}: ${formatDeadline(data.deadline)}`} className={`inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded ${deadlineBadgeClass}`}>
               <Calendar className="w-2.5 h-2.5" />
               {formatDeadline(data.deadline)}
             </span>
@@ -352,7 +355,7 @@ function GoalNode({ id, data, selected }) {
               (Richard 14. 9. 2026). Jiná ikona a barva než termín: plán je moje volba,
               termín je závazek. Hotový uzel plán neukazuje. */}
           {planovano && (
-            <span title={`${t('node.plannedHint')}: ${formatDeadline(data.plannedOn)}`} className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary" data-testid="node-planned">
+            <span title={`${t('node.plannedHint')}: ${formatDeadline(data.plannedOn)}`} className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary" data-testid="node-planned">
               <CalendarCheck className="w-2.5 h-2.5" />
               {t('node.plannedBadge')} {formatDeadline(data.plannedOn)}
             </span>
@@ -368,7 +371,7 @@ function GoalNode({ id, data, selected }) {
               „externě", ve stejném jazyce jako štítky termínu/automatizace. */}
           {data.owner && (isExternalOwner(data.owner) ? (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border border-dashed border-amber-600/70 bg-amber-500/15 text-amber-700 dark:text-amber-400 max-w-[11rem]"
+              className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded border border-dashed border-amber-600/70 bg-amber-500/15 text-amber-700 dark:text-amber-400 max-w-[11rem]"
               title={t('nav:externalContacts.cardHint', { name: ownerLabel })}
             >
               <Handshake className="w-2.5 h-2.5 shrink-0" />
@@ -378,7 +381,7 @@ function GoalNode({ id, data, selected }) {
             <FormerMemberBadge email={data.owner} />
           ) : (
             <span
-              className="w-5 h-5 rounded-full bg-primary/20 text-primary text-[9px] font-bold flex items-center justify-center shrink-0"
+              className="w-5 h-5 rounded-full bg-primary/20 text-primary text-4xs font-bold flex items-center justify-center shrink-0"
               title={ownerLabel === data.owner ? data.owner : `${ownerLabel} (${data.owner})`}
             >
               {getInitials(ownerLabel)}
@@ -386,7 +389,7 @@ function GoalNode({ id, data, selected }) {
           ))}
           {isAutomated && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 max-w-[10rem]"
+              className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 max-w-[10rem]"
               title={`${t('editor:nodeDialog.executor.automation')}${data.executorName ? ` — ${data.executorName}` : ''}`}
             >
               <Bot className="w-2.5 h-2.5 shrink-0" />
@@ -403,7 +406,7 @@ function GoalNode({ id, data, selected }) {
               v rytmu původního termínu (v0.35; spravuje přepínač v Zadání) */}
           {(rytmus || recurrenceNodes?.has(id)) && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 max-w-[12rem]"
+              className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 max-w-[12rem]"
               title={t('editor:node.recurrenceBadgeHint')}
               data-testid="node-recurrence-badge"
             >
@@ -411,11 +414,11 @@ function GoalNode({ id, data, selected }) {
               {rytmus && <span className="truncate" data-testid="node-rhythm-label">{rhythmLabel(t, rytmus, data.deadline)}</span>}
             </span>
           )}
-          {procesPopis && <span className="text-[10px] text-muted-foreground" data-testid="node-process-plain">{t('process.stepPlain')}</span>}
-          {procesJednou && <span className="text-[10px] text-muted-foreground" data-testid="node-process-once">{t('process.stepOnce')}</span>}
+          {procesPopis && <span className="text-3xs text-muted-foreground" data-testid="node-process-plain">{t('process.stepPlain')}</span>}
+          {procesJednou && <span className="text-3xs text-muted-foreground" data-testid="node-process-once">{t('process.stepOnce')}</span>}
           {ruleNodes?.has(id) && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300"
+              className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300"
               title={t('editor:node.ruleBadgeHint')}
               data-testid="node-rule-badge"
             >
@@ -424,7 +427,7 @@ function GoalNode({ id, data, selected }) {
           )}
           {wantsAutomation && !isAutomated && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
               title={t('editor:nodeDialog.automationWantedHint')}
             >
               <Bot className="w-2.5 h-2.5 shrink-0" />
@@ -434,7 +437,7 @@ function GoalNode({ id, data, selected }) {
           {/* otevřená žádost o změnu termínu — zadavatel ji vyřídí v dialogu uzlu */}
           {!!data.deadlineChangeWanted && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"
+              className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"
               title={t('editor:node.deadlineRequestBadgeHint', { date: data.deadlineChangeWanted })}
             >
               <CalendarClock className="w-2.5 h-2.5 shrink-0" />
@@ -443,7 +446,7 @@ function GoalNode({ id, data, selected }) {
           )}
           {waitingSet?.has(id) && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+              className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
               title={t('tasks:taskTable.waitingTitle')}
             >
               {t('tasks:taskTable.waitingBadge')}
@@ -451,7 +454,7 @@ function GoalNode({ id, data, selected }) {
           )}
           {data.blocks && (
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+              className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
               title={t('node.blockingTitle', { node: data.blocks })}
             >
               {t('node.blockingBadge')}
@@ -467,14 +470,14 @@ function GoalNode({ id, data, selected }) {
             <span
               data-odznak-prilohy
               title={`${t('nodeDialog.files.label')}: ${fileCounts[id]}`}
-              className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm"
+              className="inline-flex items-center gap-0.5 text-3xs font-bold px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm"
             >
               <Paperclip className="w-2.5 h-2.5" />
               {fileCounts[id]}
             </span>
           )}
           {commentCounts && commentCounts[id] > 0 && (
-            <span title={t('tasks:comments.heading', { count: commentCounts[id] })} className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm">
+            <span title={t('tasks:comments.heading', { count: commentCounts[id] })} className="inline-flex items-center gap-0.5 text-3xs font-bold px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm">
               <MessageSquare className="w-2.5 h-2.5" />
               {commentCounts[id]}
             </span>
@@ -486,7 +489,7 @@ function GoalNode({ id, data, selected }) {
           <button
             onClick={(e) => { e.stopPropagation(); onShowNodeTasks(id); }}
             title={t('node.nodeTasksTitle')}
-            className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full text-white shadow-sm hover:opacity-90 ${
+            className={`inline-flex items-center gap-0.5 text-3xs font-bold px-1.5 py-0.5 rounded-full text-white shadow-sm hover:opacity-90 ${
               taskStats[id].done === taskStats[id].total ? 'bg-green-500' : 'bg-amber-500'
             }`}
           >
@@ -502,7 +505,7 @@ function GoalNode({ id, data, selected }) {
             <div className="flex-1 h-1.5 rounded-full bg-secondary overflow-hidden">
               <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: progress === 100 ? '#22c55e' : '#f59e0b' }} />
             </div>
-            <span className="text-[10px] font-medium text-muted-foreground tabular-nums">{progress}%</span>
+            <span className="text-3xs font-medium text-muted-foreground tabular-nums">{progress}%</span>
           </div>
         </div>
       )}
@@ -547,7 +550,7 @@ function GoalNode({ id, data, selected }) {
         <button onClick={(e) => { e.stopPropagation(); onToggleCollapse(id); }} className={`absolute z-20 flex items-center justify-center w-8 h-8 rounded-full border-2 border-background bg-primary text-primary-foreground shadow-md hover:bg-primary/90 transition-colors ${isH ? 'top-1/2 -right-4 -translate-y-1/2' : 'left-1/2 -bottom-4 -translate-x-1/2'}`} title={isCollapsed ? t('tasks:taskTable.expandBranch') : t('tasks:taskTable.collapseBranch')}>
           <ChevronDown className={`w-5 h-5 transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
           {isCollapsed && (
-            <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 flex items-center justify-center text-[10px] font-bold rounded-full bg-amber-500 text-white border-2 border-background">
+            <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 flex items-center justify-center text-3xs font-bold rounded-full bg-amber-500 text-white border-2 border-background">
               {count > 99 ? '99+' : count}
             </span>
           )}

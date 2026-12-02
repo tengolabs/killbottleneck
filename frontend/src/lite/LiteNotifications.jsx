@@ -79,7 +79,7 @@ export default function LiteNotifications() {
             <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.read ? 'bg-transparent' : 'bg-primary'}`} />
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] leading-snug">{n.text}</span>
-              <span className="block text-[11px] text-muted-foreground mt-0.5">{fmtDate(n.created_date, { day: 'numeric', month: 'short' })}</span>
+              <span className="block text-2xs text-muted-foreground mt-0.5">{fmtDate(n.created_date, { day: 'numeric', month: 'short' })}</span>
             </span>
           </button>
         ))}

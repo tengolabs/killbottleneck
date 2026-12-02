@@ -62,14 +62,16 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
   // Ukotvená lišta (Richard 27. 10. 2026: „ať je v celé aplikaci ukotvení horní lišty s panáčkem a zvonečkem,
   // ať pořád máš notifikace a víš, kde jsi“): obal je sticky přes celou šířku okna — odsun obsahu o otevřený
   // panel asistenta (AsistentHost) si bere záporným okrajem zpět, panel začíná POD lištou (useSpodekHlavicky).
-  // `bg-card` na obalu je nutné: proužek je průsvitný a při rolování by jím prosvítal obsah.
+  // The wrapper must paint a background (`kb-bar`, styles/components.css — glass over the page, the solid card
+  // colour where the browser has no blur or the person asked for less transparency): the trial strip
+  // is translucent and the page would show through it while scrolling. The <header> inside paints none of its own.
   return (
-    <div ref={obal} className="sticky top-0 z-30 bg-card transition-[margin]" style={asistent.odsun ? (asistent.side === 'left' ? { marginLeft: -asistent.odsun } : { marginRight: -asistent.odsun }) : undefined} data-app-header-obal>
+    <div ref={obal} className="sticky top-0 z-30 kb-bar transition-[margin]" style={asistent.odsun ? (asistent.side === 'left' ? { marginLeft: -asistent.odsun } : { marginRight: -asistent.odsun }) : undefined} data-app-header-obal>
     {/* Pruh o zkušební době patří NAD hlavičku, ať ho vidí každá stránka
         s AppHeaderem — jinak by se musel opakovat na pěti místech. */}
     <TrialBanner />
     <DemoBanner />
-    <header className="border-b bg-card" data-app-header>
+    <header className="border-b" data-app-header>
       {/* Lišta využívá CELOU šířku okna, stejně jako lišta editoru mapy (px-3 sm:px-4, bez max-w):
           Richard 27. 10. 2026 „líbí se mi víc využití plného prostoru, panáček vpravo jako v mapě“.
           Obsah stránek pod ní má dál PAGE_CONTAINER — jen lišta jede od kraje ke kraji. */}

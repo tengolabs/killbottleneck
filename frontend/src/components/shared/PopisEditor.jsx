@@ -174,7 +174,7 @@ export default function PopisEditor({
           <PopoverContent align="start" className="w-80 p-2 space-y-2">
             {odkazovePrilohy.length > 0 && (
               <div className="space-y-1">
-                <p className="text-[11px] font-medium text-muted-foreground">{t('popis.zPriloh')}</p>
+                <p className="text-2xs font-medium text-muted-foreground">{t('popis.zPriloh')}</p>
                 <div className="max-h-40 overflow-y-auto space-y-0.5">
                   {odkazovePrilohy.map((f) => (
                     <button
@@ -187,7 +187,7 @@ export default function PopisEditor({
                       <Paperclip className="w-3 h-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                       <span className="truncate">{f.name || f.url}</span>
                       {linkKind(f.url) && (
-                        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{linkKind(f.url)}</span>
+                        <span className="ml-auto shrink-0 text-3xs text-muted-foreground">{linkKind(f.url)}</span>
                       )}
                     </button>
                   ))}
@@ -195,7 +195,7 @@ export default function PopisEditor({
               </div>
             )}
             <div className="space-y-1.5">
-              <p className="text-[11px] font-medium text-muted-foreground">{t('popis.vlastniOdkaz')}</p>
+              <p className="text-2xs font-medium text-muted-foreground">{t('popis.vlastniOdkaz')}</p>
               <Input
                 value={adresa}
                 onChange={(e) => setAdresa(e.target.value)}
@@ -235,7 +235,7 @@ export default function PopisEditor({
               onClick={() => setNahled(false)}
               aria-pressed={!nahled}
               data-popis-psat
-              className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded transition-colors ${
+              className={`inline-flex items-center gap-1 text-2xs px-2 py-0.5 rounded transition-colors ${
                 !nahled ? 'bg-primary/15 text-primary font-medium' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -247,7 +247,7 @@ export default function PopisEditor({
               onClick={() => setNahled(true)}
               aria-pressed={nahled}
               data-popis-nahled
-              className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded transition-colors ${
+              className={`inline-flex items-center gap-1 text-2xs px-2 py-0.5 rounded transition-colors ${
                 nahled ? 'bg-primary/15 text-primary font-medium' : 'text-muted-foreground hover:text-foreground'
               }`}
             >

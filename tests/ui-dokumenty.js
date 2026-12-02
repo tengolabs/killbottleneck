@@ -281,7 +281,7 @@ H.beh(async () => {
   await page.click('[data-testid="toolbar-dokumenty"]');
   expect(await cekej('[data-testid="chat-panel"]') && await cekej('[data-testid="chat-dok-seznam"]'), 'map bar button opens the assistant and the documents list');
   expect(await page.waitForFunction((id) => document.querySelector('[data-testid="chat-dok-projekt-filtr"]')?.value === id, { timeout: 5000 }, map.id).then(() => true).catch(() => false), 'opened inside the map → filtered to this project');
-  expect(await page.$eval('[data-testid="toolbar-dokumenty"]', (b) => b.className.includes('bg-primary')), 'the button shows the panel is open');
+  expect(await page.$eval('[data-testid="toolbar-dokumenty"]', (b) => b.className.includes('kb-btn-primary')), 'the button shows the panel is open');
   await page.click('[data-testid="toolbar-dokumenty"]');
   expect(await zmizi('[data-testid="chat-dokumenty"]') && !!(await page.$('[data-testid="chat-panel"]')), 'second click closes the documents, the assistant stays');
   // home page bar (AppHeader), normal width

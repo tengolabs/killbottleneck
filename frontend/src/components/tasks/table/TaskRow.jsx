@@ -39,7 +39,7 @@ export default function TaskRow({ task, sub, subCount, expanded, onToggle, nodeL
           <span className={`text-sm ${isDone ? 'line-through opacity-50' : ''}`}>{task.title}</span>
           {planned && (
             <span
-              className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0"
+              className="inline-flex items-center gap-0.5 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0"
               title={t(`common:rowActions.planned.${planned}`)}
             >
               <CalendarCheck className="w-2.5 h-2.5" />{t('common:rowActions.plannedBadge')}
@@ -53,10 +53,10 @@ export default function TaskRow({ task, sub, subCount, expanded, onToggle, nodeL
             <Pencil className="w-3.5 h-3.5" />
           </button>
           {!sub && subCount > 0 && (
-            <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">({subCount})</span>
+            <span className="text-3xs text-muted-foreground tabular-nums shrink-0">({subCount})</span>
           )}
           {commentCount > 0 && (
-            <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground shrink-0">
+            <span className="inline-flex items-center gap-0.5 text-3xs text-muted-foreground shrink-0">
               <MessageSquare className="w-3 h-3" />{commentCount}
             </span>
           )}
@@ -68,7 +68,7 @@ export default function TaskRow({ task, sub, subCount, expanded, onToggle, nodeL
       <TableCell className="w-[90px]">
         <AssigneePicker value={task.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(task, email) : undefined} />
         {task.created_by && task.assignee_email && task.created_by !== task.assignee_email && (
-          <span className="block text-[10px] text-muted-foreground truncate mt-0.5" title={task.created_by}>
+          <span className="block text-3xs text-muted-foreground truncate mt-0.5" title={task.created_by}>
             {t('taskTable.assignedByShort', { email: task.created_by })}
           </span>
         )}

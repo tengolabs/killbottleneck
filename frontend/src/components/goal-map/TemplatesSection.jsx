@@ -197,7 +197,7 @@ export default function TemplatesSection() {
                 key={t.id}
                 t={t}
                 badge={
-                  <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-secondary text-muted-foreground" title={tr('templates.personalTitle')}>
+                  <span className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded-full bg-secondary text-muted-foreground" title={tr('templates.personalTitle')}>
                     <Lock className="w-2.5 h-2.5" /> {tr('templates.personalBadge')}
                   </span>
                 }
@@ -220,7 +220,7 @@ export default function TemplatesSection() {
                 key={t.id}
                 t={t}
                 badge={
-                  <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary" title={tr('templates.orgAuthorTitle', { author: t.owner_email || '' })}>
+                  <span className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary" title={tr('templates.orgAuthorTitle', { author: t.owner_email || '' })}>
                     <UserIcon className="w-2.5 h-2.5" /> {t.owner_email ? t.owner_email.split('@')[0] : tr('templates.orgFallback')}
                   </span>
                 }

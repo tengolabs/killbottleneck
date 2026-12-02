@@ -65,7 +65,7 @@ export default function NabidkaListy({
               <Icon className="w-4 h-4 mr-2 mt-0.5 shrink-0 text-muted-foreground" />
               <span className="flex flex-col">
                 <span>{label}</span>
-                {hint && <span className="text-[11px] leading-tight text-muted-foreground">{hint}</span>}
+                {hint && <span className="text-2xs leading-tight text-muted-foreground">{hint}</span>}
               </span>
             </DropdownMenuRadioItem>
           ))}

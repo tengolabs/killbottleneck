@@ -430,7 +430,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
                                   const dny = on ? (a.days || []).filter((x) => x !== d) : [...(a.days || []), d].sort();
                                   setAct(i, { days: dny.length ? dny : undefined });
                                 }}
-                                className={`w-8 h-7 text-[11px] rounded border ${on ? 'bg-primary text-primary-foreground border-primary' : 'bg-background hover:bg-secondary'}`}
+                                className={`w-8 h-7 text-2xs rounded border ${on ? 'bg-primary text-primary-foreground border-primary' : 'bg-background hover:bg-secondary'}`}
                               >{t(`common:rhythm.dow.${d}`)}</button>
                             );
                           })}

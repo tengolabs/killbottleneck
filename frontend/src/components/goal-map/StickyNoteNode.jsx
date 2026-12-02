@@ -44,7 +44,7 @@ function StickyNoteNode({ id, data, selected }) {
             ))}
           </div>
         ) : (
-          <span className="text-[10px] font-medium text-black/40">{t('common:labels.note')}</span>
+          <span className="text-3xs font-medium text-black/40">{t('common:labels.note')}</span>
         )}
         {!readOnly && (
           <button

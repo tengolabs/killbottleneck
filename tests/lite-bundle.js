@@ -49,6 +49,12 @@ const SRC = path.join(__dirname, '../frontend/src');
 // texts, entry page and sign-in in lazy chunks fetched only on the demo instance; what stays in the shared entry
 // is ~1 kB of routes (/enter, /vstup) and the lite demo bar's lazy hook. Reported to Richard as a deviation.
 const MAX_KB = Number(process.env.LITE_MAX_KB || 577);
+// Styles are not part of the limit above (a phone parses CSS far faster than it runs script), but they are not free
+// either: the whole app shares ONE stylesheet and lite fetches all of it. v1.9.0 measured 99 868 B decoded; the new
+// look (2 Dec 2026: derived tokens, shared building blocks, glass) brought it to about 108 700 B. The limit (in
+// kibibytes: 115 × 1024 = 117 760 B) leaves
+// room for the remaining parts of the look and stops a stylesheet that grows unnoticed (+15 kB over v1.9.0).
+const MAX_CSS_KB = Number(process.env.LITE_MAX_CSS_KB || 115);
 
 // Balíky, které do lite režimu NESMÍ. ReactFlow = plátno mapy, Radix = dialogy
 // plné verze, recharts/jspdf/html2canvas = grafy a export.
@@ -160,25 +166,30 @@ const collectLocalGraph = (entryFiles) => {
       await sleep(2500); // doběhnutí lazy chunků po prvním vykreslení
       const res = await p.evaluate(() => {
         const js = performance.getEntriesByType('resource').filter((r) => /\.js(\?|$)/.test(r.name));
+        const css = performance.getEntriesByType('resource').filter((r) => /\.css(\?|$)/.test(r.name));
         return {
           transfer: js.reduce((s, r) => s + (r.transferSize || 0), 0),
           decoded: js.reduce((s, r) => s + (r.decodedBodySize || 0), 0),
           fromCache: js.filter((r) => !r.transferSize).length,
+          css: css.reduce((s, r) => s + (r.decodedBodySize || 0), 0),
         };
       });
       const txt = await p.evaluate(() => document.body.innerText || '');
       await ctx.close();
-      return { kb: Math.round(res.transfer / 1024), rawKb: Math.round(res.decoded / 1024), rawB: res.decoded, fromCache: res.fromCache, txt };
+      return { kb: Math.round(res.transfer / 1024), rawKb: Math.round(res.decoded / 1024), rawB: res.decoded, fromCache: res.fromCache, cssB: res.css, txt };
     };
 
     const lite = await measure(`${BASE}/lite`);
     const full = await measure(`${BASE}/`);
     console.log(`   /lite: ${lite.kb} kB přeneseno (${lite.rawKb} kB po rozbalení = ${lite.rawB} B, strop ${MAX_KB * 1024} B)`); // bytes: the limit is met by a few hundred of them
     console.log(`   /     : ${full.kb} kB přeneseno (${full.rawKb} kB po rozbalení)`);
+    console.log(`   CSS   : /lite ${lite.cssB} B, / ${full.cssB} B after decompression (limit ${MAX_CSS_KB * 1024} B on /lite)`);
     expect(lite.fromCache === 0 && full.fromCache === 0,
       `měřena PRVNÍ návštěva, nic z cache (lite ${lite.fromCache}, plná ${full.fromCache} souborů z cache)`);
     expect(lite.rawKb > 0 && lite.rawKb <= MAX_KB,
       `/lite zpracuje do ${MAX_KB} kB JS (naměřeno ${lite.rawKb} kB)`);
+    expect(lite.cssB > 0 && lite.cssB <= MAX_CSS_KB * 1024,
+      `/lite fetches at most ${MAX_CSS_KB} kB of CSS (measured ${(lite.cssB / 1024).toFixed(1)} kB)`);
     expect(lite.rawKb < full.rawKb * 0.7,
       `lite režim je výrazně lehčí než plná appka (${lite.rawKb} vs ${full.rawKb} kB)`);
     expect(lite.txt.length > 0, 'lite režim se vykreslil');

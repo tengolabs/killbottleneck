@@ -170,7 +170,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
               <Square className="w-3.5 h-3.5" /> {t('timeLog.stopButton')}
             </Button>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {t('timeLog.unassignedHint')}
           </p>
         </div>
@@ -194,7 +194,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
                   <span className="text-muted-foreground tabular-nums shrink-0">{formatTimeRange(e.started, e.ended)}</span>
                   <span className="font-semibold tabular-nums shrink-0">{formatMinutes(e.duration_min)}</span>
                   {unassigned && (
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
+                    <span className="text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
                       {t('timeLog.unassignedBadge')}
                     </span>
                   )}
@@ -239,7 +239,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
                   </Select>
                 </div>
                 {e.map_id === mapId && e.node_id && nodeTitle(e.node_id) && (
-                  <p className="text-[11px] text-muted-foreground truncate">→ {nodeTitle(e.node_id)}</p>
+                  <p className="text-2xs text-muted-foreground truncate">→ {nodeTitle(e.node_id)}</p>
                 )}
               </div>
             );

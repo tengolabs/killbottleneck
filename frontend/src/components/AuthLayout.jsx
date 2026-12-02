@@ -16,7 +16,7 @@ export default function AuthLayout({ icon: Icon, title, subtitle, footer, childr
     return () => { zivy = false; };
   }, []);
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="min-h-screen flex items-center justify-center kb-page px-4">
       <div className="absolute top-4 right-4 flex items-center gap-1">
         <LanguageToggle />
         <ThemeToggle />

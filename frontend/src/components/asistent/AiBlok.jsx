@@ -54,7 +54,7 @@ export default function AiBlok({ mobil, userId, vedouci, stranky, disabled, onSp
               <Ikona className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <span className="min-w-0">
                 <span className="block text-xs font-medium leading-snug">{t(`aiBlok.${id}`)}</span>
-                <span className="block text-[11px] text-muted-foreground leading-snug mt-0.5">{t(`aiBlok.${id}Hint`)}</span>
+                <span className="block text-2xs text-muted-foreground leading-snug mt-0.5">{t(`aiBlok.${id}Hint`)}</span>
               </span>
             </button>
           ))}

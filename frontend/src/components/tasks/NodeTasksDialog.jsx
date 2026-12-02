@@ -99,12 +99,12 @@ export default function NodeTasksDialog({ map, nodeId, canEdit, onClose, onChang
                     {(task.deadline || subs.length > 0) && (
                       <div className="flex items-center gap-2 mt-0.5">
                         {task.deadline && (
-                          <span className={`inline-flex items-center gap-1 text-[10px] ${deadlineClass(task)}`}>
+                          <span className={`inline-flex items-center gap-1 text-3xs ${deadlineClass(task)}`}>
                             <Calendar className="w-2.5 h-2.5" /> {formatDeadline(task.deadline)}
                           </span>
                         )}
                         {subs.length > 0 && (
-                          <span className="text-[10px] text-muted-foreground tabular-nums">
+                          <span className="text-3xs text-muted-foreground tabular-nums">
                             {t('nodeTasksDialog.subtasksCount', { done: subs.filter((x) => x.status === 'done').length, total: subs.length })}
                           </span>
                         )}
@@ -113,7 +113,7 @@ export default function NodeTasksDialog({ map, nodeId, canEdit, onClose, onChang
                   </div>
                   {task.assignee_email && (
                     <span
-                      className="shrink-0 w-5 h-5 rounded-full bg-primary/20 text-primary text-[9px] font-bold inline-flex items-center justify-center"
+                      className="shrink-0 w-5 h-5 rounded-full bg-primary/20 text-primary text-4xs font-bold inline-flex items-center justify-center"
                       title={isFormerMember(members, task.assignee_email) ? t('nav:formerMember.hint', { email: task.assignee_email }) : labelForEmail(members, task.assignee_email)}
                     >
                       {isFormerMember(members, task.assignee_email) ? '—' : getInitials(labelForEmail(members, task.assignee_email))}

@@ -38,7 +38,8 @@ const klikHlavicku = async (page, text) => {
 };
 const tlacitkoAktivni = (page, text) => page.evaluate((t) => {
   const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === t && x.offsetParent !== null);
-  return b ? /\bbg-primary\b/.test(b.className) : null;
+  // the main button wears kb-btn-primary (styles/components.css); before the new look the class was bg-primary
+  return b ? /\bkb-btn-primary\b/.test(b.className) : null;
 }, text);
 const textStranky = (page) => page.evaluate(() => document.body.innerText);
 

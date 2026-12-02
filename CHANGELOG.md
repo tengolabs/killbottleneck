@@ -7,6 +7,30 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.10.0 — 2026-12-02
+
+**A new look — glass, light and gentle motion — and a map where only what is overdue moves**
+
+**Upgrade notes:** no schema migration, no new setting. Three behaviours change. (1) Map lines: an unfinished
+line keeps its dashes but rests; it runs only when its task is overdue, when it is selected, or under the
+pointer (until now every unfinished line ran all the time). (2) Motion: a change of page fades, windows and
+menus arrive. There is no switch in the app — the system's "reduce motion" turns it off, the system's "reduce
+transparency" (and a browser without `backdrop-filter`) gives solid surfaces with no blur and no light behind
+the page. (3) Skins: the format is unchanged and every skin gets the new look by itself. The light behind the
+page takes `primary`, `chart-2` and `chart-5`; a skin of your own without chart colours glows in its `primary`.
+The stylesheet grew by about 10 kB (2 kB compressed); the JavaScript of the phone view by 0.6 kB.
+
+- **Glass and light.** The top bar, menus, windows and cards are translucent and blur what is behind them;
+  three soft pools of light in the skin's own colours sit behind the page, weaker in windows narrower than
+  900 px so that small labels stay readable. Corners are a little rounder; square skins stay square.
+- **Motion.** Screens fade into each other, windows and menus open softly, a button gives a little under a
+  press. The new page takes clicks while the old one is still fading; back and forward stay instant.
+- **A calm map.** Only what is overdue moves by itself, in the bottleneck view too. A finished line is solid,
+  the others are dashed and at rest.
+- **What did not change:** the layout of the screens, the texts, the fonts, the colours of the twelve skins and
+  the size of the map's cards. The map's cards, the assistant, the calendar, the phone view and the sign-in page
+  have only the shared pieces of the look so far; their own turn comes in the next releases.
+
 ## v1.9.0 — 2026-12-01
 
 **One "today", one "overdue" and screens that follow your colleagues by themselves; every window closes the same way**

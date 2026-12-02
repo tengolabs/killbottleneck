@@ -93,7 +93,7 @@ export function ZivyKod({ text, bezi }) {
   }, [delka, ukazano]);
   useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [ukazano]);
   return (
-    <pre ref={ref} className="h-full overflow-auto bg-zinc-950 text-zinc-100 text-[11px] leading-snug p-2 font-mono whitespace-pre-wrap break-all" data-testid="chat-str-kod" data-delka={ukazano}>
+    <pre ref={ref} className="h-full overflow-auto bg-zinc-950 text-zinc-100 text-2xs leading-snug p-2 font-mono whitespace-pre-wrap break-all" data-testid="chat-str-kod" data-delka={ukazano}>
       {(text || '').slice(0, ukazano)}{bezi || ukazano < delka ? <span className="inline-block w-1.5 h-3 bg-emerald-400 align-middle animate-pulse ml-0.5" /> : null}
     </pre>
   );
@@ -111,7 +111,7 @@ export function KrokyPsani({ prubeh, t }) {
           <li key={i} className={`flex items-center gap-1.5 text-xs ${k.s === 'ceka' ? 'text-muted-foreground' : k.s === 'chyba' ? 'text-destructive' : ''}`} data-testid="chat-str-krok" data-stav={k.s}>
             {k.s === 'hotovo' ? <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> : k.s === 'bezi' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" /> : k.s === 'chyba' ? <X className="w-3.5 h-3.5 shrink-0" /> : <Circle className="w-3 h-3 shrink-0 opacity-50" />}
             <span className="truncate flex-1">{nazev}</span>
-            {k.s === 'hotovo' && k.ms ? <span className="text-[10px] text-muted-foreground shrink-0">{sekundy(k.ms)}</span> : null}
+            {k.s === 'hotovo' && k.ms ? <span className="text-3xs text-muted-foreground shrink-0">{sekundy(k.ms)}</span> : null}
           </li>
         );
       })}
@@ -179,8 +179,8 @@ export function SeznamStranek({ verze, onOtevri, onNova, skupina, setSkupina, q,
             <div className="flex items-center gap-2 min-w-0">
               {s.stav === 'pise' || s.stav === 'ceka' ? <Loader2 className="w-4 h-4 text-primary shrink-0 animate-spin" /> : s.stav === 'chyba' ? <AlertTriangle className="w-4 h-4 text-destructive shrink-0" /> : s.shared ? <Globe className="w-4 h-4 text-primary shrink-0" /> : <LayoutTemplate className="w-4 h-4 text-primary shrink-0" />}
               <span className="text-sm font-medium truncate flex-1">{s.title || t('page')}</span>
-              {(s.team_visible || s.lide > 0) && <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground shrink-0" title={s.team_visible ? t('teamHint') : t('lide.count', { count: s.lide })}><Users className="w-3.5 h-3.5" />{s.team_visible ? '' : s.lide}</span>}
-              <span className="text-[11px] text-muted-foreground shrink-0">{datum(s.updated, i18n.language)}</span>
+              {(s.team_visible || s.lide > 0) && <span className="inline-flex items-center gap-0.5 text-2xs text-muted-foreground shrink-0" title={s.team_visible ? t('teamHint') : t('lide.count', { count: s.lide })}><Users className="w-3.5 h-3.5" />{s.team_visible ? '' : s.lide}</span>}
+              <span className="text-2xs text-muted-foreground shrink-0">{datum(s.updated, i18n.language)}</span>
             </div>
             <p className="text-xs text-muted-foreground truncate mt-0.5 pl-6">
               {s.mine ? t(`state.${s.stav}`) : t('by', { name: s.owner_former ? t('formerMember') : (s.owner_name || '—') })}{s.stav === 'hotovo' && s.size_kb ? ` · ${t('size', { kb: s.size_kb })}` : ''}
@@ -211,7 +211,7 @@ function LideStranky({ str, uklada, akce, t }) {
   const pridat = () => { if (!vybrany) return; akce(() => strankaLide({ id: str.id, akce: 'pridat', user: vybrany })); setVybrany(''); };
   return (
     <div className="rounded-md bg-secondary/60 px-2.5 py-2 space-y-2" data-testid="chat-str-lide">
-      <p className="text-[11px] text-muted-foreground">{t('lide.hint')}</p>
+      <p className="text-2xs text-muted-foreground">{t('lide.hint')}</p>
       <div className="flex items-center gap-1.5">
         <select value={vybrany} onChange={(e) => setVybrany(e.target.value)} disabled={uklada || members === null} aria-label={t('lide.pick')}
           className="h-8 flex-1 min-w-0 rounded-md border border-input bg-background px-2 text-xs" data-testid="chat-str-lide-vyber">
@@ -309,13 +309,13 @@ export function DetailStranky({ id, verze, zmenene, onZpet, onSmazano }) {
     <div className="flex-1 flex flex-col min-h-0" data-testid="chat-str-detail" data-id={str.id} data-stav={str.stav}>
       <div className="px-3 pt-2 pb-1.5 space-y-1 shrink-0">
         <h2 className="text-sm font-semibold break-words leading-tight" data-testid="chat-str-titulek">{str.title}</h2>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           {str.mine ? t(`state.${str.stav}`) : t('by', { name: str.owner_former ? t('formerMember') : (str.owner_name || '—') })} · {datum(str.updated, i18n.language)}{str.stav === 'hotovo' && str.size_kb ? ` · ${t('size', { kb: str.size_kb })}` : ''}
         </p>
         {pise && (
           <div className="rounded-md border border-primary/50 bg-primary/5 px-2.5 py-1.5 text-xs space-y-1.5" data-testid="chat-str-pise">
             <div className="flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /><span className="flex-1">{str.prubeh ? t('writingSteps') : t('writing')}</span>
-              <button type="button" onClick={() => setKod((k) => !k)} aria-pressed={kod} className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] border ${kod ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-secondary'}`} title={t('codeHint')} data-testid="chat-str-kod-prepinac"><Code2 className="w-3 h-3" />{t('code')}</button>
+              <button type="button" onClick={() => setKod((k) => !k)} aria-pressed={kod} className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs border ${kod ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-secondary'}`} title={t('codeHint')} data-testid="chat-str-kod-prepinac"><Code2 className="w-3 h-3" />{t('code')}</button>
             </div>
             <KrokyPsani prubeh={str.prubeh} t={t} />
           </div>
@@ -339,7 +339,7 @@ export function DetailStranky({ id, verze, zmenene, onZpet, onSmazano }) {
         {hlaska && <p className="text-xs text-muted-foreground" data-testid="chat-str-hlaska">{hlaska}</p>}
         {str.mine && str.share_token && (
           <div className="rounded-md bg-secondary/60 px-2.5 py-1.5 space-y-1" data-testid="chat-str-sdileni">
-            <p className="text-[11px] text-muted-foreground">{t('shareOn')}</p>
+            <p className="text-2xs text-muted-foreground">{t('shareOn')}</p>
             <div className="flex items-center gap-1.5">
               <Input readOnly value={adresa} className="h-7 text-xs flex-1 min-w-0" onFocus={(e) => e.target.select()} data-testid="chat-str-odkaz" />
               <Button size="sm" variant="outline" className="h-7" onClick={kopiruj} data-testid="chat-str-kopirovat">{zkopirovano ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-500" /> : <Copy className="w-3.5 h-3.5 mr-1" />}{zkopirovano ? t('copied') : t('copy')}</Button>
@@ -379,7 +379,7 @@ export function DetailStranky({ id, verze, zmenene, onZpet, onSmazano }) {
             )}
           </div>
         )}
-        <p className="text-[10px] text-muted-foreground">{t('sandboxNote')}</p>
+        <p className="text-3xs text-muted-foreground">{t('sandboxNote')}</p>
       </div>
     </div>
   );
@@ -425,7 +425,7 @@ export function NovaStranka({ sablona, mapId, onOdeslat, onZpet }) {
               className={`w-full text-left rounded-md border px-2.5 py-1.5 transition-colors ${vybrana === s ? 'border-primary bg-primary/5' : 'border-border hover:bg-secondary'}`}
               data-testid="chat-str-sablona" data-sablona={s}>
               <span className="block text-xs font-medium">{t(`sablony.${s}.nazev`)}</span>
-              <span className="block text-[11px] text-muted-foreground leading-snug">{t(`sablony.${s}.popis`)}</span>
+              <span className="block text-2xs text-muted-foreground leading-snug">{t(`sablony.${s}.popis`)}</span>
             </button>
           ))}
         </div>

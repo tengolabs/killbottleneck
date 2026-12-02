@@ -441,7 +441,7 @@ export default function UserAdmin() {
         aria-label={t('userAdmin.aiManager')}
       />
       {u.role === 'admin' && bezAiSpravce && (
-        <span className="text-[11px] leading-none text-muted-foreground" title={t('userAdmin.aiManagerAutoHint')}>
+        <span className="text-2xs leading-none text-muted-foreground" title={t('userAdmin.aiManagerAutoHint')}>
           {t('userAdmin.aiManagerAuto')}
         </span>
       )}
@@ -456,7 +456,7 @@ export default function UserAdmin() {
         aria-label={t('admin:userAdmin.orgManager')}
       />
       {u.role === 'admin' && bezOrgSpravce && (
-        <span className="text-[11px] leading-none text-muted-foreground" title={t('admin:userAdmin.orgManagerAutoHint')}>
+        <span className="text-2xs leading-none text-muted-foreground" title={t('admin:userAdmin.orgManagerAutoHint')}>
           {t('admin:userAdmin.orgManagerAuto')}
         </span>
       )}
@@ -577,7 +577,7 @@ export default function UserAdmin() {
   });
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen kb-page">
       {/* horní lišta i ve Správě organizace (Richard 27. 10. 2026: „i v nastavení ať máš pořád horní lištu“) — šipka zpět je v ní */}
       <AppHeader backTo="/" />
       <div className="max-w-6xl mx-auto px-4 py-6 sm:py-10">
@@ -627,7 +627,7 @@ export default function UserAdmin() {
                   <Ikona className="w-4 h-4 shrink-0" />
                   <span>{nazev}</span>
                   {pocet != null && (
-                    <span className="ml-auto text-[11px] leading-none px-1.5 py-1 rounded-full bg-background border">{pocet}</span>
+                    <span className="ml-auto text-2xs leading-none px-1.5 py-1 rounded-full bg-background border">{pocet}</span>
                   )}
                   {chybi && (
                     <span className="ml-auto w-2 h-2 rounded-full bg-amber-500 shrink-0" title={t('admin:userAdmin.chybiFakturacni')} data-testid="platby-chybi">

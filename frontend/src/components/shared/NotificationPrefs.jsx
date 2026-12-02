@@ -202,7 +202,7 @@ export default function NotificationPrefs({ emailEnabled = false }) {
         </div>
       )}
 
-      <div className="hidden sm:grid grid-cols-[1fr_auto_auto] gap-4 px-4 py-2 border-b text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
+      <div className="hidden sm:grid grid-cols-[1fr_auto_auto] gap-4 px-4 py-2 border-b text-2xs uppercase tracking-wide text-muted-foreground font-medium">
         <span>{t('prefs.colType')}</span>
         <span className="w-20 text-center">{t('prefs.colInApp')}</span>
         <span className="w-20 text-center">{t('prefs.colEmail')}</span>

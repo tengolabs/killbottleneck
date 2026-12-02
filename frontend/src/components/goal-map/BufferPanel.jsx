@@ -296,7 +296,7 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
                 <p className="text-xs text-muted-foreground break-words line-clamp-2 mt-0.5">{popisJakoText(item.description)}</p>
               )}
               {item.deadline && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium mt-1 px-1.5 py-0.5 rounded bg-secondary text-secondary-foreground">
+                <span className="inline-flex items-center gap-1 text-3xs font-medium mt-1 px-1.5 py-0.5 rounded bg-secondary text-secondary-foreground">
                   <Calendar className="w-2.5 h-2.5" />
                   {formatDeadline(item.deadline)}
                 </span>

@@ -143,7 +143,7 @@ export default function PdfPohled({ onZpet, onOpravit, loading, soubory, setSoub
           <div className="pt-1 border-t border-border">
             <p className="text-xs font-medium">{t('pdf.firstFile', { name: prvni.name, count: prvni.pages })}</p>
             <Input value={rozsah} onChange={(e) => setRozsah(e.target.value)} placeholder={t('pdf.rangePlaceholder')} className="h-8 text-xs mt-1.5" data-testid="chat-pdf-rozsah" />
-            <p className="text-[11px] text-muted-foreground mt-1">{t('pdf.rangeHint')}</p>
+            <p className="text-2xs text-muted-foreground mt-1">{t('pdf.rangeHint')}</p>
             <div className="mt-1.5 grid grid-cols-3 gap-1.5">
               <Button size="sm" variant="outline" className="h-8 text-xs" disabled={bezi} onClick={rozdelit} data-testid="chat-pdf-rozdelit">{akce === 'rozdelit' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t('pdf.split')}</Button>
               <Button size="sm" variant="outline" className="h-8 text-xs" disabled={bezi || !rozsah.trim()} onClick={vyjmout} data-testid="chat-pdf-vyjmout">{akce === 'vyjmout' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t('pdf.extract')}</Button>
@@ -155,13 +155,13 @@ export default function PdfPohled({ onZpet, onOpravit, loading, soubory, setSoub
             <Button size="sm" variant="secondary" className="w-full h-8 text-xs" disabled={bezi || loading} onClick={opravit} data-testid="chat-pdf-opravit">
               {akce === 'opravit' ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Bot className="w-3.5 h-3.5 mr-1 text-primary" />}{t('pdf.fixWithAssistant')}
             </Button>
-            <p className="text-[11px] text-muted-foreground mt-1">{t('pdf.fixHint')}</p>
+            <p className="text-2xs text-muted-foreground mt-1">{t('pdf.fixHint')}</p>
           </div>}
         </div>
       )}
       {chyba && <p className="text-xs text-destructive" data-testid="chat-pdf-chyba">{t(`pdf.chyba.${chyba}`, { defaultValue: t('pdf.chyba.poskozeno') })}</p>}
       {hotovo && <p className="text-xs text-emerald-600 dark:text-emerald-400" data-testid="chat-pdf-hotovo">{hotovo}</p>}
-      <p className="text-[11px] text-muted-foreground mt-auto pt-2">{t('pdf.privacy')}</p>
+      <p className="text-2xs text-muted-foreground mt-auto pt-2">{t('pdf.privacy')}</p>
     </div>
   );
 }

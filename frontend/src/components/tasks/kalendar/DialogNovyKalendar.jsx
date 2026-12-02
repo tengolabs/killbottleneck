@@ -123,7 +123,7 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
                     </label>
                   ))}
                 </div>
-                <p className="text-[11px] text-muted-foreground">{t('novyKal.vidPozn')}</p>
+                <p className="text-2xs text-muted-foreground">{t('novyKal.vidPozn')}</p>
               </>
             )}
           </div>
@@ -141,7 +141,7 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
             </label>
           )}
           {chyba && <p className="text-sm text-destructive" data-testid="kal-novy-chyba">{chyba}</p>}
-          {!uprava && <p className="text-[11px] text-muted-foreground">{t('v2.novyKalendarPozn')}</p>}
+          {!uprava && <p className="text-2xs text-muted-foreground">{t('v2.novyKalendarPozn')}</p>}
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
           {uprava ? (

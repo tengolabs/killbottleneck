@@ -63,7 +63,7 @@ export default function TitleStrip({ dashboardOpen, railLeft, searchOpen, nazevE
               {/* styl mapy (Projekt × Proces, 21. 10. 2026) — org mapa a Moje mapa štítek nemají */}
               {mapKind !== null && (
                 <span data-testid="map-style-chip" data-kind={mapKind || 'project'}
-                  className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full border ${mapKind === 'process' ? 'bg-primary/10 text-primary border-primary/30' : 'bg-card text-muted-foreground'}`}>
+                  className={`shrink-0 text-2xs font-medium px-2 py-0.5 rounded-full border ${mapKind === 'process' ? 'bg-primary/10 text-primary border-primary/30' : 'bg-card text-muted-foreground'}`}>
                   {mapKind === 'process' ? `🔁 ${t('process.styleProcessCap')}` : `🎯 ${t('process.styleProjectCap')}`}
                 </span>
               )}

@@ -7,10 +7,36 @@ module.exports = {
     content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}"],
   theme: {
   	extend: {
+  		// Shape, depth and motion read the derived tokens of src/styles/tokens.css, so the 93 shadows and
+  		// 192 transitions written as utilities change in one place. `--radius` is the skin's own value and
+  		// `--radius-k` the look's scale; a square skin (radius 0) stays square at every size.
   		borderRadius: {
-  			lg: 'var(--radius)',
-  			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
+  			DEFAULT: 'calc((var(--radius) - 4px) * var(--radius-k))',
+  			sm: 'calc((var(--radius) - 4px) * var(--radius-k))',
+  			md: 'calc((var(--radius) - 2px) * var(--radius-k))',
+  			lg: 'calc(var(--radius) * var(--radius-k))',
+  			xl: 'calc(var(--radius) * 1.5 * var(--radius-k))',
+  			'2xl': 'calc(var(--radius) * 2 * var(--radius-k))'
+  		},
+  		boxShadow: {
+  			sm: 'var(--elev-1)',
+  			DEFAULT: 'var(--elev-1)',
+  			md: 'var(--elev-2)',
+  			lg: 'var(--elev-3)',
+  			xl: 'var(--elev-4)',
+  			'2xl': 'var(--elev-4)'
+  		},
+  		transitionDuration: {
+  			DEFAULT: 'var(--motion-fast)'
+  		},
+  		transitionTimingFunction: {
+  			DEFAULT: 'var(--ease-out)'
+  		},
+  		// small type by name instead of text-[11px] written by hand; no line-height on purpose (heights stay)
+  		fontSize: {
+  			'2xs': 'var(--text-2xs)',
+  			'3xs': 'var(--text-3xs)',
+  			'4xs': 'var(--text-4xs)'
   		},
   		colors: {
   			background: 'hsl(var(--background))',

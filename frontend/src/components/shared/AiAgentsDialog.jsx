@@ -102,11 +102,11 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
                       {!a.enabled && <span className="ml-2 text-xs text-muted-foreground">({t('aiAgents.disabled')})</span>}
                     </p>
                     {a.description && <p className="text-xs text-muted-foreground truncate">{a.description}</p>}
-                    <p className="text-[11px] text-muted-foreground truncate font-mono">{a.webhook_url}</p>
+                    <p className="text-2xs text-muted-foreground truncate font-mono">{a.webhook_url}</p>
                     {!a.has_secret && (
-                      <p className="text-[11px] text-amber-600 dark:text-amber-400">{t('aiAgents.noSecret')}</p>
+                      <p className="text-2xs text-amber-600 dark:text-amber-400">{t('aiAgents.noSecret')}</p>
                     )}
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-2xs text-muted-foreground">
                       {a.allowed_emails?.length
                         ? t('aiAgents.allowedSome', { count: a.allowed_emails.length })
                         : t('aiAgents.allowedAll')}
@@ -194,7 +194,7 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
               </p>
             )}
             <div className="flex items-center gap-2">
-              <code className="flex-1 text-[11px] font-mono bg-background rounded px-2 py-1 truncate">{callbackUrl}</code>
+              <code className="flex-1 text-2xs font-mono bg-background rounded px-2 py-1 truncate">{callbackUrl}</code>
               <Button variant="outline" size="icon" title={t('aiAgents.copyCallback')}
                 onClick={() => copyToClipboard(callbackUrl).then((okCopy) => toast({
                   title: okCopy ? t('aiAgents.copied') : t('aiAgents.copyFailed'),

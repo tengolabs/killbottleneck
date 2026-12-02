@@ -749,7 +749,7 @@ export default function AsistentPanel({ lite = false }) {
     {!vlevo && robotLeft && ousko('left', false)}
     {panel.dokOpen && <DokumentyPanel mobil={mobil} />}
     <aside
-      className={`fixed ${vlevo ? 'left-0' : 'right-0'} ${mobil ? (vlevo ? 'border-r' : 'border-l') : ''} bottom-0 z-40 flex flex-col bg-card shadow-xl w-full ${mobil ? '' : 'sm:w-auto'}`}
+      className={`fixed ${vlevo ? 'left-0' : 'right-0'} ${mobil ? (vlevo ? 'border-r' : 'border-l') : ''} bottom-0 z-40 flex flex-col bg-card shadow-xl w-full kb-panel ${mobil ? '' : 'sm:w-auto'}`}
       style={mobil ? { top: relaxNad ? `calc(${spodek}px + ${NAD_PODIL})` : spodek } : { top: spodek, width: A.width, minWidth: MIN_W, maxWidth: MAX_W }}
       data-testid="chat-panel"
       data-side={vlevo ? 'left' : 'right'}
@@ -808,7 +808,7 @@ export default function AsistentPanel({ lite = false }) {
                 otevřený rozhovor je zvýrazněný, ostatní jedním klepnutím */}
             {stav === 'vypadek' && A.seznam.length > 0 && (
               <div className="rounded-lg border bg-background/70 py-1.5 text-sm" data-testid="chat-stav-historie">
-                <p className="px-3 pb-1 text-[11px] uppercase tracking-wide text-muted-foreground">{t('history')}</p>
+                <p className="px-3 pb-1 text-2xs uppercase tracking-wide text-muted-foreground">{t('history')}</p>
                 {A.seznam.slice(0, 5).map((c) => (
                   <button key={c.id} type="button" onClick={() => A.otevriChat(c.id)} className={`block w-full truncate px-3 py-1.5 text-left hover:bg-secondary ${A.chat && A.chat.id === c.id ? 'font-semibold text-primary' : ''}`} data-testid="chat-stav-historie-polozka">
                     {IKONA_REZIMU[c.mode] || ''}{c.title || t('newChat')}

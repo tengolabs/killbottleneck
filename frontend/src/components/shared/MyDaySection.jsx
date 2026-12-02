@@ -248,7 +248,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
   };
 
   return (
-    <div className="rounded-xl border bg-card mb-6">
+    <div className="rounded-xl border kb-card mb-6">
       <div className="flex items-center gap-2 px-4 py-3">
         <button onClick={toggle} className="flex items-center gap-2 min-w-0 group text-left" title={collapsed ? t('panel.expand') : t('panel.collapse')}>
           <Sun className="w-4 h-4 text-primary shrink-0" />
@@ -314,7 +314,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                       tabIndex={c.subKey ? 0 : undefined}
                       onClick={c.subKey ? (e) => { e.stopPropagation(); onChipClick?.(c.subKey); } : undefined}
                       onKeyDown={c.subKey ? (e) => { if (e.key === 'Enter') { e.stopPropagation(); onChipClick?.(c.subKey); } } : undefined}
-                      className={`ml-2 text-[11px] font-normal text-muted-foreground ${c.subKey ? 'underline underline-offset-2 hover:text-primary cursor-pointer' : ''}`}
+                      className={`ml-2 text-2xs font-normal text-muted-foreground ${c.subKey ? 'underline underline-offset-2 hover:text-primary cursor-pointer' : ''}`}
                     >
                       {c.sub}
                     </span>
@@ -358,7 +358,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
           {/* dnešní události (zubař, telko…) s časem — nejsou práce, jen řádky nad seznamem */}
           {(day?.sections?.events || []).length > 0 && (
             <div data-testid="myday-udalosti">
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide mb-1 text-sky-600 dark:text-sky-400">
+              <p className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide mb-1 text-sky-600 dark:text-sky-400">
                 <CalendarClock className="w-3.5 h-3.5" /> {t('sections.events')} ({day.sections.events.length})
               </p>
               <ul className="space-y-0.5">
@@ -368,7 +368,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                       <span className="w-12 shrink-0 tabular-nums text-xs font-semibold text-sky-700 dark:text-sky-300">{ev.time || t('sections.allDay')}</span>
                       <span className="truncate">{ev.title}</span>
                       {ev.place && <span className="text-xs text-muted-foreground truncate max-w-[9rem]" data-testid="myday-udalost-misto">· {ev.place}</span>}
-                      {ev.calendar && <span className="text-[10px] rounded px-1 bg-secondary text-muted-foreground truncate max-w-[9rem]" data-testid="myday-udalost-kalendar">{ev.calendar}</span>}
+                      {ev.calendar && <span className="text-3xs rounded px-1 bg-secondary text-muted-foreground truncate max-w-[9rem]" data-testid="myday-udalost-kalendar">{ev.calendar}</span>}
                       {ev.participants > 0 && <span className="ml-auto text-xs text-muted-foreground flex items-center gap-1"><Users className="w-3 h-3" />{ev.participants}</span>}
                     </button>
                   </li>
@@ -387,7 +387,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
 
           {sections.map((s) => (
             <div key={s.key}>
-              <p className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide mb-1 ${s.cls}`}>
+              <p className={`flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide mb-1 ${s.cls}`}>
                 <s.icon className="w-3.5 h-3.5" /> {s.label} ({s.items.length})
               </p>
               <div className="rounded-lg border bg-background divide-y">
@@ -415,7 +415,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                     <span className="text-sm font-medium truncate">{item.title}</span>
                     {/* 🔁 opakovaný krok + jeho rytmus (styl Proces, 21. 10. 2026) */}
                     {item.rhythm && (
-                      <span data-testid="myday-rhythm" className="inline-flex items-center text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 shrink-0 max-w-[160px]">
+                      <span data-testid="myday-rhythm" className="inline-flex items-center text-3xs font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 shrink-0 max-w-[160px]">
                         <span className="truncate">🔁 {rhythmLabel(t, item.rhythm, item.deadline)}</span>
                       </span>
                     )}
@@ -423,13 +423,13 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                       <span
                         data-focus-badge={focusStateOf(user, item)}
                         title={t(`panel.focusBadge.${focusStateOf(user, item)}`)}
-                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0"
+                        className="inline-flex items-center gap-0.5 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0"
                       >
                         ★ {t(`panel.focusBadge.${focusStateOf(user, item)}`)}
                       </span>
                     )}
                     {item.kind === 'idea' && (
-                      <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
+                      <span className="inline-flex items-center text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
                         {t('panel.ideaBadge')}
                       </span>
                     )}
@@ -442,7 +442,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                       <span
                         data-testid="myday-hrdlo"
                         title={t('panel.bottleneckTitle')}
-                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 shrink-0"
+                        className="inline-flex items-center gap-0.5 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 shrink-0"
                       >
                         🔥 {t('panel.bottleneckBadge', { count: item.blocked })}
                       </span>
@@ -453,7 +453,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                       const who = item.assignee_label || (item.external ? t('nav:externalContacts.unknown') : item.assignee);
                       return (
                         <span
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 shrink-0 max-w-[160px]"
+                          className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 shrink-0 max-w-[160px]"
                           title={t('panel.delegatedTo', { email: who })}
                         >
                           <Send className="w-3 h-3 shrink-0" /> <span className="truncate">{who}</span>
@@ -462,7 +462,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                     })()}
                     {item.blocks && (
                       <span
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 shrink-0"
+                        className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 shrink-0"
                         title={t('panel.blocksTitle', { node: item.blocks })}
                       >
                         <TriangleAlert className="w-3 h-3" /> {t('panel.blocks', { node: item.blocks })}
@@ -470,12 +470,12 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                     )}
                     <span className="ml-auto flex items-center gap-3 shrink-0">
                       {item.mapTitle && (
-                        <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-muted-foreground max-w-[160px]">
+                        <span className="hidden sm:inline-flex items-center gap-1 text-2xs text-muted-foreground max-w-[160px]">
                           <MapIcon className="w-3 h-3 shrink-0" /><span className="truncate">{item.mapTitle}</span>
                         </span>
                       )}
                       {item.deadline && (
-                        <span className={`inline-flex items-center gap-1 text-[11px] ${deadlineClass(item)}`}>
+                        <span className={`inline-flex items-center gap-1 text-2xs ${deadlineClass(item)}`}>
                           <Calendar className="w-3 h-3" /> {formatDeadline(item.deadline)}
                         </span>
                       )}
@@ -613,7 +613,7 @@ const ExportCard = forwardRef(function ExportCard({ counts, done, sections, summ
       <div className="grid grid-cols-4 gap-2 mt-4">
         {rows.map((r) => (
           <div key={r.label} className="rounded-lg border border-slate-200 p-2">
-            <p className="text-[10px] font-medium text-slate-500">{r.label}</p>
+            <p className="text-3xs font-medium text-slate-500">{r.label}</p>
             <p className="text-2xl font-heading font-bold" style={{ color: r.color }}>{r.value}</p>
           </div>
         ))}
@@ -648,25 +648,25 @@ const ExportCard = forwardRef(function ExportCard({ counts, done, sections, summ
                   {anonymous
                     ? <span className="flex-1 min-w-0"><Redacted len={item.title.length} /></span>
                     : <span className="text-sm font-medium truncate flex-1 min-w-0">{item.title}</span>}
-                  {item.kind === 'idea' && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0">{t('panel.ideaBadge')}</span>}
-                  {item.blocks && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 shrink-0">{t('export.blocksBadge')}</span>}
+                  {item.kind === 'idea' && <span className="text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0">{t('panel.ideaBadge')}</span>}
+                  {item.blocks && <span className="text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 shrink-0">{t('export.blocksBadge')}</span>}
                   {item.mapTitle && (anonymous
                     ? <Redacted len={item.mapTitle.length} className="opacity-60" />
-                    : <span className="text-[11px] text-slate-400 truncate max-w-[120px] shrink-0">{item.mapTitle}</span>)}
+                    : <span className="text-2xs text-slate-400 truncate max-w-[120px] shrink-0">{item.mapTitle}</span>)}
                   {item.deadline && (
-                    <span className={`text-[11px] shrink-0 ${overdue ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
+                    <span className={`text-2xs shrink-0 ${overdue ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
                       {formatDeadline(item.deadline)}
                     </span>
                   )}
                 </div>
               );
             })}
-            {s.items.length > 8 && <p className="text-[11px] text-slate-400">{t('export.more', { count: s.items.length - 8 })}</p>}
+            {s.items.length > 8 && <p className="text-2xs text-slate-400">{t('export.more', { count: s.items.length - 8 })}</p>}
           </div>
         </div>
       ))}
 
-      <p className="text-[10px] text-slate-400 mt-5 pt-3 border-t border-slate-200">{t('export.footer')}</p>
+      <p className="text-3xs text-slate-400 mt-5 pt-3 border-t border-slate-200">{t('export.footer')}</p>
     </div>
   );
 });

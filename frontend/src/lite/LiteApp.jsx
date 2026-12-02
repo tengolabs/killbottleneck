@@ -190,7 +190,7 @@ export default function LiteApp() {
     // takže se přepínač režimu a vzhledu dostal ZA okraj obrazovky — na
     // telefonu na něj v základní poloze nešlo kliknout. Naměřeno: tlačítko
     // y=840..868 při výšce okna 844. (Nález kontrolního panelu 6. 8. 2026.)
-    <div className="min-h-screen bg-background text-foreground pb-32">
+    <div className="min-h-screen kb-page text-foreground pb-32">
       <SkinPattern position="fixed inset-x-0 bottom-14" />
       {/* JEDNA hlavička pro všechny tři obrazovky (4. 10. 2026). Logo = zkratka domů
           (Richard 6.–7. 8. 2026: „v lite není logo vůbec a to je taky škoda"; světlá a tmavá
@@ -341,7 +341,7 @@ export default function LiteApp() {
               to={n.to}
               end={n.end}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${isActive ? 'text-primary' : 'text-muted-foreground'}`}
+                `flex flex-col items-center gap-1 py-2.5 text-2xs font-medium ${isActive ? 'text-primary' : 'text-muted-foreground'}`}
             >
               <n.icon className="w-5 h-5" />
               {t(`nav.${n.key}`)}

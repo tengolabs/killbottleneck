@@ -94,11 +94,11 @@ export default function TimeSummary({ maps = [], onStats }) {
 
       <div className="flex items-baseline gap-6">
         <div>
-          <p className="text-[11px] text-muted-foreground">{t('timeSummary.today')}</p>
+          <p className="text-2xs text-muted-foreground">{t('timeSummary.today')}</p>
           <p className="text-xl font-heading font-bold tabular-nums">{formatMinutes(stats.todayMin)}</p>
         </div>
         <div>
-          <p className="text-[11px] text-muted-foreground">{t('timeSummary.thisWeek')}</p>
+          <p className="text-2xs text-muted-foreground">{t('timeSummary.thisWeek')}</p>
           <p className="text-xl font-heading font-bold tabular-nums">{formatMinutes(stats.weekMin)}</p>
         </div>
       </div>
@@ -107,7 +107,7 @@ export default function TimeSummary({ maps = [], onStats }) {
         <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
           {stats.projects.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[11px] text-muted-foreground uppercase tracking-wide">{t('timeSummary.byProject')}</p>
+              <p className="text-2xs text-muted-foreground uppercase tracking-wide">{t('timeSummary.byProject')}</p>
               {stats.projects.map((p) => (
                 <div key={p.name} className="flex items-center gap-2">
                   <span className="truncate flex-1 min-w-0">{p.name}</span>
@@ -118,7 +118,7 @@ export default function TimeSummary({ maps = [], onStats }) {
           )}
           {stats.clients.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[11px] text-muted-foreground uppercase tracking-wide">{t('timeSummary.byClient')}</p>
+              <p className="text-2xs text-muted-foreground uppercase tracking-wide">{t('timeSummary.byClient')}</p>
               {stats.clients.map((c) => (
                 <div key={c.name} className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: c.color || '#94a3b8' }} />

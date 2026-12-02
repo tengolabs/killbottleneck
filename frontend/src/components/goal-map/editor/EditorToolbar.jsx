@@ -177,7 +177,7 @@ export default function EditorToolbar({ nav, layout, access, state, actions }) {
           <DropdownMenuCheckboxItem checked={!!alignLock} onCheckedChange={handleAlignLock} data-align-lock-item="">
             <span className="flex flex-col">
               <span>{t('toolbar.alignLockItem')}</span>
-              <span className="text-[11px] leading-tight text-muted-foreground">{t('toolbar.alignLockHint')}</span>
+              <span className="text-2xs leading-tight text-muted-foreground">{t('toolbar.alignLockHint')}</span>
             </span>
           </DropdownMenuCheckboxItem>
         )}
@@ -445,7 +445,7 @@ export default function EditorToolbar({ nav, layout, access, state, actions }) {
     </span>
   ) : null;
   return (
-      <header ref={obalListy} data-app-header style={odsunPanelu ? (asistent.side === 'left' ? { marginLeft: -odsunPanelu } : { marginRight: -odsunPanelu }) : undefined} className="transition-[margin] sticky top-0 min-h-14 sm:h-14 border-b bg-card flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-1 sm:gap-x-2 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-0 z-30 shrink-0">
+      <header ref={obalListy} data-app-header style={odsunPanelu ? (asistent.side === 'left' ? { marginLeft: -odsunPanelu } : { marginRight: -odsunPanelu }) : undefined} className="transition-[margin] sticky top-0 min-h-14 sm:h-14 border-b kb-bar flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-1 sm:gap-x-2 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-0 z-30 shrink-0">
         <div className="flex items-center gap-2 min-w-0 w-auto sm:flex-1">
           {/* Značka patří úplně doleva, před šipku zpět (Richard 6. 8.).
               U názvu projektu být nesmí — dvě loga vedle sebe by si konkurovala,
@@ -624,7 +624,7 @@ export default function EditorToolbar({ nav, layout, access, state, actions }) {
               <Flame className={`w-4 h-4 ${!showBottlenecks && bottleneckAnalysis.totalBottlenecks > 0 ? 'text-amber-400 fill-amber-400' : ''}`} />
               <span className="hidden sm:inline">{t('toolbar.bottlenecks')}</span>
               {bottleneckAnalysis.totalBottlenecks > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold" data-pocet="realna">
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-3xs font-bold" data-pocet="realna">
                   {bottleneckAnalysis.totalBottlenecks}
                 </span>
               )}
@@ -641,8 +641,8 @@ export default function EditorToolbar({ nav, layout, access, state, actions }) {
                 <span className={`inline-flex items-center gap-1.5${showBottlenecks ? '' : ' invisible'}`} aria-hidden={showBottlenecks ? undefined : 'true'}>
                   {/* „1 + 3": plus mezi počítadly (Richard 6. 9. 2026) — dvě
                       barevné bublinky vedle sebe se četly jako jedno číslo */}
-                  {bottleneckAnalysis.totalBottlenecks > 0 && <span className="text-[10px] font-bold opacity-80" aria-hidden="true">+</span>}
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-bold" {...(showBottlenecks ? { 'data-pocet': 'potencialni' } : {})}>
+                  {bottleneckAnalysis.totalBottlenecks > 0 && <span className="text-3xs font-bold opacity-80" aria-hidden="true">+</span>}
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 text-3xs font-bold" {...(showBottlenecks ? { 'data-pocet': 'potencialni' } : {})}>
                     {bottleneckAnalysis.potentialCount}
                   </span>
                 </span>

@@ -3,6 +3,9 @@
    v přímém rozporu s vlastním slibem „data neopouštějí firmu" i s DPA, a rozbije
    to instalace bez internetu. Soubory jsou v public/fonts (viz fonts.css). */
 @import './fonts.css';
+/* the look: derived tokens (depth, motion, shape) and the shared building blocks — see styles/ */
+@import './styles/tokens.css';
+@import './styles/components.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -121,6 +124,17 @@
    v GoalMapEditor, ne CSS. */
 .react-flow__edge.animated.kb-hrana-late .react-flow__edge-path {
   animation-duration: 0.2s;
+}
+
+/* A calm canvas (Richard 2 Dec 2026; until then every unfinished edge ran all the time, 19 Aug 2026): an
+   unfinished edge keeps its dashes but RESTS. It runs only when its target is overdue, when it is selected, or
+   under the pointer. A canvas where everything moves says nothing, and the running dashes kept the browser
+   busy at rest (whole-app analysis 5, C2: 31.7 % of the main thread). Paused, not removed — the dashes stay,
+   so an unfinished edge still reads differently from a finished one (a solid line).
+   Seven classes (0,7,0) beat the library's shorthand, as above. An edge reached by keyboard runs like one
+   under the pointer. */
+.react-flow__edge.animated:not(.kb-hrana-late):not(.selected):not(:hover):not(:focus-visible) .react-flow__edge-path {
+  animation-play-state: paused;
 }
 
 /* Kdo si vypnul pohyb v systému, ať ho nedostane ani na plátně — rychle

@@ -1,7 +1,9 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import AppDialogs from "@/components/shared/AppDialogsHost"
-import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
+import { Route, Routes, Navigate } from 'react-router-dom';
+// BrowserRouter + the page change inside a View Transition (lib/KbRouter.jsx)
+import Router from '@/lib/KbRouter';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import PurposeGate from '@/components/shared/PurposeGate';

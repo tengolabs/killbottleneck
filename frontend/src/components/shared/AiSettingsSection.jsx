@@ -151,7 +151,7 @@ export default function AiSettingsSection() {
             <span className="flex items-center gap-1.5 text-sm font-medium">
               <p.icon className="w-4 h-4 text-primary" /> {p.label}
             </span>
-            <span className="text-[11px] text-muted-foreground">{p.hint}</span>
+            <span className="text-2xs text-muted-foreground">{p.hint}</span>
           </button>
         ))}
       </div>
@@ -202,12 +202,12 @@ export default function AiSettingsSection() {
             )}
           </div>
           {provider === 'ollama' && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               <Trans i18nKey="aiSettings.ollamaHelp" ns="auth" components={{ b: <strong />, c: <code /> }} />
             </p>
           )}
           {provider === 'openai' && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               <Trans i18nKey="aiSettings.openaiHelp" ns="auth" components={{ b: <strong />, c: <code /> }} />
             </p>
           )}
@@ -222,14 +222,14 @@ export default function AiSettingsSection() {
           {(provider === 'ollama' || provider === 'openai') && (
             <div className="space-y-2 rounded-lg border p-3" data-testid="ai-vision">
               {visionEnv ? (
-                <p className="text-[11px] text-muted-foreground">{t('admin:aiVision.env')}</p>
+                <p className="text-2xs text-muted-foreground">{t('admin:aiVision.env')}</p>
               ) : (
                 <>
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={visionEnabled} onChange={(e) => { setVisionEnabled(e.target.checked); setVisionResult(null); }} data-testid="ai-vision-zapnout" />
                     <ImageIcon className="w-4 h-4 text-primary" /> {t('admin:aiVision.label')}
                   </label>
-                  <p className="text-[11px] text-muted-foreground">{t('admin:aiVision.hint')}</p>
+                  <p className="text-2xs text-muted-foreground">{t('admin:aiVision.hint')}</p>
                   {visionEnabled && (
                     <div className="flex flex-wrap items-end gap-2">
                       <div className="space-y-1 flex-1 min-w-[12rem]">
@@ -245,7 +245,7 @@ export default function AiSettingsSection() {
                   {visionResult ? (
                     <p className={`text-xs ${visionResult.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`} data-testid="ai-vision-vysledek">{visionResult.message}</p>
                   ) : visionEnabled && (
-                    <p className="text-[11px] text-muted-foreground" data-testid="ai-vision-stav">{visionOk ? t('admin:aiVision.ok') : t('admin:aiVision.notTested')}</p>
+                    <p className="text-2xs text-muted-foreground" data-testid="ai-vision-stav">{visionOk ? t('admin:aiVision.ok') : t('admin:aiVision.notTested')}</p>
                   )}
                 </>
               )}

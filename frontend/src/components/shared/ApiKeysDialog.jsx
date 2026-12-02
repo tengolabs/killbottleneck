@@ -120,7 +120,7 @@ export default function ApiKeysDialog({ open, onClose }) {
                 <Copy className="w-4 h-4" />
               </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">{freshToken ? t('apiKeys.mcpCommandHintFresh') : t('apiKeys.mcpCommandHint')}</p>
+            <p className="text-2xs text-muted-foreground">{freshToken ? t('apiKeys.mcpCommandHintFresh') : t('apiKeys.mcpCommandHint')}</p>
           </div>
         </div>
 
@@ -167,11 +167,11 @@ export default function ApiKeysDialog({ open, onClose }) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-sm font-medium truncate">{k.label || t('apiKeys.noLabel')}</span>
-                    <Badge variant={k.scope === 'read_write' ? 'default' : 'secondary'} className="shrink-0 text-[10px] px-1.5">
+                    <Badge variant={k.scope === 'read_write' ? 'default' : 'secondary'} className="shrink-0 text-3xs px-1.5">
                       {k.scope === 'read_write' ? t('apiKeys.scopeReadWriteBadge') : t('apiKeys.scopeReadBadge')}
                     </Badge>
                     {isExpired(k) && (
-                      <Badge variant="destructive" className="shrink-0 text-[10px] px-1.5">{t('apiKeys.expiredBadge')}</Badge>
+                      <Badge variant="destructive" className="shrink-0 text-3xs px-1.5">{t('apiKeys.expiredBadge')}</Badge>
                     )}
                   </div>
                   <div className="text-xs text-muted-foreground">

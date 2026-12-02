@@ -22,7 +22,7 @@ export default function FormerMemberBadge({ email, compact = false, className = 
   }
   return (
     <span
-      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-700 bg-red-600 text-white max-w-[11rem] ${className}`}
+      className={`inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded border border-red-700 bg-red-600 text-white max-w-[11rem] ${className}`}
       title={title}
       data-testid="byvaly-clen"
     >

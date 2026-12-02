@@ -106,16 +106,16 @@ export default function CommentThread({ entity, filter, onCountChange }) {
         <p className="text-xs text-muted-foreground py-2">{t('comments.empty')}</p>
       ) : (
         <div className="space-y-2 max-h-40 overflow-y-auto">
-          {olderHidden && <p className="text-[10px] text-muted-foreground" data-testid="comments-older-hidden">{t('comments.olderHidden', { count: PAGE })}</p>}
+          {olderHidden && <p className="text-3xs text-muted-foreground" data-testid="comments-older-hidden">{t('comments.olderHidden', { count: PAGE })}</p>}
           {comments.map((c) => (
             <div key={c.id} className="flex gap-2 p-2 rounded-lg bg-secondary/50">
-              <span className="w-6 h-6 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+              <span className="w-6 h-6 rounded-full bg-primary/20 text-primary text-3xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                 {getInitials(c.author_email) || '?'}
               </span>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium truncate">{c.author_email || t('comments.anonymous')}</span>
-                  <span className="text-[10px] text-muted-foreground shrink-0">{formatDate(c.created_date)}</span>
+                  <span className="text-3xs text-muted-foreground shrink-0">{formatDate(c.created_date)}</span>
                 </div>
                 <p className="text-xs text-foreground mt-0.5 break-words whitespace-pre-wrap">{c.text}</p>
               </div>

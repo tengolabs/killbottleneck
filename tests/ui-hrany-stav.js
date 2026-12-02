@@ -2,6 +2,8 @@
 //   • čára do HOTOVÉHO cíle = --canvas-edge-done a NEHÝBE SE,
 //   • čára do cíle PO TERMÍNU = --canvas-edge-late a běží rychleji,
 //   • všechno ostatní = --canvas-edge, beze změny.
+// A calm canvas (Richard 2 Dec 2026): an unfinished edge keeps its dashes but RESTS; it runs only when its target
+// is overdue, when it is selected, or under the pointer (index.css). Until then every unfinished edge ran.
 //
 // Barvy jsou TOKENY SKINU, ne pevné hodnoty: v Lese je neutrální čára zelená
 // a v Rubínu červená, takže natvrdo zapsaná zelená/červená by v půlce vzhledů
@@ -109,6 +111,8 @@ const den = (posun) => new Date(Date.now() + posun * 86400000).toISOString().sli
           // nesmí mít vůbec, propadlá ji má se zkrácenou dobou z index.css
           animated: g.classList.contains('animated'),
           doba: path ? getComputedStyle(path).animationDuration : null,
+          bezi: path ? getComputedStyle(path).animationPlayState : null,
+          carky: path ? getComputedStyle(path).strokeDasharray : null,
           tloustka: path ? getComputedStyle(path).strokeWidth : null,
         };
       }
@@ -125,7 +129,8 @@ const den = (posun) => new Date(Date.now() + posun * 86400000).toISOString().sli
     console.log('== neutrální čára se NEMĚNÍ (pozitivní protikontrola) ==');
     ok(e1.stav === 'normal', 'čára k běžnému cíli má stav normal');
     ok(e1.stroke === stav.want.normal, `a barvu --canvas-edge (${e1.stroke})`);
-    ok(e1.animated === true, 'a pořád se hýbe');
+    ok(e1.animated === true && e1.carky !== 'none', `is still drawn in dashes — unfinished (${e1.carky})`);
+    ok(e1.bezi === 'paused', `and rests: a calm canvas (${e1.bezi})`);
 
     console.log('== HOTOVO: zelená a bez pohybu ==');
     ok(e2.stav === 'done', 'čára k hotovému cíli má stav done');
@@ -135,7 +140,7 @@ const den = (posun) => new Date(Date.now() + posun * 86400000).toISOString().sli
     console.log('== PO TERMÍNU: červená a rychleji ==');
     ok(e3.stav === 'late', 'čára k propadlému cíli má stav late');
     ok(e3.stroke === stav.want.late, `a barvu --canvas-edge-late (${e3.stroke})`);
-    ok(e3.animated === true, 'a hýbe se');
+    ok(e3.animated === true && e3.bezi === 'running', `a hýbe se (${e3.bezi})`);
     ok(e3.doba === '0.2s', `rychleji než neutrální (${e3.doba} vs ${e1.doba})`);
 
     console.log('== hotové PO TERMÍNU je pořád hotové (zelená vyhrává) ==');
@@ -153,8 +158,18 @@ const den = (posun) => new Date(Date.now() + posun * 86400000).toISOString().sli
       return { x: bod.x * m.a + bod.y * m.c + m.e, y: bod.x * m.b + bod.y * m.d + m.f };
     });
     if (vybrana) {
+      // under the pointer the resting edge starts to run, and stops again when the pointer leaves
+      const playState = () => page.evaluate(() => getComputedStyle(document.querySelector('.react-flow__edge[data-id="e1"] .react-flow__edge-path')).animationPlayState);
+      await page.mouse.move(vybrana.x, vybrana.y);
+      await sleep(300);
+      ok((await playState()) === 'running', 'the pointer on a resting edge sets it running');
+      await page.mouse.move(5, 5);
+      await sleep(300);
+      ok((await playState()) === 'paused', 'and it rests again when the pointer leaves');
       await page.mouse.click(vybrana.x, vybrana.y);
       await sleep(500);
+      await page.mouse.move(5, 5);
+      await sleep(300);
       const po = await page.evaluate(() => {
         const p = document.querySelector('.react-flow__edge[data-id="e1"] .react-flow__edge-path');
         const g = document.querySelector('.react-flow__edge[data-id="e1"]');
@@ -168,6 +183,7 @@ const den = (posun) => new Date(Date.now() + posun * 86400000).toISOString().sli
       // zeleným, když se klik nepovedl — přesně past „vždy zelená". Když klik
       // hranu nevybere, je to CHYBA sady, ne důvod k prominutí.
       ok(po.vybrana, 'klik na čáru ji vybral');
+      ok((await playState()) === 'running', 'a selected edge runs, with the pointer elsewhere');
       // Vybranou hranu dělá TLOUŠŤKA, ne barva (rozhodnutí Richarda 19. 8. 2026):
       // `--ring` je ve 12 z 22 variant skinů shodná s `--canvas-edge`, takže
       // barevné zvýraznění by v půlce vzhledů nebylo vidět.
@@ -176,6 +192,26 @@ const den = (posun) => new Date(Date.now() + posun * 86400000).toISOString().sli
         `a je ZNATELNĚ silnější než nevybraná (${po.sirka} vs ${e1.tloustka})`);
     } else {
       ok(false, 'čára e1 nebyla na plátně k nalezení');
+    }
+
+    // The bottleneck view draws the critical path in its own way (class kb-hrana-bottleneck replaced kb-hrana-late).
+    // What is overdue must keep running there too: with the one class only, the calm canvas stopped exactly the
+    // edges the help page says keep moving (review panel, 2 Dec 2026).
+    const viewButton = await page.$('[data-testid="toolbar-bottlenecks"]');
+    ok(!!viewButton, 'the toolbar has the bottleneck view switch');
+    if (viewButton) {
+      await viewButton.click();
+      await sleep(900);
+      await page.mouse.move(5, 5);
+      await sleep(300);
+      const inView = await page.evaluate(() => {
+        const g = document.querySelector('.react-flow__edge[data-id="e3"]'); const path = g && g.querySelector('.react-flow__edge-path');
+        return g ? { critical: g.classList.contains('kb-hrana-bottleneck'), late: g.classList.contains('kb-hrana-late'), state: getComputedStyle(path).animationPlayState } : null;
+      });
+      ok(!!inView && inView.critical, `the edge to the overdue task is drawn as part of the critical path (${JSON.stringify(inView)})`);
+      ok(!!inView && inView.late && inView.state === 'running', 'and it still runs — what is overdue moves in every view');
+      await viewButton.click();
+      await sleep(500);
     }
 
     ok(chyby.length === 0, `konzole bez chyb (${chyby.length}${chyby.length ? ': ' + chyby[0].slice(0, 120) : ''})`);

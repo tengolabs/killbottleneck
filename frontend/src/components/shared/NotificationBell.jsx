@@ -105,7 +105,7 @@ export default function NotificationBell() {
         <Button variant="outline" size="icon" className="relative" title={t('bell.title')}>
           <Bell className="w-4 h-4" />
           {unread > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
+            <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-3xs font-bold flex items-center justify-center">
               {unread > 9 ? '9+' : unread}
             </span>
           )}
@@ -144,7 +144,7 @@ export default function NotificationBell() {
                   <span className="mt-0.5 shrink-0"><Icon className={`w-3.5 h-3.5 ${className}`} /></span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-xs break-words whitespace-pre-line">{n.text}</span>
-                    <span className="block text-[10px] text-muted-foreground mt-0.5">{formatWhen(n.created_date)}</span>
+                    <span className="block text-3xs text-muted-foreground mt-0.5">{formatWhen(n.created_date)}</span>
                   </span>
                   {!n.read && <span className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5" />}
                 </button>

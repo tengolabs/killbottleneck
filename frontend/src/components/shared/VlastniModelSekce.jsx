@@ -107,7 +107,7 @@ export default function VlastniModelSekce({ onChange }) {
       <label className="flex items-center gap-3 text-sm mb-3">
         <Switch checked={enabled} onCheckedChange={(v) => { setEnabled(!!v); setResult(null); }} disabled={!keyReady} data-testid="vlastni-model-zapnout" />
         <span>{enabled ? t('switchOn') : t('switchOff')}</span>
-        {active && <span className="text-[11px] rounded-full bg-primary/10 text-primary px-2 py-0.5" data-testid="vlastni-model-aktivni">{t('active')}</span>}
+        {active && <span className="text-2xs rounded-full bg-primary/10 text-primary px-2 py-0.5" data-testid="vlastni-model-aktivni">{t('active')}</span>}
       </label>
 
       {/* pole adresy, modelu a klíče až po zapnutí (maketa Správy organizace 29. 10. 2026);
@@ -132,12 +132,12 @@ export default function VlastniModelSekce({ onChange }) {
         </div>
 
         {plainHttp && (
-          <p className="text-[11px] text-amber-700 dark:text-amber-400 flex items-start gap-1.5" data-testid="vlastni-model-http">
+          <p className="text-2xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5" data-testid="vlastni-model-http">
             <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {t('plainHttp')}
           </p>
         )}
 
-        <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => setPokrocile((v) => !v)} data-testid="vlastni-model-pokrocile">
+        <button type="button" className="text-2xs text-muted-foreground underline" onClick={() => setPokrocile((v) => !v)} data-testid="vlastni-model-pokrocile">
           {pokrocile ? t('advancedHide') : t('advancedShow')}
         </button>
         {pokrocile && (
@@ -147,7 +147,7 @@ export default function VlastniModelSekce({ onChange }) {
           </div>
         )}
 
-        <div className="rounded-lg border bg-background p-3 text-[11px] text-muted-foreground space-y-1" data-testid="vlastni-model-data">
+        <div className="rounded-lg border bg-background p-3 text-2xs text-muted-foreground space-y-1" data-testid="vlastni-model-data">
           <p className="flex items-start gap-1.5"><Info className="w-3.5 h-3.5 shrink-0 mt-0.5" /> <span><Trans i18nKey="vlastniAi.dataWhere" ns="admin" components={{ b: <strong /> }} /></span></p>
           <p><Trans i18nKey="vlastniAi.tunnelHelp" ns="admin" components={{ b: <strong />, c: <code /> }} /></p>
         </div>
@@ -168,7 +168,7 @@ export default function VlastniModelSekce({ onChange }) {
         {result ? (
           <span className={`text-xs ${result.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`} data-testid="vlastni-model-vysledek">{result.message}</span>
         ) : (
-          <span className="text-[11px] text-muted-foreground" data-testid="vlastni-model-stav">{ok ? t('verified', { when: fmtKdy(testedAt) }) : t('notTested')}</span>
+          <span className="text-2xs text-muted-foreground" data-testid="vlastni-model-stav">{ok ? t('verified', { when: fmtKdy(testedAt) }) : t('notTested')}</span>
         )}
       </div>
     </div>

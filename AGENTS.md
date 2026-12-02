@@ -66,6 +66,20 @@ full regression automatically.
   router upgrade). Never push history entries without a user's click: Chrome and the Windows app
   skip such entries on back.
 
+- **One look.** How buttons, fields, windows, menus, cards and the top bar look is written once, in
+  `frontend/src/styles/tokens.css` (derived values: depth, glass, light behind the page, motion) and
+  `frontend/src/styles/components.css` (the `kb-*` classes); `components/ui/*` only put those class names
+  on the elements. New screens use `<Button>`, `.kb-card`, `.kb-bar`, `.kb-page` and the named small type
+  sizes `text-2xs` / `text-3xs` / `text-4xs` (11 / 10 / 9 px) — not a bare `<button>` with its own colours,
+  not `text-[11px]`. A skin's format does not grow: new values are derived from the tokens a skin already
+  has. Motion goes through the `--motion-*` tokens only (they are zeroed by the system's "reduce motion"
+  and under automation — every UI suite except `ui-motion` therefore runs WITHOUT motion; when you touch
+  page changes, windows or anything that moves, run `ui-motion` and try the app by hand with motion on).
+  A page change is a View Transition in `lib/KbRouter.jsx` in which only the old page is a picture; do not
+  give an element a `view-transition-name` unless it is also taken out of the new state (see `.kb-panel`),
+  or it stops taking clicks for the length of the change. A Tailwind `shadow-<colour>` no longer colours a
+  shadow (the shadow scale maps to the look's `--elev-*` tokens) — write a coloured shadow out.
+
 ## Contributions and license
 
 The code is MIT (`LICENSE`); the name and logo are not (`TRADEMARKS.md`). We do **not** merge

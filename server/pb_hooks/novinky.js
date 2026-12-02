@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.10.0": {
+    cs: [
+      "Nový vzhled: lišta, nabídky, okna a karty jsou ze skla a za stránkou svítí měkké světlo v barvách vašeho vzhledu — ve všech dvanácti vzhledech, světlých i tmavých.",
+      "Obrazovky se plynule prolínají a okna i nabídky se otevírají měkce. Kdo má v systému zapnuté omezení pohybu nebo průhlednosti, dostane klidnou podobu bez nich.",
+      "Na mapě se samo hýbe jen to, co je po termínu. Ostatní nehotové čáry stojí a rozběhnou se, když je vyberete nebo na ně najedete myší.",
+      "Rozložení obrazovek ani texty se nezměnily — všechno najdete tam, kde bylo.",
+    ],
+    en: [
+      "A new look: the top bar, menus, windows and cards are glass, and a soft light in your skin's colours glows behind the page — in all twelve skins, light and dark.",
+      "Screens fade into each other and windows and menus open softly. If your system asks for less motion or less transparency, you get the calm version without them.",
+      "On the map only what is overdue moves by itself. The other unfinished lines rest and start running when you select them or point at them.",
+      "The layout of the screens and the texts have not changed — everything is where it was.",
+    ],
+  },
   "v1.9.0": {
     cs: [
       "„Dnes“ je den na vašem zařízení a platí všude stejně; stránka otevřená přes půlnoc se sama přepne na nový den.",

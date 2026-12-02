@@ -189,7 +189,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
                 <Building2 className="w-4 h-4 text-primary shrink-0" />
                 <span>
                   <span className="font-medium block">{t('saveTemplate.visibilityOrg')}</span>
-                  <span className="text-[11px] text-muted-foreground">{t('saveTemplate.visibilityOrgDesc')}</span>
+                  <span className="text-2xs text-muted-foreground">{t('saveTemplate.visibilityOrgDesc')}</span>
                 </span>
               </button>
               <button
@@ -202,7 +202,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
                 <Lock className="w-4 h-4 text-primary shrink-0" />
                 <span>
                   <span className="font-medium block">{t('saveTemplate.visibilityPersonal')}</span>
-                  <span className="text-[11px] text-muted-foreground">{t('saveTemplate.visibilityPersonalDesc')}</span>
+                  <span className="text-2xs text-muted-foreground">{t('saveTemplate.visibilityPersonalDesc')}</span>
                 </span>
               </button>
             </div>
@@ -218,11 +218,11 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
               <Hash className="w-4 h-4 text-primary shrink-0" />
               <span>
                 <span className="font-medium block">{t('saveTemplate.numberingLabel')}</span>
-                <span className="text-[11px] text-muted-foreground">{t('saveTemplate.numberingDesc')}</span>
+                <span className="text-2xs text-muted-foreground">{t('saveTemplate.numberingDesc')}</span>
               </span>
             </button>
             {numbering && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {t('saveTemplate.numberingHint', { name: name.trim() || t('saveTemplate.nameFallback'), year: new Date().getFullYear() })}
               </p>
             )}
@@ -264,7 +264,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
                     ))}
                   </SelectContent>
                 </Select>
-                <span className="text-[11px] text-muted-foreground">{t('saveTemplate.weeklySuffix')}</span>
+                <span className="text-2xs text-muted-foreground">{t('saveTemplate.weeklySuffix')}</span>
               </div>
             )}
             {autoCreate === 'monthly' && (
@@ -279,7 +279,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
                     <SelectItem value="31">{t('saveTemplate.monthlyLastDay')}</SelectItem>
                   </SelectContent>
                 </Select>
-                <span className="text-[11px] text-muted-foreground">{t('saveTemplate.monthlySuffix')}</span>
+                <span className="text-2xs text-muted-foreground">{t('saveTemplate.monthlySuffix')}</span>
               </div>
             )}
           </div>

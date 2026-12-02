@@ -188,9 +188,9 @@ function Seznam({ verze, onOtevri, onNova, skupina, setSkupina, q, setQ, projekt
               <div className="flex items-center gap-2 min-w-0">
                 <Ikona className="w-4 h-4 text-primary shrink-0" />
                 <span className="text-sm font-medium truncate flex-1">{d.title || t(`dok.kind.${d.kind}`)}</span>
-                <span className="text-[11px] text-muted-foreground shrink-0">{datum(d.updated, i18n.language)}</span>
+                <span className="text-2xs text-muted-foreground shrink-0">{datum(d.updated, i18n.language)}</span>
               </div>
-              {d.map_title && !(projekt && projekt !== '-') && <p className="text-[11px] text-primary/90 truncate mt-0.5 pl-6 inline-flex items-center gap-1 max-w-full" data-testid="chat-dok-polozka-projekt"><FolderKanban className="w-3 h-3 shrink-0" /><span className="truncate">{d.map_title}</span></p>}
+              {d.map_title && !(projekt && projekt !== '-') && <p className="text-2xs text-primary/90 truncate mt-0.5 pl-6 inline-flex items-center gap-1 max-w-full" data-testid="chat-dok-polozka-projekt"><FolderKanban className="w-3 h-3 shrink-0" /><span className="truncate">{d.map_title}</span></p>}
               {d.nahled && <p className="text-xs text-muted-foreground truncate mt-0.5 pl-6">{d.nahled}</p>}
             </button>
           );
@@ -279,8 +279,8 @@ function ObrazkyKancelare({ dok, onDok, onNacti, uklada }) {
                     <img src={pb.baseURL.replace(/\/$/, '') + o.url} alt={nazevSlotu(o.slot)} width={o.width} height={o.height} className="h-20 w-auto max-w-full rounded border border-border bg-white" data-testid="chat-dok-obrazek-img" />
                   </button>
                   : <span className="flex h-20 w-full items-center justify-center gap-1 rounded border border-border bg-background text-muted-foreground">{bezi ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />{t('dok.imgDrawing')}</> : <><AlertTriangle className="w-3.5 h-3.5" />{t('dok.imgFailed')}</>}</span>}
-                <p className="truncate text-[11px] text-muted-foreground" title={nazevSlotu(o.slot)}>{nazevSlotu(o.slot)}</p>
-                <div className="flex flex-col items-start gap-0.5 text-[11px]">
+                <p className="truncate text-2xs text-muted-foreground" title={nazevSlotu(o.slot)}>{nazevSlotu(o.slot)}</p>
+                <div className="flex flex-col items-start gap-0.5 text-2xs">
                   {ai.has('chat_draw') && <button type="button" className="inline-flex items-center gap-0.5 whitespace-nowrap text-primary hover:underline disabled:opacity-50" disabled={bezi || uklada} onClick={() => nakresli(o.id, true)} data-testid="chat-dok-obrazek-znovu"><RefreshCw className="w-3 h-3" />{t('dok.imgRedraw')}</button>}
                   <button type="button" className="text-muted-foreground hover:text-destructive hover:underline disabled:opacity-50" disabled={bezi || uklada} onClick={() => odeber(o.id)} data-testid="chat-dok-obrazek-odebrat">{t('dok.imgRemove')}</button>
                 </div>
@@ -301,7 +301,7 @@ function ObrazkyKancelare({ dok, onDok, onNacti, uklada }) {
           <Button size="sm" variant="outline" className="h-7 px-2" disabled={!popis.trim() || uklada} onClick={pridej} data-testid="chat-dok-obrazek-pridat"><ImagePlus className="w-3.5 h-3.5 mr-1" />{t('dok.imgAdd')}</Button>
         </div>
       )}
-      <p className="text-[11px] text-muted-foreground">{t('dok.imgHint')}</p>
+      <p className="text-2xs text-muted-foreground">{t('dok.imgHint')}</p>
       {chyba && <p className="text-destructive" data-testid="chat-dok-obrazek-chyba">{chyba}</p>}
     </div>
   );
@@ -407,7 +407,7 @@ function KancelarOvladani({ dok, onMeta, uklada, onDok, onNacti, mobil }) {
           {fotka && <button type="button" className="text-primary hover:underline" onClick={() => setFotka(null)} data-testid="chat-dok-fotka-pryc">{t('dok.photoRemove')}</button>}
         </div>
       )}
-      {jeKarta && <p className="text-[11px] text-muted-foreground">{t('dok.photoHint')}</p>}
+      {jeKarta && <p className="text-2xs text-muted-foreground">{t('dok.photoHint')}</p>}
       {onDok && <ObrazkyKancelare dok={dok} onDok={onDok} onNacti={onNacti} uklada={uklada} />}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-muted-foreground">{t('dok.downloadAs')}:</span>
@@ -526,7 +526,7 @@ function Detail({ id, verze, zmenene, onZpet, onSmazano, hlidac, onProjekt, mobi
   return (
     <div className="flex-1 flex flex-col min-h-0" data-testid="chat-dok-detail" data-id={dok.id} data-kind={dok.kind}>
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
-        <p className="text-[11px] text-muted-foreground inline-flex items-center gap-1.5">
+        <p className="text-2xs text-muted-foreground inline-flex items-center gap-1.5">
           <Ikona className="w-3.5 h-3.5 text-primary" />{t(`dok.kind.${dok.kind}`)} · {datum(dok.updated, i18n.language)}
         </p>
         {cizi && (
@@ -547,7 +547,7 @@ function Detail({ id, verze, zmenene, onZpet, onSmazano, hlidac, onProjekt, mobi
             {metaPole.map((k) => (
               <Input key={k} value={pole.meta[k] || ''} onChange={(e) => setPole((p) => ({ ...p, meta: { ...p.meta, [k]: e.target.value } }))} placeholder={t(`dok.meta.${k}`)} maxLength={300} data-testid={`chat-dok-meta-${k}`} />
             ))}
-            {dok.kind === 'presentation' && <p className="text-[11px] text-muted-foreground">{t('dok.outlineHint')}</p>}
+            {dok.kind === 'presentation' && <p className="text-2xs text-muted-foreground">{t('dok.outlineHint')}</p>}
             <Textarea value={pole.text} onChange={(e) => setPole((p) => ({ ...p, text: e.target.value }))} className="min-h-[50vh] text-sm leading-relaxed" maxLength={20000} data-testid="chat-dok-text" />
           </>
         ) : (

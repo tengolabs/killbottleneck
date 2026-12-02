@@ -30,7 +30,7 @@ export default function UnblockRulesHint({ rules = [], nodeId, onOpenRules }) {
           <span className={`w-2 h-2 rounded-full shrink-0 ${r.enabled ? 'bg-green-500' : 'bg-muted-foreground/40'}`} />
           <span className="flex-1 min-w-0 truncate">{r.name}</span>
           {!r.node_id && (
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{t('rules.wholeMapTag')}</span>
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">{t('rules.wholeMapTag')}</span>
           )}
           {r.last_error && <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" title={r.last_error} />}
         </div>

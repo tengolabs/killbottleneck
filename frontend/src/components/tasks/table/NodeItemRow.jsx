@@ -68,25 +68,25 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
           <span className={`text-sm ${item.isApex ? 'font-semibold' : ''} ${isDone ? 'line-through opacity-50' : ''}`}>{item.title}</span>
           {planned && (
             <span
-              className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0"
+              className="inline-flex items-center gap-0.5 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0"
               title={t(`common:rowActions.planned.${planned}`)}
             >
               <CalendarCheck className="w-2.5 h-2.5" />{t('common:rowActions.plannedBadge')}
             </span>
           )}
           {depth === 0 && (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">
+            <span className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">
               {t(`taskTable.${item.isApex ? 'apexBadge' : 'nodeBadge'}${item.inProcess ? 'Process' : ''}`)}
             </span>
           )}
           {rytmus && (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-secondary text-muted-foreground shrink-0" data-testid="task-node-rhythm">
+            <span className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-secondary text-muted-foreground shrink-0" data-testid="task-node-rhythm">
               🔁 {rhythmLabel(t, rytmus, item.deadline)}
             </span>
           )}
           {item.waiting && (
             <span
-              className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0"
+              className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0"
               title={t('taskTable.waitingTitle')}
             >
               {t('taskTable.waitingBadge')}
@@ -108,7 +108,7 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
       <TableCell className="w-[90px]">
         <AssigneePicker value={item.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(item, email) : undefined} denied={p.assign ? '' : p.why} />
         {item.created_by && item.assignee_email && item.created_by !== item.assignee_email && (
-          <span className="block text-[10px] text-muted-foreground truncate mt-0.5" title={item.created_by}>
+          <span className="block text-3xs text-muted-foreground truncate mt-0.5" title={item.created_by}>
             {t('taskTable.assignedByShort', { email: item.created_by })}
           </span>
         )}

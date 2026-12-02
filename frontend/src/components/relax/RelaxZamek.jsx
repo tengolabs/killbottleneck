@@ -86,7 +86,7 @@ export default function RelaxZamek({ rezim, relax, sul, onNastav, onOdemknuto, o
           </button>
         )}
       </div>
-      <p className="max-w-xs text-center text-[11px] leading-snug text-white/70">{t('pinPoznamka')}</p>
+      <p className="max-w-xs text-center text-2xs leading-snug text-white/70">{t('pinPoznamka')}</p>
     </div>
   );
 }

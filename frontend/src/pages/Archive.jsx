@@ -125,7 +125,7 @@ export default function Archive() {
   );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen kb-page">
       <AppHeader backTo="/" />
       <div className={`${PAGE_CONTAINER} py-6 sm:py-8`}>
         <div className="flex items-center gap-2.5 mb-8">

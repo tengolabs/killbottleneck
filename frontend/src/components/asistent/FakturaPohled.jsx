@@ -55,7 +55,7 @@ export function FakturySeznam({ verze, onOtevri }) {
           </select>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2 px-1 pb-1 text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between gap-2 px-1 pb-1 text-2xs text-muted-foreground">
         <span>{rows ? t('faktura.listTotal', { count: videt.length, unpaid: nezaplaceno }) : ''}</span>
         <span className="inline-flex items-center gap-2">
           {videt.length > 0 && (
@@ -81,7 +81,7 @@ export function FakturySeznam({ verze, onOtevri }) {
             <span className="text-sm font-medium truncate flex-1">{f.cislo} · {f.customer_name}</span>
             <span className="text-sm shrink-0">{castka(f.total, f.currency, i18n.language)}</span>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-0.5 pl-6">{f.paid_on ? t('faktura.paid', { date: datum(f.paid_on, i18n.language, f.country) }) : `${t('faktura.unpaid')} · ${t('faktura.due', { date: datum(f.due, i18n.language, f.country) })}`}</p>
+          <p className="text-2xs text-muted-foreground mt-0.5 pl-6">{f.paid_on ? t('faktura.paid', { date: datum(f.paid_on, i18n.language, f.country) }) : `${t('faktura.unpaid')} · ${t('faktura.due', { date: datum(f.due, i18n.language, f.country) })}`}</p>
         </button>
       ))}
     </div>
@@ -132,11 +132,11 @@ export function FakturaDetail({ id, onZpet }) {
           <p className={`text-xs font-medium ${f.paid_on ? 'text-emerald-600' : 'text-amber-600'}`} data-testid="chat-faktura-stav">{f.paid_on ? t('faktura.paid', { date: dat(f.paid_on) }) : t('faktura.unpaid')}</p>
         </div>
         <div className="grid grid-cols-2 gap-3 text-xs">
-          <div><p className="text-muted-foreground font-semibold uppercase text-[10px]">{t('faktura.supplier')}</p><p className="font-medium">{s.name}</p><p className="whitespace-pre-line">{s.address}</p>{s.ico && <p>{Z.ico} {s.ico}</p>}{s.dic && <p>{Z.dic} {s.dic}</p>}</div>
-          <div><p className="text-muted-foreground font-semibold uppercase text-[10px]">{t('faktura.customer')}</p><p className="font-medium" data-testid="chat-faktura-odberatel">{c.name}</p><p className="whitespace-pre-line">{c.address}</p>{c.ico && <p>{Z.ico} {c.ico}</p>}{c.dic && <p>{Z.dic} {c.dic}</p>}</div>
+          <div><p className="text-muted-foreground font-semibold uppercase text-3xs">{t('faktura.supplier')}</p><p className="font-medium">{s.name}</p><p className="whitespace-pre-line">{s.address}</p>{s.ico && <p>{Z.ico} {s.ico}</p>}{s.dic && <p>{Z.dic} {s.dic}</p>}</div>
+          <div><p className="text-muted-foreground font-semibold uppercase text-3xs">{t('faktura.customer')}</p><p className="font-medium" data-testid="chat-faktura-odberatel">{c.name}</p><p className="whitespace-pre-line">{c.address}</p>{c.ico && <p>{Z.ico} {c.ico}</p>}{c.dic && <p>{Z.dic} {c.dic}</p>}</div>
         </div>
         <div>
-          <p className="text-muted-foreground font-semibold uppercase text-[10px]">{t('faktura.items')}</p>
+          <p className="text-muted-foreground font-semibold uppercase text-3xs">{t('faktura.items')}</p>
           <table className="w-full text-xs mt-1" data-testid="chat-faktura-polozky">
             <tbody>
               {(f.items || []).map((it, i) => (
@@ -158,7 +158,7 @@ export function FakturaDetail({ id, onZpet }) {
             <p className="flex justify-between font-semibold text-sm"><span>{t('faktura.total')}</span><span data-testid="chat-faktura-celkem">{castka(f.total, f.currency, lang)}</span></p>
           </div>
         </div>
-        {f.note && <div><p className="text-muted-foreground font-semibold uppercase text-[10px]">{t('faktura.note')}</p><p className="text-xs whitespace-pre-line">{f.note}</p></div>}
+        {f.note && <div><p className="text-muted-foreground font-semibold uppercase text-3xs">{t('faktura.note')}</p><p className="text-xs whitespace-pre-line">{f.note}</p></div>}
         <div className="rounded-md bg-secondary/60 px-2.5 py-1.5 text-xs">
           {s.iban || s.bank_account ? (
             <>
@@ -170,7 +170,7 @@ export function FakturaDetail({ id, onZpet }) {
             </>
           ) : <p className="text-muted-foreground">{t('faktura.noAccount')}</p>}
         </div>
-        <p className="text-[11px] text-muted-foreground" data-testid="chat-faktura-archiv">{t('faktura.archiveHint')}</p>
+        <p className="text-2xs text-muted-foreground" data-testid="chat-faktura-archiv">{t('faktura.archiveHint')}</p>
       </div>
       <div className="border-t px-3 py-2 space-y-1.5 shrink-0">
         {hlaska && <p className="text-xs text-destructive" data-testid="chat-faktura-hlaska">{hlaska}</p>}

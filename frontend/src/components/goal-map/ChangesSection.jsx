@@ -121,7 +121,7 @@ export default function ChangesSection({ mapId }) {
 
       {groups.map((g) => (
         <div key={g.key}>
-          <p className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide mb-1 ${g.cls}`}>
+          <p className={`flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide mb-1 ${g.cls}`}>
             <g.icon className="w-3.5 h-3.5" /> {t(g.label)} ({g.items.length})
           </p>
           <div className="space-y-0.5">
@@ -129,7 +129,7 @@ export default function ChangesSection({ mapId }) {
               <div key={`${item.kind}-${item.id}-${item.when}-${i}`} className="flex items-baseline gap-2 text-sm">
                 <span className={`min-w-0 truncate ${g.key === 'done' ? 'line-through opacity-70' : ''}`}>{item.title}</span>
                 {detailOf(g, item) && <span className="text-xs text-muted-foreground shrink-0">{detailOf(g, item)}</span>}
-                <span className="ml-auto flex items-baseline gap-2 shrink-0 text-[11px] text-muted-foreground">
+                <span className="ml-auto flex items-baseline gap-2 shrink-0 text-2xs text-muted-foreground">
                   {item.actor && <span className="truncate max-w-[150px] hidden sm:inline">{item.actor}</span>}
                   <span>{fmtDate(item.when, { day: 'numeric', month: 'numeric' })}</span>
                 </span>

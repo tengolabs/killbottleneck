@@ -103,6 +103,12 @@ const sectionLines = (section, { colorsOnly = false } = {}) => {
   SKIN_COLOR_TOKENS.forEach((k) => {
     if (typeof section[k] === 'string') out.push(`  --${k}: ${section[k]};`);
   });
+  // The light behind the page (styles/tokens.css) is mixed from --primary, --chart-2 and --chart-5 and nothing
+  // else reads the chart colours. A skin that brings its primary but no chart colours would be lit by the
+  // default skin's blue and violet — it gets its own primary there instead.
+  if (typeof section.primary === 'string') {
+    ['chart-2', 'chart-5'].forEach((k) => { if (typeof section[k] !== 'string') out.push(`  --${k}: ${section.primary};`); });
+  }
   if (colorsOnly) return out;
   SKIN_FONT_TOKENS.forEach((k) => {
     if (Array.isArray(section[k])) out.push(`  --${k}: ${fontStack(section[k])};`);
@@ -291,8 +297,33 @@ export const withDefaultLook = async (fn) => {
   }
 };
 
+// ---- motion ----
+// One switch for everything that moves by the look's tokens (styles/tokens.css): data-kb-motion="off" on <html>
+// zeroes the lengths. 'off' / 'on' in localStorage is the person's own choice. With no choice, a browser driven
+// by automation (navigator.webdriver — the regression suites, the screenshot tools) gets no motion, so a click
+// never lands on something that is still travelling and a screenshot never catches a half-open window; a suite
+// that tests motion itself asks for it with kb-motion = 'on' (tests/ui-motion.js). The system setting
+// "reduce motion" needs no script: the same tokens are zeroed by a media query.
+const MOTION_KEY = 'kb-motion';
+export const applyMotion = () => {
+  const choice = nactiKlic(MOTION_KEY);
+  const off = choice === 'off' || (choice !== 'on' && typeof navigator !== 'undefined' && navigator.webdriver === true);
+  if (off) document.documentElement.dataset.kbMotion = 'off';
+  else delete document.documentElement.dataset.kbMotion;
+};
+// for script-driven motion (page change, map zoom): true when nothing should move
+export const motionOff = () => {
+  try {
+    return document.documentElement.dataset.kbMotion === 'off'
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+};
+
 export const initTheme = () => {
   applyTheme(effectiveTheme());
+  applyMotion();
   try {
     const raw = nactiKlic(SKIN_KEY);
     if (nactiKlic(ROTACE_KEY) === '1') applySkin(skinDne());   // první start nového dne bez záblesku včerejšího

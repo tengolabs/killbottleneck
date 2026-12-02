@@ -298,7 +298,7 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
                   <span className="text-muted-foreground text-xs">–</span>
                   <Input id="udalost-konec-cas" type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setKolize(null); }} readOnly={!mine} disabled={!time} data-testid="udalost-konec-cas" aria-label={t('udalost.konecCas')} />
                 </div>
-                <p className="text-[11px] text-muted-foreground">{zdroj ? t('udalost.casZdroj') : t('udalost.casPozn')}</p>
+                <p className="text-2xs text-muted-foreground">{zdroj ? t('udalost.casZdroj') : t('udalost.casPozn')}</p>
               </div>
             )}
             {absence && (
@@ -354,8 +354,8 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
             ) : (
               <p className="text-sm" data-testid="udalost-pripominka">{predstihText(predstih)}</p>
             )}
-            {!time && predstih !== 'none' && <p className="text-[11px] text-muted-foreground">{t('udalost.pripominkaCelyDen')}</p>}
-            {tzJina && <p className="text-[11px] text-muted-foreground" data-testid="udalost-tz">{t('udalost.tz', { tz: tzInstance })}</p>}
+            {!time && predstih !== 'none' && <p className="text-2xs text-muted-foreground">{t('udalost.pripominkaCelyDen')}</p>}
+            {tzJina && <p className="text-2xs text-muted-foreground" data-testid="udalost-tz">{t('udalost.tz', { tz: tzInstance })}</p>}
           </div>
           {!absence && (
             <div className="space-y-1.5">

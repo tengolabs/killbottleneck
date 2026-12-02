@@ -69,7 +69,7 @@ const DialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 kb-veil",
       className
     )}
     {...props} />
@@ -104,7 +104,7 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
   return (
   <DialogPortal>
     {podListou
-      ? <div data-dialog-zavoj className={cn("fixed left-0 right-0 bottom-0 z-50 bg-black/80 animate-in fade-in-0", overlayClassName)} style={{ top: spodek }} />
+      ? <div data-dialog-zavoj className={cn("fixed left-0 right-0 bottom-0 z-50 kb-veil", overlayClassName)} style={{ top: spodek }} />
       : <DialogOverlay className={overlayClassName} />}
     <DialogPrimitive.Content
       ref={ref}
@@ -112,7 +112,7 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
       style={stylPod}
       onInteractOutside={mimo}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg",
+        "fixed left-[50%] top-[50%] z-50 grid w-full translate-x-[-50%] translate-y-[-50%] gap-4 border p-6 kb-window sm:rounded-lg",
         size === "full" ? "w-[96vw] max-w-[1400px] h-[92dvh] p-0 overflow-hidden" : "max-w-lg",
         podListou && size !== "full" ? "overflow-y-auto" : "",
         className

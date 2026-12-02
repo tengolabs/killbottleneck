@@ -138,7 +138,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
           </button>
           {focusOpen && (
             <span className="absolute right-0 top-8 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
-              <span className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('rowActions.focusHeading')}
               </span>
               {['today', 'tomorrow'].map((w) => (
@@ -197,7 +197,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
             <span className="absolute right-0 top-8 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
               {/* Nadpis a patička jsou tu schválně: bez nich si člověk myslí,
                   že mění termín — přesně to nedorozumění tuhle změnu vyvolalo. */}
-              <span className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('rowActions.planHeading')}
               </span>
               {WHEN.map((w) => (
@@ -219,7 +219,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
                   {t('rowActions.unplan')}
                 </button>
               )}
-              <span className="px-3 pt-1.5 pb-0.5 text-[11px] leading-snug text-muted-foreground border-t mt-1">
+              <span className="px-3 pt-1.5 pb-0.5 text-2xs leading-snug text-muted-foreground border-t mt-1">
                 {t('rowActions.planKeepsDeadline')}
               </span>
             </span>

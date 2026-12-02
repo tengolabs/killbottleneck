@@ -383,7 +383,9 @@ function EditorContent({ mapId, personalMap = false }) {
           ...e,
           // hotové se přestane hýbat (práce doběhla), propadlé zrychlí (index.css)
           animated: isBottleneckEdge || stav !== 'done',
-          className: isBottleneckEdge ? 'kb-hrana-bottleneck' : (stav === 'late' ? 'kb-hrana-late' : undefined),
+          // both classes when both hold: an overdue edge runs also when it is drawn as part of the critical path
+          // (with only the bottleneck class the calm canvas stopped it — index.css)
+          className: [isBottleneckEdge && 'kb-hrana-bottleneck', stav === 'late' && 'kb-hrana-late'].filter(Boolean).join(' ') || undefined,
           // ⚠️ xyflow slučuje s defaultEdgeOptions MĚLCE — vlastní style nahradí
           // celý výchozí objekt, takže strokeWidth tu musí být taky
           style: {

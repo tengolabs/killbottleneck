@@ -252,7 +252,7 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
 
   return (
     <TaskTableContext.Provider value={tableCtx}>
-    <div className="rounded-xl border bg-card overflow-x-auto">
+    <div className="rounded-xl border kb-card overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -299,7 +299,7 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
                       t('taskTable.noMapSection')
                     )}
                     {sec.map?.kind === 'process' && (
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0" data-testid="task-section-process">🔁 {t('taskTable.processBadge')}</span>
+                      <span className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0" data-testid="task-section-process">🔁 {t('taskTable.processBadge')}</span>
                     )}
                     <span className="text-xs font-normal text-muted-foreground tabular-nums px-1.5 py-0.5 rounded-full bg-background/70">
                       {sectionCount(sec)}

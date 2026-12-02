@@ -95,7 +95,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
 
         {entries.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+            <p className="text-2xs font-semibold text-muted-foreground uppercase tracking-wide">
               {t('timeOverview.recentHeading')}
             </p>
             {entries.map((e) => (

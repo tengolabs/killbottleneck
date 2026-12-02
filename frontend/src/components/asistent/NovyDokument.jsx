@@ -82,7 +82,7 @@ export default function NovyDokument({ druh, mapId, onOdeslat, onZpet }) {
               className={`text-left rounded-md border px-2.5 py-1.5 transition-colors ${vybrany === d ? 'border-primary bg-primary/5' : 'border-border hover:bg-secondary'}`}
               data-testid="chat-dok-druh" data-druh={d}>
               <span className="block text-xs font-medium">{t(`druhy.${d}.nazev`)}</span>
-              <span className="block text-[11px] text-muted-foreground leading-snug">{t(`druhy.${d}.popis`)}</span>
+              <span className="block text-2xs text-muted-foreground leading-snug">{t(`druhy.${d}.popis`)}</span>
             </button>
           ))}
         </div>

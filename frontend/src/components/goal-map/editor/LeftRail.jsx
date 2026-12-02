@@ -110,7 +110,7 @@ export default function LeftRail({
                 >
                   <Zap className="w-4 h-4" />
                   {mapRules.length > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-primary text-primary-foreground text-[10px] leading-[1.1rem] text-center font-semibold">
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-primary text-primary-foreground text-3xs leading-[1.1rem] text-center font-semibold">
                       {mapRules.length}
                     </span>
                   )}
@@ -147,7 +147,7 @@ export default function LeftRail({
           >
             <CheckSquare className="w-4 h-4" />
             {mapTaskCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-primary text-primary-foreground text-[10px] leading-[1.1rem] text-center font-semibold">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-primary text-primary-foreground text-3xs leading-[1.1rem] text-center font-semibold">
                 {mapTaskCount}
               </span>
             )}

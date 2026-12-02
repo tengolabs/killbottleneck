@@ -177,7 +177,7 @@ export default function ReportDialog({ open, onClose, userEmail, version }) {
                 <Button variant="outline" size="sm" onClick={() => souborRef.current?.click()} data-report-priloha>
                   <ImagePlus className="w-4 h-4" /> {t('report.priloha')}
                 </Button>
-                <span className="text-[11px] text-muted-foreground">{t('report.prilohaHint')}</span>
+                <span className="text-2xs text-muted-foreground">{t('report.prilohaHint')}</span>
                 <input
                   ref={souborRef}
                   type="file"
@@ -206,8 +206,8 @@ export default function ReportDialog({ open, onClose, userEmail, version }) {
 
             {/* co odejde spolu se zprávou — žádné tiché sbírání údajů */}
             <div className="rounded-md border bg-muted/30 px-2.5 py-2 space-y-0.5">
-              <p className="text-[11px] font-medium text-muted-foreground">{t('report.coOdejde')}</p>
-              <ul className="text-[11px] text-muted-foreground space-y-0.5">
+              <p className="text-2xs font-medium text-muted-foreground">{t('report.coOdejde')}</p>
+              <ul className="text-2xs text-muted-foreground space-y-0.5">
                 <li>· {t('report.coOdejdeVerze')}{version ? `: ${version}` : ''}</li>
                 <li>· {t('report.coOdejdeStranka')}: {nazevStranky(window.location.pathname, t)}</li>
                 <li className="truncate" title={navigator.userAgent}>· {t('report.coOdejdeProhlizec')}</li>
@@ -225,10 +225,10 @@ export default function ReportDialog({ open, onClose, userEmail, version }) {
 
             {historie !== null && historie.length > 0 && (
               <div className="pt-1" data-report-historie>
-                <p className="text-[11px] font-medium text-muted-foreground mb-1">{t('report.uzMate')}</p>
+                <p className="text-2xs font-medium text-muted-foreground mb-1">{t('report.uzMate')}</p>
                 <ul className="space-y-1 max-h-28 overflow-y-auto pr-1">
                   {historie.map((h) => (
-                    <li key={h.id} className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                    <li key={h.id} className="flex items-start gap-1.5 text-2xs text-muted-foreground">
                       {h.kind === 'napad'
                         ? <Lightbulb className="w-3 h-3 shrink-0 mt-0.5" aria-hidden="true" />
                         : <Bug className="w-3 h-3 shrink-0 mt-0.5" aria-hidden="true" />}

@@ -79,7 +79,7 @@ export default function AgentSetupDialog({ open = true, onClose, fromMenu = fals
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
             </Button>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {t('afterCopy')}{' '}
             <a href={docsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{t('docs')}</a>
           </p>
