@@ -92,6 +92,10 @@ export function useTaskFilters({ user, searchParams, setSearchParams, maps, t })
 
   }, [searchParams]);
 
+  // the view "my work": the filter is on me and not on what I assigned to others
+  const myWorkView = ownerFilter !== 'delegated' && !!user?.email
+    && String(assigneeFilter).toLowerCase() === String(user.email).toLowerCase();
+
   const matchesFilters = (it) => {
     if (mapFilter === NONE && it.map_id) return false;
     if (mapFilter !== ALL && mapFilter !== NONE && it.map_id !== mapFilter) return false;
@@ -110,11 +114,13 @@ export function useTaskFilters({ user, searchParams, setSearchParams, maps, t })
     // Úkol nese plán jako `planned_on`, uzel z useTaskTrees jako `plannedOn`.
     if (deadlineFilter !== ALL) {
       if (it.status === 'done') return false;
-      // "Zadal jsem": the DEADLINE alone decides. The plan is the assignee's private decision and
-      // the server drops it for delegated items (helpers.js buildMyDay: `planned: ""`,
-      // delegatedOverdue = deadline < today) — with the plan applied, the counter "With others,
-      // overdue 2" opened a list of 1 as soon as the colleague planned the task (analysis 4, F3-02).
-      const plan = ownerFilter === 'delegated' ? '' : (it.planned_on ?? it.plannedOn);
+      // ⭐ Rule R1 (whole-app analysis 5, c6-2): the plan is the assignee's own decision and counts
+      // ONLY in the view "my work" — the filter "My tasks". In every view of other people's work
+      // (Anyone, a colleague, Unassigned, Assigned by me) the DEADLINE alone decides, as it does in
+      // Organisation and on the server for delegated items (helpers.js buildMyDay). With the plan
+      // applied there, "+ 6 more →" from Organisation (16 overdue) opened a list of 13 as soon as
+      // three people planned their late tasks; the same hid one of "With others, overdue 2" (F3-02).
+      const plan = myWorkView ? (it.planned_on ?? it.plannedOn) : '';
       if (!odpovidaTerminu(deadlineFilter, plan, it.deadline)) return false;
     }
     if (search.trim()) {

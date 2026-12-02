@@ -10,6 +10,7 @@ import { Bell, Check } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { pb } from '@/api/pb';
 import { fmtDate } from '@/lib/locale';
+import { useLiveReload } from '@/hooks/useLiveReload';
 
 const PER_PAGE = 30;
 
@@ -25,11 +26,8 @@ export default function LiteNotifications() {
       .catch(() => setFailed(true));
   }, []);
   useEffect(load, [load]);
-  // nativní obal: po návratu z pozadí refetch (event z lib/nativeApp.js)
-  useEffect(() => {
-    window.addEventListener('kb-native-resume', load);
-    return () => window.removeEventListener('kb-native-resume', load);
-  }, [load]);
+  // a new message, the return to the tab, the phone waking up → a fresh list
+  useLiveReload(load, 'notifications');
 
   const markAll = async () => {
     try {

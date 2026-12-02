@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { todayStr } from '@/lib/rhythm';
+import { isOverdue } from '@/lib/placement';
 
 // Štítek PROCESU na kartě projektu (Projekty, Archiv): „🔁 Proces" + jestli
 // běží včas. Počítá se z uzlů mapy, které karta už má (bez dotazu navíc):
@@ -8,9 +8,8 @@ import { todayStr } from '@/lib/rhythm';
 export default function ProcessCardBadge({ map, archived = false }) {
   const { t } = useTranslation('home');
   if (map?.kind !== 'process') return null;
-  const dnes = todayStr();
   const kroky = (map.nodes || []).filter((n) => n.type !== 'note' && n.type !== 'apexNode' && n.data?.nodeType !== 'apex');
-  const poTerminu = kroky.filter((n) => n.data?.deadline && n.data.deadline < dnes && n.data?.status !== 'done').length;
+  const poTerminu = kroky.filter((n) => isOverdue(n.data?.deadline, n.data?.status === 'done')).length;
   const sTerminem = kroky.some((n) => n.data?.deadline);
   return (
     <span className="inline-flex items-center gap-1" data-testid="card-process-badge">

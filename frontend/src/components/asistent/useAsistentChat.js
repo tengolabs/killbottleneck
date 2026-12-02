@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { chat as chatApi, chatPotvrdit, chatPredehrat, chatOprav, chatDetail, chatSeznam, chatSmazat, chatVratit } from '@/api/asistentApi';
 import { base44 } from '@/api/base44Client';
 import { pb } from '@/api/pb';
+import { sledujKolekci } from '@/api/udalosti';
 import { refreshAiModes } from '@/hooks/useAiEnabled';
 import { nahradPrepis } from '@/lib/prepisZpravy';
 import { nactiKlic, ulozKlic, smazKlic } from '@/lib/storageKeys';
@@ -153,12 +154,12 @@ export function useAsistentChat({ open, klient }) {
   const [prubeh, setPrubeh] = useState(null);
   useEffect(() => {
     if (!loading) { setPrubeh(null); return undefined; }
-    let zivyOdber = true; let unsub;
+    let zivyOdber = true;
     const prijmi = (e) => { if (zivyOdber && e && e.record) setPrubeh(e.record.stav || null); };
-    pb.collection('ai_chat_prubeh').subscribe('*', prijmi).then((u) => { if (zivyOdber) unsub = u; else u(); }).catch(() => {});
+    const unsub = sledujKolekci('ai_chat_prubeh', prijmi);
     // stav zapsaný ještě před navázáním odběru (rychlý první nástroj) → jednorázově dočíst
     pb.collection('ai_chat_prubeh').getList(1, 1).then((r) => { const z = r && r.items && r.items[0]; if (zivyOdber && z && z.stav) setPrubeh((p) => p || z.stav); }).catch(() => {});
-    return () => { zivyOdber = false; if (unsub) unsub(); };
+    return () => { zivyOdber = false; unsub(); };
   }, [loading]);
   const [error, setError] = useState(null);
   const [model, setModelState] = useState(() => nactiKlic(KEY_MODEL) || '');

@@ -140,7 +140,7 @@ function posliNavratMail(app, user, o) {
   const info = instanceInfo(app, "");
   const email = user.getString("email");
   const dnuText = String(o.dnu);
-  const today = H.fmtDateLocal(new Date());
+  const today = H.instanceDay();
   const day = H.buildMyDay(app, user.id, email, { untitled: H.dgOf(lang).untitled });
   const digest = H.collectUserTaskDigest(app, user.id, email, lang);
 

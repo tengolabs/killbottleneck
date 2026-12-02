@@ -31,6 +31,8 @@ import { useLocation } from 'react-router-dom';
 // (1,6 Mb/s bez cache a bez komprese: lite 4,2 s, plná appka 11,5 s, měřeno
 // 4. 10. 2026, viz product/tests/scale-limits.js).
 const Home = lazy(() => import('./pages/Home'));
+// public demo entry (KB_DEMO=1) — a lazy chunk: only the demo instance ever opens it (lite-bundle.js budget)
+const DemoEnter = lazy(() => import('./pages/DemoEnter'));
 const OAuthAuthorize = lazy(() => import('./pages/OAuthAuthorize'));
 const GoalMapEditor = lazy(() => import('./pages/GoalMapEditor'));
 const Tasks = lazy(() => import('./pages/Tasks'));
@@ -126,6 +128,9 @@ const AuthenticatedApp = () => {
       <AsistentHost>
       <Routes>
         <Route path="/login" element={<Login />} />
+        {/* public demo (KB_DEMO=1): the website links here; /vstup is the Czech address */}
+        <Route path="/enter" element={<DemoEnter />} />
+        <Route path="/vstup" element={<DemoEnter />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />

@@ -31,7 +31,7 @@ function rizikaMapy(app, auth, map) {
   for (const n of nodes) doneById[n.id] = ((n.data || {}).status || "todo") === "done";
   for (const e of edges) if (byId[e.source] && byId[e.target]) (children[e.source] = children[e.source] || []).push(e.target);
   const dnes = SPOL().dnes();
-  const dnes0 = new Date(dnes + "T00:00:00Z").getTime();
+  const dm = H.dayMath(dnes); // overdue = the deadline alone (the one placement of a task)
   let stag = { stagnant: {}, stuckDays: 14 };
   try { stag = H.mapStagnantNodes(app, map, {}); } catch (err) { /* stagnace je bonus */ }
   const items = [];
@@ -41,8 +41,8 @@ function rizikaMapy(app, auth, map) {
     if ((d.status || "todo") === "done") continue;
     const druhy = []; let dnyPo = 0; let dnyStoji = 0;
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(d.deadline || ""))) {
-      const dl = Math.round((new Date(d.deadline + "T00:00:00Z").getTime() - dnes0) / 86400000);
-      if (dl < 0) { druhy.push("po_terminu"); dnyPo = -dl; }
+      const misto = dm.place({ deadline: d.deadline });
+      if (misto.overdue) { druhy.push("po_terminu"); dnyPo = misto.daysOver; }
     }
     const otevrenych = otevreniPotomci(children, doneById, n.id);
     if (d.waitForChildren && otevrenych > 0) druhy.push("ceka");

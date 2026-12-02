@@ -1,15 +1,15 @@
 import { fmtDate } from '@/lib/locale';
+import { taskPlacement } from '@/lib/placement';
 
+// The colour of a deadline. A thin wrapper over lib/placement.js (the one placement of a task):
+// red = the deadline has passed — whatever the plan says ("a missed deadline stays red").
 export function getDeadlineStatus(deadline, status) {
   if (!deadline) return null;
   if (status === 'done') return 'normal';
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const dl = new Date(deadline + 'T00:00:00');
-  dl.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((dl - now) / 86400000);
-  if (diffDays < 0) return 'overdue';
-  if (diffDays <= 3) return 'upcoming';
+  const p = taskPlacement({ deadline });
+  if (p.horizon === null) return 'normal'; // not a day → nothing to colour
+  if (p.overdue) return 'overdue';
+  if (p.horizon <= 3) return 'upcoming';
   return 'normal';
 }
 

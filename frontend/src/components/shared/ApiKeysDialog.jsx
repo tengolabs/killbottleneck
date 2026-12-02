@@ -16,6 +16,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { KeyRound, Trash2, Copy, Loader2, Plus, RefreshCw } from 'lucide-react';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { todayKey } from '@/lib/day';
 
 // B2: správa per-user API klíčů. Token se ukáže JEN jednou po vytvoření/rotaci.
 // scope read = AI/integrace jen čte mapy; read_write = smí i zapisovat (MCP).
@@ -149,7 +150,7 @@ export default function ApiKeysDialog({ open, onClose }) {
             <div className="flex-1 space-y-1.5">
               <Label htmlFor="key-expiry">{t('apiKeys.expiresLabel')}</Label>
               <Input id="key-expiry" type="date" className="h-9" value={expiresAt}
-                min={new Date().toISOString().slice(0, 10)}
+                min={todayKey()}
                 onChange={(e) => setExpiresAt(e.target.value)} />
             </div>
           </div>

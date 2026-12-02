@@ -26,6 +26,7 @@ import { useMembersWithContacts } from '@/lib/externalContacts';
 import { chipTasksUrl } from '@/lib/myDayChips';
 import { listAllPages } from '@/lib/listAll';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useLiveReload } from '@/hooks/useLiveReload';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -138,6 +139,9 @@ export default function Home() {
   const orgMaps = podleFiltru(orgAll);
   // nadpisy sekcí se řídí filtrem: „Procesy“ → „Moje procesy“, „Procesy organizace“
   const sekce = (klic) => t(`sections.${filtr === 'process' ? klic.replace('Projects', 'Processes') : klic}`);
+
+  // a colleague, the assistant or another window changed a map → the cards and counts follow
+  useLiveReload(() => { refreshTasks(); loadMaps(); }, 'goalmaps', !!isAuthenticated);
 
   const handleArchive = async (mapId) => {
     // Potvrzení stejně jako u mazání — archivace projekt schová z titulky

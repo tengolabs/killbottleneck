@@ -5,7 +5,8 @@ import { templateToMap, templateForLang } from '@/lib/templateConvert';
 import { remapRuleIds } from '@/lib/ruleRemap';
 import { rulesApi } from '@/components/rules/rulesApi';
 import { recurrenceOf } from '@/lib/recurrenceRule';
-import { firstOccurrence, todayStr } from '@/lib/rhythm';
+import { firstOccurrence } from '@/lib/rhythm';
+import { todayKey } from '@/lib/day';
 
 // Jediné místo, kde vzniká projekt (= mapa s vrcholovým uzlem): createProjectRecord.
 // Volají ho všechny cesty — prázdný projekt, šablona z dialogu, AI náhled
@@ -92,7 +93,7 @@ export function seedRecurringNodes(nodes, tplRules, idMap, kind = '') {
     if (!st || st.custom || n.type === 'apexNode') return n;
     return { ...n, data: {
       ...n.data,
-      deadline: n.data.deadline || firstOccurrence(todayStr(), st),
+      deadline: n.data.deadline || firstOccurrence(todayKey(), st),
       owner: n.data.owner || (kind === 'process' ? me : ''),
     } };
   });

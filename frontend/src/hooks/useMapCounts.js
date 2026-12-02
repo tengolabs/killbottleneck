@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
-import { pb } from '@/api/pb';
+import { sledujKolekci } from '@/api/udalosti';
 
 // Odznaky na kartách uzlů: počty komentářů, příloh, statistika úkolů mapy a
 // uzly s právě běžící automatizací (realtime na agent_runs). Vlastní kolekce
@@ -84,11 +84,10 @@ export function useMapCounts({ activeMapId, isPublicView, user, editNodeId }) {
     // callback agenta mění běh mimo tenhle prohlížeč → bez realtime by indikátor
     // zůstal tepat i po doběhnutí. Debounce: cron odešle dávku běhů naráz a bez
     // něj by každá událost spustila vlastní dotaz na 200 řádků.
-    let unsubscribe;
     let timer;
     const debounced = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
-    pb.collection('agent_runs').subscribe('*', debounced).then((u) => { unsubscribe = u; }).catch(() => {});
-    return () => { clearTimeout(timer); if (unsubscribe) unsubscribe(); };
+    const unsubscribe = sledujKolekci('agent_runs', debounced);
+    return () => { clearTimeout(timer); unsubscribe(); };
   }, [activeMapId]);
 
   return {

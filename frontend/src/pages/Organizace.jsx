@@ -19,6 +19,7 @@ import SkinPattern from '@/components/shared/SkinPattern';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/lib/AuthContext';
+import { useLiveReload } from '@/hooks/useLiveReload';
 import { base44 } from '@/api/base44Client';
 import { fetchPortfolio, getMembers } from '@/api/kb';
 import { useLazyNs } from '@/i18n/lazyNs';
@@ -29,6 +30,8 @@ import { saveDashboardPdf } from '@/lib/dashboardPdf';
 import { exportPortfolioMarkdown, exportPortfolioCsv, changeValue, actorLabel, whenLabel, accessLabel, excludedLabel } from '@/lib/portfolioExport';
 import { PAGE_CONTAINER } from '@/lib/layout';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useTodayKey } from '@/hooks/useTodayKey';
+import { parseDay } from '@/lib/day';
 
 const MAX_ROWS = 10;
 
@@ -67,12 +70,19 @@ export default function Organizace() {
   };
   const canSee = user?.role === 'admin' || user?.role === 'manager';
 
+  const loadPortfolio = () => fetchPortfolio().then((d) => { setData(d); setFailed(false); }).catch(() => setFailed(true));
+  useLiveReload(loadPortfolio, 'goalmaps', canSee);
   useEffect(() => {
     if (!canSee) return;
-    fetchPortfolio().then((d) => { setData(d); setFailed(false); }).catch(() => setFailed(true));
     getMembers().then(setMembers).catch(() => {});
     base44.org.get().then(setOrg).catch(() => {});
   }, [canSee]);
+  // the numbers are re-read when the DAY changes under an open page (it used to stay on yesterday — x10-2)
+  const dayKey = useTodayKey();
+  useEffect(() => {
+    if (!canSee) return;
+    loadPortfolio();
+  }, [canSee, dayKey]);
 
   // jméno člověka: adresář členů → jméno externího kontaktu ze serveru → e-mail
   const nameOf = useCallback((email, row) => {
@@ -101,7 +111,7 @@ export default function Organizace() {
 
   const s = data?.sections;
   const c = data?.counts;
-  const todayLabel = fmtDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' });
+  const todayLabel = fmtDate(parseDay(dayKey), { weekday: 'long', day: 'numeric', month: 'long' });
   const who = (row) => (
     row.owner
       ? <Link to={`/tasks?assignee=${encodeURIComponent(row.owner)}`} className="inline-flex items-center gap-1.5 whitespace-nowrap hover:underline"><Avatar label={nameOf(row.owner, row)} /><span>{nameOf(row.owner, row)}</span></Link>

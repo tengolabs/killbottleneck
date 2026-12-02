@@ -3,6 +3,7 @@ import { fmtDate, parsePbDate } from '@/lib/locale';
 import { downloadText, csvEscape } from '@/lib/saveFile';
 import { statusConfig } from '@/lib/statusMeta';
 import { formatDeadline } from '@/lib/nodeMeta';
+import { dayKey } from '@/lib/day';
 
 // Report z přehledu Organizace: Markdown (pondělní report) a CSV.
 // ⚠️ Skládá se z TÉHOŽ JSON, který kreslí stránku (/api/kb/portfolio) —
@@ -18,7 +19,7 @@ const days = (n) => t('days', { count: n });
 // Společné popisky pro stránku i export — jedna definice, stejná slova.
 export const accessLabel = (p) => (p.access === 'team' ? t(p.team_access === 'edit' ? 'teamEdit' : 'teamRead') : t('shared'));
 // „dnes" podle MÍSTNÍHO dne (razítka jsou v UTC — změna v 00:30 SELČ je pořád dnes)
-const localDay = (d) => { const x = parsePbDate(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const localDay = (d) => dayKey(parsePbDate(d));
 export const whenLabel = (when, today) => (localDay(when) === today ? t('today') : fmtDate(when, { day: 'numeric', month: 'numeric' }));
 // Kdo změnu udělal: prázdný autor = automatizace / pravidlo / agent, ne „bez řešitele"
 export const actorLabel = (actor, nameOf) => (actor ? nameOf(actor) : t('system'));

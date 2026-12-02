@@ -3,7 +3,8 @@ import { RotateCw } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { rulesApi } from '@/components/rules/rulesApi';
 import { recurrenceOf, buildRecurrenceRule, RECURRENCE_FREQS } from '@/lib/recurrenceRule';
-import { nextDue, firstOccurrence, todayStr, weekday, addDays, rhythmLabel, formatDay } from '@/lib/rhythm';
+import { nextDue, firstOccurrence, weekday, addDays, rhythmLabel, formatDay } from '@/lib/rhythm';
+import { todayKey } from '@/lib/day';
 import { useTranslation } from 'react-i18next';
 import { notifyFailure } from '@/lib/notifyFailure';
 
@@ -81,7 +82,7 @@ export function RhythmPicker({ rytmus, onChange, disabled, deadline, idPrefix = 
 // nový rytmus pro zvolenou frekvenci — týden začíná dnem termínu (nebo dneška)
 export function rytmusPro(freq, deadline) {
   if (!freq) return null;
-  const kotva = deadline || todayStr();
+  const kotva = deadline || todayKey();
   if (freq === 'weekly') return { freq, every: 1, days: [weekday(kotva)] };
   if (freq === 'monthly') return { freq, every: 1, day: Number(kotva.slice(8, 10)) };
   return { freq, every: 1 };
@@ -90,14 +91,14 @@ export function rytmusPro(freq, deadline) {
 // termín pro zvolený den v měsíci: nejbližší takový den od dneška (v kratším
 // měsíci poslední den — stejně jako serverový rytmus)
 export function terminProDen(md) {
-  let s = todayStr();
+  let s = todayKey();
   for (let i = 0; i < 62; i++) {
     const d = new Date(`${s}T00:00:00Z`);
     const posledni = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
     if (d.getUTCDate() === Math.min(md, posledni)) return s;
     s = addDays(s, 1);
   }
-  return todayStr();
+  return todayKey();
 }
 
 export default function RecurrenceSwitch({ mapId, nodeId, nodeTitle, rules, onRulesChanged, processMap = false, deadline = '', childCount = 0, onDeadline }) {
@@ -132,14 +133,14 @@ export default function RecurrenceSwitch({ mapId, nodeId, nodeTitle, rules, onRu
     if (typeof zmena === 'string') {
       // přepnutí frekvence: krok bez termínu dostane první výskyt rytmu
       const r = rytmusPro(zmena, deadline);
-      return uloz(r, deadline || firstOccurrence(todayStr(), r));
+      return uloz(r, deadline || firstOccurrence(todayKey(), r));
     }
     if (zmena.freq === 'weekly' && !(zmena.days || []).length) return undefined; // poslední den nejde odebrat
     if (zmena.md) {
       const { md, ...r } = zmena;
       return uloz({ ...r, day: md }, terminProDen(md));
     }
-    return uloz(zmena, deadline || firstOccurrence(todayStr(), zmena));
+    return uloz(zmena, deadline || firstOccurrence(todayKey(), zmena));
   };
 
   if (stav?.custom) {

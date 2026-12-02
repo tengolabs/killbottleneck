@@ -35,6 +35,7 @@ import i18next from 'i18next';
 import { useLazyNs, ensureNs } from '@/i18n/lazyNs';
 import { useToast } from '@/components/ui/use-toast';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { dayKey as klicDne, todayKey } from '@/lib/day';
 
 // Jednotné zakládání projektu (Home i Úkoly): Prázdný / Ze šablony, volitelně odkaz „navrhnout s AI“.
 // Odkaz od 1. 10. 2026 spouští asistenta (balíček Nový projekt s AI, převedený Poradce) a předává
@@ -75,8 +76,7 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
     setSelectedTpl(null);
     setClientId('');
     base44.entities.Client.list('name').then(setClients).catch(() => {});
-    const now = new Date();
-    setStartDate(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+    setStartDate(todayKey());
   }, [open]);
 
   useEffect(() => {
@@ -283,7 +283,7 @@ export default function CreateProjectDialog({ open, onClose, onCreated }) {
               if (n.deadline_offset_days !== null && n.deadline_offset_days !== undefined && n.deadline_offset_days !== '') {
                 const d = new Date(start);
                 d.setDate(d.getDate() + Number(n.deadline_offset_days));
-                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const iso = klicDne(d);
                 if (!b.nearest || iso < b.nearest) b.nearest = iso;
               }
             }

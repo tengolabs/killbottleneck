@@ -399,6 +399,39 @@ H.beh(async () => {
   } else await napis('relax');
   expect(await cekej('[data-testid="relax-vrstva"][data-rozlozeni="nad"]'), 'na telefonu na výšku: scéna NAD chatem (dělené rozložení)');
   expect(!!(await page.$('[data-testid="relax-bez-odpoctu"]')), 'holé relax na telefonu = bez odpočtu');
+  // the scene picker stays a column on the right, but under the scene's own header buttons (it used to cover the scene's Close)
+  await cekej('[data-testid="relax-vrstva"][data-nacteno="1"]', 20000);
+  await sleep(600);
+  const kryti = await page.evaluate(() => {
+    const col = document.querySelector('[data-testid="relax-sceny"]').getBoundingClientRect();
+    const lay = document.querySelector('[data-testid="relax-vrstva"]').getBoundingClientRect();
+    const fr = document.querySelector('[data-testid="relax-iframe"]'); const fb = fr.getBoundingClientRect();
+    let seen = 0; const hits = [];
+    for (const b of fr.contentDocument.querySelectorAll('.header button')) {
+      const r = b.getBoundingClientRect(); if (!r.width || b.hidden) continue; seen++;
+      const ix = Math.min(r.right + fb.x, col.right) - Math.max(r.x + fb.x, col.x), iy = Math.min(r.bottom + fb.y, col.bottom) - Math.max(r.y + fb.y, col.y);
+      if (ix > 0 && iy > 0) hits.push(b.id);
+    }
+    return { seen, hits, right: Math.round(lay.right - col.right), inside: col.bottom <= lay.bottom, col: col.height > col.width };
+  });
+  expect(kryti.seen >= 3 && kryti.hits.length === 0 && kryti.col && kryti.right <= 12 && kryti.inside, `telefon: sloupec scén vpravo nekryje tlačítka scény (zvuk, světlo, zavřít) a nevyčnívá ze scény — tlačítek ${kryti.seen}, kryje [${kryti.hits.join(', ')}]`);
+  // shortest phones (320 × 568): one button with the NEXT scene instead of three squeezed ones; nothing in the bar is cut off
+  await page.setViewport({ width: 320, height: 568 });
+  await sleep(900);
+  const maly = await page.evaluate(() => {
+    const bs = [...document.querySelectorAll('[data-testid="relax-sceny"] button')]; const b = bs[0].getBoundingClientRect();
+    const bar = document.querySelector('[data-testid="relax-lista"]'); const x = document.querySelector('[data-testid="relax-konec"]').getBoundingClientRect();
+    const fr = document.querySelector('[data-testid="relax-iframe"]'); const c = fr.contentDocument.getElementById('close-embed').getBoundingClientRect();
+    const order = ['akvarium', 'ul', 'mraveniste']; const now = document.querySelector('[data-testid="relax-vrstva"]').getAttribute('data-scena');
+    return { n: bs.length, h: Math.round(b.height), next: bs[0].getAttribute('data-testid'), now, want: order[(order.indexOf(now) + 1) % 3], after: order[(order.indexOf(now) + 2) % 3], bar: bar.scrollWidth <= bar.clientWidth + 1, x: x.right <= 320, c: c.right <= fr.getBoundingClientRect().width + 0.5 };
+  });
+  expect(maly.n === 1 && maly.h >= 44 && maly.next === `relax-scena-${maly.want}` && maly.bar && maly.x && maly.c, `telefon 320 × 568: jedno plné tlačítko „další scéna“ (${maly.n} × ${maly.h} px, ${maly.now} → ${maly.next}), křížek lišty i scény celý (lišta ${maly.bar}, ✕ ${maly.x}, scéna ${maly.c})`);
+  await page.click(`[data-testid="relax-scena-${maly.want}"]`);
+  expect(await cekej(`[data-testid="relax-vrstva"][data-scena="${maly.want}"]`) && await cekej(`[data-testid="relax-scena-${maly.after}"][data-next="1"]`), `klepnutí přepne na další scénu (${maly.want}) a tlačítko nabídne tu po ní (${maly.after})`);
+  await page.click(`[data-testid="relax-scena-${maly.after}"]`); await cekej(`[data-testid="relax-scena-${maly.now}"][data-next="1"]`); await page.click(`[data-testid="relax-scena-${maly.now}"]`);
+  expect(await cekej(`[data-testid="relax-vrstva"][data-scena="${maly.now}"]`), 'dokola zpět na původní scénu');
+  await page.setViewport({ width: 390, height: 844 });
+  await sleep(600);
   await page.click('[data-testid="relax-konec"]');
   await sleep(300);
   await page.click('[data-testid="chat-novy"]'); // prázdný chat = čipy

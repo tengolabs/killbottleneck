@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Download, Loader2, Maximize2, Minimize2, Pin, PinOff, RefreshCw, Trash2, X } from 'lucide-react';
 import { useAsistent, DOK_MAX_W, sirkaDokumentu } from '@/lib/AsistentContext';
 import { useSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useLayer } from '@/hooks/useLayer';
 import { obrazekPonechat, obrazekSmazat, obrazekVytvorit } from '@/api/asistentApi';
 import { pb } from '@/api/pb';
 import { saveBlob, safeFilename } from '@/lib/saveFile';
@@ -60,7 +60,7 @@ export default function ObrazekVrstva() {
   const vedle = vedleMozne && !cela;
 
   const zavri = A.zavriObrazek;
-  useBackLayer(!!o, zavri, false, 3); // browser back closes the viewer
+  useLayer(!!o, zavri, { level: 3 }); // Esc and the browser's back close the viewer
   const posun = useCallback((d) => {
     if (polozky.length < 2) return;
     A.setProhlizec((x) => (x ? { ...x, index: (index + d + polozky.length) % polozky.length } : x));
@@ -69,13 +69,12 @@ export default function ObrazekVrstva() {
     const f = (e) => {
       const tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zavri(); }
-      else if (e.key === 'ArrowLeft') posun(-1);
+      if (e.key === 'ArrowLeft') posun(-1);
       else if (e.key === 'ArrowRight') posun(1);
     };
     window.addEventListener('keydown', f, true);
     return () => window.removeEventListener('keydown', f, true);
-  }, [zavri, posun]);
+  }, [posun]);
 
   const zmenPolozku = useCallback((nova) => {
     A.setProhlizec((x) => (x ? { ...x, polozky: x.polozky.map((y) => (y.id === nova.id ? { ...y, ...nova } : y)) } : x));

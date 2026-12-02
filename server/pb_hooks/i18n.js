@@ -105,6 +105,12 @@ const PLURALS = {
   // the participle follows the number of deleted tasks, never the gender of the person
   deletedWord: { cs: ["smazán", "smazány", "smazány"], en: ["deleted", "deleted"] },
   minute: { cs: ["minuty", "minut", "minut"], en: ["minute", "minutes"] },
+  // the tail of "Máte N úkolů po termínu…": how many of them the person has planned
+  // (accusative after "máte": 1 naplánovaný / 2–4 naplánované / 5+ naplánovaných)
+  overduePlanned: {
+    cs: [", {n} z nich máte naplánovaný", ", {n} z nich máte naplánované", ", {n} z nich máte naplánovaných"],
+    en: [", {n} of them planned", ", {n} of them planned"],
+  },
 };
 
 const STRINGS = {
@@ -642,9 +648,16 @@ const STRINGS = {
     en: "…and {n} more {itemWord}.",
   },
   // ── termínové souhrny (denní cron; jeden souhrn na kbelík a den) ──
+  // {planned} = "" or the tail from PLURALS.overduePlanned / "notify.deadlineOverduePlannedOnly":
+  // the tasks past due that the person has planned (My day shows them under the day of the plan)
   "notify.deadlineOverdue": {
-    cs: "Máte {count} {itemWord} po termínu, nejstarší {deadline}",
-    en: "You have {count} {itemWord} past due, the oldest {deadline}",
+    cs: "Máte {count} {itemWord} po termínu{planned}, nejstarší {deadline}",
+    en: "You have {count} {itemWord} past due{planned}, the oldest {deadline}",
+  },
+  // the only task past due is the planned one — "1 z nich" would read oddly
+  "notify.deadlineOverduePlannedOnly": {
+    cs: " a máte ho naplánovaný",
+    en: " and it is planned",
   },
   "notify.deadlineToday": {
     cs: "Máte {count} {itemWord} s termínem dnes",
@@ -1782,6 +1795,10 @@ const STRINGS = {
   "err.agentTimedOut": {
     cs: "Běh nedoběhl do {minutes} {minuteWord} — označen jako selhaný.",
     en: "The run did not finish within {minutes} {minuteWord} — marked as failed.",
+  },
+  "err.demoLocked": {
+    cs: "V ukázce tohle nejde — ukázku sdílí všichni návštěvníci. Vyzkoušejte si vlastní verzi zdarma na killbottleneck.cz.",
+    en: "Not available in the demo — all visitors share it. Try your own copy for free at killbottleneck.com.",
   },
   "err.agentPrivateHost": {
     cs: "Adresa webhooku míří do privátní sítě — ze serveru se tam volat nesmí. Použijte veřejnou adresu, nebo povolte FLOWMAP_ALLOW_PRIVATE_WEBHOOKS=1.",

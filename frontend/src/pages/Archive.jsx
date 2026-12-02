@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
+import { useLiveReload } from '@/hooks/useLiveReload';
 import { Button } from '@/components/ui/button';
 import { Archive as ArchiveIcon, ArchiveRestore, Loader2, Target, Hash, FolderOpen, Search } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
@@ -39,9 +40,11 @@ export default function Archive() {
     // the whole archive, page by page (a fixed limit of 200 hid older projects from the search too)
     listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived = true' })
       .then(setMaps)
-      .catch(() => setMaps([]));
+      // a failed reload in the background keeps the list that is on the screen
+      .catch(() => setMaps((prev) => prev || []));
   };
   useEffect(load, []);
+  useLiveReload(load);
 
   const { series, other } = useMemo(() => {
     // skupina = šablona + rok (nový rok začíná novou řadu — Richard 2026-07-20)

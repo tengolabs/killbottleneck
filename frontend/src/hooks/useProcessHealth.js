@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pb } from '@/api/pb';
-import { todayStr } from '@/lib/rhythm';
 
 // Rytmus kroků a ZDRAVÍ BĚHU mapy (styl Proces, 21. 10. 2026) ze serveru
 // (GET /api/kb/process-health). Na rozdíl od pravidel (jen editor) ho vidí
@@ -21,7 +20,7 @@ export function useProcessHealth({ mapId, enabled, nodes, rules }) {
     posledni.current = podpis;
     let zivy = true;
     const tm = setTimeout(() => {
-      pb.send(`/api/kb/process-health?map=${encodeURIComponent(mapId)}&today=${todayStr()}`, { method: 'GET' })
+      pb.send(`/api/kb/process-health?map=${encodeURIComponent(mapId)}`, { method: 'GET' })
         .then((h) => { if (zivy) setHealth(h); })
         .catch(() => { /* zdraví je bonus — mapa funguje i bez něj */ });
     }, prvni ? 0 : 2500);

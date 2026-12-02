@@ -2,9 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { CalendarDays, Plane, DoorOpen, Building2, CalendarClock, ExternalLink } from 'lucide-react';
-import { listUdalosti, listKdoJePryc, sledujKolekci } from '@/api/udalosti';
+import { listUdalosti, listKdoJePryc } from '@/api/udalosti';
+import { useLiveReload } from '@/hooks/useLiveReload';
 import { saveMode, MODE_FULL } from '@/lib/liteMode';
-import { klicDne, posunDny } from '@/lib/kalendar';
+import { shiftDay as posunDny, parseDay } from '@/lib/day';
+import { useTodayKey } from '@/hooks/useTodayKey';
 import { fmtDate } from '@/lib/locale';
 
 // Zjednodušený KALENDÁŘ (lite, týmový kalendář 14. 10. 2026): agenda na 7 dní — vlastní
@@ -20,7 +22,7 @@ export default function LiteKalendar() {
   const [udalosti, setUdalosti] = useState([]);
   const [pryc, setPryc] = useState([]);
   const [failed, setFailed] = useState(false);
-  const dnes = klicDne(new Date());
+  const dnes = useTodayKey(); // moves on at midnight while the page stays open
   const konec = posunDny(dnes, DNU - 1);
 
   const nacti = useCallback(async () => {
@@ -31,18 +33,14 @@ export default function LiteKalendar() {
       setFailed(false);
     } catch { setFailed(true); }
   }, [dnes, konec]);
-  useEffect(() => {
-    nacti();
-    const od = sledujKolekci('events', nacti);
-    window.addEventListener('kb-native-resume', nacti);
-    return () => { od(); window.removeEventListener('kb-native-resume', nacti); };
-  }, [nacti]);
+  useEffect(() => { nacti(); }, [nacti]);
+  useLiveReload(nacti, 'events');
 
   const dny = [];
   for (let i = 0, d = dnes; i < DNU; i++, d = posunDny(d, 1)) dny.push(d);
   const vDen = (ev, d) => ev.day <= d && (ev.end_day || ev.day) >= d;
   const otevri = (ev) => { saveMode(MODE_FULL); navigate(`/kalendar?udalost=${encodeURIComponent(ev.id)}`); };
-  const nadpisDne = (d, i) => (i === 0 ? t('calendar.today') : i === 1 ? t('calendar.tomorrow') : fmtDate(d));
+  const nadpisDne = (d, i) => (i === 0 ? t('calendar.today') : i === 1 ? t('calendar.tomorrow') : fmtDate(parseDay(d))); // a bare day is LOCAL midnight — fmtDate(d) alone read it as UTC, a day early west of Greenwich (x10-2)
 
   return (
     <div className="max-w-xl mx-auto pb-4" data-testid="lite-kalendar">

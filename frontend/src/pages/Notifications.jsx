@@ -8,7 +8,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { base44 } from '@/api/base44Client';
-import { pb } from '@/api/pb';
+import { sledujKolekci } from '@/api/udalosti';
 import { loadKbConfig } from '@/hooks/useKbConfig';
 import { useAuth } from '@/lib/AuthContext';
 import AppHeader from '@/components/shared/AppHeader';
@@ -70,16 +70,15 @@ export default function Notifications() {
 
   useEffect(() => {
     if (!user) return undefined;
-    let unsubscribe;
     // read-all je jeden UPDATE, ale realtime z něj pošle událost za každý řádek
     const debounced = () => {
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(load, 200);
     };
-    pb.collection('notifications').subscribe('*', debounced).then((u) => { unsubscribe = u; }).catch(() => {});
+    const unsubscribe = sledujKolekci('notifications', debounced);
     return () => {
       clearTimeout(timerRef.current);
-      if (unsubscribe) unsubscribe();
+      unsubscribe();
     };
   }, [user, load]);
 

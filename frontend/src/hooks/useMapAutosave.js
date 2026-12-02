@@ -8,6 +8,7 @@ import { trojcestnyMerge, mergeKeepMine, stableJson } from '@/lib/mergeMap';
 import { createProjectRecord } from '@/lib/createProject';
 import { isDesktopShell } from '@/lib/shell';
 import { failureKind, serverReason } from '@/lib/serverReason';
+import { sledujKolekci } from '@/api/udalosti';
 
 // Ukládání mapy (F1-07, krok 13, doména AUTOSAVE): stav konfliktu a pruhu
 // cizí změny, ZÁKLADNA tříčestného merge (serverNodes/Edges/Title/Color,
@@ -48,6 +49,10 @@ const sendOptions = (opts, payload) => {
 
 // Pause before the next automatic attempt: 3 s, 6 s, 12 s, 24 s, then every 30 s.
 const retryDelay = (n) => Math.min(30000, 3000 * 2 ** Math.min(n, 4));
+
+// How long after the background check raised the strip the assistant's trusted event may still merge over it
+// (the answer of a multi-step turn takes up to a couple of minutes).
+const STRIP_RETRY_MS = 120000;
 
 export function useMapAutosave({
   mapId, activeMapId, setActiveMapId, isDraft, canEdit, isPublicView, isTemplatePreview,
@@ -91,6 +96,8 @@ export function useMapAutosave({
     saveTimer.current = setTimeout(() => setRetryTick((n) => n + 1), Math.max(0, retryDelay(retryCount.current++) - 1200));
   };
   const unmounted = useRef(false);
+  // when the background check raised the strip "somebody else changed the map" (see the watch below)
+  const stripRaisedAt = useRef(0);
   useEffect(() => { unmounted.current = false; return () => { unmounted.current = true; }; }, []);
   const failSave = (e, extra) => {
     const err = { ...saveFailure(e), ...(extra || {}) };
@@ -851,17 +858,30 @@ export function useMapAutosave({
   useEffect(() => {
     if (!activeMapId || isDraft || isPublicView || isTemplatePreview || !canEdit) return undefined;
     let busy = false;
+    // A confirmed action of the assistant writes the map on the server at once, but its trusted event
+    // (`kb-map-changed`) comes only with the assistant's answer — seconds later with a real model. The live
+    // channel is faster, so its untrusted check used to raise the strip "somebody else changed the map"
+    // over the person's OWN action and the trusted merge never ran (the strip stopped every later check).
+    // Now the trusted event may retry the merge over a strip raised a moment ago; an older strip stays.
+    let trustedWhileBusy = false;
     const tick = async (ev) => {
-      if (busy || document.visibilityState !== 'visible') return;
-      if (saveInFlight.current || conflict || remoteChanged) return;
-      busy = true;
       // změna z AI chatu = vlastní potvrzená akce → slít i bez dokladu pravidel
       const duvera = !!(ev && ev.type === 'kb-map-changed');
+      if (busy) { if (duvera) trustedWhileBusy = true; return; }
+      if (document.visibilityState !== 'visible') return;
+      if (saveInFlight.current || conflict) return;
+      const freshStrip = remoteChanged && Date.now() - stripRaisedAt.current < STRIP_RETRY_MS;
+      if (remoteChanged && !(duvera && freshStrip)) return;
+      busy = true;
+      trustedWhileBusy = false;
       try {
         const fresh = await base44.entities.GoalMap.get(activeMapId, { fields: 'updated' });
         if (fresh.updated_date && baseUpdated.current
             && fresh.updated_date !== baseUpdated.current && !saveInFlight.current) {
-          if (!(await slitCiziZmenu(null, { duvera }))) setRemoteChanged(true);
+          let merged = await slitCiziZmenu(null, { duvera });
+          if (!merged && !duvera && trustedWhileBusy) merged = await slitCiziZmenu(null, { duvera: true });
+          if (merged) { if (remoteChanged) setRemoteChanged(false); }
+          else if (!remoteChanged) { stripRaisedAt.current = Date.now(); setRemoteChanged(true); }
         }
       } catch { /* výpadek sítě/práv ohlásí až skutečné uložení; pruh-spam je horší */ }
       busy = false;
@@ -871,7 +891,19 @@ export function useMapAutosave({
     // AI chat na boku změnil mapu (potvrzená akce) → slít hned, ne až za 45 s
     // (Richard 13. 9. 2026: „v mapě se to nezměnilo, musel jsem aktualizovat")
     window.addEventListener('kb-map-changed', tick);
-    return () => { clearInterval(iv); window.removeEventListener('kb-native-resume', tick); window.removeEventListener('kb-map-changed', tick); };
+    // Somebody else saved THIS map (live channel) → the same check as the 45 s watch, only within
+    // a second instead of half a minute (finding c5-4). Without `duvera`: a foreign change is merged
+    // or announced by the strip exactly as before. The echo of the person's own save ends at the
+    // comparison of `updated` (or at `saveInFlight`); the 45 s watch stays as the fallback.
+    let remoteTimer = null;
+    // The event carries the record's `updated`: the echo of the person's OWN save equals what the editor
+    // already holds, so it costs no request (ui-autosave-odchod counts them).
+    const stopWatch = sledujKolekci('goalmaps', (e) => {
+      const seen = e && e.record && e.record.updated;
+      clearTimeout(remoteTimer);
+      remoteTimer = setTimeout(() => { if (!seen || seen !== baseUpdated.current) tick(); }, 800);
+    }, activeMapId, { fields: 'id,updated' });
+    return () => { clearInterval(iv); clearTimeout(remoteTimer); stopWatch(); window.removeEventListener('kb-native-resume', tick); window.removeEventListener('kb-map-changed', tick); };
   }, [activeMapId, isDraft, isPublicView, isTemplatePreview, canEdit, conflict, remoteChanged, slitCiziZmenu]);
 
   return {

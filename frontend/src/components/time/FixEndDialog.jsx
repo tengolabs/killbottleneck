@@ -13,11 +13,12 @@ import { useDialogForm } from '@/hooks/useDialogForm';
 import { intlLocale } from '@/lib/locale';
 import { noteWithoutMark } from '@/lib/timeFix';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { dayKey } from '@/lib/day';
 
 const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
 const p2 = (n) => String(n).padStart(2, '0');
 // value of <input type="datetime-local"> in the local time zone
-const toLocalInput = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const toLocalInput = (d) => `${dayKey(d)}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
 
 // Corrects the end of an entry closed by the 12 h auto-stop (decision 16 Nov 2026). The end can only move
 // earlier and must stay after the start — the same rule the server enforces. A 12 h entry may cross midnight,

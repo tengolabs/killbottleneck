@@ -7,6 +7,45 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.9.0 — 2026-12-01
+
+**One "today", one "overdue" and screens that follow your colleagues by themselves; every window closes the same way**
+
+**Upgrade notes:** no schema migration. Four behaviours change. (1) "Today" is the day on your device: the web
+client sends its local day with every request (header `X-KB-Day`) and My day, Organisation, process health and the
+assistant answer in that day. The header is accepted only within one day of the instance's day; API keys and MCP
+do not send it and keep the instance's day — set `TZ` to your time zone (the default is UTC), otherwise the
+deadline notice and the tile on Home disagree for a few hours a day. The older `?today=` parameter still works
+and wins over the header (app shells built before this version send it). Crons, e-mails and recurring tasks follow the instance's day as
+before; four daily limits that used to turn over at midnight UTC now turn over with the instance's day.
+(2) "Overdue" means the deadline has passed, everywhere. My day still files a task under the day you planned it
+for, and the Overdue tile adds "+ N planned" when some overdue tasks sit under their planned day; the deadline
+notice says how many of your overdue tasks you have planned. In Tasks the plan counts only under "My tasks" —
+views of other people's work go by the deadline alone, so the link from Organisation opens as many tasks as
+Organisation counts. (3) Home, My day, Tasks, Organisation, My map, Archive and the phone view reload by
+themselves when a map you can see changes; nothing to switch on. Every open screen keeps one live connection
+and reads its data again after such a change, at most once in fifteen seconds — behind a reverse proxy make sure
+server-sent events are not buffered. `GET /api/kb/my-day` has a new field `counts.overduePlanned`. (4) The browser's back with a menu, a select or
+a popover open closes it and stays on the page (it used to leave the page too); Esc in the map title cancels the
+rename instead of saving it.
+
+- **One today.** A page left open over midnight moves to the new day by itself — Home, Tasks, the timeline, the
+  calendar, Organisation and the phone view. The phone calendar no longer shows a day early west of Greenwich.
+- **One overdue.** My day, the deadline notice, Organisation, the calendar, the map's bottlenecks, the project
+  overview, the task export and the assistant ask one place whether a task is overdue, so their numbers agree.
+  (The tile on Home also counts an idea from the stash whose deadline has passed; the notice counts tasks only.)
+  The notice reads, for example: "You have 5 tasks past due, 2 of them planned, the oldest …".
+- **Screens follow the others.** A colleague's change, a confirmed action of the assistant or your return to the
+  tab reloads the screen within seconds; the first change shows at once, while changes keep coming the screen follows every fifteen seconds, and a hidden tab waits
+  until you come back. The signal is a change of a map (project); a standalone task or an event of somebody else
+  shows on your next visit. In the editor, for those who may edit the map, a colleague's save is checked within a
+  second instead of within 45 seconds.
+- **Every window closes the same way.** The cross, Esc, a press beside and back close the top layer only — in
+  dialogs, menus, the day window, Brain training, relax, the assistant covering a phone screen and the phone
+  quick-add sheet. Dragging out of a field no longer closes the sheet; relax locked with a PIN stays locked.
+- **Relax on the phone.** The scene picker no longer covers the scene's Close button; on the narrowest phones
+  nothing is cut off and short screens get one "next scene" button instead of three squeezed ones.
+
 ## v1.8.0 — 2026-11-30
 
 **The app tells you: why something failed, why a button is grey, and when somebody changed your work**

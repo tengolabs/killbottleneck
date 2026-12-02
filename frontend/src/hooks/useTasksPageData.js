@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
 import { isExternalOwner, useMembersWithContacts } from '@/lib/externalContacts';
 import { listAllPages } from '@/lib/listAll';
+import { useLiveReload } from '@/hooks/useLiveReload';
 
 // Načítání dat stránky Úkoly: mapy (dvoufázově), organizace, členové,
 // počty komentářů a e-maily pro našeptávače. Vytaženo z pages/Tasks.jsx
@@ -52,6 +53,7 @@ export function useTasksPageData({ user, items, dialogOpen }) {
     base44.org.get().then(setOrg).catch(() => {});
     // the ID, not the identity of the `user` object (patchUser makes a new one — F3-04)
   }, [userId, loadMaps]);
+  useLiveReload(loadMaps, 'goalmaps', !!userId);
 
   // počty komentářů úkolů pro badge v tabulce/kanbanu; přenačítá se po zavření dialogu
   const [commentCounts, setCommentCounts] = useState({});

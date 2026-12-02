@@ -20,14 +20,14 @@
 // Seznam projektů se stahuje AŽ TADY a jen `id,title` — lite režim si nesmí
 // natáhnout celé mapy s JSON bloby uzlů.
 import { serverReason } from '@/lib/serverReason';
-import { useState, useEffect } from 'react';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useState, useEffect, useRef } from 'react';
+import { useLayer } from '@/hooks/useLayer';
 import { useTranslation } from 'react-i18next';
 import { X, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { useAuth } from '@/lib/AuthContext';
-import { todayKey } from '@/lib/taskActions';
+import { todayKey } from '@/lib/day';
 import { addNodeToMap } from '@/lib/mapNodes';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 
@@ -97,18 +97,19 @@ export default function LiteQuickAdd({ onClose, onAdded }) {
     }
   };
 
-  useBackLayer(true, onClose, false, 5); // the phone's back closes the form (like ✕), not the page
+  // the phone's back, Esc (from the fields too) and a press on the veil close the form like ✕
+  const veil = useRef(null);
+  useLayer(true, onClose, { level: 5, veil, typing: veil });
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose} data-testid="lite-rychle-pridani">
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/40" ref={veil} data-testid="lite-rychle-pridani">
       <form
         onSubmit={save}
-        onClick={(e) => e.stopPropagation()}
         className="w-full sm:max-w-md bg-card rounded-t-2xl sm:rounded-2xl p-4 space-y-3"
       >
         <div className="flex items-center gap-2">
           <h2 className="font-heading text-lg font-bold flex-1">{t('add.title')}</h2>
-          <button type="button" onClick={onClose} aria-label={t('add.title')} className="p-1 text-muted-foreground">
+          <button type="button" onClick={onClose} aria-label={t('common:actions.close')} className="p-1 text-muted-foreground">
             <X className="w-5 h-5" />
           </button>
         </div>

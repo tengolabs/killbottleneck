@@ -2,8 +2,10 @@ import * as React from "react"
 import * as PopoverPrimitive from "@radix-ui/react-popover"
 
 import { cn } from "@/lib/utils"
+import { useMenuLayer } from "@/hooks/useMenuLayer"
 
-const Popover = PopoverPrimitive.Root
+// the browser's back closes an open popover instead of leaving the page under it (analysis 5, x4-2)
+const Popover = (props) => <PopoverPrimitive.Root {...props} {...useMenuLayer(props)} />
 
 const PopoverTrigger = PopoverPrimitive.Trigger
 

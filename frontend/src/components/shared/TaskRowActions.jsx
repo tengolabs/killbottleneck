@@ -18,6 +18,7 @@ import { toast } from '@/components/ui/use-toast';
 import { DENIED_CLASS as DENIED, deniedTitle } from '@/lib/permissions';
 import { focusStateOf, setFocus, clearFocusOf, restoreFocus } from '@/lib/focus';
 import { useAuth } from '@/lib/AuthContext';
+import { useLayer } from '@/hooks/useLayer';
 
 const BTN = 'inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground ' +
   'hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:pointer-events-none transition-colors';
@@ -48,16 +49,8 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
   const [focusOpen, setFocusOpen] = useState(false);
   const wrapRef = useRef(null);
 
-  // klik mimo / Esc zavře rozbalovátka (bez knihovny)
-  useEffect(() => {
-    if (!open && !focusOpen) return;
-    const closeAll = () => { setOpen(false); setFocusOpen(false); };
-    const close = (e) => { if (!wrapRef.current?.contains(e.target)) closeAll(); };
-    const esc = (e) => { if (e.key === 'Escape') closeAll(); };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
-  }, [open, focusOpen]);
+  // a press beside, Esc and the browser's back close the little menus (no library — the phone version uses this too)
+  useLayer(open || focusOpen, () => { setOpen(false); setFocusOpen(false); }, { box: wrapRef, level: 9 });
 
   // the settle time counts from the moment the ticked row really leaves the list (the reload may be slow)
   const doneSent = useRef(false);

@@ -2276,8 +2276,10 @@ kbRoute("POST", "/navrat/odhlasit", odhlasitNavratHandler);
 // ?today=YYYY-MM-DD posílá KLIENT ze svého zařízení. Kontejner běží v UTC a po
 // půlnoci SELČ by se serverový „dnešek" rozešel s tím, co má člověk na
 // hodinkách. Neplatná hodnota tiše spadne na datum serveru.
+// Since v1.9.0 the web client sends its day in the X-KB-Day header instead (one place for every
+// request, helpers.js dayFromRequest); `?today=` stays for older app shells and wins when present.
 kbRoute("GET", "/my-day", (e) => {
-  const { buildMyDay, minuteLimitHit } = require(`${__hooks}/helpers.js`);
+  const { buildMyDay, minuteLimitHit, dayFromRequest } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   // Brzda: přehled je nejdražší čtecí operace v aplikaci (projde všechny mé
@@ -2289,7 +2291,7 @@ kbRoute("GET", "/my-day", (e) => {
   if (minuteLimitHit($app.store(), "mdrl:" + e.auth.id, 60)) return e.json(429, { error: t(L, "err.tooManyRequests") });
 
   const day = buildMyDay($app, e.auth.id, e.auth.email(), {
-    today: e.request.url.query().get("today") || "",
+    today: e.request.url.query().get("today") || dayFromRequest(e),
     // začátek uživatelova dne v UTC — viz buildMyDay, bez něj „Hotovo dnes"
     // po půlnoci mlčí, protože razítka jsou v UTC a datum je místní
     since: e.request.url.query().get("since") || "",
@@ -2322,7 +2324,7 @@ kbRoute("GET", "/my-day", (e) => {
 // veřejném náhledu: vrací jen rytmus kroků a historii průchodů, ne pravidla.
 // Funguje i u projektu (opakované kroky existují i tam), zdraví ale kreslí jen proces.
 kbRoute("GET", "/process-health", (e) => {
-  const { userSeesMap, processHealth, minuteLimitHit } = require(`${__hooks}/helpers.js`);
+  const { userSeesMap, processHealth, minuteLimitHit, dayFromRequest } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const q = e.request.url.query();
@@ -2340,7 +2342,7 @@ kbRoute("GET", "/process-health", (e) => {
     ? userSeesMap(e.app, map, e.auth.id, e.auth.email(), { includePublic: true })
     : map.getBool("is_public");
   if (!sees) return e.json(404, { error: t(L, "err.mapNotFound") });
-  const h = processHealth(e.app, map, { today: q.get("today") || "" });
+  const h = processHealth(e.app, map, { today: q.get("today") || dayFromRequest(e) });
   e.response.header().set("Cache-Control", "private, no-store");
   // veřejný náhled (anonym / cizí přes is_public): jen rytmus a včas / po termínu — historie průchodů
   // (kdy kdo odškrtl) je provozní pohled jako /map-changes (Richard 29. 10. 2026 po /checkup)
@@ -2380,7 +2382,7 @@ kbRoute("GET", "/process-rhythms", (e) => {
 // jako /map-changes: userSeesMap BEZ includePublic (veřejný náhled mapy odznaky
 // stagnace nedostane — je to provozní pohled, ne prezentace).
 kbRoute("GET", "/map-activity", (e) => {
-  const { userSeesMap, mapStagnantNodes, minuteLimitHit } = require(`${__hooks}/helpers.js`);
+  const { userSeesMap, mapStagnantNodes, minuteLimitHit, dayFromRequest } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const q = e.request.url.query();
@@ -2398,7 +2400,7 @@ kbRoute("GET", "/map-activity", (e) => {
     return e.json(404, { error: t(L, "err.mapNotFound") });
   }
 
-  const data = mapStagnantNodes(e.app, map, { today: q.get("today") || "" });
+  const data = mapStagnantNodes(e.app, map, { today: q.get("today") || dayFromRequest(e) });
   e.response.header().set("Cache-Control", "private, no-store");
   e.response.header().add("Vary", "Authorization");
   return e.json(200, data);
@@ -2452,7 +2454,7 @@ kbRoute("GET", "/map-changes", (e) => {
 // které přihlášený smí číst; soukromé mapy nejdou ani do součtů. Stejný
 // rate-limit a `?today=` z klienta jako Můj den; Cache-Control private.
 kbRoute("GET", "/portfolio", (e) => {
-  const { buildPortfolio, minuteLimitHit } = require(`${__hooks}/helpers.js`);
+  const { buildPortfolio, minuteLimitHit, dayFromRequest } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const role = e.auth.getString("role");
@@ -2462,7 +2464,7 @@ kbRoute("GET", "/portfolio", (e) => {
   if (minuteLimitHit($app.store(), "pfrl:" + e.auth.id, 60)) return e.json(429, { error: t(L, "err.tooManyRequests") });
 
   const data = buildPortfolio($app, e.auth.id, e.auth.email(), {
-    today: e.request.url.query().get("today") || "",
+    today: e.request.url.query().get("today") || dayFromRequest(e),
     untitled: t(L, "misc.untitled"),
   });
   e.response.header().set("Cache-Control", "private, no-store");
@@ -2629,7 +2631,7 @@ kbRoute("GET", "/node-history", (e) => {
 }, $apis.requireAuth());
 
 kbRoute("POST", "/my-summary/refresh", (e) => {
-  const { summaryAiConfig, generateDailySummary } = require(`${__hooks}/helpers.js`);
+  const { summaryAiConfig, generateDailySummary, withUserDay } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const cfg = summaryAiConfig($app);
@@ -2647,7 +2649,8 @@ kbRoute("POST", "/my-summary/refresh", (e) => {
   }
   store.set(rlKey, nowSec);
   try {
-    const rec = generateDailySummary($app, e.auth.id, e.auth.email(), cfg, L);
+    // the person asked for it → the summary is of THEIR day (the header of the web client), as My day on the same screen
+    const rec = withUserDay(e, () => generateDailySummary($app, e.auth.id, e.auth.email(), cfg, L));
     if (!rec) {
       return e.json(200, { summary: null, note: t(L, "err.noOpenTasks") });
     }
@@ -2708,7 +2711,8 @@ kbRoute("POST", "/chat", (e) => {
   if (b) return e.json(b.status, b.body);
   let vysledek;
   try {
-    vysledek = chatRun($app, e.auth, body, c.cfg, L);
+    // the assistant answers in the day of the person who asks (X-KB-Day), like the screens next to it
+    vysledek = require(`${__hooks}/helpers.js`).withUserDay(e, () => chatRun($app, e.auth, body, c.cfg, L));
   } catch (err) {
     const ch = chatChyba(e, err, L, c.cfg);
     return e.json(ch.status, ch.body);
@@ -2733,7 +2737,7 @@ kbRoute("POST", "/chat/oprav", (e) => {
   if (b) return e.json(b.status, b.body);
   let vysledek;
   try {
-    vysledek = chatOprav($app, e.auth, body, c.cfg, L);
+    vysledek = require(`${__hooks}/helpers.js`).withUserDay(e, () => chatOprav($app, e.auth, body, c.cfg, L));
   } catch (err) {
     const ch = chatChyba(e, err, L, c.cfg);
     return e.json(ch.status, ch.body);
@@ -2757,7 +2761,7 @@ kbRoute("POST", "/chat/potvrdit", (e) => {
   if (b) return e.json(b.status, b.body);
   let vysledek;
   try {
-    vysledek = chatPotvrdit($app, e.auth, body, c.cfg, L);
+    vysledek = require(`${__hooks}/helpers.js`).withUserDay(e, () => chatPotvrdit($app, e.auth, body, c.cfg, L));
   } catch (err) {
     const ch = chatChyba(e, err, L, c.cfg);
     return e.json(ch.status, ch.body);
@@ -2773,7 +2777,7 @@ kbRoute("POST", "/chat/predehrat", (e) => {
   const body = e.requestInfo().body || {};
   const c = chatCfg(e, body, L);
   if (c.chyba) return e.json(c.chyba.status, c.chyba.body);
-  try { return e.json(200, chatPredehrat($app, e.auth, body, c.cfg, L)); }
+  try { return e.json(200, require(`${__hooks}/helpers.js`).withUserDay(e, () => chatPredehrat($app, e.auth, body, c.cfg, L))); } // the same day as the real turn, or the warmed prompt would differ
   catch (err) { return e.json(200, { stav: "chyba", chyba: String(err && err.message ? err.message : err).slice(0, 200) }); }
 }, $apis.requireAuth(), $apis.bodyLimit(16 * 1024));
 
@@ -2783,7 +2787,7 @@ kbRoute("POST", "/chat/vratit", (e) => {
   const { chatVratit, chatChyba } = require(`${__hooks}/chat.js`);
   const L = userLang(e.auth);
   try {
-    return e.json(200, { chat: chatVratit($app, e.auth, e.requestInfo().body || {}, L) });
+    return e.json(200, { chat: require(`${__hooks}/helpers.js`).withUserDay(e, () => chatVratit($app, e.auth, e.requestInfo().body || {}, L)) });
   } catch (err) {
     const ch = chatChyba(e, err, L);
     return e.json(ch.status, ch.body);
@@ -3496,6 +3500,14 @@ kbRoute("GET", "/config", (e) => {
     // zákazník — frontend podle toho schová sekci AI ve správě organizace
     // (Richard 6. 8. 2026: „v cloud verzi je AI nadefinované, nezobrazovat").
     hosted: env("HOSTED") === "1",
+    // public demo (demo.js): the signed-out page offers "Explore the demo", the header shows the demo bar
+    demo: String(env("DEMO") || "").trim() === "1",
+    // the demo's visit counting (Richard 1 Dec 2026: "where people click and where they get lost") — our own
+    // cookieless Umami, only on the demo and only when the operator set both values (cloud/ukazka/README.md)
+    demo_umami: (() => {
+      const src = String(env("DEMO_UMAMI_SRC") || "").trim(), id = String(env("DEMO_UMAMI_ID") || "").trim();
+      return String(env("DEMO") || "").trim() === "1" && /^https:\/\//.test(src) && /^[0-9a-f-]{36}$/.test(id) ? { src, id } : null;
+    })(),
     // asistent jede na vlastním modelu zákazníka (hostovaná, 14. 10. 2026) — jen ano/ne, adresa ani model ven nejdou
     chat_vlastni: (() => { try { const { vlastniAiConfig } = require(`${__hooks}/helpers.js`); return !!vlastniAiConfig($app); } catch (err) { return false; } })(),
     // KB Cloud Pro / AI Agent: adresa portálu serveru (agent Hermes, stav služeb) —

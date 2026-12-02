@@ -273,7 +273,7 @@ function chybaTerminovehoPravidla(app, auth, a) {
   const kde = a.node_id ? `the node "${String(a.node_id)}"` : "this map";
   if (!sTerminem.length) return `Error: ${kde} has no deadline, so a deadline_approaching rule would NEVER fire (a plan/planned_on is not a deadline). First set the deadline with update_node (deadline; the user confirms), and only after it is confirmed create the rule. Tell the user plainly.`;
   const dni = Number.isInteger(t.days) ? Math.max(0, Math.min(365, t.days)) : 1;
-  const dnesStr = SPOL().ymdLocal(new Date());
+  const dnesStr = require(`${__hooks}/helpers.js`).instanceDay(); // rules fire by the day of the instance
   const pujde = sTerminem.filter((n) => SPOL().posunDatum(n.data.deadline, -dni) >= dnesStr);
   if (!pujde.length) return `Error: the reminder day (deadline minus ${dni} day(s)) has already passed for ${kde} — the rule would never fire. Offer a smaller number of days (0 = on the deadline day) or tell the user plainly.`;
   const komu = (a.actions || []).filter((x) => x && x.type === "notify");
@@ -291,7 +291,7 @@ function kdyVystreli(app, auth, a) {
     const hod = deadlineHour();
     if (t.when === "overdue") return ` It is checked every hour from ${hod}:00 local time and fires once per deadline when a node is at least ${Number.isInteger(t.days) ? Math.max(1, t.days) : 1} day(s) overdue.`;
     const dni = Number.isInteger(t.days) ? Math.max(0, Math.min(365, t.days)) : 1;
-    const dnes = SPOL().ymdLocal(new Date());
+    const dnes = require(`${__hooks}/helpers.js`).instanceDay(); // rules fire by the day of the instance
     const kdy = (terminovaPravidlaUzly(app, auth, a) || []).filter((n) => /^\d{4}-\d{2}-\d{2}$/.test(String((n.data || {}).deadline || "")))
       .map((n) => ({ t: (n.data || {}).title || "?", d: SPOL().posunDatum(n.data.deadline, -dni) })).filter((x) => x.d >= dnes).slice(0, 3)
       .map((x) => `"${x.t}" on ${x.d}${x.d === dnes ? " (today — within the next hour if it is already past " + hod + ":00)" : " from " + hod + ":00 local time"}`);
@@ -340,8 +340,10 @@ const RYTMUS_TEXT = {
 };
 const RYTMUS_PRAVIDLO = { cs: { daily: "Opakování (denně): ", weekly: "Opakování (týdně): ", monthly: "Opakování (měsíčně): " }, en: { daily: "Recurrence (daily): ", weekly: "Recurrence (weekly): ", monthly: "Recurrence (monthly): " } };
 const DEN_MS = 86400000;
-// „dnes“ serverového rytmu (helpers.js dnesRytmu) = den v pásmu instance (TZ kontejneru), ne UTC (/checkup 29. 10.)
-const dnesUtc = () => { const n = new Date(); return n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0"); };
+// „dnes“ serverového rytmu (helpers.js dnesRytmu) = den v pásmu instance (TZ kontejneru), ne UTC (/checkup 29. 10.).
+// On purpose the day of the INSTANCE, not of the person: the next due date is computed by the server when the
+// step is ticked off, and this preview has to say the same day.
+const dnesInstance = () => require(`${__hooks}/helpers.js`).instanceDay();
 const plusDny = (s, k) => new Date(Date.parse(s + "T00:00:00Z") + k * DEN_MS).toISOString().slice(0, 10);
 const denTydne = (s) => { const x = new Date(s + "T00:00:00Z").getUTCDay(); return x === 0 ? 7 : x; };
 const jeDatum = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
@@ -370,7 +372,7 @@ function rytmusZArgumentu(a, termin) {
   if (!Number.isInteger(every) || every < 1 || every > 4) return { chyba: "Error: every must be a whole number 1-4." };
   const r = { freq, every };
   if (freq === "weekly") {
-    let days = Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [denTydne(jeDatum(termin) ? termin : dnesUtc())];
+    let days = Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [denTydne(jeDatum(termin) ? termin : dnesInstance())];
     if (days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) return { chyba: "Error: days are weekdays 1 = Monday … 7 = Sunday." };
     r.days = days.filter((d, i) => days.indexOf(d) === i).sort();
   } else if (Array.isArray(a.days) && a.days.length) return { chyba: "Error: days work only with freq weekly." };
@@ -399,7 +401,7 @@ function jeVyskyt(s, r, kotva) {
 // nový termín: den v měsíci → nejbližší takový den od dneška (v kratším měsíci poslední); krok s termínem ho drží;
 // bez termínu první výskyt ode dneška — stejně jako přepínač v okně kroku
 function novyTerminRytmu(r, md, termin) {
-  const dnes = dnesUtc();
+  const dnes = dnesInstance();
   if (md) {
     let s = dnes;
     for (let i = 0; i < 62; i++, s = plusDny(s, 1)) {

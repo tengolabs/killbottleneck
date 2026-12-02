@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useLayer } from '@/hooks/useLayer';
 import { Check, ChevronLeft, ChevronRight, Search, SquarePen, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GROUPS, conversationGroup } from '@/lib/conversationGroups';
@@ -17,22 +18,11 @@ export default function ConversationList({ items, activeId, modeIcons, t, onOpen
   const [pendingDelete, setPendingDelete] = useState(''); // id of the row waiting for delete confirmation
   const root = useRef(null);
   // Esc: first cancels a pending delete, otherwise back to the conversation (inside the search field too — there is
-  // nothing else Esc should do there). Only when the focus is in the assistant panel or nowhere — Esc typed into a
-  // field elsewhere on the page (map editor, dialogs) belongs to that field.
-  useEffect(() => {
-    const f = (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
-      const panel = root.current && root.current.closest('[data-testid="chat-panel"]');
-      const target = e.target;
-      if (target && target !== document.body && target !== document.documentElement && !(panel || root.current).contains(target)) return;
-      e.preventDefault();
-      if (pendingDelete) setPendingDelete(''); else onBack();
-    };
-    // capture: before the Office (documents) panel's Esc handler, which would otherwise close the documents
-    window.addEventListener('keydown', f, true);
-    return () => window.removeEventListener('keydown', f, true);
-  }, [pendingDelete, onBack]);
+  // nothing else Esc should do there). Esc typed into a field elsewhere on the page (map editor)
+  // belongs to that field, and a dialog or menu open over the page takes the key itself (hooks/useLayer.js).
+  // Level 3 puts the list above the Office (documents) panel, which would otherwise close on that Esc. The list is
+  // a view inside the panel, not a cover over the page, so the browser's back is not its business.
+  useLayer(true, () => { if (pendingDelete) setPendingDelete(''); else onBack(); }, { back: false, level: 3, typing: root });
 
   const groups = useMemo(() => {
     const n = norm(q.trim());

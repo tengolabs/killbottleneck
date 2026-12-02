@@ -3,8 +3,10 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { Check, ChevronRight, Circle } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useMenuLayer } from "@/hooks/useMenuLayer"
 
-const DropdownMenu = DropdownMenuPrimitive.Root
+// the browser's back closes an open menu instead of leaving the page under it (analysis 5, x4-2)
+const DropdownMenu = (props) => <DropdownMenuPrimitive.Root {...props} {...useMenuLayer(props)} />
 
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
 

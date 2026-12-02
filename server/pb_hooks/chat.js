@@ -570,14 +570,14 @@ function parseThink(v) {
 }
 
 // datum pro model i s dnem v týdnu a kalendářem na 7 dní (1. 10. 2026: bez nich si model dny domýšlel — „Dnes je
-// 1. 10., pondělí“ ve čtvrtek, volba „Ve středu (3. 10.)“ v sobotu). Místní čas kontejneru jako dnes().
+// 1. 10., pondělí“ ve čtvrtek, volba „Ve středu (3. 10.)“ v sobotu). The day of the person, as dnes().
 const DNY_TYDNE = { cs: ["neděle", "pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota"], en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] };
 function datumProModel(L) {
-  const { addDaysStr } = require(`${__hooks}/helpers.js`);
-  const ted = new Date(); const D = DNY_TYDNE[L === "en" ? "en" : "cs"]; const dow = ted.getDay();
+  const { shiftDay } = require(`${__hooks}/helpers.js`);
+  const den = dnes(); const D = DNY_TYDNE[L === "en" ? "en" : "cs"]; const dow = new Date(den + "T00:00:00Z").getUTCDay();
   const dalsi = [];
-  for (let i = 1; i <= 7; i++) dalsi.push(`${D[(dow + i) % 7]} ${addDaysStr(ted, i)}`);
-  return { dnes: dnes(), den: D[dow], dalsi: dalsi.join(", ") };
+  for (let i = 1; i <= 7; i++) dalsi.push(`${D[(dow + i) % 7]} ${shiftDay(den, i)}`);
+  return { dnes: den, den: D[dow], dalsi: dalsi.join(", ") };
 }
 
 // Menší modely občas napíšou volání suggest_next jako TEXT („suggest_next: ["…", "…"]“
@@ -1980,7 +1980,17 @@ function vykonej(app, auth, L, name, args, ktx) {
     }
     case "get_my_day": {
       const d = H.collectUserTaskDigest(app, auth.id, auth.email(), L);
-      return { text: d.total ? M.DATA_FENCE + "\n\n" + d.promptText : "No open work assigned to the user today." };
+      // variant B of "overdue — one count": the sections follow the user's plan (as Home does), so
+      // the tool also says how many tasks are past their deadline but planned for a day ahead —
+      // the assistant can then say the same as the tile ("Overdue 3 + 2 planned") and the bell (5)
+      // Home's tile also counts ideas from the stash whose deadline has passed (they are rows of My day);
+      // the lists above and the deadline notice are tasks only — the assistant quotes Home's own numbers
+      const ideas = (d.homeOverdue + d.homeOverduePlanned) - (d.overdue + d.overduePlanned);
+      const planned = (d.overduePlanned || ideas > 0)
+        ? `\n\nOverdue by deadline: ${d.overdue + d.overduePlanned} in total = ${d.overdue} in the overdue section above + ${d.overduePlanned} that the user has planned for a day ahead (listed under the day of the plan; their deadline has passed). Home shows "Overdue ${d.homeOverdue}" and "+ ${d.homeOverduePlanned} planned"; the deadline notice counts all ${d.overdue + d.overduePlanned}.` +
+          (ideas > 0 ? ` Home counts ${ideas} more than the tasks: ideas from the stash with a deadline in the past (not tasks, so not in the lists above nor in the notice).` : "")
+        : "";
+      return { text: d.total ? M.DATA_FENCE + "\n\n" + d.promptText + planned : "No open work assigned to the user today." };
     }
     case "list_ideas": {
       const rows = napadyUzivatele(app, auth.id);
@@ -2612,7 +2622,7 @@ function prehledTydne(app, auth, L) {
   const H = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const T = P[L].uvod.revize;
-  const ted = new Date(); const den = H.fmtDateLocal(ted); const za7 = H.addDaysStr(ted, 7);
+  const ted = new Date(); const den = H.userDay(); const za7 = H.shiftDay(den, 7);
   const W = tydenData(H.buildMyDay(app, auth.id, auth.email(), { today: den, since: H.pbDateString(new Date(ted.getTime() - 7 * 86400000)), untitled: t(L, "misc.untitled") }), den, za7);
   const nazev = (it) => jmenoUvodu(it.title, 80);
   const datum = (x) => datumKratce(String(x || "").slice(0, 10), L);
@@ -2620,7 +2630,10 @@ function prehledTydne(app, auth, L) {
   const pridej = (arr, proc, kam) => {
     for (const it of arr) { const k = it.kind + ":" + it.id; if (vybrane[k]) continue; vybrane[k] = true; kam.push({ it: it, proc: proc(it) }); }
   };
-  pridej(W.poTerminu, (it) => dosad(T.poTerminu, { datum: datum(it.deadline) }), stoji);
+  // overdue by the deadline; when the user has planned it, the line says so (rule R2)
+  const planovane = {};
+  for (const it of W.planovane) planovane[it.kind + ":" + it.id] = true;
+  pridej(W.poTerminu, (it) => dosad(T.poTerminu, { datum: datum(it.deadline) }) + (planovane[it.kind + ":" + it.id] ? ", " + dosad(T.plan, { datum: datum(it.planned) }) : ""), stoji);
   pridej(W.zadano, (it) => dosad(T.zadano, { kdo: jmenoUvodu(it.assignee_label || it.assignee, 60), datum: datum(it.deadline) }), stoji);
   pridej(W.blokuje, (it) => dosad(T.blokuje, { co: jmenoUvodu(it.blocks, 60) }), stoji);
   pridej(W.stoji, () => T.dlouho, stoji);
@@ -2677,12 +2690,12 @@ function pripravaUvod(app, auth, L, target) {
   const H = require(`${__hooks}/helpers.js`);
   const E = require(`${__hooks}/events-api.js`);
   const T = P[L].uvod.priprava;
-  const ted = new Date(); const den = dnes(); const zitra = H.addDaysStr(ted, 1); const hodiny = hodinyTed(ted);
+  const ted = new Date(); const den = dnes(); const zitra = H.shiftDay(den, 1); const hodiny = hodinyTed(ted);
   const volby = [];
   const pridej = (v) => { if (v && volby.indexOf(v) < 0) volby.push(v); };
   if (target.map_title) pridej(dosad(T.projekt, { nazev: jmenoUvodu(target.map_title, 60) }));
   let ev = [];
-  try { ev = ((E.listEvents(app, auth, { from: den, to: H.addDaysStr(ted, 7) }) || {}).body || {}).events || []; } catch (err) { ev = []; }
+  try { ev = ((E.listEvents(app, auth, { from: den, to: H.shiftDay(den, 7) }) || {}).body || {}).events || []; } catch (err) { ev = []; }
   const kdy = (x) => {
     const cas = x.time ? " " + x.time : "";
     if (x.day === den) return T.dnes + cas;
@@ -2707,7 +2720,7 @@ function prehledTymu(app, auth, L) {
   const H = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const T = P[L].uvod.tym;
-  const d = H.buildPortfolio(app, auth.id, auth.email(), { today: H.fmtDateLocal(new Date()), untitled: t(L, "misc.untitled") });
+  const d = H.buildPortfolio(app, auth.id, auth.email(), { today: H.userDay(), untitled: t(L, "misc.untitled") });
   const S = (d && d.sections) || {};
   const jmena = {};
   for (const m of H.memberRows(app)) if (m.email) jmena[String(m.email).toLowerCase()] = m.name || m.full_name || m.email;
@@ -4022,8 +4035,8 @@ function chatTah(app, auth, body, cfg, L, oprava) {
     rec.set("mode", mode);
     rec.set("target", target);
     const cil = mode === "novy_projekt" ? (target.cil || "") : mode === "nepritomnost" ? `${target.who} ${datumKratce(target.from, L)}–${datumKratce(target.to, L)}` : target.node ? `${target.node} (${mapTitle})` : mapTitle;
-    const d = new Date();
-    const datum = L === "en" ? d.toISOString().slice(0, 10) : `${d.getDate()}. ${d.getMonth() + 1}.`;
+    const den = dnes(); // the person's day in both languages (English used to take the UTC day)
+    const datum = L === "en" ? den : `${Number(den.slice(8, 10))}. ${Number(den.slice(5, 7))}.`;
     const klic = mode === "trideni" && target.zdroj === "zasobnik" ? "trideniZasobnik" : mode === "novy_projekt" && !cil ? "novy_projektBez" : mode === "priprava" && cil ? "pripravaCil" : mode;
     rec.set("title", dosad(P[L].titulekRezim[klic], { datum: datum, cil: cil || (L === "en" ? "project" : "projekt") }).slice(0, 120));
     if (!text) text = mode === "trideni" ? P[L].kickoff[klic] : mode === "priprava" ? dosad(P[L].kickoff[klic], { cil: cil }) : cil ? dosad(P[L].kickoff[mode], { cil: cil }) : (mode === "rozbor" ? P[L].kickoff.rozborBez : mode === "novy_projekt" ? P[L].kickoff.novy_projektBez : P[L].kickoff[mode]);

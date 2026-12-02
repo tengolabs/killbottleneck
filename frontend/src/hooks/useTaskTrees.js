@@ -152,7 +152,8 @@ export function useTaskTrees({
   const bufferItems = useMemo(() => {
     if (!bufferVisible) return [];
     return buffer.items.filter((b) => {
-      // termín z PLÁNU i termínu, stejná množina jako server (F3-03; nápad má planned_on)
+      // termín z PLÁNU i termínu, stejná množina jako server (F3-03; nápad má planned_on).
+      // An idea is always my own work, so the plan applies in every view (rule R1).
       if (!odpovidaTerminu(deadlineFilter, b.planned_on, b.deadline)) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();

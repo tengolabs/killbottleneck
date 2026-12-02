@@ -84,7 +84,7 @@ function posliPozvankuKeSdileni(app, o) {
   } catch (err) { /* ještě nešla */ }
   if (zavoraExistuje && !o.znovu) return "already_sent";
 
-  const dnes = new Date().toISOString().slice(0, 10);
+  const dnes = require(`${__hooks}/helpers.js`).instanceDay(); // the daily cap turns over with the day of the instance, not at midnight UTC (x10-2)
   const dnesKlic = "psday:" + dnes;
   const capOdesilatel = capZEnv(env, "SHARE_INVITE_DAILY_CAP", 20);
   const capInstance = capZEnv(env, "SHARE_INVITE_INSTANCE_CAP", 50);

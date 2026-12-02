@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import TrialBanner from '@/components/shared/TrialBanner';
+import DemoBanner from '@/components/shared/DemoBanner';
 import UserMenu from '@/components/shared/UserMenu';
 import { saveMode, MODE_LITE } from '@/lib/liteMode';
 import { useNavigate } from 'react-router-dom';
@@ -67,6 +68,7 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
     {/* Pruh o zkušební době patří NAD hlavičku, ať ho vidí každá stránka
         s AppHeaderem — jinak by se musel opakovat na pěti místech. */}
     <TrialBanner />
+    <DemoBanner />
     <header className="border-b bg-card" data-app-header>
       {/* Lišta využívá CELOU šířku okna, stejně jako lišta editoru mapy (px-3 sm:px-4, bez max-w):
           Richard 27. 10. 2026 „líbí se mi víc využití plného prostoru, panáček vpravo jako v mapě“.

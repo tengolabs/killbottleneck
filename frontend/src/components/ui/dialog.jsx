@@ -6,7 +6,8 @@ import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { useSpodekHlavicky } from "@/hooks/useSpodekHlavicky"
-import { useBackLayer } from "@/hooks/useBackLayer"
+import { useTranslation } from "react-i18next"
+import { useLayer } from "@/hooks/useLayer"
 
 // Dialogy POD horní lištou (Richard 27. 10. 2026: „i v nastavení ať máš pořád horní lištu“ — všechno, na co se
 // kliká pod panáčkem): v obalu <PodListouProvider> (UserMenu) je dialog NEmodální, závoj i okno začínají pod
@@ -52,8 +53,9 @@ const Dialog = ({ open, defaultOpen, onOpenChange, ...props }) => {
   }, [podListou, otevren])
   // browser / phone back closes the open dialog (a confirmation answers "Cancel"); a dialog whose owner refuses to
   // close (unsaved changes) stays and back keeps working — lib/backLayers.js. Always controlled (open={otevren}), so
-  // back can close an uncontrolled dialog too.
-  useBackLayer(otevren, () => zmena(false), false, 5)
+  // back can close an uncontrolled dialog too. Esc and the click beside are the library's; the dialog only takes its
+  // place in the stack of layers, so a custom layer under it does not hear Esc meant for the dialog (hooks/useLayer.js).
+  useLayer(otevren, () => zmena(false), { level: 5, esc: false })
   return <DialogPrimitive.Root {...props} open={otevren} onOpenChange={zmena} modal={podListou ? false : props.modal} />
 }
 
@@ -84,6 +86,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent = React.forwardRef(({ className, children, size, overlayClassName, onInteractOutside, ...props }, ref) => {
   const podListou = React.useContext(PodListouCtx)
   const spodek = useSpodekHlavicky(podListou)
+  const { t } = useTranslation("common")
   // v nemodálním režimu Radix závoj nekreslí → vlastní, od spodní hrany lišty; okno vystředěné v pásu pod lištou
   const stylPod = podListou ? { top: `calc(50% + ${spodek / 2}px)`, ...(size === "full" ? { height: `calc(100dvh - ${spodek}px - 2rem)` } : { maxHeight: `calc(100dvh - ${spodek}px - 2rem)` }) } : undefined
   const mimo = (e) => {
@@ -119,7 +122,7 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
       <DialogPrimitive.Close
         className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
         <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
+        <span className="sr-only">{t("actions.close")}</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>

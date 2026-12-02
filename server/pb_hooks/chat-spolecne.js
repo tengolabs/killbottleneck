@@ -11,8 +11,10 @@ const V1_BASE = "http://127.0.0.1:8090";
 function ocisti(s, max) {
   return String(s == null ? "" : s).replace(/\u0000/g, "").trim().slice(0, max || MAX_ZN);
 }
-// místní datum (TZ kontejneru) — stejně jako spouštění pravidel; UTC by mezi půlnocí a 2:00 posunulo „zítra“ na „dnes“
-function dnes() { const { fmtDateLocal } = require(`${__hooks}/helpers.js`); return fmtDateLocal(new Date()); }
+// The assistant's "today" = the day of the person who is asking (the web client sends it, the chat routes run
+// inside helpers.withUserDay); without a client it is the day of the instance (TZ of the container). Never UTC —
+// between midnight and 2 a.m. it would turn "tomorrow" into "today".
+function dnes() { return require(`${__hooks}/helpers.js`).userDay(); }
 function dosad(s, params) {
   let out = s;
   for (const k of Object.keys(params || {})) out = out.split("{" + k + "}").join(String(params[k]));

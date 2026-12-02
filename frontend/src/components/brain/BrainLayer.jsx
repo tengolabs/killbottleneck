@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useLayer } from '@/hooks/useLayer';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Columns2, Expand, Maximize2, MessageSquare, Minimize2, X } from 'lucide-react';
 import { useAsistent } from '@/lib/AsistentContext';
@@ -8,6 +8,7 @@ import { effectiveTheme } from '@/lib/theme';
 import { useZoneLayout } from '@/components/zones/useZoneLayout';
 import BrainHub from './BrainHub';
 import { GAMES_VERSION, gameMeta, formatScore, unitLabel, startRound, finishRound, loadSummary, maxLevels } from './brainApi';
+import { todayKey } from '@/lib/day';
 
 // Brain training zone 🧠 (9 Nov 2026): sibling of the relax zone — same placement (full / side / above the
 // chat on a phone, see useZoneLayout), no countdown and no PIN lock. The hub (React) lists the daily set;
@@ -59,11 +60,7 @@ export default function BrainLayer({ lite = false }) {
   const summaryDay = summary && summary.today ? summary.today.day : '';
   useEffect(() => {
     if (!summaryDay) return undefined;
-    const pad = (n) => String(n).padStart(2, '0');
-    const id = setInterval(() => {
-      const d = new Date();
-      if (`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` !== summaryDay) refresh();
-    }, 60000);
+    const id = setInterval(() => { if (todayKey() !== summaryDay) refresh(); }, 60000);
     return () => clearInterval(id);
   }, [summaryDay, refresh]);
 
@@ -176,8 +173,9 @@ export default function BrainLayer({ lite = false }) {
 
   // browser back (mouse button, Alt+←, phone): first back to the list of games, then the zone closes — never out of
   // the app (Richard 17 Nov 2026: back in sudoku jumped to the sign-in page). The hub registers first = lies under the game.
-  useBackLayer(!!b, close, false, 1);
-  useBackLayer(!!game, leaveGame, false, 2);
+  // Esc does the same step (with the focus inside a game the key belongs to the game)
+  useLayer(!!b, close, { level: 1 });
+  useLayer(!!game, leaveGame, { level: 2 });
 
   if (!b) return null;
   const side = L.side;

@@ -6,6 +6,7 @@
 // v měsíci z `day`, jinak z termínu (/checkup 29. 10. 2026: bez `day` by se 31.
 // po únoru natrvalo posunulo na 28.). Datumy jsou 'YYYY-MM-DD'
 // v UTC — stejně jako na serveru, ať přechod času neposune den.
+import { todayKey } from './day.js';
 
 const D = (s) => new Date(`${s}T00:00:00Z`);
 const S = (d) => d.toISOString().slice(0, 10);
@@ -14,11 +15,6 @@ const diff = (a, b) => Math.round((D(b) - D(a)) / 864e5);
 export const weekday = (s) => { const x = D(s).getUTCDay(); return x === 0 ? 7 : x; };
 const monday = (s) => addDays(s, 1 - weekday(s));
 const daysInMonth = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-
-// dnešek uživatele jako 'YYYY-MM-DD' (místní den, ne UTC)
-export function todayStr(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
 
 const everyOf = (r) => (Number.isInteger(r?.every) && r.every > 1 ? r.every : 1);
 const dayOf = (r, anchor) => (r?.freq === 'monthly' && Number.isInteger(r.day) && r.day >= 1 && r.day <= 31 ? r.day : D(anchor).getUTCDate());
@@ -55,7 +51,7 @@ export function firstOccurrence(from, r, anchor = from) {
 
 // Další termín po odškrtnutí: první výskyt PŘÍSNĚ po max(termín, dnes).
 // Bez termínu se rytmus zakládá ode dneška.
-export function nextDue(deadline, r, today = todayStr()) {
+export function nextDue(deadline, r, today = todayKey()) {
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(deadline || '') ? deadline : today;
   const base = anchor > today ? anchor : today;
   return firstOccurrence(addDays(base, 1), r, anchor);

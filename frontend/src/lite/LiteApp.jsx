@@ -13,13 +13,14 @@
 // Hlídá to product/tests/lite-bundle.js; když sáhnete po hotové komponentě
 // z components/ui/, ověřte si, co za sebou táhne.
 import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Sun, Moon, Send, Bell, Plus, ExternalLink, Palette, ArrowDown, X, Bot, CalendarDays } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { fetchMyDay } from '@/api/myDay';
+import { useTodayKey } from '@/hooks/useTodayKey';
 import { saveMode, MODE_FULL } from '@/lib/liteMode';
 import { BUILTIN_SKINS, DEFAULT_SKIN_ID, getBuiltinSkin, skinDne, ROTACE_ID } from '@/lib/skins';
 import { validateSkin } from '@/lib/skinValidator';
@@ -36,6 +37,9 @@ import { saveAccountPref, revertSkin } from '@/lib/accountPref';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { projectLevel } from '@/lib/permissions';
+import { useLiveReload } from '@/hooks/useLiveReload';
+// public demo bar: a lazy chunk, fetched only on the demo instance (lite-bundle.js budget)
+const DemoBanner = lazy(() => import('@/components/shared/DemoBanner'));
 
 const NAV = [
   { to: '/lite', end: true, key: 'today', icon: Sun },
@@ -71,10 +75,11 @@ export default function LiteApp() {
   // (code analysis 4, F4-08). Only the "it is over" state — the countdown stays in the full app. Plain markup:
   // the full TrialBanner pulls in the data export, which does not belong in the lite bundle.
   const [zamceno, setZamceno] = useState('');
+  const [demo, setDemo] = useState(false);
   useEffect(() => {
     let zivy = true;
     loadKbConfig()
-      .then((cfg) => { if (zivy) setZamceno(cfg?.subscription_ended ? 'subscription.ended' : (cfg?.trial_until && cfg?.trial_expired ? 'trial.expired' : '')); })
+      .then((cfg) => { if (zivy) setDemo(!!cfg?.demo); if (zivy) setZamceno(cfg?.subscription_ended ? 'subscription.ended' : (cfg?.trial_until && cfg?.trial_expired ? 'trial.expired' : '')); })
       .catch(() => { /* no config → no strip */ });
     return () => { zivy = false; };
   }, []);
@@ -105,12 +110,11 @@ export default function LiteApp() {
       .then((d) => { setDay(d); setFailed(false); })
       .catch(() => setFailed(true));
   }, [user]);
-  useEffect(() => { reload(); }, [reload]);
-  // nativní obal: po návratu z pozadí čerstvý „Můj den" (event z lib/nativeApp.js)
-  useEffect(() => {
-    window.addEventListener('kb-native-resume', reload);
-    return () => window.removeEventListener('kb-native-resume', reload);
-  }, [reload]);
+  // re-read when the DAY changes under an open page — the phone left on overnight showed yesterday (x10-2)
+  const dayKey = useTodayKey();
+  useEffect(() => { reload(); }, [reload, dayKey]);
+  // a changed map, the return to the tab, the phone waking up → a fresh "My day"
+  useLiveReload(reload);
 
   // Na dotyku se akce provede a řádek jen zmizí — bez potvrzení člověk neví,
   // CO se stalo (Richard 27. 7. 2026: „připnutí na mobilu nic nepíše").
@@ -194,6 +198,8 @@ export default function LiteApp() {
           dole za seznamem ji na telefonu nikdo nenašel a nápis „plná verze" si jeden uživatel
           vyložil jako nákup placené verze (ceník má tarif „Cloud Start"), proto „Celá aplikace".
           Prosté <button>, ne shadcn — Radix by rozbil lite-bundle.js. */}
+      {/* public demo: the same bar as in the full app (plain markup, no Radix) */}
+      {demo && <Suspense fallback={null}><DemoBanner /></Suspense>}
       <header className="max-w-xl mx-auto px-4 pt-4 pb-1 flex items-center gap-2" data-testid="lite-hlavicka">
         <button
           type="button"

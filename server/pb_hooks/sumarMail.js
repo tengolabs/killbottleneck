@@ -89,10 +89,10 @@ function podklad(app, u, sumar, banner, L) {
 // Pošle dnešní sumáře těm, kdo o ně stojí. Vrací počet odeslaných mailů. Nikdy nehází (pád jednoho nezastaví dávku).
 function odesli(app) {
   if (!app.settings().smtp.enabled) return 0;
-  const { fmtDateLocal } = require(`${__hooks}/helpers.js`);
+  const { instanceDay } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const { mailHtml, mailText, predmetOrg } = require(`${__hooks}/mailTemplate.js`);
-  const den = fmtDateLocal(new Date());
+  const den = instanceDay();
   let lide = [];
   try { lide = app.findRecordsByFilter("users", "sumar_email = true && notify_email_mode != 'none'", "", 1000, 0); } catch (err) { return 0; }
   if (!lide.length) return 0;

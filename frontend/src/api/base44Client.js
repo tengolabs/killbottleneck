@@ -307,7 +307,7 @@ const authFallback = (err, key) => i18next.t(err?.status ? key : 'errors:auth.se
 // při KAŽDÉ změně identity, ne jen při odhlášení (odhlásit se dá i vypršením
 // session, kdy logout() nikdo nezavolá). Cache je jen záchrana bez signálu,
 // takže smazat ji navíc nikdy nic nestojí.
-async function clearOfflineData() {
+export async function clearOfflineData() {
   // klíče asistenta (`kb-chat-*`) patří k účtu — pryč při každém přihlášení i odhlášení (F4-06)
   smazKliceAsistenta();
   try {

@@ -5,8 +5,10 @@ import * as SelectPrimitive from "@radix-ui/react-select"
 import { Check, ChevronDown, ChevronUp } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useMenuLayer } from "@/hooks/useMenuLayer"
 
-const Select = SelectPrimitive.Root
+// the browser's back closes an open list instead of leaving the page under it (analysis 5, x4-2)
+const Select = (props) => <SelectPrimitive.Root {...props} {...useMenuLayer(props)} />
 
 const SelectGroup = SelectPrimitive.Group
 

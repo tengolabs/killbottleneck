@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { Clock } from 'lucide-react';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { dayKey as klicDne } from '@/lib/day';
 
 const NONE = '__none__';
 
@@ -36,7 +37,7 @@ export default function TimeEntryDialog({ open, onClose, onSaved, maps = [] }) {
     if (!open) return;
     const now = new Date();
     const p = (n) => String(n).padStart(2, '0');
-    setDate(`${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`);
+    setDate(klicDne(now));
     const hourAgo = new Date(now.getTime() - 3600000);
     setFrom(`${p(hourAgo.getHours())}:${p(hourAgo.getMinutes())}`);
     setTo(`${p(now.getHours())}:${p(now.getMinutes())}`);

@@ -4,7 +4,7 @@
 // (Antigravity), který se nepřevzal.
 //
 // Dělba práce se serverem:
-//  • PO TERMÍNU se počítá TADY (getDeadlineStatus) — mění se živě při editaci
+//  • PO TERMÍNU se počítá TADY (lib/placement.js) — mění se živě při editaci
 //    termínu, server na to není potřeba.
 //  • STAGNACE přichází HOTOVÁ ze serveru (GET /api/kb/map-activity →
 //    helpers.js:mapStagnantNodes) — jediný předpis „nehýbe se" (nodeLastMoved
@@ -22,17 +22,9 @@
 //  • Apex, poznámky a org mapy se nehodnotí; hotový uzel nikdy.
 // Tytéž reálné položky servíruje Organizace v sekci „Kde to nejvíc stojí"
 // (buildPortfolio.sections.bottlenecks) — jedna definice, jeden zdroj.
-import { getDeadlineStatus } from '@/lib/nodeMeta';
+import { taskPlacement } from '@/lib/placement';
 
 const POTENCIAL_PRAH = 2; // ≥2 blokované kroky (rozhodnutí 2. 9. 2026)
-
-const dniPoTerminu = (deadline) => {
-  const dl = new Date(String(deadline) + 'T00:00:00');
-  if (isNaN(dl.getTime())) return 0;
-  const dnes = new Date();
-  dnes.setHours(0, 0, 0, 0);
-  return Math.max(1, Math.round((dnes - dl) / 86400000));
-};
 
 // Počet NEHOTOVÝCH potomků v podstromu (s ochranou proti cyklu — hrany kreslí
 // uživatel, smyčka nesmí zamrazit editor).
@@ -80,8 +72,8 @@ export function detectBottlenecks(nodes, edges, childrenMap, stagnant) {
     if (isApex || doneById[n.id]) continue;
 
     const blockedCount = openDescendants(n.id, childrenMap, doneById);
-    const overdue = getDeadlineStatus(d.deadline, d.status) === 'overdue';
-    const daysOverdue = overdue ? dniPoTerminu(d.deadline) : 0;
+    // a project is a view of everybody's work: the deadline alone (rule R1), from the one function
+    const { overdue, daysOver: daysOverdue } = taskPlacement({ deadline: d.deadline, done: d.status === 'done' });
     const stagnuje = Object.prototype.hasOwnProperty.call(st, n.id);
     const daysIdle = stagnuje ? Math.max(1, st[n.id] || 0) : 0;
 

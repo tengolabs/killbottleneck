@@ -1963,6 +1963,8 @@
   var embed = /(?:^|[?&])embed=1(?:&|$)/.test(location.search);
   if (!embed) return;
   try { var fs = document.getElementById('fullscreen'); if (fs) fs.hidden = true; } catch (e) {}
+  // narrowest phones (320 px): the header with the added Close button did not fit and the cross was cut off
+  try { var st = document.createElement('style'); st.textContent = '@media(max-width:350px){.header{padding-left:10px;padding-right:10px;gap:6px}.brand{gap:7px}.brand-mark{width:24px;height:24px}h1{font-size:20px}.settings{gap:4px}.settings .setting{width:38px;min-height:38px;padding:8px}}'; document.head.appendChild(st); } catch (e) {}
   function ztlum() {
     try {
       var s = document.getElementById('sound');

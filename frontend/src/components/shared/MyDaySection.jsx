@@ -46,6 +46,8 @@ import { rhythmLabel } from '@/lib/rhythm';
 import { useToast } from '@/components/ui/use-toast';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 import { useTodayKey } from '@/hooks/useTodayKey';
+import { todayKey } from '@/lib/day';
+import { useLiveReload } from '@/hooks/useLiveReload';
 import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
 import { projectLevel } from '@/lib/permissions';
 import { useWriteLock } from '@/hooks/useWriteLock';
@@ -100,8 +102,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
         // Dnešní povzbuzení ještě není (ranní cron generuje jen nedávno aktivním
         // účtům) → dogenerovat při otevření. Jednou za sezení; chyba se tiše
         // spolkne — panel funguje i bez AI.
-        // 'en-CA' = datový klíč YYYY-MM-DD (formát DB), NE zobrazení — neměnit dle jazyka!
-        const today = new Date().toLocaleDateString('en-CA');
+        const today = todayKey();
         if ((!last || last.date !== today) && !sessionStorage.getItem('kb-summary-autogen')) {
           sessionStorage.setItem('kb-summary-autogen', '1');
           setRefreshing(true);
@@ -146,6 +147,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
       .catch(() => setDayError(true));
   }, [userEmail, dayKey]);
   useEffect(() => { reloadDay(); }, [reloadDay]);
+  useLiveReload(reloadDay, 'goalmaps', !!userEmail);
 
   // Nápady ze zásobníku vrací server taky, ale otevírací dialog potřebuje CELÝ
   // záznam (popis, barva) — ten má stránka. Proto lookup přes id.
@@ -204,7 +206,12 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
   // tak nezůstane bez „Můj den" a nic neposkakuje.
   const counts = day?.counts || { overdue: 0, today: 0, week: 0, open: 0, done: 0, delegatedOverdue: 0 };
   const chips = [
-    { key: 'overdue', label: t('sections.overdue'), value: counts.overdue, icon: Flame, cls: 'text-red-600 dark:text-red-400' },
+    // Variant B of "overdue — one count": the big number follows my plan (decision 4) and the
+    // sub-line admits the rest — tasks past their deadline that I planned for a day ahead and that
+    // sit under that day. Number + sub-line = what the deadline notice in the bell counts.
+    { key: 'overdue', label: t('sections.overdue'), value: counts.overdue, icon: Flame, cls: 'text-red-600 dark:text-red-400',
+      sub: counts.overduePlanned > 0 ? t('panel.overduePlanned', { count: counts.overduePlanned }) : null,
+      subTitle: t('panel.overduePlannedTitle'), subTestId: 'myday-overdue-planned' },
     // „u druhých po termínu" — velké číslo dosud počítalo jen vlastní práci, takže
     // vedoucí viděl „Po termínu 0", zatímco týmu hořely 4 úkoly (nález P3-01).
     // Z vlastní delegace („Zadal jsem"), soukromí map to neporušuje.
@@ -302,6 +309,8 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                   {c.sub && (
                     <span
                       role={c.subKey ? 'link' : undefined}
+                      title={c.subTitle}
+                      data-testid={c.subTestId}
                       tabIndex={c.subKey ? 0 : undefined}
                       onClick={c.subKey ? (e) => { e.stopPropagation(); onChipClick?.(c.subKey); } : undefined}
                       onKeyDown={c.subKey ? (e) => { if (e.key === 'Enter') { e.stopPropagation(); onChipClick?.(c.subKey); } } : undefined}

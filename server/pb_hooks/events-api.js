@@ -866,8 +866,8 @@ function leaveEvent(app, user, rec, lang) {
 
 const eventWhen = (day, time) => ({ day: day, time: time ? " " + time : "" });
 const eventIsPast = (rec) => {
-  const { fmtDateLocal } = require(`${__hooks}/helpers.js`);
-  return (rec.getString("end_day") || rec.getString("day")) < fmtDateLocal(new Date());
+  const { instanceDay } = require(`${__hooks}/helpers.js`);
+  return (rec.getString("end_day") || rec.getString("day")) < instanceDay();
 };
 // who has the event in their calendar besides the one acting: the invited and its author
 const eventPeople = (app, rec, ids) => usersByIds(app, Array.from(new Set((ids || []).concat([rec.getString("owner")]))));
@@ -893,8 +893,7 @@ function notifyEventChange(app, user, rec, participantsBefore, whenBefore) {
   }
   const moved = whenBefore && (whenBefore.day !== rec.getString("day") || whenBefore.time !== rec.getString("time"));
   if (!moved) return;
-  const { fmtDateLocal } = require(`${__hooks}/helpers.js`);
-  const today = fmtDateLocal(new Date());
+  const today = require(`${__hooks}/helpers.js`).instanceDay();
   if (whenBefore.day < today && rec.getString("day") < today) return;
   const stamp = (w) => w.day + " " + w.time;
   for (const u of eventPeople(app, rec, now.filter((id) => participantsBefore.indexOf(id) >= 0))) {

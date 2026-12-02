@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useLayer } from '@/hooks/useLayer';
 import { Button } from '@/components/ui/button';
 import { Loader2, Archive, ArchiveRestore } from 'lucide-react';
 
@@ -14,7 +14,7 @@ export default function ConflictBanners({
 }) {
   const { t } = useTranslation('editor');
   // back must not leave the editor in the middle of a version conflict (the unsaved map would be lost): decide first
-  useBackLayer(!!conflict, null, true, 5);
+  useLayer(!!conflict, null, { block: true, level: 5 });
   const names = (list) => list.join(', ');
   return (
     <>

@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import { layoutTree } from '@/lib/treeLayout';
 import { optsNoveMapy } from '@/lib/alignStyles';
+import { dayKey } from '@/lib/day';
 
 // Jediný zdroj pravdy pro konverzi šablona ↔ mapa.
 // ai_nodes položka: {id, title, description, parentId} + procesní rozšíření
@@ -12,14 +13,10 @@ const dateOnly = (d) => {
   return x;
 };
 
-// formát YYYY-MM-DD v LOKÁLNÍM čase — toISOString() by v CET/CEST posunul den
-const fmtLocal = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
 const addDays = (d, days) => {
   const x = dateOnly(d);
   x.setDate(x.getDate() + days);
-  return fmtLocal(x);
+  return dayKey(x);
 };
 
 // Dvojjazyčné šablony: v EN rozhraní se použijí *_en varianty polí, POKUD

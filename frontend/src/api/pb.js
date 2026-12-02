@@ -2,6 +2,7 @@ import PocketBase from 'pocketbase';
 import i18next from 'i18next';
 import { getServerUrl } from '@/lib/serverUrl';
 import { failureReason } from '@/lib/serverReason';
+import { todayKey } from '@/lib/day';
 
 // V produkci servíruje frontend přímo PocketBase (pb_public) → stejný origin.
 // V dev režimu jde API přes vite proxy (viz vite.config.js), origin sedí taky.
@@ -29,6 +30,15 @@ pb.send = async (path, options) => {
     }
     throw err;
   }
+};
+
+// Every request says which day it is ON THIS DEVICE (analysis 5, x10-1). The server answers "today"
+// in that day — My day, Organisation, the health of a process and the assistant alike — instead of
+// each call adding its own `?today=` and the assistant using the server's day. The server checks
+// the value (pb_hooks/helpers.js dayFromRequest) and falls back to its own day.
+pb.beforeSend = (url, options) => {
+  options.headers = Object.assign({}, options.headers, { 'X-KB-Day': todayKey() });
+  return { url, options };
 };
 
 // A request refused as "not signed in" while this tab still believes it is signed in means

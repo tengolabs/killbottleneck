@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { pb } from '@/api/pb';
+import { sledujKolekci } from '@/api/udalosti';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { getMembers } from '@/api/kb';
@@ -264,10 +265,10 @@ export function DetailStranky({ id, verze, zmenene, onZpet, onSmazano }) {
   const rozpracovana = !!str && str.mine && str.stav !== 'hotovo' && str.stav !== 'chyba';
   useEffect(() => {
     if (!rozpracovana) return undefined;
-    let zivy = true; let unsub = null;
-    pb.collection('ai_pages').subscribe(id, (e) => { if (zivy && e && e.record) nacti(); }).then((u) => { if (zivy) unsub = u; else u(); }).catch(() => {});
+    let zivy = true;
+    const unsub = sledujKolekci('ai_pages', (e) => { if (zivy && e && e.record) nacti(); }, id);
     const h = setInterval(() => { if (zivy) nacti(); }, 6000);
-    return () => { zivy = false; clearInterval(h); if (unsub) unsub(); };
+    return () => { zivy = false; clearInterval(h); unsub(); };
   }, [rozpracovana, id, nacti]);
 
   const akce = async (fn, ok) => {

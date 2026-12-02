@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, lazy, Suspense } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import i18next from "i18next";
@@ -17,6 +17,9 @@ import { getServerUrl, clearServerUrl } from "@/lib/serverUrl";
 import { safeNext } from "@/lib/safeNext";
 import { useAuth, SESSION_ENDED_KEY } from "@/lib/AuthContext";
 import { rememberShareInvite, claimShareInvite, stripInviteFromAddress } from "@/lib/shareInvite";
+// a signed-out visitor of the demo instance goes straight in (no form, no extra button) — a lazy chunk,
+// customers' sign-in page never loads it (lite-bundle.js budget)
+const DemoEnter = lazy(() => import("@/pages/DemoEnter"));
 
 // Read once per page load and removed right away, so a reload does not repeat it; kept in the
 // module because the form remounts (language switch) before the person has read it.
@@ -42,6 +45,8 @@ export default function Login() {
   // o účet. Tichý slib je horší než chybějící tlačítko. (Ostrý nález 11. 8. 2026.)
   // `null` = ještě nevíme; do té doby odkaz nesvítí, ať neproblikne a nezmizí.
   const [emailEnabled, setEmailEnabled] = useState(null);
+  // public demo instance: the sign-in form is replaced by the automatic entry
+  const [demo, setDemo] = useState(false);
   // JEDEN dotaz na /config obsluhuje obojí (spojeno při rebase 11. 8. — dvě
   // vlny přidaly každá svůj fetch téhož endpointu):
   //  · email_enabled — viz komentář výše (obnova hesla jen se SMTP),
@@ -52,6 +57,7 @@ export default function Login() {
     loadKbConfig()
       .then((cfg) => {
         setEmailEnabled(!!cfg?.email_enabled);
+        setDemo(!!cfg?.demo);
         // na registraci se posílá JEN když registrace vůbec může projít:
         // hostovaný box bez aktivačního kódu ji má fail-closed zavřenou
         // (server by odmítl) — tam zůstává login (Richard 11. 8.)
@@ -107,6 +113,8 @@ export default function Login() {
       setLoading(false);
     }
   };
+
+  if (demo) return <Suspense fallback={null}><DemoEnter /></Suspense>;
 
   return (
     <AuthLayout

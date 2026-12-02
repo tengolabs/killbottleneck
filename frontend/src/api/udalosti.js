@@ -50,9 +50,11 @@ export const smazPripominkuUzlu = (id) => kbSend('/api/kb/node-reminders/delete'
 
 // realtime: kolekce jsou čitelné přes RLS → PocketBase pošle změny mých
 // (a sdílených) záznamů; vrací funkci pro odhlášení
-export function sledujKolekci(nazev, cb) {
+// `topic` = '*' (the whole collection) or the id of one record; `options` = options of the
+// subscription (e.g. { fields: 'id' }). The ONE place that subscribes to the live channel.
+export function sledujKolekci(nazev, cb, topic = '*', options) {
   let unsub = null;
   let zivy = true;
-  pb.collection(nazev).subscribe('*', cb).then((u) => { if (zivy) unsub = u; else u(); }).catch(() => {});
+  pb.collection(nazev).subscribe(topic, cb, options).then((u) => { if (zivy) unsub = u; else u(); }).catch(() => {});
   return () => { zivy = false; if (unsub) unsub(); };
 }

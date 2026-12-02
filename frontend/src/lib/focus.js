@@ -8,12 +8,9 @@
 // — max 2 záznamy, obsah sanitizuje users hook (vzor notify_prefs/skin_custom).
 import { base44 } from '@/api/base44Client';
 import { toTarget } from '@/lib/taskActions';
+import { todayKey, shiftDay } from '@/lib/day';
 
-export const focusDateKey = (when) => {
-  const d = new Date();
-  if (when === 'tomorrow') d.setDate(d.getDate() + 1);
-  return d.toLocaleDateString('en-CA');
-};
+export const focusDateKey = (when) => shiftDay(todayKey(), when === 'tomorrow' ? 1 : 0);
 
 const entryFor = (user, when) => {
   const f = user?.focus;

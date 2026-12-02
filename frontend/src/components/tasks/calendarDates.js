@@ -1,3 +1,5 @@
+import { dayKey } from '../../lib/day.js';
+
 // Calendar dates are local civil days, not UTC timestamps. Keep calculations at
 // noon and use setDate/setMonth so a daylight-saving change cannot skip a day.
 const atNoon = (date) => {
@@ -8,10 +10,7 @@ const atNoon = (date) => {
   return copy;
 };
 
-export function dateKey(date) {
-  const pad = (number) => String(number).padStart(2, '0');
-  return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
+export const dateKey = dayKey; // the key of a day has one implementation (lib/day.js)
 
 export function parseDateKey(key) {
   if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;

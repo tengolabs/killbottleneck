@@ -16,7 +16,7 @@ const AuthContext = createContext();
 
 // Left for the sign-in page: it says WHY the person is looking at it again.
 export const SESSION_ENDED_KEY = 'kb-session-ended';
-const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password'];
+const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password', '/enter', '/vstup'];
 // how old a successful verification may be before coming back to the tab asks again
 const REVERIFY_AFTER_MS = 10 * 60 * 1000;
 const refused = (error) => error?.status === 401 || error?.status === 403;

@@ -84,6 +84,45 @@ const nahoda = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return 
     ok(s7 === null && f7 === null, `bez plánu i termínu → null (${s7}/${f7})`);
   }
 
+  // The whole placement of a task (package "overdue — one count"): the client mirror lib/placement.js
+  // must give the SAME six answers as the server's dayMath(...).place — not only the horizon.
+  // Mutation proof: `byPlan = pl !== null && pl <= 6` in lib/placement.js, and `overdue` without
+  // `!it.done` in helpers.js, each made this block red.
+  console.log('== the placement of a task: client taskPlacement == server dayMath.place (600 random items, all six answers) ==');
+  {
+    const P = await import(pathToFileURL(path.join(FE, 'lib/placement.js')).href);
+    ok(typeof P.taskPlacement === 'function' && typeof P.isOverdue === 'function', 'lib/placement.js exports taskPlacement and isOverdue');
+    const FIELDS = ['overdue', 'daysOver', 'planDay', 'byPlan', 'horizon', 'section'];
+    let same = 0; const diffs = [];
+    for (let i = 0; i < 600; i++) {
+      const today = posun('2024-01-01', nahoda(5 * 365 + 2));
+      const item = {
+        planned: nahoda(4) === 0 ? '' : posun(today, nahoda(31) - 10),
+        deadline: nahoda(4) === 0 ? '' : posun(today, nahoda(31) - 10),
+        done: nahoda(5) === 0,
+      };
+      if (nahoda(12) === 0) item.deadline += ' 10:30:00.000Z'; // a day with a time after it is still that day
+      if (nahoda(40) === 0) item.deadline = 'nonsense';
+      if (nahoda(40) === 0) item.planned = '0000-00-00';
+      const sv = dayMath(today).place(item), fe = P.taskPlacement(item, today);
+      if (FIELDS.every((f) => sv[f] === fe[f])) same++; else diffs.push(`today ${today} ${JSON.stringify(item)}: server ${JSON.stringify(sv)} ≠ client ${JSON.stringify(fe)}`);
+    }
+    ok(same === 600, `600/600 the same (${same}); differences: ${diffs.slice(0, 2).join(' | ') || 'none'}`);
+    const D = '2026-11-30';
+    const both = (item) => [dayMath(D).place(item), P.taskPlacement(item, D)];
+    const all = (item, want) => both(item).every((p) => Object.keys(want).every((k) => p[k] === want[k]));
+    ok(all({ deadline: posun(D, -8), planned: posun(D, 1) }, { overdue: true, daysOver: 8, planDay: posun(D, 1), byPlan: true, horizon: 1, section: 'tomorrow' }),
+      'deadline 8 days ago, planned for tomorrow → OVERDUE stays true, the section is "tomorrow" (the plan never hides the delay)');
+    ok(all({ deadline: posun(D, -3) }, { overdue: true, daysOver: 3, planDay: '', byPlan: false, horizon: -3, section: 'overdue' }), 'deadline 3 days ago, no plan → overdue, section "overdue"');
+    ok(all({ deadline: posun(D, -3), planned: posun(D, -1) }, { overdue: true, planDay: '', byPlan: false, section: 'overdue' }), 'a plan in the past is no plan');
+    ok(all({ deadline: posun(D, -3), planned: posun(D, 8) }, { overdue: true, planDay: posun(D, 8), byPlan: false, section: 'overdue' }), 'a plan further than a week does not move an overdue task out of "overdue"');
+    ok(all({ deadline: posun(D, -3), planned: posun(D, 7) }, { overdue: true, byPlan: true, section: 'week' }), 'a plan exactly a week ahead still decides the section');
+    ok(all({ deadline: posun(D, -3), done: true }, { overdue: false, daysOver: 0 }), 'a finished task is never overdue');
+    ok(all({ deadline: D }, { overdue: false, section: 'today' }) && all({ deadline: posun(D, 1) }, { overdue: false, section: 'tomorrow' }) && all({ deadline: posun(D, 8) }, { section: 'later' }) && all({}, { horizon: null, section: 'noDate' }),
+      'today / tomorrow / later / no date');
+    ok(P.isOverdue(posun(D, -1), false, D) === true && P.isOverdue(posun(D, -1), true, D) === false && P.isOverdue('', false, D) === false, 'isOverdue = the deadline alone');
+  }
+
   console.log('== sekce serveru (bucketFor) → filtr „Termín“ na Úkolech (odpovidaTerminu) ==');
   {
     // doslovný předpis helpers.js:bucketFor (d = horizont): overdue d<0, today 0, tomorrow 1, week 2…7, jinak later/noDate
@@ -114,6 +153,9 @@ const nahoda = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return 
     ok(!/86400000/.test(filters) && !/86400000/.test(trees), 'useTaskFilters.js ani useTaskTrees.js neobsahují 86400000 (jedna definice v lib/kalendar.js)');
     ok(/odpovidaTerminu/.test(filters) && /odpovidaTerminu/.test(trees), 'oba hooky filtrují termín přes odpovidaTerminu (úkoly, uzly i zásobník)');
     ok(/planned_on \?\? it\.plannedOn/.test(filters), 'filtr čte plán úkolu (planned_on) i uzlu (plannedOn)');
+    // rule R1: the plan is read only in the view "my work"
+    ok(/const plan = myWorkView \? \(it\.planned_on \?\? it\.plannedOn\) : ''/.test(filters) && /assigneeFilter\)\.toLowerCase\(\) === String\(user\.email\)/.test(filters),
+      'the Tasks filter applies the plan only under "My tasks" (rule R1) — every other view goes by the deadline');
   }
 
   console.log(`\n${fail === 0 ? '🟢' : '🔴'} HORIZONT PARITY PASS ${pass} / FAIL ${fail}`);

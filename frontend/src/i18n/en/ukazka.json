@@ -1,0 +1,8 @@
+{
+  "title": "killBottleneck demo",
+  "entering": "Opening the demo…",
+  "failed": "The demo could not be opened.",
+  "retry": "Try again",
+  "bar": "Demo — every visitor sees everything here, please don't enter personal data. It resets to its original state every night.",
+  "cta": "Try your own for free"
+}

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parsujOsnovu, MAX_SNIMKU, MAX_ODRAZEK } from '@/lib/kancelar/osnova';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useLayer } from '@/hooks/useLayer';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { AlertTriangle, Brain, Check, ChevronLeft, Copy, Download, ExternalLink, Eye, EyeOff, FileText, FolderKanban, Gift, ImagePlus, Loader2, Mail, Maximize2, Pencil, Phone, Plus, Presentation, RefreshCw, ScrollText, Search, Trash2, Undo2, Users, X, NotebookPen, ClipboardList } from 'lucide-react';
@@ -677,21 +677,10 @@ export default function DokumentyPanel({ mobil }) {
   // browser back on a phone (the Office covers the screen there) = the panel's own ←: from a document to the list, from
   // the list the Office closes (unsaved changes ask first). On a computer it is a side panel that stays open across
   // pages, so back keeps walking the pages.
-  useBackLayer(mobil, zavri, false, 1);
-  useBackLayer(mobil && !!A.dokId, zpet, false, 2);
-  // Esc zavře panel — ne při psaní (tam Esc patří políčku) a ne, když je otevřený jiný
-  // dialog nebo menu: Esc patří jemu (snímky 30. 9.: zavření dialogu účelu zavřelo i dokumenty)
-  useEffect(() => {
-    const f = (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const tag = (e.target && e.target.tagName) || '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
-      zavri();
-    };
-    window.addEventListener('keydown', f);
-    return () => window.removeEventListener('keydown', f);
-  }, [zavri]);
+  // Esc closes the panel — not while typing (there Esc belongs to the field) and not while a dialog or a menu is
+  // open over it: the top layer takes the key (hooks/useLayer.js). On a phone Esc is the same step as back.
+  useLayer(true, zavri, { back: mobil, level: 1 });
+  useLayer(mobil && !!A.dokId, zpet, { level: 2 });
 
   // odkaz na projekt: na počítači se mapa přepne POD panelem a dokument zůstane vedle;
   // na telefonu by panel mapu zakryl → schovat dokumenty i chat (jako „Ukázat v mapě“ v asistentovi)

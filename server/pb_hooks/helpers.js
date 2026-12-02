@@ -1037,7 +1037,10 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
   // ukazatel, zdroj pravdy jsou data; agregací se žádná informace neztrácí.
   const B = notifyBudget();
   const nowMs = Date.now();
-  const dayUtc = new Date(nowMs).toISOString().slice(0, 10);
+  // the daily caps turn over with the day of the instance (they used to turn over at midnight UTC,
+  // i.e. at 1 or 2 a.m. in Prague — x10-2); the count below starts at that day's local midnight
+  const capDay = instanceDay(new Date(nowMs));
+  const capDayStart = pbDateString(new Date(Number(capDay.slice(0, 4)), Number(capDay.slice(5, 7)) - 1, Number(capDay.slice(8, 10))));
   let savedRec = null;
   // A row with a sub-kind may still be rewritten or taken back inside the coalescing window
   // (due date moved again, a meeting moved back, "done" reopened). Its e-mail therefore waits
@@ -1102,11 +1105,11 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
     try {
       const cnt = arrayOf(new DynamicModel({ c: 0 }));
       app.db().newQuery("SELECT COUNT(*) as c FROM notifications WHERE user = {:u} AND created >= {:d}")
-        .bind({ u: user.id, d: dayUtc + " 00:00:00" }).all(cnt);
+        .bind({ u: user.id, d: capDayStart }).all(cnt);
       overflowed = !always && cnt[0].c >= B.dailyCap;
     } catch (err) { /* počítadlo je pojistka — při chybě normální insert */ }
     if (overflowed) {
-      const key = "overflow:" + user.id + ":" + dayUtc;
+      const key = "overflow:" + user.id + ":" + capDay;
       try {
         const of = app.findFirstRecordByFilter("notifications", "dedup_key = {:k}", { k: key });
         const n = (Number(of.get("count")) || 1) + 1;
@@ -1170,7 +1173,7 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
     // notifikacích: ty si uživatel smí MAZAT, takže smazáním si počítadlo
     // vynuloval a posílal dál (reprodukováno 5. 8. 2026: strop 2 → 4 maily).
     // `mail_budget` je zamčená (všechna pravidla null), takže se k ní nedostane.
-    if (!always && notifyMailCapReached(app, user.id, dayUtc)) return;
+    if (!always && notifyMailCapReached(app, user.id, capDay)) return;
     // E-mail-only příjemce (zvoneček vypnutý): dedup závoru nesla jen kolekce
     // notifications, takže mu termínový e-mail chodil znovu po každém restartu
     // cronu (nález S2-02, 27. 8. 2026). Závora = řádek mail_budget s
@@ -1215,9 +1218,9 @@ function notifyMailSubject(spec) {
 }
 
 // the daily e-mail cap of one recipient (the locked `mail_budget` is the source of truth)
-function notifyMailCapReached(app, userId, dayUtc) {
+function notifyMailCapReached(app, userId, capDay) {
   try {
-    const mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: userId, d: dayUtc });
+    const mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: userId, d: capDay });
     return (Number(mb.get("sent")) || 0) >= notifyBudget().emailDailyCap;
   } catch (err) { return false; } // no record = nothing sent today yet
 }
@@ -1227,7 +1230,7 @@ function notifyMailCapReached(app, userId, dayUtc) {
 // to the mail server; a failure is swallowed — the row in the bell is the notification.
 function sendNotifyMail(app, user, lang, text, target, spec) {
   const i18n = require(`${__hooks}/i18n.js`);
-  const dayUtc = new Date().toISOString().slice(0, 10);
+  const capDay = instanceDay();
   try {
     // jednotný vzhled se systémovými maily (mailTemplate.js) — jinak by
     // uživatel dostával dvě různě vypadající pošty z jedné aplikace
@@ -1257,13 +1260,13 @@ function sendNotifyMail(app, user, lang, text, target, spec) {
   // účet do zamčené evidence (viz strop výš) — tohle je zdroj pravdy
   try {
     let mb = null;
-    try { mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: user.id, d: dayUtc }); } catch (e2) { /* první dnes */ }
+    try { mb = app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: user.id, d: capDay }); } catch (e2) { /* první dnes */ }
     if (mb) {
       mb.set("sent", (Number(mb.get("sent")) || 0) + 1);
       app.save(mb);
     } else {
       const nove = new Record(app.findCollectionByNameOrId("mail_budget"));
-      nove.set("user", user.id); nove.set("day", dayUtc); nove.set("sent", 1);
+      nove.set("user", user.id); nove.set("day", capDay); nove.set("sent", 1);
       app.save(nove);
     }
   } catch (e2) { /* účetnictví je pojistka, ne podmínka odeslání */ }
@@ -1307,7 +1310,7 @@ function runDeferredNotifyMails(app, opts) {
     try { user = app.findRecordById("users", row.getString("user")); } catch (err) { continue; }
     const type = row.getString("type");
     if (!notifyChannels(user, type).email) continue;
-    if (!NOTIFY_ALWAYS.includes(type) && notifyMailCapReached(app, user.id, new Date().toISOString().slice(0, 10))) continue;
+    if (!NOTIFY_ALWAYS.includes(type) && notifyMailCapReached(app, user.id, instanceDay())) continue;
     const target = { type: type, mapId: row.getString("map"), nodeId: row.getString("node_id"), eventId: row.getString("event_id"), taskId: row.getString("task"), extra: rest };
     if (!sendNotifyMail(app, user, i18n.userLang(user), row.getString("text"), target, { params: { title: mail.title, project: mail.project } })) continue;
     row.set("emailed", true);
@@ -4360,6 +4363,47 @@ function fmtDateLocal(d) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 
+// ---------- which day is "today" — the ONE place on the server (whole-app analysis 5, x10-1, x10-2) ----------
+//  · instanceDay() — the day in the time zone of the instance (TZ of the container). Everything
+//    that runs without a person stays on it: crons, deadline notices, e-mails, recurrences,
+//    daily caps, rules.
+//  · userDay() — the day of the person who is asking right now. The web client sends its local
+//    day with every request in the X-KB-Day header (frontend/src/api/pb.js). A route that answers
+//    "today" either reads it with dayFromRequest(e), or runs its body inside withUserDay(e, fn) —
+//    then everything below it (dayMath, the assistant's dnes()) gets the same day without passing
+//    it through every signature. Outside withUserDay it is the instance day.
+// The header is user input: only a real calendar day at most one day away from the instance day
+// is taken (time zones differ by a day, not more, for anyone but two Pacific islands); anything
+// else is ignored and the instance day applies. API keys and MCP send no header and their
+// routes do not read it — for them nothing changes.
+// `requestDay` lives in this module, i.e. once per JS runtime; a runtime serves one handler at a
+// time and withUserDay always clears it, so it never reaches another request or a cron.
+const USER_DAY_HEADER = "X-KB-Day";
+let requestDay = "";
+function instanceDay(now) {
+  return fmtDateLocal(now || new Date());
+}
+function shiftDay(day, n) {
+  const [y, m, d] = String(day).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + Number(n || 0))).toISOString().slice(0, 10); // a plain calendar day never depends on the time zone
+}
+function acceptedUserDay(raw) {
+  const s = String(raw || "");
+  if (!isRealDay(s)) return "";
+  const inst = instanceDay();
+  return (s === inst || s === shiftDay(inst, -1) || s === shiftDay(inst, 1)) ? s : "";
+}
+function dayFromRequest(e) {
+  try { return acceptedUserDay(e.request.header.get(USER_DAY_HEADER)); } catch (err) { return ""; }
+}
+function withUserDay(e, fn) {
+  requestDay = dayFromRequest(e);
+  try { return fn(); } finally { requestDay = ""; }
+}
+function userDay() {
+  return acceptedUserDay(requestDay) || instanceDay();
+}
+
 function addDaysStr(start, days) {
   // Calendar arithmetic in UTC: local midnight does not exist on the day DST starts at 00:00
   // (Chile, Cuba, Lebanon…), there "day + 1" used to return the same day again.
@@ -5874,6 +5918,8 @@ function dispatchAgentRun(app, run) {
 
   if (!agent || !map) return failRun(i18n.t(null, "err.agentNotFound", { name: run.getString("agent_name") }));
   if (!agent.getBool("enabled")) return failRun(i18n.t(null, "err.agentDisabled", { name: agent.getString("name") }));
+  // public demo: no calls to addresses visitors (or the seed) chose — the run fails visibly instead
+  if (String(env("DEMO") || "").trim() === "1") return failRun(require(`${__hooks}/demo.js`).demoLockedMessage(app));
   const webhookUrl = agent.getString("webhook_url");
   if (webhookHostBlocked(webhookUrl)) return failRun(i18n.t(null, "err.agentPrivateHost"));
   // Bez tajemství by se podepisovalo prázdným klíčem — příjemce, který podpis
@@ -7408,11 +7454,12 @@ function runDeadlineNotices(app, opts) {
   // není v users), hlásí se ZADAVATELI. Zvlášť, protože text musí říct „externí":
   // „máte 1 věc po termínu" by lhal — není to JEHO práce, ale věc, kterou hlídá.
   const byEmailExt = {};
+  // The bucket comes from the DEADLINE alone — dayMath.place (the one placement of a task)
+  // asked without the plan, on the day of the instance (nobody is asking, this is a cron).
+  const dm = dayMath(today);
   const bucketOf = (deadline) => {
-    if (deadline < today) return "overdue";
-    if (deadline === today) return "today";
-    if (deadline === tomorrow) return "tomorrow";
-    return null; // vzdálenější termíny neřešíme
+    const section = dm.place({ deadline: deadline }).section;
+    return section === "overdue" || section === "today" || section === "tomorrow" ? section : null; // vzdálenější termíny neřešíme
   };
   // „Kdy to chci řešit" upozornění UMLČÍ, dokud termín nepropadne. Nález Richarda
   // z ostrého provozu 8. 8. 2026: „pořád máme sumáře, kde bude, že je dnes po
@@ -7425,23 +7472,25 @@ function runDeadlineNotices(app, opts) {
   // ⚠️ Horní hranice `weekAhead` musí být TÁŽ jako v bucketFor (plán posouvá jen
   // do týdne). Bez ní by upozornění mlčelo i u plánu na za měsíc, který položku
   // v přehledu NEPOSUNE — přehled by ji ukazoval na zítra a upozornění by nepřišlo.
-  const planDay = (v) => String(v || "").slice(0, 10);
-  const weekAheadDate = new Date(now.getTime());
-  weekAheadDate.setDate(weekAheadDate.getDate() + 7);
-  const weekAhead = fmtDateLocal(weekAheadDate);
+  // ⭐ Variant B of "overdue — one count" (rule R2): the notice keeps counting by the deadline,
+  // and SAYS how many of those the person has planned — the tasks My day shows under the day of
+  // the plan instead of under "Po termínu". Home "Po termínu N" + "+ K naplánované" = this count.
   const add = (email, deadline, ref, planned, into) => {
     const b = bucketOf(deadline);
     if (!b) return;
-    const plan = planDay(planned);
-    if (plan && plan > today && plan <= weekAhead && deadline >= today) return;
+    const pl = dm.place({ deadline: deadline, planned: planned });
+    // a plan for a later day (tomorrow … a week ahead) silences what is not overdue yet
+    if (!pl.overdue && pl.byPlan && pl.horizon > 0) return;
+    const planned1 = pl.overdue && pl.section !== "overdue" ? 1 : 0;
     const acc = into || byEmail;
     const per = (acc[email] = acc[email] || {});
     const cur = per[b];
     if (!cur) {
-      per[b] = { count: 1, nearest: deadline, taskId: ref.taskId || null, mapId: ref.mapId || null, nodeId: ref.nodeId || null };
+      per[b] = { count: 1, planned: planned1, nearest: deadline, taskId: ref.taskId || null, mapId: ref.mapId || null, nodeId: ref.nodeId || null };
       return;
     }
     cur.count += 1;
+    cur.planned += planned1;
     // odkaz vede na nejnaléhavější položku kbelíku (u „po termínu" na nejstarší)
     if (deadline < cur.nearest) {
       cur.nearest = deadline;
@@ -7517,6 +7566,12 @@ function runDeadlineNotices(app, opts) {
         const b = acc[email][bucket];
         if (!b) continue;
         const before = countNotifications(app, email);
+        // "…, K z nich máte naplánované" — only the person's own overdue tasks, only when K > 0
+        const planned = bucket === "overdue" && acc === byEmail ? b.planned : 0;
+        const plurals = { itemWord: { count: b.count, key: "task" } };
+        const parts = {};
+        if (planned > 0 && b.count === 1) parts.planned = "notify.deadlineOverduePlannedOnly";
+        else if (planned > 0) plurals.planned = { count: planned, key: "overduePlanned" };
         notify(app, {
           email: email,
           actorEmail: "", // systémová notifikace — nemá aktéra, komu by se vynechala
@@ -7525,9 +7580,12 @@ function runDeadlineNotices(app, opts) {
           mapId: b.mapId,
           nodeId: b.nodeId,
           textKey: keys[bucket],
-          params: { count: b.count, deadline: b.nearest },
-          plurals: { itemWord: { count: b.count, key: "task" } },
-          extra: { items: b.count }, // the click: one item → the item, several → where they all are
+          params: { count: b.count, deadline: b.nearest, planned: "" },
+          plurals: plurals,
+          parts: parts,
+          // the click: one item → the item, several → where they all are; `planned` = how many of
+          // them sit under the day of their plan in My day
+          extra: planned > 0 ? { items: b.count, planned: planned } : { items: b.count },
           dedupKey: dedupPrefix + bucket + ":" + email + ":" + today,
         });
         if (countNotifications(app, email) > before) sent++;
@@ -7556,8 +7614,7 @@ function nowLocalMinute() {
 
 // den − n dní pro řetězec YYYY-MM-DD (přes lokální Date, den zůstává dnem)
 function dayMinusDays(day, n) {
-  const [y, m, d] = String(day).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d - Number(n || 0))).toISOString().slice(0, 10); // a plain calendar day never depends on the instance time zone
+  return shiftDay(day, -Number(n || 0));
 }
 
 // "YYYY-MM-DD HH:MM" = den + čas − minuty (přechod přes půlnoc je v pořádku)
@@ -8236,27 +8293,58 @@ function mapStagnantNodes(app, mapRec, opts) {
 // posílá), neplatný/chybějící vstup spadne na datum INSTANCE (TZ kontejneru, jako
 // dnes()/fmtDateLocal u cronů a asistenta — ne UTC: asistent, sumáře a v1 bez
 // `today` jinak mezi půlnocí a 2:00 počítaly kbelíky k včerejšku, S5-05). Sdílí Můj den a Organizace.
+// Without an explicit `today` the day is userDay(): the day the web client sent in its header when
+// the caller runs inside withUserDay (the assistant), otherwise the instance day (crons, API keys).
 function dayMath(todayRaw) {
   // tvar I platnost: „2026-13-45" tvarem projde, ale Date z něj je Invalid —
   // všechny rozdíly by byly NaN a přehled by tiše vyšel prázdný
   const raw = String(todayRaw || "");
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(raw) && !isNaN(new Date(raw + "T00:00:00Z").getTime())
     && new Date(raw + "T00:00:00Z").toISOString().slice(0, 10) === raw;
-  const today = valid ? raw : fmtDateLocal(new Date());
+  const today = valid ? raw : userDay();
   const today0 = new Date(today + "T00:00:00Z");
-  const diffOf = (deadline) => (deadline ? Math.round((new Date(deadline + "T00:00:00Z") - today0) / 86400000) : null);
-  const planOf = (v) => { if (!v || String(v) < today) return null; return Math.round((new Date(String(v) + "T00:00:00Z") - today0) / 86400000); };
-  // Horizont položky ve dnech: ⭐ PLÁN ROZHODUJE, dokud sahá nejvýš do týdne
-  // (Richard 8. 8. 2026); dál než týden plán termín nezastíní (min). null = bez
-  // termínu i plánu. Sdílí bucketFor v Můj den a „nehýbe se" v Organizaci.
-  const horizonOf = (planned, deadline) => {
-    const pl = planOf(planned);
-    const dl = diffOf(deadline);
-    if (pl === null) return dl;
-    if (pl <= 7) return pl;
-    return (dl === null) ? pl : Math.min(pl, dl);
+  // a day 'YYYY-MM-DD' (a time after it is cut off) → whole days from today; anything else → null
+  const daysTo = (v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
+    if (!m || !Number(m[1]) || !Number(m[2]) || !Number(m[3])) return null;
+    return Math.round((Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - today0.getTime()) / 86400000);
   };
-  return { today: today, today0: today0, diffOf: diffOf, planOf: planOf, horizonOf: horizonOf };
+  // ⭐ THE ONE PLACEMENT OF A TASK (whole-app analysis 5, package "overdue — one count"). "Overdue"
+  // used to be worked out in 24 expressions with two different rules and nobody said which one
+  // applied where. Every place now asks here and picks the answer it needs:
+  //   overdue  — the DEADLINE has passed and the task is not done. NEVER depends on the plan
+  //              (the deadline is an agreement with someone else; a delay must not hide).
+  //   daysOver — whole days past the deadline (0 when not overdue).
+  //   planDay  — the valid plan 'YYYY-MM-DD' ("when I want to do it"); a plan in the past = "".
+  //   byPlan   — true when the plan decides the section (a valid plan at most a week ahead).
+  //   horizon  — days to the task by the rule of My day: ⭐ THE PLAN DECIDES while it reaches at
+  //              most a week ahead (Richard 8 Aug 2026); further than a week the plan does not
+  //              overshadow the deadline (min). null = neither a deadline nor a plan.
+  //   section  — the section of My day from the horizon: overdue | today | tomorrow | week |
+  //              later | noDate ("do týdne" = a rolling 7 days, not the calendar week).
+  // WHO USES WHAT (rule R1): the plan is the assignee's own decision, so `section`/`horizon` apply
+  // only in the view "my work" (My day, the phone version, Tasks → My tasks). Every view of other
+  // people's work (assigned by me, Anyone, Organisation, a colleague's work, a project) reads
+  // `overdue` alone — call it without `planned`, or ignore the plan-based fields.
+  // The client mirror is frontend/src/lib/placement.js (parity: tests/horizont-parity.js); the
+  // source guard in tests/one-overdue-number.js keeps a third private calculation from appearing.
+  const place = (item) => {
+    const it = item || {};
+    const dl = daysTo(it.deadline);
+    const planRaw = daysTo(it.planned) === null ? "" : String(it.planned).slice(0, 10);
+    const pl = planRaw && planRaw >= today ? daysTo(planRaw) : null;
+    const byPlan = pl !== null && pl <= 7;
+    const horizon = pl === null ? dl : (byPlan ? pl : (dl === null ? pl : Math.min(pl, dl)));
+    const overdue = !it.done && dl !== null && dl < 0;
+    const section = horizon === null ? "noDate" : horizon < 0 ? "overdue" : horizon === 0 ? "today"
+      : horizon === 1 ? "tomorrow" : horizon <= 7 ? "week" : "later";
+    return { overdue: overdue, daysOver: overdue ? -dl : 0, planDay: pl === null ? "" : planRaw, byPlan: byPlan, horizon: horizon, section: section };
+  };
+  // older names over the same function (sorting, the stagnation horizon)
+  const diffOf = (deadline) => daysTo(deadline);
+  const planOf = (v) => { const p = place({ planned: v }); return p.planDay ? p.horizon : null; };
+  const horizonOf = (planned, deadline) => place({ planned: planned, deadline: deadline }).horizon;
+  return { today: today, today0: today0, place: place, diffOf: diffOf, planOf: planOf, horizonOf: horizonOf };
 }
 
 // „Celkové splnění" projektu — TENTÝŽ předpis jako ProgressDashboard.jsx
@@ -8418,7 +8506,7 @@ function processHealth(app, mapRec, opts) {
     const st = {
       id: n.id, title: d.title || String(d.apexText || "").slice(0, 60), rhythm: rec[n.id],
       deadline: deadline, status: d.status || "todo",
-      late: !!deadline && deadline < dm.today && (d.status || "todo") !== "done",
+      late: dm.place({ deadline: deadline, done: (d.status || "todo") === "done" }).overdue,
       last_at: "", runs30: 0, runs90: 0, late90: 0,
     };
     steps.push(st);
@@ -8952,7 +9040,7 @@ function buildMyDay(app, userId, email, opts) {
   // jediné uložení mapy „oživilo" všechny její uzly naráz.
   const stuckDays = stuckDaysOf(o);
   const dm = dayMath(o.today);
-  const today = dm.today, today0 = dm.today0, diffOf = dm.diffOf;
+  const today = dm.today, today0 = dm.today0;
   // Plán = „kdy to chci řešit". NENÍ to termín: termín je dohoda s někým jiným,
   // plán je moje rozhodnutí (Richard 27. 7. 2026). Plán do MINULOSTI neplatí —
   // po půlnoci se seznam nevleče včerejškem a není potřeba úklidový cron
@@ -9166,18 +9254,14 @@ function buildMyDay(app, userId, email, opts) {
     // Dál než týden dopředu plán neposune — jinak by naplánováním na za měsíc šel
     // schovat termín za tři dny (rozhodnutí Richarda 27. 7. 2026, platí dál:
     // „ať to nikdo neposouvá moc dozadu"). Z lišty to nejde, přes API/MCP ano.
-    // Výpočet je v dayMath.horizonOf — sdílí ho i „nehýbe se" v Organizaci.
-    const d = dm.horizonOf(it.planned, it.deadline);
-
-    if (d === null) return it.blocks ? "blocking" : "noDate";
-    if (d < 0) return "overdue";
-    if (d === 0) return "today";
-    if (d === 1) return "tomorrow";
+    // The calculation is dayMath.place — the one placement of a task; "nehýbe se" in
+    // Organisation shares its horizon.
     // POZOR: „do týdne" je POSUVNÝCH 7 dní od dneška, ne kalendářní týden do
     // neděle. Sekce, která se k víkendu vyprázdní, by k ničemu nebyla —
     // a název to od 27. 7. 2026 říká rovnou (dřív „Tento týden", což lhalo).
-    if (d <= 7) return "week";
-    return it.blocks ? "blocking" : "later";
+    const section = dm.place(it).section;
+    if (section === "noDate" || section === "later") return it.blocks ? "blocking" : section;
+    return section;
   };
 
   // „later" = má termín, ale dál než týden · „noDate" = termín nemá vůbec.
@@ -9194,12 +9278,18 @@ function buildMyDay(app, userId, email, opts) {
     }
   }
   const buckets = { overdue: [], today: [], tomorrow: [], week: [], blocking: [], later: [], noDate: [] };
-  for (const it of items) buckets[bucketFor(it)].push(it);
+  // past the deadline, but sitting in the section of the day they are planned for
+  let overduePlanned = 0;
+  const put = (it, bucket) => {
+    buckets[bucket].push(it);
+    if (bucket !== "overdue" && dm.place(it).overdue) overduePlanned++;
+  };
+  for (const it of items) put(it, bucketFor(it));
   for (const it of ideas) {
     // Nápad se do přehledu dostane vždycky — lite režim nemá samostatný
     // zásobník, takže jinde by ho člověk neviděl a druhý den by mu „zmizel".
     const b = bucketFor(it);
-    buckets[b === "blocking" ? "noDate" : b].push(it);
+    put(it, b === "blocking" ? "noDate" : b);
   }
 
   // A4 „tohle se nehýbe": otevřená práce BEZ blízkého termínu, na kterou se
@@ -9361,6 +9451,11 @@ function buildMyDay(app, userId, email, opts) {
       ? { maps: mapsTruncated, tasks: tasksTruncated } : null,
     counts: {
       overdue: buckets.overdue.length,
+      // Variant B of "overdue — one count": the big number stays by the plan (decision 4), and
+      // next to it the app admits how many of MY tasks are past their deadline but sit under the
+      // day I planned them for. overdue + overduePlanned = what the deadline notice counts
+      // ("Máte N úkolů po termínu, K z nich máte naplánované").
+      overduePlanned: overduePlanned,
       today: buckets.today.length,
       tomorrow: buckets.tomorrow.length,
       week: buckets.week.length,
@@ -9372,7 +9467,8 @@ function buildMyDay(app, userId, email, opts) {
       // „u druhých po termínu" — velké číslo nahoře dosud počítalo jen VLASTNÍ
       // práci, takže vedoucí viděl „Po termínu 0", zatímco týmu hořely 4 úkoly
       // (nález P3-01). Z dat „Zadal jsem" = vlastní delegace, soukromí map drží.
-      delegatedOverdue: delegated.filter((it) => it.deadline && diffOf(it.deadline) < 0).length,
+      // Work assigned to others: the deadline alone (rule R1 — their plan is theirs; 11 Nov 2026).
+      delegatedOverdue: delegated.filter((it) => dm.place({ deadline: it.deadline }).overdue).length,
       stuck: stuck.length,
       stuckProcess: stuckProcess.length,
     },
@@ -9432,7 +9528,7 @@ function buildPortfolio(app, userId, email, opts) {
   const untitled = o.untitled || "Bez názvu";
   const stuckDays = stuckDaysOf(o);
   const dm = dayMath(o.today);
-  const today = dm.today, today0 = dm.today0, diffOf = dm.diffOf, planOf = dm.planOf;
+  const today = dm.today, today0 = dm.today0;
 
   const MAP_LIMIT = 500;
   let maps = [];
@@ -9579,12 +9675,13 @@ function buildPortfolio(app, userId, email, opts) {
     }
   }
 
-  // po termínu — dní zpoždění podle termínu; plán nic neschová
+  // po termínu — dní zpoždění podle termínu; plán nic neschová (rule R1: a view of other
+  // people's work reads the deadline alone — dayMath.place without the plan)
   const byTitle = (a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0);
   const overdue = [];
   for (const it of items) {
-    const dl = diffOf(it.deadline);
-    if (dl !== null && dl < 0) overdue.push(Object.assign({}, it, { daysOver: -dl }));
+    const pl = dm.place({ deadline: it.deadline });
+    if (pl.overdue) overdue.push(Object.assign({}, it, { daysOver: pl.daysOver }));
   }
   overdue.sort((a, b) => (b.daysOver - a.daysOver) || byTitle(a, b));
 
@@ -9816,7 +9913,15 @@ function collectUserTaskDigest(app, userId, email, lang) {
     section(L.secToday, buckets.today) +
     section(L.secWeek, buckets.week) +
     section(L.secRest, buckets.rest);
-  return { total: items.length, promptText: promptText.trim() };
+  // both numbers of "overdue" for the assistant (variant B): the section follows the plan, and
+  // `overduePlanned` are the tasks past their deadline listed under the day they are planned for
+  const dm = dayMath(day.today);
+  const pastDue = (it) => dm.place({ deadline: it.deadline }).overdue;
+  const overduePlanned = [].concat(buckets.today, buckets.week, buckets.rest, buckets.blocking).filter(pastDue).length;
+  // `home*` are the numbers the tile on Home shows: it also counts ideas from the stash that have a
+  // deadline (they are rows of My day), while the lists above and the deadline notice are tasks only.
+  return { total: items.length, promptText: promptText.trim(), overdue: buckets.overdue.length, overduePlanned: overduePlanned,
+    homeOverdue: day.counts.overdue, homeOverduePlanned: day.counts.overduePlanned };
 }
 
 // Upsert sumáře (user, date) — unique index dělá závoru, souběh cron × refresh
@@ -9891,7 +9996,7 @@ function generateDailySummary(app, userId, email, cfg, lang) {
   const L = dgOf(lang);
   const digest = collectUserTaskDigest(app, userId, email, lang);
   if (digest.total === 0) return null;
-  const today = fmtDateLocal(new Date());
+  const today = userDay(); // the person's day when they asked for it themselves (/my-summary/refresh), the instance day in the morning cron
   // Seznamy úkolů AI NEVYJMENOVÁVÁ — klikací přehled skládá frontend z dat
   // (panel „Můj den"). AI dodává jen krátké denní povzbuzení; system prompt je
   // jediné místo pro budoucí persony (kouč apod.).
@@ -10073,6 +10178,7 @@ module.exports = { isRealDay, badDayError, ASSIST_MODES,
   zrusApiKlice,
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,
+  instanceDay, userDay, withUserDay, dayFromRequest, shiftDay, USER_DAY_HEADER, dayMath,
   oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, notifyUnblockedTransitions, notifyOwnerChanges, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, notifyAutomationReady, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
   buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, startAgentRun, queueAgentRun, dispatchAgentRun, dispatchQueuedAgentRuns, triggerReadyAgents, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
   stampDeadlineRequesters, satisfyDeadlineRequests, notifyDeadlineRequests, notifyDeadlineRequestResolved,

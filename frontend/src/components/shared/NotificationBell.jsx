@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { base44 } from '@/api/base44Client';
-import { pb } from '@/api/pb';
+import { sledujKolekci } from '@/api/udalosti';
 import { useAuth } from '@/lib/AuthContext';
 import { intlLocale, parsePbDate } from '@/lib/locale';
 import { notifyMeta, notifyTarget } from '@/lib/notifyMeta';
@@ -53,21 +53,20 @@ export default function NotificationBell() {
   useEffect(() => {
     if (!user) return undefined;
     load();
-    let unsubscribe;
     // hromadné „označit vše přečtené" vygeneruje N realtime událostí naráz —
     // bez debounce by se pro každou pustil samostatný refetch
     const debounced = () => {
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(load, 200);
     };
-    pb.collection('notifications').subscribe('*', debounced).then((u) => { unsubscribe = u; }).catch(() => {});
+    const unsubscribe = sledujKolekci('notifications', debounced);
     // nativní obal: po návratu z pozadí je SSE mrtvé a eventy propadly → refetch
     // (event střílí lib/nativeApp.js, na webu nikdy nenastane)
     window.addEventListener('kb-native-resume', debounced);
     return () => {
       clearTimeout(timerRef.current);
       window.removeEventListener('kb-native-resume', debounced);
-      if (unsubscribe) unsubscribe();
+      unsubscribe();
     };
   }, [user, load]);
 

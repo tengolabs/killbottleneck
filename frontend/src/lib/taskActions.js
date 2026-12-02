@@ -16,36 +16,26 @@ import { base44 } from '@/api/base44Client';
 import { nodeStatus } from '@/api/kb';
 import { ulozDoMapy } from '@/lib/mapNodes';
 import { stepPermissions, deniedReasonKey } from '@/lib/permissions';
+import { dayKey, todayKey, shiftDay } from '@/lib/day';
 
-// 'en-CA' = datový klíč YYYY-MM-DD v LOKÁLNÍ zóně (formát DB), NE zobrazení —
-// neměnit podle jazyka (stejná konvence jako v MyDaySection).
+// The day itself (today, the key of a day, shifting) comes from lib/day.js — one module for the client.
 // Pozn.: pomocné funkce nad daty jsou ZÁMĚRNĚ deklarace `function`, ne šipky —
 // unit test product/tests/task-actions.js si je vytahuje ze zdrojáku (stejný
 // postup jako cleanmap-parity.js), protože soubor jinak importuje datovou
 // vrstvu přes alias @/, který mimo Vite neexistuje.
-export function todayKey(d = new Date()) {
-  return d.toLocaleDateString('en-CA');
-}
-
-function addDays(n) {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + n);
-  return todayKey(d);
-}
 
 // Den, na který si práci plánuji. Počítá se VŽDY ode dneška, ne od termínu:
 // „zítra" musí znamenat zítra i u úkolu, který je týden po termínu.
 export function planDate(when) {
   if (when === 'today') return todayKey();
-  if (when === 'tomorrow') return addDays(1);
+  if (when === 'tomorrow') return shiftDay(todayKey(), 1);
   if (when === 'nextWeek') {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     // nejbližší pondělí (dnešní pondělí = za týden, ne dnes)
     const delta = ((8 - d.getDay()) % 7) || 7;
     d.setDate(d.getDate() + delta);
-    return todayKey(d);
+    return dayKey(d);
   }
   throw new Error(`neznámé naplánování: ${when}`);
 }

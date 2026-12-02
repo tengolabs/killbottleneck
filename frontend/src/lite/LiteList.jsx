@@ -222,6 +222,12 @@ export default function LiteList({ kind, day, failed, onReload, onChanged, onFai
         <section key={g.key} className="mb-4">
           <p className={`flex items-center gap-1.5 px-4 pb-1.5 text-[11px] font-semibold uppercase tracking-wide ${g.cls}`}>
             <g.icon className="w-3.5 h-3.5" /> {t(g.label)} ({g.items.length})
+            {/* the same sub-line as the tile on Home: past the deadline, but planned for a day ahead */}
+            {g.key === 'overdue' && day?.counts?.overduePlanned > 0 && (
+              <span className="font-normal normal-case tracking-normal text-muted-foreground" data-testid="lite-overdue-planned">
+                {t('myday:panel.overduePlanned', { count: day.counts.overduePlanned })}
+              </span>
+            )}
           </p>
           <div className="bg-card border-y">
             {g.items.map((item) => (

@@ -26,17 +26,18 @@ function extractFn(src, name) {
 }
 
 const src = fs.readFileSync(path.join(__dirname, '../frontend/src/lib/taskActions.js'), 'utf8');
-// pořadí = závislosti: addDays a isPinned volají todayKey, availableActions volá toTarget
+// The day itself (todayKey, dayKey, shiftDay) lives in lib/day.js since the "one key of the day" package —
+// a pure module, taken whole (its function declarations land in this scope, as the import does in the app).
+// pořadí = závislosti: planDate a planState volají todayKey, availableActions volá toTarget
 /* eslint-disable no-eval, no-unused-vars */
-const todayKey = eval('(' + extractFn(src, 'todayKey') + ')');
-const addDays = eval('(' + extractFn(src, 'addDays') + ')');
+eval(fs.readFileSync(path.join(__dirname, '../frontend/src/lib/day.js'), 'utf8').replace(/^export /gm, ''));
 const planDate = eval('(' + extractFn(src, 'planDate') + ')');
 const planState = eval('(' + extractFn(src, 'planState') + ')');
 const toTarget = eval('(' + extractFn(src, 'toTarget') + ')');
 const availableActions = eval('(' + extractFn(src, 'availableActions') + ')');
 /* eslint-enable no-eval, no-unused-vars */
 
-const dayKey = (offset) => {
+const expectedDay = (offset) => {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + offset);
@@ -46,19 +47,19 @@ const dayKey = (offset) => {
 console.log('== plánování (kdy to chci řešit) ==');
 {
   ok(/^\d{4}-\d{2}-\d{2}$/.test(planDate('tomorrow')), `formát YYYY-MM-DD (${planDate('tomorrow')})`);
-  ok(planDate('today') === dayKey(0), 'dnes = dnešek');
-  ok(planDate('tomorrow') === dayKey(1), 'zítra = dnešek + 1 den');
+  ok(planDate('today') === expectedDay(0), 'dnes = dnešek');
+  ok(planDate('tomorrow') === expectedDay(1), 'zítra = dnešek + 1 den');
 
   const nw = planDate('nextWeek');
   const nwDate = new Date(nw + 'T00:00:00');
   ok(nwDate.getDay() === 1, `příští týden padne na pondělí (${nw}, den ${nwDate.getDay()})`);
-  const daysAhead = Math.round((nwDate - new Date(dayKey(0) + 'T00:00:00')) / 86400000);
+  const daysAhead = Math.round((nwDate - new Date(expectedDay(0) + 'T00:00:00')) / 86400000);
   ok(daysAhead >= 1 && daysAhead <= 7, `příští týden je 1–7 dní dopředu (${daysAhead})`);
   ok(daysAhead > 0, 'příští týden nikdy nevrátí dnešek');
 
   // JÁDRO: plán se počítá ode dneška. Propadlý úkol se naplánováním na zítra
   // musí dostat do budoucnosti, jinak tlačítko nic neřeší.
-  ok(planDate('tomorrow') > dayKey(0), 'plán vždy míří do budoucnosti');
+  ok(planDate('tomorrow') > expectedDay(0), 'plán vždy míří do budoucnosti');
 
   let threw = false;
   try { planDate('sometime'); } catch { threw = true; }
@@ -67,10 +68,10 @@ console.log('== plánování (kdy to chci řešit) ==');
 
 console.log('== stav plánu (vyprší sám, bez úklidu) ==');
 {
-  ok(planState(dayKey(0)) === 'today', 'dnešní plán = today');
-  ok(planState(dayKey(1)) === 'tomorrow', 'zítřejší plán = tomorrow');
-  ok(planState(dayKey(5)) === 'later', 'vzdálenější plán = later');
-  ok(planState(dayKey(-1)) === '', 'včerejší plán NEPLATÍ (vyprší sám, bez cronu)');
+  ok(planState(expectedDay(0)) === 'today', 'dnešní plán = today');
+  ok(planState(expectedDay(1)) === 'tomorrow', 'zítřejší plán = tomorrow');
+  ok(planState(expectedDay(5)) === 'later', 'vzdálenější plán = later');
+  ok(planState(expectedDay(-1)) === '', 'včerejší plán NEPLATÍ (vyprší sám, bez cronu)');
   ok(planState('') === '' && planState(undefined) === '' && planState(null) === '',
     'prázdná hodnota = žádný plán');
 }

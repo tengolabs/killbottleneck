@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
+import { useLiveReload } from '@/hooks/useLiveReload';
 import { layoutTree } from '@/lib/treeLayout';
 import { nactiKlic } from '@/lib/storageKeys';
 import { PERSONAL_LAYOUT, buildPersonalMap, buildDelegatedMap } from '@/lib/personalMap';
@@ -56,6 +57,7 @@ export function usePersonalMapView({
       setEdges(pe);
     } catch (e) { console.error(e); }
   }, [user, t, setNodes, setEdges, personalView, delegatedGrouping, members]);
+  useLiveReload(loadPersonalMap, 'goalmaps', !!personalMap);
 
   const onNodeClick = personalMap ? (e, node) => {
   const tgt = personalTargets.current[node.id];

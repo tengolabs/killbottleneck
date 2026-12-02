@@ -9,17 +9,23 @@ const SPOL = () => require(`${HOOKS}/chat-spolecne.js`);
 // Týdenní revize (fáze D, 1. 10. 2026): týden uživatele z buildMyDay (stejná sémantika „moje práce“ jako Můj den;
 // `since` = před 7 dny, takže „hotovo“ = co sám označil hotové za týden — uzly nemají vlastní razítko, rozhoduje
 // deník map_changes). Jen vlastní práce: buildMyDay bere jen mapy, které uživatel vidí, a jen jeho uzly.
+// "Overdue" = the deadline has passed (dayMath.place — the one placement of a task); the plan never
+// hides it here. `planovane` = those of the overdue the user has planned: My day lists them under
+// the day of the plan, so the review says so (rule R2) and Home "Overdue N" + "+ K planned" adds up.
 function tydenData(d, dnes, za7) {
+  const dm = require(`${HOOKS}/helpers.js`).dayMath(dnes);
+  const poTerminu = (it) => dm.place({ deadline: it.deadline }).overdue;
   const S = (d && d.sections) || {};
   const otevrene = [].concat(S.overdue || [], S.today || [], S.tomorrow || [], S.week || [], S.blocking || [], S.later || [], S.noDate || [], S.stuck || []);
   const jednou = (arr) => { const v = {}; return arr.filter((it) => { const k = it.kind + ":" + it.id; if (v[k]) return false; v[k] = true; return true; }); };
   return {
     hotovo: jednou(S.doneToday || []),
-    poTerminu: jednou(otevrene.filter((it) => it.deadline && it.deadline < dnes)),
-    tyden: jednou(otevrene.filter((it) => !(it.deadline && it.deadline < dnes) && ((it.deadline && it.deadline <= za7) || (it.planned && it.planned >= dnes && it.planned <= za7)))),
+    poTerminu: jednou(otevrene.filter(poTerminu)),
+    planovane: jednou(otevrene.filter((it) => poTerminu(it) && dm.place(it).section !== "overdue")),
+    tyden: jednou(otevrene.filter((it) => !poTerminu(it) && ((it.deadline && it.deadline <= za7) || (it.planned && it.planned >= dnes && it.planned <= za7)))),
     stoji: jednou(S.stuck || []),
     blokuje: jednou(otevrene.filter((it) => it.blocks)),
-    zadano: jednou((S.delegated || []).filter((it) => it.deadline && it.deadline < dnes)),
+    zadano: jednou((S.delegated || []).filter(poTerminu)),
   };
 }
 function tydenText(d, dnes, za7) {
@@ -34,7 +40,8 @@ function tydenText(d, dnes, za7) {
   return [
     `Week review for the user (today ${dnes}; next 7 days = until ${za7}). Only the user's own work.`,
     sekce("Done in the last 7 days", W.hotovo, (it) => (it.when ? `done ${String(it.when).slice(0, 10)}` : "")),
-    sekce("Overdue", W.poTerminu),
+    sekce("Overdue", W.poTerminu)
+      + (W.planovane.length ? `\nOf these overdue, the user has planned ${W.planovane.length} for a day ahead (the lines with "planned"): My day lists them under the day of the plan, so Home shows "Overdue ${W.poTerminu.length - W.planovane.length}" and "+ ${W.planovane.length} planned" next to it. Both are true — say both numbers.` : ""),
     sekce("Due or planned in the next 7 days", W.tyden),
     sekce("Not moving for a long time (stuck)", W.stoji),
     sekce("Blocking other steps", W.blokuje, (it) => `blocks "${it.blocks}"`),
@@ -65,25 +72,32 @@ function najdiCloveka(app, ref) {
 }
 // otevřená práce kolegy JEN v mapách, které vidí uživatel (vlastní, týmové, sdílené mu — ne veřejné)
 function praceClovekaText(app, auth, kdo, dnes) {
-  const { jsonVal } = require(`${__hooks}/helpers.js`);
+  const { jsonVal, dayMath } = require(`${__hooks}/helpers.js`);
+  const dm = dayMath(dnes);
   const email = String(kdo.email || "");
   const radky = [];
   let poTerminu = 0;
+  let planovane = 0;
   for (const m of SPOL().mapyUzivatele(app, auth, false)) {
     let rec;
     try { rec = app.findRecordById("goalmaps", m.id); } catch (err) { continue; }
     for (const n of jsonVal(rec, "nodes", [])) {
       const d = (n && n.data) || {};
       if (!n || n.type === "note" || String(d.owner || "").toLowerCase() !== email.toLowerCase() || (d.status || "todo") === "done") continue;
-      const pozde = d.deadline && d.deadline < dnes;
+      // a colleague's work = a view of someone else's work: the deadline alone decides (rule R1);
+      // that they have planned it is said in words (rule R2)
+      const misto = dm.place({ deadline: d.deadline, planned: d.plannedOn || d.pinnedOn });
+      const pozde = misto.overdue;
       if (pozde) poTerminu += 1;
+      if (pozde && misto.section !== "overdue") planovane += 1;
       radky.push({ pozde, t: `• ${d.title || d.apexText || "?"} (map: ${m.title}${d.deadline ? `, deadline ${d.deadline}${pozde ? " OVERDUE" : ""}` : ""}${d.plannedOn ? `, planned ${d.plannedOn}` : ""}, ${d.status || "todo"})` });
     }
   }
   radky.sort((x, y) => (y.pozde ? 1 : 0) - (x.pozde ? 1 : 0));
   const kdoText = `${kdo.name || kdo.full_name || email} <${email}>`;
   if (!radky.length) return `${kdoText} has no open work in the projects the user can see.`;
-  return `Open work of ${kdoText} in the projects the user can see (${radky.length}, overdue ${poTerminu}):\n` + radky.slice(0, 40).map((x) => x.t).join("\n") + (radky.length > 40 ? `\n… and ${radky.length - 40} more` : "");
+  return `Open work of ${kdoText} in the projects the user can see (${radky.length}, overdue ${poTerminu}):\n` + radky.slice(0, 40).map((x) => x.t).join("\n") + (radky.length > 40 ? `\n… and ${radky.length - 40} more` : "")
+    + (planovane ? `\nOf the ${poTerminu} overdue, ${planovane} ${planovane === 1 ? "is" : "are"} planned by the person for a day ahead (the lines with "planned") — still overdue by the deadline.` : "");
 }
 // týmová porada: vytížení týmu z buildPortfolio — jen týmové a sdílené mapy; scope.excluded (názvy SOUKROMÝCH
 // map) se NEvypisuje ani nepočítá
@@ -135,18 +149,18 @@ function vykonej(app, auth, L, name, args, ktx) {
     case "get_person_work": {
       const kdo = najdiCloveka(app, a.person);
       if (!kdo) return { text: `Error: "${SPOL().ocisti(a.person, 80)}" is not a member — use an e-mail or a name exactly as listed by list_people.` };
-      return { text: M.DATA_FENCE + "\n\n" + praceClovekaText(app, auth, kdo, H.fmtDateLocal(new Date())) };
+      return { text: M.DATA_FENCE + "\n\n" + praceClovekaText(app, auth, kdo, H.userDay()) };
     }
     case "get_team_work": {
       if (!H.jeAdminNeboManazer(auth)) return { text: "Error: the team overview is only for administrators and managers." };
-      const d = H.buildPortfolio(app, auth.id, auth.email(), { today: H.fmtDateLocal(new Date()), untitled: t(L, "misc.untitled") });
+      const d = H.buildPortfolio(app, auth.id, auth.email(), { today: H.userDay(), untitled: t(L, "misc.untitled") });
       return { text: M.DATA_FENCE + "\n\n" + tymText(d) };
     }
     case "get_week_review": {
       const ted = new Date();
-      const dnes = H.fmtDateLocal(ted);
+      const dnes = H.userDay();
       const d = H.buildMyDay(app, auth.id, auth.email(), { today: dnes, since: H.pbDateString(new Date(ted.getTime() - 7 * 86400000)), untitled: t(L, "misc.untitled") });
-      return { text: M.DATA_FENCE + "\n\n" + tydenText(d, dnes, H.addDaysStr(ted, 7)) };
+      return { text: M.DATA_FENCE + "\n\n" + tydenText(d, dnes, H.shiftDay(dnes, 7)) };
     }
     case "get_portfolio": {
       const data = H.buildPortfolio(app, auth.id, auth.email(), { today: "", untitled: t(L, "misc.untitled") });

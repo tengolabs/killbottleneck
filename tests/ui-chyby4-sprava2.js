@@ -353,7 +353,7 @@ H.beh(async () => {
       await p.evaluate(() => [...document.querySelectorAll('form button')].find((x) => (x.innerText || '').trim() === 'Přidat').click());
       await p.waitForFunction(() => !!document.querySelector('form .text-destructive'), { timeout: 8000 }).catch(() => {});
       const t = await p.evaluate(() => (document.querySelector('form .text-destructive') || {}).innerText || '');
-      await p.evaluate(() => document.querySelector('form button[aria-label="Nový úkol"]').click());
+      await p.evaluate(() => document.querySelector('form button[aria-label="Zavřít"]').click()); // the sheet's cross (it used to be labelled "Nový úkol")
       await sleep(400);
       return t;
     };

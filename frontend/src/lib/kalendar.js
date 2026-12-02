@@ -7,43 +7,22 @@
 // Testuje se bez dockeru (product/tests/kalendar-data.js) dynamickým importem,
 // proto tu NESMÍ být alias `@/` ani date-fns (lite dieta, lib/locale.js:4-8).
 //
-// ⚠️ Klíč dne je VŽDY lokální 'YYYY-MM-DD' skládaný z getFullYear/getMonth/
-// getDate — toISOString() by v CEST posunul den (stejná konvence jako
-// taskActions.todayKey přes toLocaleDateString('en-CA')). Posuny dnů jdou
-// přes setDate, takže přechod letního času (29. 3. / 25. 10.) neukousne hodinu.
+// ⚠️ The key of a day is ALWAYS the local 'YYYY-MM-DD' — the arithmetic lives in lib/day.js
+// (one module for the whole client); the names below are its older Czech aliases.
 import { jeZadavatelNeboVlastnik } from './nodePermissions.js';
+import { dayKey, parseDay, shiftDay, todayKey, diffDays } from './day.js';
+import { taskPlacement, isOverdue } from './placement.js';
 
 export const DNU_PLANU = 7;         // plán jde jen dnes … +7 (UI hranice; server ji mimo v1 API nehlídá)
 
-const pad2 = (n) => (n < 10 ? '0' + n : '' + n);
+// ---- datum (aliases of lib/day.js) ----
+export const klicDne = dayKey;
+export const parsujDen = parseDay;
+export const posunDny = shiftDay;
+export const dnesKlic = todayKey;
+export const rozdilDnu = diffDays; // (den − dnes)
 
-// ---- datum ----
-export function klicDne(d) {
-  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-}
-export function parsujDen(k) {
-  const [y, m, d] = String(k || '').split('-').map(Number);
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d);
-}
-export function posunDny(k, n) {
-  const d = parsujDen(k);
-  if (!d) return '';
-  d.setDate(d.getDate() + n);
-  return klicDne(d);
-}
-export function dnesKlic(now) {
-  return klicDne(now || new Date());
-}
-// Rozdíl dvou klíčů dne ve dnech (den − dnes); přes Date.UTC, takže změna letního
-// času nedá 0,96 dne. Neplatný klíč → null.
-export function rozdilDnu(den, dnes) {
-  const a = parsujDen(den), b = parsujDen(dnes);
-  if (!a || !b) return null;
-  return Math.round((Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()) - Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())) / 86400000);
-}
-
-// ---- horizont položky = ZRCADLO SERVERU (pb_hooks/helpers.js:dayMath.horizonOf) ----
+// ---- horizont položky = lib/placement.js (the one mirror of the server's dayMath.place) ----
 // Dní do položky: 0 = dnes, 1 = zítra…, záporné = po termínu, null = bez termínu
 // i plánu. ⭐ PLÁN ROZHODUJE, dokud sahá nejvýš do týdne (Richard 8. 8. 2026);
 // dál než týden plán termín nezastíní (min). Plán v minulosti = žádný plán
@@ -52,23 +31,17 @@ export function rozdilDnu(den, dnes) {
 // „Dnes 1“ po kliku ukáže prázdný seznam (analýza kódu 3, F3-03). Paritu hlídá
 // product/tests/horizont-parity.js.
 export function horizontDnu(plan, termin, dnes = dnesKlic()) {
-  const pl = plan && String(plan) >= dnes ? rozdilDnu(plan, dnes) : null;
-  const dl = termin ? rozdilDnu(termin, dnes) : null;
-  if (pl === null) return dl;
-  if (pl <= 7) return pl;
-  return dl === null ? pl : Math.min(pl, dl);
+  return taskPlacement({ planned: plan, deadline: termin }, dnes).horizon;
 }
 // Filtr „Termín“ (overdue | today | week) = TATÁŽ množina jako serverové sekce
 // bucketFor (helpers.js): po termínu h < 0, dnes h = 0, do týdne h = 2…7 (dnešek
 // a zítřek mají na serveru vlastní sekce, chip „Do týdne“ je proto nepočítá).
 // Jiný filtr → true (termín neomezuje). Hotové položky vyřazuje volající.
+// ⚠️ Rule R1: the plan belongs only to the view "my work". A caller showing other people's work
+// (Anyone, a colleague, Assigned by me) passes plan = '' and the deadline alone decides.
 export function odpovidaTerminu(filtr, plan, termin, dnes) {
   if (filtr !== 'overdue' && filtr !== 'today' && filtr !== 'week') return true;
-  const h = horizontDnu(plan, termin, dnes);
-  if (h === null) return false;
-  if (filtr === 'overdue') return h < 0;
-  if (filtr === 'today') return h === 0;
-  return h >= 2 && h <= 7;
+  return taskPlacement({ planned: plan, deadline: termin }, dnes).section === filtr;
 }
 
 // ---- ISO týden ----
@@ -104,7 +77,7 @@ export function slozStitky(items, { ukazPlan = true, dnes } = {}) {
     if (it.deadline) {
       out.push({
         klic: it.key + ':termin', druh: 'termin', den: it.deadline, item: it, hotovo,
-        poTerminu: !hotovo && !!dnes && it.deadline < dnes,
+        poTerminu: !!dnes && isOverdue(it.deadline, hotovo, dnes),
       });
     }
     if (ukazPlan && it.plannedOn && (!dnes || it.plannedOn >= dnes) && !hotovo) {

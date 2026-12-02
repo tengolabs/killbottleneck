@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.9.0": {
+    cs: [
+      "„Dnes“ je den na vašem zařízení a platí všude stejně; stránka otevřená přes půlnoc se sama přepne na nový den.",
+      "„Po termínu“ znamená všude totéž. Dlaždice na Domů přizná i úkoly, které máte naplánované na jiný den („+ 2 naplánované“), a oznámení řekne, kolik z nich máte naplánováno.",
+      "Domů, Úkoly, Organizace, Moje mapa, Archiv i telefon se samy obnoví, když kolega nebo asistent změní některý projekt — bez ručního načítání.",
+      "Každé okno se zavírá stejně: křížkem, klávesou Esc, klepnutím vedle i tlačítkem zpět. Zpět s otevřenou nabídkou už neodejde ze stránky.",
+      "Relax na telefonu: výběr scén už nezakrývá křížek a na úzkém displeji není nic uříznuté.",
+    ],
+    en: [
+      "\"Today\" is the day on your device and means the same everywhere; a page left open over midnight moves to the new day by itself.",
+      "\"Overdue\" means the same everywhere. The tile on Home admits the tasks you planned for another day (\"+ 2 planned\") and the notice says how many of them you have planned.",
+      "Home, Tasks, Organisation, My map, Archive and the phone reload by themselves when a colleague or the assistant changes a project — no manual refresh.",
+      "Every window closes the same way: the cross, Esc, a press beside and the back button. Back with a menu open no longer leaves the page.",
+      "Relax on the phone: the scene picker no longer covers the cross and nothing is cut off on a narrow screen.",
+    ],
+  },
   "v1.8.0": {
     cs: [
       "Když se něco nepovede uložit, aplikace to řekne česky, vrátí změnu zpět a nabídne „Zkusit znovu“.",

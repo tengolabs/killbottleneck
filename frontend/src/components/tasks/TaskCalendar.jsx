@@ -8,6 +8,7 @@ import { STATUSES, statusConfig } from '@/lib/statusMeta';
 import { intlLocale } from '@/lib/locale';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 import { slozStitky, barvaProjektu } from '@/lib/kalendar';
+import { isOverdue as deadlinePassed } from '@/lib/placement';
 import { projectName } from '@/lib/projectColors';
 import { dateKey, parseDateKey, monthDays, weekDays, movePeriod, addDays } from './calendarDates';
 import { useKalendarDnd } from './kalendar/useKalendarDnd';
@@ -17,7 +18,8 @@ import { labelForEmail } from '@/lib/memberLabel';
 import { lazy, Suspense } from 'react';
 const DialogNovyKalendar = lazy(() => import('./kalendar/DialogNovyKalendar'));
 import './TaskCalendar.css';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useLayer } from '@/hooks/useLayer';
+import { useTodayKey } from '@/hooks/useTodayKey';
 
 // Mobil (< 640 px): Měsíc = tečky + klepnutí na den otevře detail dne, Týden =
 // svislý seznam dnů (CSS @media), tažení v Měsíci vypnuté (tečky se netahají).
@@ -56,8 +58,11 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
   // z `tasks` zůstává jen společné calendar.more/dow/todayButton (sdílí TaskTimeline) a tasksPage.*
   const { t } = useTranslation('kalendar');
   const { t: tTasks } = useTranslation('tasks');
-  const todayKey = dateKey(new Date());
+  const todayKey = useTodayKey(); // moves to the new day while the page stays open
   const today = parseDateKey(todayKey) || new Date();
+  // "overdue" in the calendar = the deadline has passed (the one placement of a task, lib/placement.js);
+  // the calendar shows everybody's deadlines, so the plan plays no part (rule R1). An event is not a deadline.
+  const pastDue = (item) => deadlinePassed(item.deadline, item.status === 'done', todayKey) && !jeUdalost(item);
 
   const [cursor, setCursor] = useState(() => parseDateKey(todayKey));
   const [selectedKey, setSelectedKey] = useState(todayKey);
@@ -97,7 +102,8 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
 
   // Day popover / modal state
   const [activeDayModalKey, setActiveDayModalKey] = useState(null);
-  useBackLayer(!!activeDayModalKey, () => setActiveDayModalKey(null), false, 5); // back closes the day window
+  const dayVeil = useRef(null);
+  useLayer(!!activeDayModalKey, () => setActiveDayModalKey(null), { level: 5, veil: dayVeil }); // Esc, a press on the veil and back close the day window
 
   const panelRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -261,7 +267,7 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
 
   // Overdue count
   const overdueCount = useMemo(() => {
-    return periodItems.filter((item) => item.deadline < todayKey && item.status !== 'done' && !jeUdalost(item)).length;
+    return periodItems.filter(pastDue).length;
   }, [periodItems, todayKey]);
 
   // quick stats count tasks only: an event is not a deadline and can never be "done" (F3-08)
@@ -351,10 +357,6 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
     const el = event.target;
     if (!el || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return;
     if (typeof el.closest === 'function' && el.closest('[role="dialog"]')) return;
-    if (event.key === 'Escape') {
-      if (activeDayModalKey) { event.preventDefault(); setActiveDayModalKey(null); }
-      return;
-    }
     if (activeDayModalKey || dnd.aktivni) return;
     if (event.key === 't' || event.key === 'T') {
       event.preventDefault();
@@ -381,7 +383,7 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
   // Event chip rendering (Google Calendar style)
   const renderEventChip = (item, options = {}) => {
     const isDone = item.status === 'done';
-    const isOverdue = item.deadline < todayKey && !isDone && !jeUdalost(item);
+    const isOverdue = pastDue(item);
     const projColor = getProjectColor(item);
     const statusColor = STATUS_COLORS[item.status] || STATUS_COLORS.todo;
     const accentColor = options.colorByProject ? projColor : statusColor;
@@ -451,7 +453,7 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
   // Detailed event card for Day & Agenda views
   const renderDetailCard = (item) => {
     const isDone = item.status === 'done';
-    const isOverdue = item.deadline < todayKey && !isDone && !jeUdalost(item);
+    const isOverdue = pastDue(item);
     const projColor = getProjectColor(item);
     const statusColor = STATUS_COLORS[item.status] || STATUS_COLORS.todo;
     const statusLabel = (statusConfig[item.status] || statusConfig.todo).label;
@@ -1054,7 +1056,7 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
                               >
                                 {getProjectName(item)}
                               </span>
-                              {item.deadline < todayKey && item.status !== 'done' && !jeUdalost(item) && (
+                              {pastDue(item) && (
                                 <AlertTriangle size={12} className="text-rose-500" />
                               )}
                               {maPripominku(item) && <Bell size={12} className="text-sky-600" data-testid="gcal-chip-zvonek" />}
@@ -1215,11 +1217,10 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
       {activeDayModalKey && (
         <div
           className="gcal-modal-backdrop"
-          onClick={() => setActiveDayModalKey(null)}
+          ref={dayVeil}
         >
           <div
             className="gcal-day-modal"
-            onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
           >

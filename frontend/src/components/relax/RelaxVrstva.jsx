@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useLayer, layerKey } from '@/hooks/useLayer';
 import { useTranslation } from 'react-i18next';
 import { Bug, Columns2, Expand, Fish, Flower2, Lock, Maximize2, Minimize2, Plus, Timer, X } from 'lucide-react';
 import { useAsistent, RELAX_SABLONY } from '@/lib/AsistentContext';
@@ -20,7 +20,7 @@ import { useZoneLayout, ABOVE_SHARE } from '@/components/zones/useZoneLayout';
 const SOUBOR = { akvarium: 'akvarium', ul: 'vceli-ul', mraveniste: 'mraveniste' };
 // výběr scén (Richard 15. 10.: větší tlačítka ve sloupci, bude jich víc) — sloupec vlevo uprostřed
 const SCENY = [{ id: 'akvarium', Ikona: Fish, klic: 'scenaAkvarium' }, { id: 'ul', Ikona: Flower2, klic: 'scenaUl' }, { id: 'mraveniste', Ikona: Bug, klic: 'scenaMraveniste' }];
-const VERZE = 1; // zvednout při změně souborů v public/relax (service worker je necachuje, prohlížeč ano)
+const VERZE = 2; // zvednout při změně souborů v public/relax (service worker je necachuje, prohlížeč ano)
 const KLID_MS = 4000; // po 4 s bez pohybu myši lišta ztlumí (jen celá obrazovka)
 export const NAD_PODIL = ABOVE_SHARE; // výška scény nad chatem na telefonu (panel asistenta začíná pod ní — AsistentPanel)
 
@@ -101,7 +101,8 @@ export default function RelaxVrstva({ lite = false }) {
     if (!doc) return undefined;
     doc.addEventListener('pointermove', pohyb);
     doc.addEventListener('pointerdown', pohyb);
-    return () => { try { doc.removeEventListener('pointermove', pohyb); doc.removeEventListener('pointerdown', pohyb); } catch { /* dokument už není */ } };
+    doc.addEventListener('keydown', layerKey); // Esc pressed with the focus in the scene closes the pause too
+    return () => { try { doc.removeEventListener('pointermove', pohyb); doc.removeEventListener('pointerdown', pohyb); doc.removeEventListener('keydown', layerKey); } catch { /* dokument už není */ } };
   }, [nacteno, pohyb]);
 
   // celá obrazovka PROHLÍŽEČE (z vrstvy, ne z iframe); Esc ji ukončí, relax běží dál
@@ -127,8 +128,8 @@ export default function RelaxVrstva({ lite = false }) {
     try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch { /* nevadí */ }
     ukonciRelax();
   }, [ukonciRelax]);
-  // browser back closes the pause like ✕; a pause locked with a PIN stays (back used to leave it for the sign-in page)
-  useBackLayer(!!r, ukonci, zamceno, 1);
+  // browser back and Esc close the pause like ✕; a pause locked with a PIN stays (back used to leave it for the sign-in page)
+  useLayer(!!r, ukonci, { block: zamceno, level: 1 });
   // křížek přímo ve scéně (vedle „Denní světlo“, Richard 25. 10. 2026): scéna pošle kb-relax-zavrit; zamčený relax se tím neodemkne
   useEffect(() => {
     const f = (e) => { if (e.origin === window.location.origin && e.data && e.data.type === 'kb-relax-zavrit' && !zamceno) ukonci(); };
@@ -138,6 +139,20 @@ export default function RelaxVrstva({ lite = false }) {
 
   // zámek: 'nastavit' (dialog volby PINu) | 'odemknout' (pole PIN v zamčeném stavu) | ''
   const [pinRezim, setPinRezim] = useState('');
+  // phone, short screen (320 × 568): three 44 px buttons do not fit under the scene's header buttons → one button
+  // that switches to the next scene (Richard 1 Dec 2026, option B). 260 px = header 116 + three 40 px buttons + frame.
+  const [kratke, setKratke] = useState(false);
+  const otevreno = !!r;
+  useEffect(() => {
+    const el = koren.current;
+    if (!otevreno || !pruh || !el || typeof ResizeObserver === 'undefined') { setKratke(false); return undefined; }
+    const ro = new ResizeObserver(() => setKratke(el.clientHeight < 260));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [otevreno, pruh]);
+  // choosing a PIN is a small window over the scene: Esc (from its field too) and back close it first, not the pause
+  const pinOkno = useRef(null);
+  useLayer(ready && !!r && !zamceno && pinRezim === 'nastavit', () => setPinRezim(''), { level: 2, typing: pinOkno });
   useEffect(() => { if (!zamceno) setPinRezim((p) => (p === 'odemknout' ? '' : p)); }, [zamceno]);
   const sul = (user && user.id) || '';
 
@@ -174,12 +189,15 @@ export default function RelaxVrstva({ lite = false }) {
       {!nacteno && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-white/70" data-testid="relax-nacitam">{ready ? t('nacitam') : ''}</p>}
 
       {/* výběr scény: sloupec větších tlačítek u PRAVÉHO okraje uprostřed (všechny tři scény tam mají volno, vlevo má mraveniště
-          vlastní panel), pevný tmavý podklad ať je vidět i na světlé scéně; na úzkém okně menší bez popisku; zamčeno = bez výběru */}
+          vlastní panel), pevný tmavý podklad ať je vidět i na světlé scéně; na úzkém okně menší bez popisku; zamčeno = bez výběru.
+          On the phone strip layout the column stays on the right but starts under the scene's own header buttons
+          (sound, light, close): centred it covered the scene's Close button (Richard 1 Dec 2026). On short phones the
+          column does not fit, so there is one button showing the NEXT scene; a tap switches to it. */}
       {ready && !zamceno && !nizke && (
-        <div className={`absolute right-2 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1.5 rounded-2xl border border-white/20 bg-[#0b1a1f]/85 p-1.5 shadow-lg backdrop-blur-md transition-opacity ${ztlumit ? 'opacity-40' : 'opacity-100'}`} data-testid="relax-sceny">
-          {SCENY.map(({ id, Ikona, klic }) => (
-            <button key={id} type="button" onClick={() => upravRelax({ scena: id })} title={t(klic)} aria-label={t(klic)} aria-pressed={scena === id}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border transition-colors ${uzke ? 'h-11 w-11' : 'h-16 w-16'} ${scena === id ? 'border-white bg-white text-[#0b1a1f]' : 'border-white/15 bg-white/5 text-white/90 hover:bg-white/20'}`}
+        <div className={`absolute right-2 ${pruh ? 'top-[7.25rem] max-h-[calc(100%-7.625rem)] gap-1 p-1' : 'top-1/2 -translate-y-1/2 gap-1.5 p-1.5'} z-10 flex flex-col rounded-2xl border border-white/20 bg-[#0b1a1f]/85 shadow-lg backdrop-blur-md transition-opacity ${ztlumit ? 'opacity-40' : 'opacity-100'}`} data-testid="relax-sceny">
+          {(kratke ? [SCENY[(SCENY.findIndex((x) => x.id === scena) + 1) % SCENY.length]] : SCENY).map(({ id, Ikona, klic }) => (
+            <button key={id} type="button" onClick={() => upravRelax({ scena: id })} title={t(klic)} aria-label={t(klic)} aria-pressed={kratke ? undefined : scena === id} data-next={kratke ? '1' : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border transition-colors ${uzke ? 'h-11 min-h-0 w-11 shrink' : 'h-16 w-16'} ${scena === id ? 'border-white bg-white text-[#0b1a1f]' : 'border-white/15 bg-white/5 text-white/90 hover:bg-white/20'}`}
               data-testid={`relax-scena-${id}`}>
               <Ikona className={uzke ? 'w-5 h-5' : 'w-6 h-6'} />
               {!uzke && <span className="text-[10px] leading-tight">{t(klic)}</span>}
@@ -192,7 +210,7 @@ export default function RelaxVrstva({ lite = false }) {
         <div className={lista} data-testid="relax-lista">
           {sOdpoctem
             ? <span className="inline-flex items-center gap-1 px-2 font-mono text-sm tabular-nums" title={t('odpocet')} data-testid="relax-odpocet">{formatOdpocet(zbyva)}</span>
-            : <span className="inline-flex items-center gap-1 px-2 text-xs text-white/80" title={t('bezOdpoctu')} data-testid="relax-bez-odpoctu"><Timer className="w-3.5 h-3.5" />{t('bezOdpoctu')}</span>}
+            : <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 text-xs text-white/80" title={t('bezOdpoctu')} data-testid="relax-bez-odpoctu"><Timer className="w-3.5 h-3.5" /><span className="max-[379px]:sr-only">{t('bezOdpoctu')}</span></span>}
           {!zamceno && (
             <span className={ovladani} data-testid="relax-ovladani" data-ztlumeno={ztlumit ? '1' : '0'}>
               {nizke && (
@@ -235,7 +253,7 @@ export default function RelaxVrstva({ lite = false }) {
 
       {/* volba PINu / odemykání */}
       {ready && pinRezim === 'nastavit' && !zamceno && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/30" data-testid="relax-zamek-dialog">
+        <div ref={pinOkno} className="absolute inset-0 flex items-center justify-center bg-black/30" data-testid="relax-zamek-dialog">
           <RelaxZamek rezim="nastavit" relax={r} sul={sul} onNastav={(otisk) => { upravRelax({ zamek: otisk, pokusy: 0, blokDo: 0, ...(vedle ? { rozlozeni: 'cela', zpet: 'vedle', docasne: true } : {}) }); setPinRezim(''); }} onZrusit={() => setPinRezim('')} />
         </div>
       )}

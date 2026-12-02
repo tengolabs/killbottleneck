@@ -22,7 +22,7 @@ import {
 import { statusConfig } from '@/lib/statusMeta';
 import { intlLocale, fmtDate } from '@/lib/locale';
 import { getInitials, getDeadlineStatus, formatDeadline } from '@/lib/nodeMeta';
-import { isoTyden, klicTydne, parsujDen } from '@/lib/kalendar';
+import { isoTyden, klicTydne, parsujDen, klicDne } from '@/lib/kalendar';
 import { useTodayKey } from '@/hooks/useTodayKey';
 
 // Pomocné funkce pro lokální manipulaci s daty bez posunu časových pásem
@@ -33,11 +33,7 @@ const parseDateLocal = (str) => {
   return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
 };
 
-const fmtDateKey = (d) => {
-  if (!d) return '';
-  const p = (n) => (n < 10 ? '0' + n : '' + n);
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
+const fmtDateKey = (d) => (d ? klicDne(d) : '');
 
 const addDays = (d, n) => {
   const res = new Date(d);

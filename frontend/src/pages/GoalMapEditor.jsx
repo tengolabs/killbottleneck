@@ -37,7 +37,7 @@ import ProgressDashboard from '@/components/goal-map/ProgressDashboard';
 import { shareMap, getPublicMap, nodeStatus } from '@/api/kb';
 import { layoutTree, findFreeChildSpot } from '@/lib/treeLayout';
 import { isApexNode as isApexNodeShared } from '@/lib/mapNodes';
-import { todayKey } from '@/lib/taskActions';
+import { todayKey } from '@/lib/day';
 import { spojeniPovoleno, poskozeneHrany } from '@/lib/mapStructure';
 import { cleanMapData as cleanMap } from '@/lib/cleanMap';
 import GoalMapContext from '@/components/goal-map/GoalMapContext';
@@ -49,6 +49,7 @@ import { useAiModes } from '@/hooks/useAiEnabled';
 import { effectiveTheme, setTheme } from '@/lib/theme';
 import { statusConfig, cycleStatus } from '@/lib/statusMeta';
 import { getDeadlineStatus } from '@/lib/nodeMeta';
+import { isOverdue } from '@/lib/placement';
 import BulkEditDialog from '@/components/goal-map/BulkEditDialog';
 import { templateToMap, templateForLang } from '@/lib/templateConvert';
 import { ALIGN_OPTS, stylNoveMapy } from '@/lib/alignStyles';
@@ -65,7 +66,7 @@ import ProcessStyleDialog from '@/components/goal-map/proces/ProcessStyleDialog'
 import AddStepDialog from '@/components/goal-map/proces/AddStepDialog';
 import { recurrenceOf, buildRecurrenceRule } from '@/lib/recurrenceRule';
 import { rulesApi } from '@/components/rules/rulesApi';
-import { nextDue, todayStr, formatDay } from '@/lib/rhythm';
+import { nextDue, formatDay } from '@/lib/rhythm';
 import { useAiActions } from '@/hooks/useAiActions';
 import { useMapLayoutRefs } from '@/hooks/useMapLayoutRefs';
 import { useMapLayout } from '@/hooks/useMapLayout';
@@ -332,7 +333,7 @@ function EditorContent({ mapId, personalMap = false }) {
     let zivy = true;
     // today jako u Můj den/Organizace: server běží v UTC a po půlnoci SELČ by
     // se editor rozešel s Organizací o den (nález panelu 2. 9. 2026)
-    pb.send(`/api/kb/map-activity?map=${encodeURIComponent(activeMapId)}&today=${todayKey()}`, { method: 'GET' })
+    pb.send(`/api/kb/map-activity?map=${encodeURIComponent(activeMapId)}`, { method: 'GET' })
       .then((r) => { if (zivy) setStagnantNodes(r?.stagnant || {}); })
       .catch(() => {}); // bez dat prostě nehlásíme stagnaci
     return () => { zivy = false; };
@@ -1331,7 +1332,7 @@ function EditorContent({ mapId, personalMap = false }) {
   const ohlasPruchod = useCallback((node) => {
     const rytmus = node && rhythmById[node.id];
     if (!rytmus) return;
-    const dnes = todayStr();
+    const dnes = todayKey();
     const dl = node.data?.deadline || '';
     const potomci = [];
     const fronta = [node.id];
@@ -1342,7 +1343,7 @@ function EditorContent({ mapId, personalMap = false }) {
     const obnoveno = rytmus.reset   // jen když pravidlo obnovu opravdu má (ne podle stylu mapy)
       ? nodes.filter((n) => potomci.includes(n.id) && (n.data?.status || 'todo') !== 'todo').length : 0;
     toast({
-      title: t('process.passedTitle', { title: node.data?.title || '' }) + (dl && dl < dnes ? ` ${t('process.passedLate')}` : ''),
+      title: t('process.passedTitle', { title: node.data?.title || '' }) + (isOverdue(dl, false, dnes) ? ` ${t('process.passedLate')}` : ''),
       description: t('process.passedNext', { date: formatDay(nextDue(dl, rytmus, dnes), i18next.language) })
         + (obnoveno ? ` · ${t('process.passedSubs', { count: obnoveno })}` : ''),
     });

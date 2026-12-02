@@ -10,7 +10,7 @@
 //    the assistant away, staying in /lite; console clean.
 // The browser's own back (Alt+←, the Windows app, Android) jumps over entries a page added without a fresh click —
 // that case is in desktop-e2e/zpet.js (real Electron); headless Chrome's mouse button takes the page's own path.
-// The mechanism: lib/backLayers.js + hooks/useBackLayer.js.
+// The mechanism: lib/backLayers.js + hooks/useLayer.js.
 const H = require('./_harness');
 const { expect, sleep } = H;
 

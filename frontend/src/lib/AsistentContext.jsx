@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/AuthContext';
 // tenhle provider sedí NAD Routerem. Drží jen otevřeno/šířku/dostupnost —
 // logika rozhovoru (useAsistentChat) žije v líném panelu, aby hlavní balík
 // (veze se i do /lite, hlídá tests/lite-bundle.js) nenarostl. Rozhovor sám je na serveru.
-const KEY_OPEN = 'kb-chat-open';
+export const KEY_OPEN = 'kb-chat-open';
 const KEY_WIDTH = 'kb-chat-width';
 // Panel side (10 Nov 2026, Richard: "move the assistant to the left too"): 'right' (default) | 'left'.
 // On the left the other windows mirror — Office (documents), relax "beside" and the image viewer sit to its right.

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cisloProjektu } from '@/lib/projectColors';
 
@@ -9,6 +10,7 @@ import { cisloProjektu } from '@/lib/projectColors';
 export default function TitleStrip({ dashboardOpen, railLeft, searchOpen, nazevEditace, canEdit, title, projectNumber, setTitle, setNazevEditace, mapKind = null }) {
   const { t } = useTranslation('editor');
   const cislo = cisloProjektu({ project_number: projectNumber });
+  const pred = useRef(title); // the title before the rename started (Esc returns it)
   return (
     <>
         {/* NÁZEV PROJEKTU — volný pruh nad levou lištou ikon (ta začíná na top-16).
@@ -34,7 +36,12 @@ export default function TitleStrip({ dashboardOpen, railLeft, searchOpen, nazevE
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={() => setNazevEditace(false)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}
+                onFocus={() => { pred.current = title; }}
+                onKeyDown={(e) => {
+                  // Esc cancels the rename like every other inline field (it used to save it, analysis 5, x4-3)
+                  if (e.key === 'Escape') setTitle(pred.current);
+                  if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+                }}
                 aria-label={t('toolbar.titlePlaceholder')}
                 placeholder={t('toolbar.titlePlaceholder')}
                 className="w-[min(80vw,60rem)] max-w-full bg-card rounded-lg px-2 py-1 outline-none

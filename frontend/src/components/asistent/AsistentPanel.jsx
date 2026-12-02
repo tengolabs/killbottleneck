@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useBackLayer } from '@/hooks/useBackLayer';
+import { useLayer } from '@/hooks/useLayer';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowLeftRight, Bot, Brain, ChevronDown, ChevronUp, FileText, Files, Fish, ImagePlus, List, Loader2, PanelLeftClose, PanelRightClose, RefreshCw, Send, Sparkles, SquarePen, Sunrise, Moon, X } from 'lucide-react';
@@ -32,6 +32,7 @@ import { nactiStupen } from '@/lib/citelnost';
 import { pb } from '@/api/pb';
 import { zacniTah, startMove } from '@/lib/tahSirky';
 import { saveAccountPref, revertSkin } from '@/lib/accountPref';
+import { dayKey as klicDne, todayKey } from '@/lib/day';
 
 // AI chat na boku (13. 9. 2026): vpravo, přes celou výšku, minimalizovatelný na
 // ouško. Rozhovor drží AsistentContext (nad Routerem); tahle komponenta jen
@@ -331,7 +332,7 @@ export default function AsistentPanel({ lite = false }) {
   // Klíče jsou vázané na účet (sufix id uživatele, analýza kódu 2 F4-06): u sdíleného
   // počítače by odmítnutí / aktivita jednoho člověka potlačila nabídku druhému. Staré
   // klíče bez sufixu se nemigrují; při odhlášení se `kb-chat-*` mažou (lib/storageKeys).
-  const dnes = new Date().toLocaleDateString('en-CA');
+  const dnes = todayKey();
   const klicUctu = (k) => `${k}:${user?.id || ''}`;
   const [poradaOdmitnuta, setPoradaOdmitnuta] = useState(() => nactiKlic(klicUctu(KEY_PORADA_NE)) === dnes);
   const [poradaNabidka] = useState(() => {
@@ -340,11 +341,11 @@ export default function AsistentPanel({ lite = false }) {
     ulozKlic(klicUctu(KEY_AKTIVITA), String(ted));
     // nabídka, jednou vzniklá, drží celý den (i přes reload), dokud ji uživatel nevyřídí
     if (nactiKlic(klicUctu(KEY_PORADA_DEN)) === dnes) return true;
-    const nova = !posledni || new Date(posledni).toLocaleDateString('en-CA') !== dnes || ted - posledni > 8 * 3600 * 1000;
+    const nova = !posledni || klicDne(new Date(posledni)) !== dnes || ted - posledni > 8 * 3600 * 1000;
     if (nova) ulozKlic(klicUctu(KEY_PORADA_DEN), dnes);
     return nova;
   });
-  const poradaDnes = (A.seznam || []).some((c) => c.mode === 'porada' && c.updated && new Date(String(c.updated).replace(' ', 'T')).toLocaleDateString('en-CA') === dnes); // the LOCAL day — `updated` is UTC (F2-13)
+  const poradaDnes = (A.seznam || []).some((c) => c.mode === 'porada' && c.updated && klicDne(new Date(String(c.updated).replace(' ', 'T'))) === dnes); // the LOCAL day — `updated` is UTC (F2-13)
   const nabidnoutPoradu = funkcni && poradaNabidka && !poradaOdmitnuta && !poradaDnes;
   const odmitniPoradu = () => { ulozKlic(klicUctu(KEY_PORADA_NE), dnes); setPoradaOdmitnuta(true); };
   // Relax: hlídač 50 minut práce (nabídka v panelu + tečka na oušku) a jednotné spuštění (zapíše čas pauzy pro hlídač)
@@ -440,7 +441,8 @@ export default function AsistentPanel({ lite = false }) {
     A.setOpen(false);
   }), [A]);
   // on a phone (and in lite) the panel covers the screen: browser / phone back minimises it like ⌄ instead of leaving the page
-  useBackLayer(dostupny && !!A.open && mobil, zmensit);
+  // (Esc does the same when the focus is not in a field)
+  useLayer(dostupny && !!A.open && mobil, zmensit);
 
   const persistSkin = useCallback((fields) => {
     if (!user?.id) return;

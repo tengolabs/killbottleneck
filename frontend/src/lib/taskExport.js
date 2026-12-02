@@ -2,6 +2,8 @@ import i18next from 'i18next';
 import { statusConfig } from '@/lib/statusMeta';
 import { fmtDate } from '@/lib/locale';
 import { downloadText, csvEscape, dateStamp } from '@/lib/saveFile';
+import { todayKey } from '@/lib/day';
+import { isOverdue } from '@/lib/placement';
 
 // Export úkolů: CSV (tabulkový) a Markdown report (podklad i pro budoucí AI souhrn).
 // Texty přes i18next.t (modul mimo React) — jazyk dle aktuální volby uživatele.
@@ -99,10 +101,10 @@ export function exportMarkdownReport({ tasks, byParent, maps, nodeTrees, orgName
   }
 
   // skluzy na závěr
-  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const dnes = todayKey();
   const all = [];
   for (const tk of tasks) { all.push(tk); for (const s of byParent[tk.id] || []) all.push(s); }
-  const overdue = all.filter((tk) => tk.deadline && tk.status !== 'done' && new Date(tk.deadline + 'T00:00:00') < today0);
+  const overdue = all.filter((tk) => isOverdue(tk.deadline, tk.status === 'done', dnes));
   if (overdue.length) {
     md += `\n## ${t('overdueHeading', { count: overdue.length })}\n`;
     for (const tk of overdue) md += line(tk, 0) + '\n';

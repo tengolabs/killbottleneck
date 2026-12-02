@@ -14,6 +14,8 @@ import ChangesSection from '@/components/goal-map/ChangesSection';
 import { saveDashboardPdf } from '@/lib/dashboardPdf';
 import ProcessHealthCard from '@/components/goal-map/proces/ProcessHealthCard';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { todayKey } from '@/lib/day';
+import { taskPlacement } from '@/lib/placement';
 
 // interní klíč pro skupinu „bez vlastníka" (nesmí kolidovat s e-mailem);
 // zobrazuje se přeložený přes t('dashboard.unassigned')
@@ -184,20 +186,16 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
     }));
 
     // Deadlines
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
+    const dnes = todayKey();
     const overdue = [];
     const upcoming = [];
 
     const pushDeadline = (item) => {
-      if (item.diffDays < 0) overdue.push(item);
+      if (item.overdue) overdue.push(item);
       else if (item.diffDays <= 3) upcoming.push(item);
     };
-    const diffDaysOf = (deadline) => {
-      const dl = new Date(deadline + 'T00:00:00');
-      dl.setHours(0, 0, 0, 0);
-      return Math.round((dl - now) / 86400000);
-    };
+    // a project is a view of everybody's work: the deadline alone (rule R1), from the one function
+    const placed = (deadline) => { const p = taskPlacement({ deadline }, dnes); return { diffDays: p.horizon, overdue: p.overdue }; };
 
     for (const node of nodes) {
       const deadline = node.data?.deadline;
@@ -208,7 +206,7 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
         title: node.data?.title || node.data?.apexText || t('misc.untitled'),
         owner: node.data?.owner || '',
         deadline,
-        diffDays: diffDaysOf(deadline),
+        ...placed(deadline),
       });
     }
     overdue.sort((a, b) => a.diffDays - b.diffDays);

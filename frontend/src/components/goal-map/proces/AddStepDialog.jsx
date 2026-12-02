@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Plus } from 'lucide-react';
 import { RhythmPicker, rytmusPro, terminProDen } from '@/components/node-dialog/sections/RecurrenceSwitch';
-import { firstOccurrence, todayStr, formatDay } from '@/lib/rhythm';
+import { firstOccurrence, formatDay } from '@/lib/rhythm';
+import { todayKey } from '@/lib/day';
 
 // Nový krok PROCESU (maketa 8099/kb-proces, schváleno 25. 10. 2026): název
 // a nepovinný rytmus rovnou při přidání. S rytmem dostane krok první termín
@@ -25,7 +26,7 @@ export default function AddStepDialog({ open, onAdd, onClose }) {
     if (typeof z === 'string') {
       const r = rytmusPro(z, '');
       setRytmus(r);
-      setTermin(firstOccurrence(todayStr(), r));
+      setTermin(firstOccurrence(todayKey(), r));
       return;
     }
     if (z.freq === 'weekly' && !(z.days || []).length) return;
@@ -36,7 +37,7 @@ export default function AddStepDialog({ open, onAdd, onClose }) {
       return;
     }
     setRytmus(z);
-    setTermin(firstOccurrence(todayStr(), z, termin || todayStr()));
+    setTermin(firstOccurrence(todayKey(), z, termin || todayKey()));
   };
   const pridat = () => {
     const n = nazev.trim();

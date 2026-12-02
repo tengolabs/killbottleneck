@@ -6,6 +6,7 @@
 // dynamický import — web si je nikdy nestáhne.
 // relativně kvůli node unit testům (řetěz mapPortable → saveFile → nativeShell)
 import { isNativeShell } from './nativeShell.js';
+import { dayKey } from './day.js';
 
 const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -115,12 +116,10 @@ export function safeFilename(title, fallback, { mode = 'dash' } = {}) {
   return out || fallback;
 }
 
-// Datové razítko do názvu souboru = MÍSTNÍ den. Je to totéž co todayKey() v
-// lib/taskActions.js — záměrně zvlášť: taskActions tahá datovou vrstvu (@/api) a
-// tenhle soubor musí zůstat načitatelný z node (unit testy). Dřív část exportů
+// Datové razítko do názvu souboru = MÍSTNÍ den (lib/day.js). Dřív část exportů
 // brala UTC, takže po 22:00 SELČ nesl soubor včerejšek.
 export function dateStamp(d = new Date()) {
-  return d.toLocaleDateString('en-CA');
+  return dayKey(d);
 }
 
 // Dvojité rAF: počkat na repaint právě upraveného DOMu před snímkem (html-to-image)
