@@ -1,3 +1,4 @@
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/AuthContext';
@@ -90,8 +91,9 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
     } finally { setSaving(false); }
   };
   const smazVlastni = async () => {
+    if (!(await askIrreversible('ask.ownBilling', { name: form.name || '' }))) return;
     setSaving(true); setError('');
-    try { prevezmi(await invoicingProfileMeUloz({ smazat: true })); setSaved(false); }
+    try { prevezmi(await invoicingProfileMeUloz({ smazat: true })); setSaved(false); sayDone('done.ownBillingDeleted'); }
     catch (err) { setError(err?.response?.error || err?.message || ''); }
     finally { setSaving(false); }
   };

@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { askConfirm } from '@/lib/appDialogs';
+import { sayDone, askIrreversible } from '@/lib/confirmUndo';
+import { notifyUndo, dismissUndo } from '@/lib/undoNotice';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -211,6 +213,23 @@ function EditorContent({ mapId, personalMap = false }) {
   const {
     canUndo, pushHistory, beginMove, pushMove, handleUndo, undoEnv, noteForeign,
   } = useMapHistory({ nodesNow, edgesNow, setNodes, setEdges });
+
+  // What the editor says after an action that Undo takes back (analysis 5, x3-1): the shared
+  // notice with "Undo" = the editor's own Undo, nothing else (decision 17). The notice ends with
+  // the next step (undoEnv.onStep), so its button always means the step it speaks about.
+  const sayStep = useCallback((key, vars, alsoUndo) => {
+    sayDone(key, vars, async () => { if ((await handleUndo()) && alsoUndo) await alsoUndo(); });
+  }, [handleUndo]);
+  // removed from the canvas: one step by name, more by count; a note and a connection by their own name
+  const sayRemoved = useCallback((gone, edgeCount) => {
+    const list = (gone || []).filter(Boolean);
+    const steps = list.filter((n) => n.type !== 'note');
+    if (steps.length === 1 && list.length === 1) sayStep(mapKind === 'org' ? 'done.positionRemoved' : 'done.stepDeleted', { name: steps[0].data?.title || '' });
+    else if (steps.length > 0) sayStep(mapKind === 'org' ? 'done.positionsRemoved' : 'done.stepsDeleted', { count: steps.length });
+    else if (list.length > 0) sayStep('done.noteDeleted', { count: list.length });
+    else if (edgeCount > 0) sayStep('done.edgeDeleted', { count: edgeCount });
+  }, [sayStep, mapKind]);
+  useEffect(() => dismissUndo, []); // leaving the editor: its "Undo" has nothing to act on any more
   const buffer = useBufferNodes(user);
   const { bufferOpen, timeLogOpen, toggleBuffer, toggleTimeLog } = useSidePanels();
 
@@ -499,18 +518,21 @@ function EditorContent({ mapId, personalMap = false }) {
         return;
       }
 
-      // A publicly shared map: editable on screen, never saved. Used for a visitor without an account and for a
-      // signed-in colleague the map is not shared with — the server hands the public copy to both, the editor
-      // used to ask for it only when nobody was signed in (code analysis 4, F1-05).
+      // A publicly shared map: to LOOK at only (Richard 2 Dec 2026). It used to be "editable on screen, never
+      // saved" — a visitor could delete, add and drag steps and the app spoke as if it had happened. Now the
+      // public copy is opened like a reader's map: nothing that changes the content or the layout is offered or
+      // possible; moving and zooming the canvas and folding branches stay. Used for a visitor without an account
+      // and for a signed-in colleague the map is not shared with — the server hands the public copy to both
+      // (code analysis 4, F1-05). The template preview is a different thing and stays editable.
       const openPublic = async () => {
         const result = await getPublicMap({ mapId });
         const map = result?.map;
         if (!map) return false;
-        setCanEdit(true);
+        setCanEdit(false);
+        setCanWork(false);
         setCanShare(false);
         // Veřejně sdílená mapa NENÍ demo — nápis „Demo režim" u cizí mapy
-        // mate (Richardův nález 6. 8.). Chování zůstává stejné (nic se
-        // neukládá), mění se jen to, co se návštěvníkovi říká.
+        // mate (Richardův nález 6. 8.).
         setIsPublicView(true);
         setMapKind(map.kind === 'process' ? 'process' : '');
         skipNextSave.current = true;
@@ -717,6 +739,16 @@ function EditorContent({ mapId, personalMap = false }) {
       navigate('/register');
       return;
     }
+    // Steps of the template that belong to other people are handed out at once: the project is
+    // shared with them and they get a notification — deleting the project does not take that
+    // back (analysis 5, c13-2). Asked first, with the numbers; a template without other people's
+    // steps is used straight away.
+    {
+      const src = (sablonaCistaRef.current ? sablonaCistaRef.current.nodes : nodes) || [];
+      const people = ownersFromNodes(src);
+      const steps = src.filter((n) => people.includes(n.data?.owner)).length;
+      if (people.length > 0 && !(await askIrreversible('ask.useTemplate', { name: title.trim() || sablonaCistaRef.current?.title || '', count: people.length, steps }, { label: 'label.useTemplate', creates: true }))) return;
+    }
     setSavingTemplate(true);
     try {
       // Projekt vzniká z VZOROVÉ šablony, ne z rozklikaného náhledu (viz komentář
@@ -827,15 +859,16 @@ function EditorContent({ mapId, personalMap = false }) {
       });
       baseUpdated.current = updated.updated_date;
       setArchived(!!updated.archived);
-      toast(updated.archived
-        ? (mapKind === 'process'
-          ? { title: t('process.archived', { title }), description: t('toasts.archivedDesc') }
-          : { title: t('toasts.archived'), description: t('toasts.archivedDesc') })
-        : { title: t('toasts.unarchived') });
+      // the same notice as on the project card: archiving offers "Undo" (analysis 5, x3-4)
+      if (updated.archived) sayDone(mapKind === 'process' ? 'done.processArchived' : 'done.projectArchived', { name: title }, () => toggleArchiveRef.current());
+      else sayDone('done.projectRestored', { name: title });
     } catch (e) {
       notifyFailure(t('toasts.changeFailed'), e);
     }
-  }, [activeMapId, archived, toast, mapKind, title]);
+  }, [activeMapId, archived, mapKind, title]);
+  // "Undo" runs later: it must toggle from the state of that moment, not of this render
+  const toggleArchiveRef = useRef(handleToggleArchive);
+  toggleArchiveRef.current = handleToggleArchive;
 
   // Styl mapy přepnul asistent (set_map_style, karta provedena → kb-map-changed s mapIds):
   // hlídač změn převezme uzly, styl si editor načte sám — jinak by otevřená mapa
@@ -998,10 +1031,10 @@ function EditorContent({ mapId, personalMap = false }) {
       if (document.querySelector('[role="dialog"][data-state="open"]')) return false;
       if (nodes.some((n) => n.selected && isApexNodeShared(n))) apexDeleteRefused();
       const smazat = delNodes.length > 0 || delEdges.length > 0;
-      if (smazat) pushHistory();
+      if (smazat) { pushHistory(); sayRemoved(delNodes.filter((d) => canRemoveNodeShared(nodes.find((x) => x.id === d.id))), delNodes.length ? 0 : delEdges.length); }
       return smazat;
     },
-    [nodes, apexDeleteRefused, pushHistory]
+    [nodes, apexDeleteRefused, pushHistory, sayRemoved, canRemoveNodeShared]
   );
 
   const handleEdgesChange = useCallback(
@@ -1152,24 +1185,27 @@ function EditorContent({ mapId, personalMap = false }) {
     }
   }, [addStep, handleAddChild, activeMapId, t, toast, user?.email]);
 
+  // opts.silent: the caller says what happened itself (stash)
   const handleDeleteNode = useCallback(
-    (nodeId) => {
+    (nodeId, opts) => {
       if (isApexNode(nodeId)) { apexDeleteRefused(); return; } // vrchol jen s celou mapou
       const n = nodes.find((x) => x.id === nodeId);
       if (!canRemoveNodeShared(n)) { assignedDeleteRefused(n); return; } // cizí zadaný úkol
       pushHistory();
       setNodes((prev) => prev.filter((x) => x.id !== nodeId));
       setEdges((prev) => prev.filter((e) => e.source !== nodeId && e.target !== nodeId));
+      if (!opts?.silent) sayRemoved([n], 0);
     },
-    [setNodes, setEdges, pushHistory, isApexNode, apexDeleteRefused, nodes, canRemoveNodeShared, assignedDeleteRefused]
+    [setNodes, setEdges, pushHistory, isApexNode, apexDeleteRefused, nodes, canRemoveNodeShared, assignedDeleteRefused, sayRemoved]
   );
 
   const handleDeleteEdge = useCallback(
     (edgeId) => {
       pushHistory();
       setEdges((prev) => prev.filter((e) => e.id !== edgeId));
+      sayRemoved([], 1);
     },
-    [setEdges, pushHistory]
+    [setEdges, pushHistory, sayRemoved]
   );
 
   // Zásobník: dostupnost, vložení nápadu (tlačítko/drag&drop) a odložení uzlu —
@@ -1180,13 +1216,14 @@ function EditorContent({ mapId, personalMap = false }) {
     bufferEnabled, insertBufferItem, handleBufferDragOver, handleBufferDrop, handleStashNode,
   } = useBufferInsert({
     user, isPublicView, isTemplatePreview, nodes, edges, setNodes, setEdges, direction, rfInstance,
-    pushHistory, buffer, canRemoveNodeShared, assignedDeleteRefused, handleDeleteNode, setEditNodeId, toast, t,
+    pushHistory, buffer, canRemoveNodeShared, assignedDeleteRefused, handleDeleteNode, setEditNodeId, toast, t, sayStep,
   });
 
   // What Undo needs and what only exists down here (hooks/useMapHistory.js): the guard of the
   // trash button, the way back into the buffer for an undone idea, and the words for a step
   // that can no longer be taken back.
   undoEnv.current = {
+    onStep: dismissUndo,
     canRemove: canRemoveNodeShared,
     restoreBufferItem: (item) => buffer.add({
       title: item.title, description: item.description || '', color: item.color || '', deadline: item.deadline || '',
@@ -1231,8 +1268,9 @@ function EditorContent({ mapId, personalMap = false }) {
     (nodeId) => {
       pushHistory();
       setEdges((prev) => prev.filter((e) => e.target !== nodeId));
+      sayStep('done.stepDetached', { name: nodes.find((n) => n.id === nodeId)?.data?.title || '' });
     },
-    [setEdges, pushHistory]
+    [setEdges, pushHistory, sayStep, nodes]
   );
 
   const handleToggleCollapse = useCallback(
@@ -1450,7 +1488,8 @@ function EditorContent({ mapId, personalMap = false }) {
     pushHistory();
     setEdges((eds) => eds.filter((e) => !selectedIds.has(e.source) && !selectedIds.has(e.target)));
     setNodes((prev) => prev.filter((n) => !selectedIds.has(n.id)));
-  }, [nodes, setNodes, setEdges, pushHistory, apexDeleteRefused, canRemoveNodeShared, toast, t]);
+    sayRemoved(nodes.filter((n) => selectedIds.has(n.id)), 0);
+  }, [nodes, setNodes, setEdges, pushHistory, apexDeleteRefused, canRemoveNodeShared, toast, t, sayRemoved]);
 
   const selectedNodeCount = nodes.filter((n) => n.selected).length;
 
@@ -1514,13 +1553,11 @@ function EditorContent({ mapId, personalMap = false }) {
     pushHistory();
     setNodes(dalsi);
     setBulkOpen(false);
-    toast({
-      title: i18next.t('hromadne:hromadne.hotovo', { count: zmeneno }),
-      description: preskoceno > 0
-        ? i18next.t('hromadne:hromadne.terminCizi', { pocet: preskoceno, celkem: cile.length })
-        : i18next.t('hromadne:hromadne.hotovoZpet'),
+    // "Undo" right in the notice — it used to send people to "the Undo button", hidden under ⋮ (c4-5)
+    notifyUndo(i18next.t('hromadne:hromadne.hotovo', { count: zmeneno }), () => handleUndo(), {
+      description: preskoceno > 0 ? i18next.t('hromadne:hromadne.terminCizi', { pocet: preskoceno, celkem: cile.length }) : undefined,
     });
-  }, [nodes, setNodes, pushHistory, toast, smiMenitTermin]);
+  }, [nodes, setNodes, pushHistory, toast, smiMenitTermin, handleUndo]);
 
   // Export obrázek/PDF/JSON — hooks/useMapExport.js (F1-07). Volá se až tady
   // (ne u ostatních useState nahoře): visibleNodes a cleanMapData vznikají
@@ -1560,6 +1597,9 @@ function EditorContent({ mapId, personalMap = false }) {
       expandingNodeId,
       searchQuery,
       readOnly: !canEdit,
+      // a visitor WITHOUT an account on a public link: not even the personal stopwatch (there is no person to
+      // log the time for). A signed-in colleague on the public copy keeps it — decision of 20 Aug 2026.
+      publicView: isPublicView && !user,
       myTasksOnly,
       currentUserEmail: user?.email,
       commentCounts,
@@ -1588,7 +1628,7 @@ function EditorContent({ mapId, personalMap = false }) {
       bottleneckAnalysisMap: bottleneckAnalysis.nodeAnalysisMap,
       totalBottlenecks: bottleneckAnalysis.totalBottlenecks,
     }),
-    [handleAddChild, handleDeleteNode, handleDeleteEdge, handleExpandNode, handleToggleCollapse, handleCycleStatus, handleCycleStatusWork, canWork, ctenarSPraci, mojePracovniUzly, progressMap, hiddenCounts, nodes, edges, searchQuery, canEdit, expandingNodeId, myTasksOnly, user, commentCounts, fileCounts, handleUpdateNote, bufferEnabled, handleStashNode, handleDetachNode, taskStats, activeMapId, isPublicView, ai, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, direction, personalMap, citelnost, mapKind, showBottlenecks, bottleneckAnalysis, processHealth, rhythmById]
+    [handleAddChild, handleDeleteNode, handleDeleteEdge, handleExpandNode, handleToggleCollapse, handleCycleStatus, handleCycleStatusWork, canWork, ctenarSPraci, mojePracovniUzly, progressMap, hiddenCounts, nodes, edges, searchQuery, canEdit, expandingNodeId, myTasksOnly, user, commentCounts, fileCounts, handleUpdateNote, bufferEnabled, handleStashNode, handleDetachNode, taskStats, activeMapId, isPublicView, ai, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, direction, personalMap, citelnost, mapKind, showBottlenecks, bottleneckAnalysis, processHealth, rhythmById, isPublicView]
   );
 
   if (loading) {
@@ -1764,7 +1804,9 @@ function EditorContent({ mapId, personalMap = false }) {
             fitViewOptions={{ padding: 0.25 }}
             minZoom={0.2}
             deleteKeyCode={canEdit ? ['Backspace', 'Delete'] : []}
-            className="bg-transparent"
+            // whoever may not change the map cannot even start drawing a connection (the library let them try
+            // and the editor answered with messages about a connection that could never be made)
+            className={`bg-transparent ${canEdit ? '' : 'kb-canvas-readonly'}`}
           >
             {!exporting && <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="hsl(var(--canvas-dots))" />}
             {/* na mobilu vyzdvihnout ovládání (+/−/fit) nad systémovou lištu, ať jde zmáčknout */}

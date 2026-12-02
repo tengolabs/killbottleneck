@@ -69,7 +69,12 @@ export function useMapHistory({ nodesNow, edgesNow, setNodes, setEdges }) {
     }
   });
 
+  // a new step (or Undo itself) ends the "Undo" notice of the previous action: its button means
+  // "take back the LAST step" and must not stay on the screen once that is another one
+  const stepStarts = () => { if (undoEnv.current && undoEnv.current.onStep) undoEnv.current.onStep(); };
+
   const pushHistory = useCallback((meta) => {
+    stepStarts();
     settle();
     const entry = { before: now(), after: null, seq: ++seq.current, meta: meta && (meta.bufferItem || meta.projectColor) ? { bufferItem: meta.bufferItem || null, projectColor: meta.projectColor || null } : null };
     pending.current = entry;
@@ -88,6 +93,7 @@ export function useMapHistory({ nodesNow, edgesNow, setNodes, setEdges }) {
   const pushMove = useCallback((starts, ends, meta) => {
     settle();
     if (!starts || !starts.size) return; // a click, or a drag back to the same spot — no step
+    stepStarts();
     const entry = { before: null, after: null, seq: ++seq.current, starts, ends, meta: meta && meta.canon && meta.canon.length ? { canon: meta.canon } : null };
     moving.current = entry;
     historyRef.current.push(entry);
@@ -107,8 +113,10 @@ export function useMapHistory({ nodesNow, edgesNow, setNodes, setEdges }) {
     for (const id of ids || []) foreignAt.current.set(id, at);
   }, []);
 
+  // Resolves true when a step was really taken back (the "Undo" of a notice needs to know).
   const handleUndo = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current) return false;
+    stepStarts();
     settle();
     // steps that changed nothing are skipped — a click on Undo must not be spent on them
     let entry = null;
@@ -119,7 +127,7 @@ export function useMapHistory({ nodesNow, edgesNow, setNodes, setEdges }) {
       historyRef.current.pop();
       entry = null;
     }
-    if (!entry) { setCanUndo(false); return; }
+    if (!entry) { setCanUndo(false); return false; }
     const env = undoEnv.current || {};
     const plan = () => revertStep(entry.before, entry.after, now(), {
       canRemove: env.canRemove,
@@ -127,14 +135,14 @@ export function useMapHistory({ nodesNow, edgesNow, setNodes, setEdges }) {
     });
     const drop = () => { historyRef.current = historyRef.current.filter((x) => x !== entry); setCanUndo(historyRef.current.length > 0); };
     let r = plan();
-    if (!r.ok) { drop(); if (env.onRefused) env.onRefused(r); return; }
+    if (!r.ok) { drop(); if (env.onRefused) env.onRefused(r); return false; }
     if (entry.meta && entry.meta.bufferItem && env.restoreBufferItem) {
       // the idea goes back to the buffer FIRST: if that fails, the node stays in the map and the
       // step in the history — the idea is never in neither place
       busy.current = true;
-      try { await env.restoreBufferItem(entry.meta.bufferItem); } catch { if (env.onRestoreFailed) env.onRestoreFailed(); return; } finally { busy.current = false; }
+      try { await env.restoreBufferItem(entry.meta.bufferItem); } catch { if (env.onRestoreFailed) env.onRestoreFailed(); return false; } finally { busy.current = false; }
       r = plan(); // the canvas may have moved while the buffer was being written
-      if (!r.ok) { drop(); if (env.onRefused) env.onRefused(r); return; }
+      if (!r.ok) { drop(); if (env.onRefused) env.onRefused(r); return false; }
     }
     drop();
     if (entry.meta && entry.meta.projectColor && env.restoreProjectColor) env.restoreProjectColor(entry.meta.projectColor);
@@ -147,6 +155,7 @@ export function useMapHistory({ nodesNow, edgesNow, setNodes, setEdges }) {
     // No skipNextSave: the fingerprint in the autosave notices the difference and sends it.
     setNodes(r.nodes);
     setEdges(r.edges);
+    return true;
   }, [setNodes, setEdges, nodesNow, edgesNow]);
   // NOTE: lib/undoStep.js compares node `data` + `position` and edge existence only; a future step
   // that changes a node's `type` / `hidden` or re-plugs an edge under the same id needs it extended.

@@ -7,6 +7,7 @@
 //  - kanban FUNGUJE: karta pod D1 → odznak stavu → done → karta pod D2
 //    + návrat na Založeno (ověřeno čerstvým čtením mapy z API, ne echem UI)
 const puppeteer = require('puppeteer-core');
+const { odpovezOkno } = require('./_app-dialogy');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -316,6 +317,14 @@ const api = async (method, path, { token, body } = {}) => {
       const b = [...document.querySelectorAll('button')].find((x) => /Použít šablonu/.test(x.textContent || ''));
       b && b.click();
     });
+    // The template hands a step out to a colleague: the project is shared and the notification goes at
+    // once, deleting the project does not take that back → the app asks first, with the numbers
+    // (analysis 5, c13-2). Before the answer nothing is created.
+    await page.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"]', { timeout: 15000 });
+    const predOdpovedi = (await api('GET', '/api/collections/goalmaps/records?perPage=50&sort=-created', { token: SEF })).json.items || [];
+    const otazkaSablona = await odpovezOkno(page, true);
+    ok(/^Použít šablonu „Nábor s kolegou“\? Založí se projekt a 1 člověk hned dostane oznámení o přidělených krocích \(1\)\./.test(otazkaSablona) && !predOdpovedi.some((m) => m.title === 'Nábor s kolegou'),
+      `šablona, která rozdává kroky, se nejdřív zeptá a do odpovědi nic nezaloží („${otazkaSablona.slice(0, 110)}“)`);
     await page.waitForFunction(() => ![...document.querySelectorAll('button')].some((b) => /Použít šablonu/.test(b.textContent || '')), { timeout: 45000 });
     await sleep(2500);
     const poNaboru = (await api('GET', '/api/collections/goalmaps/records?perPage=50&sort=-created', { token: SEF })).json.items || [];

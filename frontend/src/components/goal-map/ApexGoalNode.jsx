@@ -47,7 +47,7 @@ function ApexGoalNode({ id, data, selected }) {
   }, []);
   // orgMap: vrchol ORG STRUKTURY není projekt — bez štítku Projekt, stavu,
   // pokroku, AI kouzel i stopek (nález Richardova klik-testu 15. 8.)
-  const { onAddChild, onEditNode, onExpandNode, onToggleCollapse, onCycleStatus, childCount, collapsed, expandingNodeId, searchQuery, readOnly, getProgress, myTasksOnly, currentUserEmail, commentCounts, taskStats, onShowNodeTasks, activeMapId, direction, citelnost, orgMap, processMap, processHealth } = useGoalMap();
+  const { onAddChild, onEditNode, onExpandNode, onToggleCollapse, onCycleStatus, childCount, collapsed, expandingNodeId, searchQuery, readOnly, publicView, getProgress, myTasksOnly, currentUserEmail, commentCounts, taskStats, onShowNodeTasks, activeMapId, direction, citelnost, orgMap, processMap, processHealth } = useGoalMap();
   // PROCES (21. 10. 2026): cílem je běh, ne dokončení — místo prstence % a stavu
   // vrchol ukazuje zdraví běhu (včas / po termínu / naposledy prošlo)
   const bezPokroku = orgMap || processMap;
@@ -209,7 +209,7 @@ function ApexGoalNode({ id, data, selected }) {
             {/* Timer also for readers / collaborators: the personal time log is on every
                 step (GoalNode, decision 20 Aug 2026) — it was missing on the apex
                 (feature analysis 5 Nov 2026). */}
-            {!orgMap && (
+            {!orgMap && !publicView && (
             <button
               onClick={handleTimer}
               title={timerRunsHere ? t('node.timerStop') : t('node.timerStart')}

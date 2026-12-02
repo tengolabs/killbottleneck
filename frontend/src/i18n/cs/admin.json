@@ -155,11 +155,7 @@
     "visAll": "celý tým",
     "visMembers": "jen vybraní",
     "membersCount": "vybraní členové: {{count}} (upravit)",
-    "delete": "Smazat i s událostmi (nejde vrátit)",
-    "deleteConfirm_one": "opravdu smazat ({{count}} událost)",
-    "deleteConfirm_few": "opravdu smazat ({{count}} události)",
-    "deleteConfirm_many": "opravdu smazat ({{count}} události)",
-    "deleteConfirm_other": "opravdu smazat ({{count}} událostí)"
+    "delete": "Smazat i s událostmi (nejde vrátit)"
   },
   "vlastniAi": {
     "heading": "Vlastní model nebo API klíč",

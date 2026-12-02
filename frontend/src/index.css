@@ -243,3 +243,7 @@ body.kb-tah.kb-presun { cursor: grabbing; }
   .kb-chat-novy-puls { animation: none; }
 }
 .kb-chat-hrana-vlevo::after { right: auto; left: 100%; background: linear-gradient(to right, hsl(var(--primary) / 0.22), transparent); }
+
+/* A canvas of somebody who may not change the map (a reader, a visitor on a public link): the connection
+   handles do not take the pointer, so a connection cannot even be started (pages/GoalMapEditor.jsx). */
+.kb-canvas-readonly .react-flow__handle { pointer-events: none !important; }

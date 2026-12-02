@@ -9,6 +9,7 @@
 //      list and the next one slid under the finger (200–400 ms later; 80 ms was swallowed by the row itself)
 // Counted in the database, with real mouse clicks / touch taps at the same coordinates.
 const H = require('./_harness');
+const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 
 const USER = 'dvojklik@e2e.cz';
@@ -64,6 +65,9 @@ H.beh(async () => {
   if (stash.asElement()) {
     before = await count('buffer_nodes');
     await doubleClick(page, await centre(page, stash.asElement()));
+    // outside the editor a stash cannot be taken back → the app asks first (once for both clicks)
+    const question = await odpovezOkno(page, true);
+    expect(/^Odložit úkol „.+“ do zásobníku\?/.test(question) && (await count('buffer_nodes')) <= before + 1, `the double click asks once, by the task's name („${question.slice(0, 60)}“)`);
     await sleep(2500);
     after = await count('buffer_nodes');
     expect(after === before + 1, `one idea in the buffer (${before} → ${after})`);
@@ -146,22 +150,19 @@ H.beh(async () => {
       expect(!(await page.$('.react-flow__node[data-id="e1"]')), 'and the step left the map');
     }
   }
-  // b) the icon on the node: a double click asks once, the single answer reaches both clicks
+  // b) the icon on the node: in the editor the stash is taken back by Undo, so it asks nothing — a
+  // double click stashes once and the notice offers "Vrátit"
   const icon = await onNode('e2', 'Odložit do zásobníku');
   expect(!!icon, 'the node offers the icon "Odložit do zásobníku"');
   if (icon) {
     await doubleClick(page, await centre(page, icon));
-    await page.waitForSelector('[role="alertdialog"], [role="dialog"]', { timeout: 8000 });
-    await sleep(500);
-    const yes = await page.evaluateHandle(() => [...document.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')].find((b) => (b.innerText || '').trim() === 'Potvrdit') || null);
-    expect(!!yes.asElement(), 'the confirmation offers "Potvrdit"');
-    if (yes.asElement()) {
-      await doubleClick(page, await centre(page, yes.asElement()));
-      await sleep(2500);
-      const n = await ideas('Editor step two');
-      expect(n === 1, `icon on the node: one idea in the buffer (${n})`);
-      expect(!(await page.$('.react-flow__node[data-id="e2"]')), 'and the step left the map');
-    }
+    await sleep(2500);
+    expect(!(await page.$('[data-testid="potvrzeni-dialog"][data-state="open"]')), 'the icon asks nothing');
+    const n = await ideas('Editor step two');
+    expect(n === 1, `icon on the node: one idea in the buffer (${n})`);
+    expect(!(await page.$('.react-flow__node[data-id="e2"]')), 'and the step left the map');
+    const notice = await page.evaluate(() => { const x = document.querySelector('[data-testid="action-notice"]'); return x ? { text: (x.innerText || '').replace(/\s+/g, ' ').trim(), undo: !!x.querySelector('[data-testid="undo-action"]') } : null; });
+    expect(!!notice && /Krok „Editor step two“ odložen do zásobníku/.test(notice.text) && notice.undo, `the notice names the step and offers "Vrátit" (${JSON.stringify(notice)})`);
   }
   await sleep(2000); // autosave
   const left = (await nodesOf(ed.id)).map((n) => n.id).join(',');

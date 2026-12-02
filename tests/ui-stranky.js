@@ -6,6 +6,7 @@
 // vidí přes API) → Zrušit odkaz (404) → Otevřít /stranka/:id → záložky Dokumenty | Stránky →
 // writer bez HTML → „Zkusit znovu“ → Smazat.
 const H = require('./_harness');
+const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 
 const fronta = [];
@@ -105,6 +106,8 @@ H.beh(async () => {
   expect(v.ls === 'SecurityError' && (v.cookie === '' || v.cookie === 'SecurityError'), `veřejná stránka: localStorage SecurityError, cookies nedostupné (${v.ls}, "${v.cookie}")`);
   expect(/form-action 'none'/.test(v.csp) && /connect-src 'none'/.test(v.csp) && /frame-ancestors 'none'/.test(v.csp), `veřejná stránka: CSP form-action/connect-src/frame-ancestors 'none' (${v.csp})`);
   await page.click('[data-testid="chat-str-novy-odkaz"]');
+  const otazkaOdkaz = await odpovezOkno(page, true); // the old link dies → asked first, by the page name
+  expect(/^Vytvořit nový odkaz na stránku „.+“\? Starý odkaz přestane platit/.test(otazkaOdkaz), `Nový odkaz se ptá („${otazkaOdkaz.slice(0, 80)}“)`);
   await sleep(600);
   const url2 = await page.$eval('[data-testid="chat-str-odkaz"]', (i) => i.value);
   expect(url2 !== url1 && /\/p\/[a-z0-9]{32}$/.test(url2), 'Nový odkaz → jiný token');
@@ -131,7 +134,10 @@ H.beh(async () => {
   tym = (await inst.api('GET', '/api/kb/chat/stranky?skupina=tym', { token: B })).json.stranky;
   expect(tym.length === 1 && tym[0].id === idStr, 'člen stránku vidí přes celý tým');
   await page.click('[data-testid="chat-str-zrusit-odkaz"]');
-  await sleep(600);
+  const otazkaZrusit = await odpovezOkno(page, true);
+  expect(/^Zrušit veřejný odkaz na stránku „.+“\?/.test(otazkaZrusit), `Zrušit odkaz se ptá („${otazkaZrusit.slice(0, 80)}“)`);
+  // the request starts after the answer — wait for its result instead of a fixed 0.6 s
+  for (let i = 0; i < 25 && (await page.$('[data-testid="chat-str-odkaz"]')); i++) await sleep(200);
   expect(!(await page.$('[data-testid="chat-str-odkaz"]')) && (await bezAuth(url2)).status === 404, 'Zrušit odkaz → pole zmizí, odkaz 404');
 
   console.log('== Otevřít přes /stranka/:id (přihlášený, sandbox) ==');
@@ -230,8 +236,8 @@ H.beh(async () => {
   expect(await cekej('[data-testid="chat-str-detail"][data-stav="hotovo"]', 20000), 'Zkusit znovu → hotovo');
   expect(await cekejText('Ceník'), 'detail ceníku');
   await page.click('[data-testid="chat-str-smazat"]');
-  expect(await cekej('[data-testid="chat-str-smazat-potvrzeni"]'), 'dotaz před smazáním');
-  await page.click('[data-testid="chat-str-smazat-ano"]');
+  const otazkaStr = await odpovezOkno(page, true);
+  expect(/^Smazat stránku „.+“\?/.test(otazkaStr), `dotaz před smazáním jmenuje stránku („${otazkaStr.slice(0, 80)}“)`);
   expect(await cekej('[data-testid="chat-str-seznam"]'), 'po smazání seznam stránek');
   const zbyle = (await inst.api('GET', '/api/kb/chat/stranky', { token: A })).json.stranky.map((s) => s.title).sort();
   expect(zbyle.join() === 'Prezentace Q4,Report stavu', `zbyly dvě stránky: prezentace + report ze šablony (${zbyle.join(' | ')})`);

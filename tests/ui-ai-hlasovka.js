@@ -5,6 +5,7 @@
 //
 // Spuštění: KB_TEST_IMAGE=<image> node product/tests/ui-ai-hlasovka.js
 const H = require('./_harness');
+const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 const fs = require('fs');
 const os = require('os');
@@ -172,6 +173,8 @@ H.beh(async () => {
   const textChyby = await page.$eval('[data-testid="chat-chyba"]', (el) => el.innerText).catch(() => '');
   expect(/měsíční limit AI operací/.test(textChyby) && !/hodinový strop/.test(textChyby), `hláška říká, co se stalo (${textChyby})`);
   await page.click('[data-testid="chat-hlas-zahodit"]');
+  const otazkaZahodit = await odpovezOkno(page, true); // an unsent recording cannot be brought back → asked first
+  expect(/^Zahodit neodeslanou hlasovku/.test(otazkaZahodit) && !(await page.$('[data-testid="chat-hlas-neodeslano"]')), `zahození se ptá a po potvrzení je nahrávka pryč („${otazkaZahodit}“)`);
   page.off('request', naPozadavek);
   await page.setRequestInterception(false);
 

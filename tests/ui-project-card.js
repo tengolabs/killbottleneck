@@ -4,7 +4,7 @@
 //   • nahoře jen INFORMACE, dole jen AKCE (dřív stály vedle sebe a člověk
 //     mířil na jedno a trefil druhé),
 //   • koš je odsazený co nejdál od nejčastější akce (Dashboard),
-//   • archivace se ptá stejně jako mazání — jinak je to omylem jedno kliknutí,
+//   • archivace se neptá a hláška nabídne „Vrátit“ (analýza 5, x3-4; do té doby se ptala),
 //   • Dashboard z dlaždice vede rovnou do přehledu projektu („šéf se ptá,
 //     v jaké fázi to je").
 const puppeteer = require('puppeteer-core');
@@ -174,20 +174,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     expect(trash.x > dash.x + 120, `koš je odsazený od Dashboardu (rozestup ${Math.round(trash.x - dash.x)} px)`);
     expect(trash.x > arch.x, 'koš je až za archivací, tedy úplně vpravo');
 
-    console.log('== archivace se ptá (stejně jako mazání) ==');
+    // Since "Confirmations and Undo" (analysis 5, x3-4; replaces the question agreed on 27 Jul 2026):
+    // archiving can be taken back, so it asks nothing and the notice offers "Vrátit".
+    console.log('== archivace: bez dotazu, hned, s „Vrátit“ v hlášce ==');
     let asked = null;
-    await appDialogy(page, (d) => { asked = d.text; return false; }); // the app's dialog → Cancel
+    await appDialogy(page, (d) => { asked = d.text; return false; }); // any dialog of the app → Cancel
+    const archived = () => page.evaluate(async () => {
+      const tok = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}').token;
+      const r = await fetch('/api/collections/goalmaps/records?filter=' + encodeURIComponent('title="PROJEKT-KARTA"'), { headers: { Authorization: tok } });
+      const j = await r.json(); return j.items && j.items[0] ? !!j.items[0].archived : null;
+    });
     await page.evaluate((title) => {
       const els = [...document.querySelectorAll('div')]
         .filter((e) => (e.innerText || '').includes(title) && e.className.includes('rounded-xl'));
       const card = els[els.length - 1];
       [...card.querySelectorAll('button')].find((b) => /rchiv/i.test(b.getAttribute('aria-label') || ''))?.click();
     }, 'PROJEKT-KARTA');
-    await sleep(1200);
-    expect(!!asked && /archiv/i.test(asked), `archivace se zeptá („${(asked || '').slice(0, 60)}")`);
-    await sleep(800);
+    await sleep(1500);
+    expect(asked === null, `archivace se neptá („${(asked || '').slice(0, 60)}")`);
+    expect((await archived()) === true, 'projekt je archivovaný (API)');
+    const notice = await page.evaluate(() => { const n = document.querySelector('[data-testid="action-notice"]'); return n ? { text: (n.innerText || '').replace(/\s+/g, ' ').trim(), undo: !!n.querySelector('[data-testid="undo-action"]') } : null; });
+    expect(!!notice && /Projekt „PROJEKT-KARTA“ archivován/.test(notice.text) && notice.undo, `hláška jmenuje projekt a nabízí „Vrátit“ (${JSON.stringify(notice)})`);
+    await page.click('[data-testid="undo-action"]');
+    await sleep(1800);
+    expect((await archived()) === false, '„Vrátit“ projekt obnovilo z archivu (API)');
     const stale = await cardInfo();
-    expect(!!stale, 'po odmítnutí dotazu projekt na titulce ZŮSTAL');
+    expect(!!stale, 'po „Vrátit“ je karta projektu zpátky na titulce');
 
     console.log('== Dashboard z dlaždice vede do přehledu projektu ==');
     await page.evaluate((title) => {

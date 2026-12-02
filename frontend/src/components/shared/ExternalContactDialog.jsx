@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
@@ -84,6 +85,7 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
     if (!(await askDelete(t('externalContacts.deleteConfirm', { name: c.name })))) return;
     try {
       await base44.entities.ExternalContact.delete(c.id);
+      sayDone('done.contactDeleted', { name: c.name });
       if (editId === c.id) setEditId(null);
       load();
     } catch (e) {

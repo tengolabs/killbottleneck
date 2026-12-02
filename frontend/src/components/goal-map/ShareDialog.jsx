@@ -18,6 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { Loader2, UserPlus, Trash2, Mail, Users, Eye, Pencil, UserCheck, Globe, Copy, Check, Building2, MailCheck, MailWarning } from 'lucide-react';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { serverOrigin } from '@/lib/serverUrl';
 import { useAuth } from '@/lib/AuthContext';
 import InviteDialog from '@/components/tasks/InviteDialog';
@@ -165,19 +166,35 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
     return f.run(() => sdilejTelo(adresa, inviteToOrg));
   };
 
+  // "Undo" of a sharing change: the same request with the previous value, said as a failure by the
+  // notice itself when it does not go through (the dialog may be closed by then).
+  const sendShare = async (body, apply) => {
+    const res = await shareMap({ mapId, ...body });
+    if (res?.error) throw new Error(res.error);
+    bump(res);
+    apply(res);
+  };
+
+  // A change of level is done at once and said in the notice. "Undo" is offered for a LOWERED
+  // level (and for a pending invitation): raising it back is silent on the server and takes the
+  // unread "access changed" notice away again. A RAISED level has no "Undo" — lowering it back
+  // would send the person a notification about reduced access (server: update_permission).
+  const RANK = { read: 0, work: 1, edit: 2 };
   const handlePermissionChange = (memberEmail, permission) => f.run(async () => {
+    const m = members.find((x) => x.email === memberEmail);
+    if (!m || m.permission === permission) return;
+    const before = m.permission;
+    const apply = (res) => setMembers(prev => prev.map(x => (x.email === memberEmail ? { ...x, permission: res.permission } : x)));
     try {
-      const res = await shareMap({ action: 'update_permission', mapId, memberEmail, permission });
-      if (res?.error) {
-        setError(res.error);
-      } else {
-        bump(res);
-        setMembers(prev => prev.map(m =>
-          m.email === memberEmail ? { ...m, permission: res.permission } : m
-        ));
-      }
-    } catch {
-      setError(t('shareDialog.permissionFailed'));
+      await sendShare({ action: 'update_permission', memberEmail, permission }, (res) => {
+        apply(res);
+        const level = t(`shareDialog.perm${res.permission === 'edit' ? 'Edit' : res.permission === 'work' ? 'Work' : 'Read'}`);
+        const canUndo = m.pending || RANK[res.permission] < RANK[before];
+        sayDone('done.levelChanged', { name: memberLabel(m) || m.email, level },
+          canUndo ? () => sendShare({ action: 'update_permission', memberEmail, permission: before }, apply) : null);
+      });
+    } catch (e) {
+      setError(e?.message || t('shareDialog.permissionFailed'));
     }
   });
 
@@ -219,45 +236,54 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
     }
   });
 
-  const handleUnshare = (memberEmail) => f.run(async () => {
-    try {
-      const res = await shareMap({ action: 'unshare', mapId, memberEmail });
-      if (res?.error) {
-        setError(res.error);
-      } else {
-        bump(res);
-        setMembers(prev => prev.filter(m => m.email !== memberEmail));
+  // Removing somebody cannot be taken back cleanly: the person is told at once that the access
+  // ended, sharing again sends a new notification, and a pending invitation loses its one-time
+  // link (server: unshare). So it asks first, by name.
+  const handleUnshare = async (m) => {
+    const name = memberLabel(m) || m.email;
+    if (!(await askIrreversible(m.pending ? 'ask.unsharePending' : 'ask.unshare', { name }, { label: 'label.removeAccess' }))) return;
+    return f.run(async () => {
+      try {
+        const res = await shareMap({ action: 'unshare', mapId, memberEmail: m.email });
+        if (res?.error) {
+          setError(res.error);
+        } else {
+          bump(res);
+          setMembers(prev => prev.filter(x => x.email !== m.email));
+          sayDone('done.unshared', { name });
+        }
+      } catch {
+        setError(t('shareDialog.removeFailed'));
       }
-    } catch {
-      setError(t('shareDialog.removeFailed'));
-    }
-  });
+    });
+  };
 
+  // Team access and the public link notify nobody and come back exactly as they were (the public
+  // address is the same) → at once, with "Undo".
   const handleTeamAccess = (access) => f.run(async () => {
+    const before = teamAccess;
+    if (before === access) return;
+    const apply = (res) => setTeamAccess(res.team_access);
     try {
-      const res = await shareMap({ action: 'set_team_access', mapId, access });
-      if (res?.error) {
-        setError(res.error);
-      } else {
-        bump(res);
-        setTeamAccess(res.team_access);
-      }
-    } catch {
-      setError(t('shareDialog.teamFailed'));
+      await sendShare({ action: 'set_team_access', access }, (res) => {
+        apply(res);
+        sayDone(res.team_access ? (res.team_access === 'edit' ? 'done.teamEdit' : 'done.teamRead') : 'done.teamOff', {},
+          () => sendShare({ action: 'set_team_access', access: before }, apply));
+      });
+    } catch (e) {
+      setError(e?.message || t('shareDialog.teamFailed'));
     }
   });
 
   const handleTogglePublic = () => f.run(async () => {
+    const apply = (res) => setIsPublic(res.is_public);
     try {
-      const res = await shareMap({ action: 'toggle_public', mapId });
-      if (res?.error) {
-        setError(res.error);
-      } else {
-        bump(res);
-        setIsPublic(res.is_public);
-      }
-    } catch {
-      setError(t('shareDialog.publicFailed'));
+      await sendShare({ action: 'toggle_public' }, (res) => {
+        apply(res);
+        sayDone(res.is_public ? 'done.publicOn' : 'done.publicOff', {}, () => sendShare({ action: 'toggle_public' }, apply));
+      });
+    } catch (e) {
+      setError(e?.message || t('shareDialog.publicFailed'));
     }
   });
 
@@ -582,9 +608,12 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleUnshare(m.email)}
+                        onClick={() => handleUnshare(m)}
                         disabled={f.busy}
                         className="shrink-0 h-8 w-8 text-muted-foreground hover:text-destructive"
+                        title={t('shareDialog.removeTitle')}
+                        aria-label={t('shareDialog.removeTitle')}
+                        data-testid="share-remove"
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>

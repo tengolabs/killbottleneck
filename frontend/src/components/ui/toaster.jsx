@@ -8,26 +8,36 @@ import {
   ToastViewport,
 } from "@/components/ui/toast";
 
+// Two places: failures and plain messages in the corner as always; the ONE notice of the action
+// just done (lib/undoNotice.jsx, `slot`) has its own. Here is its fixed place: the middle of the
+// bottom edge on a computer; on a phone bottom left, narrower than the screen (the column of row
+// buttons and the round "+" stay free) and above the bottom navigation — measured for the phone
+// version. The full app moves it to a free spot when it appears (lib/noticePlace.js).
+const SLOT_CLASS = "pointer-events-none fixed left-0 bottom-16 z-[100] flex items-start max-w-[calc(100%-9rem)] p-2 sm:inset-x-0 sm:bottom-0 sm:max-w-none sm:justify-center sm:p-4";
+
+// `open` / `onOpenChange` come from use-toast: the cross dismisses through them (the plain <div>
+// has nothing to do with them — the cross used to do nothing at all)
+const one = ({ id, title, description, action, duration: _d, slot, open: _o, onOpenChange, ...props }) => (
+  <Toast key={id} data-testid={slot ? "action-notice" : undefined} className={slot ? "max-w-[420px] p-3 pr-7 sm:p-6 sm:pr-8" : undefined} {...props}>
+    <div className="grid gap-1">
+      {title && <ToastTitle>{title}</ToastTitle>}
+      {description && <ToastDescription>{description}</ToastDescription>}
+    </div>
+    {action}
+    <ToastClose onClick={() => onOpenChange(false)} />
+  </Toast>
+);
+
 export function Toaster() {
   const { toasts } = useToast();
-
+  const slot = toasts.filter((t) => t.slot);
   return (
-    <ToastProvider>
-      {toasts.map(function ({ id, title, description, action, ...props }) {
-        return (
-          <Toast key={id} {...props}>
-            <div className="grid gap-1">
-              {title && <ToastTitle>{title}</ToastTitle>}
-              {description && (
-                <ToastDescription>{description}</ToastDescription>
-              )}
-            </div>
-            {action}
-            <ToastClose />
-          </Toast>
-        );
-      })}
-      <ToastViewport />
-    </ToastProvider>
+    <>
+      <ToastProvider>
+        {toasts.filter((t) => !t.slot).map(one)}
+        <ToastViewport />
+      </ToastProvider>
+      {slot.length > 0 && <div data-testid="toast-viewport" data-slot="action" className={SLOT_CLASS}>{slot.map(one)}</div>}
+    </>
   );
 } 

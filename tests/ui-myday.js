@@ -226,7 +226,8 @@ const clickButtonWithText = async (page, text) => {
       const rows = await page.$$('div.group');
       let target = null;
       for (const r of rows) {
-        const txt = await r.evaluate((el) => el.innerText || '');
+        // the notice of the last action names the task too — it is not a row
+        const txt = await r.evaluate((el) => (el.closest('[data-testid="toast-viewport"]') ? '' : (el.innerText || '')));
         if (txt.includes(title)) target = r;
       }
       if (!target) return false;
@@ -264,7 +265,7 @@ const clickButtonWithText = async (page, text) => {
 
     // po naplánování je položka v sekci Zítra a lišta hlásí naplánovaný stav
     const zitraOk = await page.evaluate((title) => {
-      const rows = [...document.querySelectorAll('div.group')].filter((el) => (el.innerText || '').includes(title));
+      const rows = [...document.querySelectorAll('div.group')].filter((el) => (el.innerText || '').includes(title) && !el.closest('[data-testid="toast-viewport"]')); // the notice names the task too — it is not a row
       const row = rows[rows.length - 1];
       return !!row?.querySelector('button[aria-label="Naplánováno na zítra"]');
     }, 'PRESLY-UKOL-XYZ');
@@ -279,7 +280,7 @@ const clickButtonWithText = async (page, text) => {
 
     // delegovaná práce nesmí jít odbavit za druhého — u „Zadal jsem" žádná lišta
     const delegatedHasActions = await page.evaluate((title) => {
-      const rows = [...document.querySelectorAll('div.group')].filter((el) => (el.innerText || '').includes(title));
+      const rows = [...document.querySelectorAll('div.group')].filter((el) => (el.innerText || '').includes(title) && !el.closest('[data-testid="toast-viewport"]')); // the notice names the task too — it is not a row
       const row = rows[rows.length - 1];
       return !!row?.querySelector('button[aria-label="Hotovo"]');
     }, 'ZADANY-UKOL-XYZ');

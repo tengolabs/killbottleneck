@@ -68,6 +68,7 @@ const DialogClose = DialogPrimitive.Close
 const DialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    data-dialog-cover=""
     className={cn(
       "fixed inset-0 z-50 kb-veil",
       className
@@ -87,11 +88,21 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
   const podListou = React.useContext(PodListouCtx)
   const spodek = useSpodekHlavicky(podListou)
   const { t } = useTranslation("common")
+  const zavojRef = React.useRef(null) // this window's own cover: a press on it still closes the window
   // v nemodálním režimu Radix závoj nekreslí → vlastní, od spodní hrany lišty; okno vystředěné v pásu pod lištou
   const stylPod = podListou ? { top: `calc(50% + ${spodek / 2}px)`, ...(size === "full" ? { height: `calc(100dvh - ${spodek}px - 2rem)` } : { maxHeight: `calc(100dvh - ${spodek}px - 2rem)` }) } : undefined
   const mimo = (e) => {
+    const cil = e.target
+    // A press into a notice (toast) is never "beside the window", in any dialog: the notice lies over or next
+    // to the window it speaks about and its "Undo" closed that window (the share window, analysis 5 wave 3).
+    if (cil && cil.closest && cil.closest('[data-testid="toast-viewport"]')) e.preventDefault()
+    // Nor is a press into the app's own question / notice (lib/appDialogs.js) or onto its cover: the second click
+    // of a double click on "delete" landed on the cover of the question while the question was still mounting
+    // (not yet the top layer for the library) and closed the window that had asked. A press into a different
+    // window underneath still closes this one, as before.
+    const APP_Q = '[data-testid="potvrzeni-dialog"], [data-testid="oznameni-dialog"]'
+    if (cil && cil.closest && (cil.closest(APP_Q) || (cil !== zavojRef.current && cil.matches('[data-dialog-cover]') && document.querySelector(APP_Q)))) e.preventDefault()
     if (podListou) {
-      const cil = e.target
       // lišta (vč. proužku) a rozbalovací nabídky z ní (zvoneček, panáček — portály Radix) dialog nezavírají;
       // ani oznámení (toasty): leží přes okno a klik do nich („Klíč vytvořen“ přes tlačítko Kopírovat v API klíčích,
       // regrese 27. 10. 2026) nesmí zahodit rozepsaný formulář
@@ -105,7 +116,7 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
   <DialogPortal>
     {podListou
       ? <div data-dialog-zavoj className={cn("fixed left-0 right-0 bottom-0 z-50 kb-veil", overlayClassName)} style={{ top: spodek }} />
-      : <DialogOverlay className={overlayClassName} />}
+      : <DialogOverlay ref={zavojRef} className={overlayClassName} />}
     <DialogPrimitive.Content
       ref={ref}
       data-pod-listou={podListou ? "1" : undefined}

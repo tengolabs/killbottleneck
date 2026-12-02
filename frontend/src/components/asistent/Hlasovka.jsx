@@ -3,6 +3,7 @@
 // vidět v bublině. Jen v asistentovi (plná aplikace, i spodní lišta na telefonu), lite beze změny.
 // Během nahrávání pruh nahradí políčko (● 0:42 / 5:00 · Zrušit · Odeslat). Když hlasovka neodejde (přepis
 // selže, vypadne síť, proxy vrátí chybu), nahrávka se NEZTRATÍ: pruh „Neodesláno“ se Zkusit znovu / Stáhnout / Zahodit.
+import { askIrreversible } from '@/lib/confirmUndo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, Loader2, Mic, RotateCcw, Send, Trash2, X } from 'lucide-react';
@@ -101,7 +102,7 @@ export function HlasovkaPruh({ h, kompaktni = false }) {
         <Button type="button" size="sm" variant="outline" className="h-8" onClick={h.znovu} data-testid="chat-hlas-znovu"><RotateCcw className="w-4 h-4 mr-1" />{t('voiceRetry')}</Button>
         <a href={h.neodeslano.url} download={h.neodeslano.nazev || `hlasovka-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.${/ogg/.test(h.neodeslano.blob.type) ? 'ogg' : /mp4|aac/.test(h.neodeslano.blob.type) ? 'm4a' : 'webm'}`}
           className="inline-flex items-center h-8 rounded-md border px-2 text-sm hover:bg-secondary" data-testid="chat-hlas-stahnout"><Download className="w-4 h-4 mr-1" />{t('voiceDownload')}</a>
-        <Button type="button" size="sm" variant="ghost" className="h-8" onClick={h.zahod} data-testid="chat-hlas-zahodit"><Trash2 className="w-4 h-4 mr-1" />{t('voiceDiscard')}</Button>
+        <Button type="button" size="sm" variant="ghost" className="h-8" onClick={async () => { if (await askIrreversible('ask.voice', { length: h.neodeslano.s ? mmss(h.neodeslano.s) : '' }, { label: 'label.discard' })) h.zahod(); }} data-testid="chat-hlas-zahodit"><Trash2 className="w-4 h-4 mr-1" />{t('voiceDiscard')}</Button>
       </div>
     );
   }

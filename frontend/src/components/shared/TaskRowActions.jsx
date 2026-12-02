@@ -13,7 +13,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CalendarClock, CalendarCheck, Star } from 'lucide-react';
-import { availableActions, rowActionAccess, markDone, setStatus, plan, unplan, planState, toTarget } from '@/lib/taskActions';
+import { availableActions, rowActionAccess, markDone, setStatus, plan, unplan, setPlan, planState, toTarget } from '@/lib/taskActions';
 import { toast } from '@/components/ui/use-toast';
 import { DENIED_CLASS as DENIED, deniedTitle } from '@/lib/permissions';
 import { focusStateOf, setFocus, clearFocusOf, restoreFocus } from '@/lib/focus';
@@ -72,6 +72,8 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
   const sayWhy = (e) => { stop(e); setOpen(false); setFocusOpen(false); toast({ title: why }); };
   // `planned` = datum plánu; volající ho bere z planned_on / node.data.plannedOn
   const state = planState(item.planned);
+  // the plan as it was BEFORE the action — "Undo" puts back exactly that day (or no plan)
+  const planBack = () => setPlan(target, state ? item.planned : '');
 
   // `undo` = jak akci vrátit. Předává se ven do hlášky, aby šlo omyl opravit
   // JEDNÍM klikem. Richard 27. 7. 2026: „klikl jsem omylem na hotovo a zmizel
@@ -87,7 +89,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
       const res = await fn();
       if (isDone) { doneSent.current = true; doneGuard.until = Date.now() + DONE_SETTLE_MS; }
       setOpen(false);
-      onDone?.(res, note, undo);
+      onDone?.(res, note, undo, item.title);
     } catch (e) {
       // the second argument repeats the very same action ("Try again" in the message)
       onError?.(e, () => run(key, fn, note, undo));
@@ -205,7 +207,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
                   key={w}
                   type="button"
                   className="px-3 py-1.5 text-left text-sm hover:bg-secondary"
-                  onClick={(e) => { stop(e); run('plan', () => plan(target, w), t(`rowActions.plannedNote.${w}`)); }}
+                  onClick={(e) => { stop(e); run('plan', () => plan(target, w), t(`rowActions.plannedNote.${w}`), planBack); }}
                 >
                   {t(`rowActions.when.${w}`)}
                 </button>
@@ -214,7 +216,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
                 <button
                   type="button"
                   className="px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary border-t mt-1 pt-2"
-                  onClick={(e) => { stop(e); run('plan', () => unplan(target), t('rowActions.unplannedNote')); }}
+                  onClick={(e) => { stop(e); run('plan', () => unplan(target), t('rowActions.unplannedNote'), planBack); }}
                 >
                   {t('rowActions.unplan')}
                 </button>

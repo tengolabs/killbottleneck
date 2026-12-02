@@ -175,6 +175,7 @@ export const setStatus = (target, status) => apply(target, fieldPatch(target, 's
 // Tohle je jen MŮJ plán, kdy se tomu chci věnovat.
 export const plan = (target, when) => apply(target, fieldPatch(target, 'planned', planDate(when)));
 export const unplan = (target) => apply(target, fieldPatch(target, 'planned', ''));
+export const setPlan = (target, day) => apply(target, fieldPatch(target, 'planned', day || ''));
 
 // Které akce dávají u dané položky smysl. Řídí se tím jak řádková lišta, tak
 // lite režim — ať se nabídka nerozejde s tím, co server přijme.

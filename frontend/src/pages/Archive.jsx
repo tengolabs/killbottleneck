@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,6 @@ import { Archive as ArchiveIcon, ArchiveRestore, Loader2, Target, Hash, FolderOp
 import { useAuth } from '@/lib/AuthContext';
 import AppHeader from '@/components/shared/AppHeader';
 import MapCard from '@/components/home/MapCard';
-import { useToast } from '@/components/ui/use-toast';
 import { compareLocale, fmtDateShort } from '@/lib/locale';
 import { PAGE_CONTAINER } from '@/lib/layout';
 import { notifyFailure } from '@/lib/notifyFailure';
@@ -31,7 +31,6 @@ function vyhovuje(m, q) {
 export default function Archive() {
   const navigate = useNavigate();
   const { t } = useTranslation('home');
-  const { toast } = useToast();
   const { user } = useAuth();
   const [maps, setMaps] = useState(null);
   const [dotaz, setDotaz] = useState('');
@@ -75,7 +74,11 @@ export default function Archive() {
     try {
       await base44.entities.GoalMap.update(m.id, { archived: false });
       setMaps((prev) => prev.filter((x) => x.id !== m.id));
-      toast({ title: t('editor:toasts.unarchived') });
+      // the same notice as archiving: by name, with "Undo" (back into the archive)
+      sayDone('done.projectRestored', { name: m.title }, async () => {
+        await base44.entities.GoalMap.update(m.id, { archived: true });
+        setMaps((prev) => (prev.some((x) => x.id === m.id) ? prev : [m, ...prev]));
+      });
     } catch (e) {
       console.error(e);
       notifyFailure(t('toasts.restoreFailed'), e);

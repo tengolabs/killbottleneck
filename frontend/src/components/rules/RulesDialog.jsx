@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useCallback } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
@@ -87,6 +88,7 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
     if (!(await askDelete(t('rules.confirmDelete', { name: rule.name })))) return;
     try {
       await rulesApi.remove(rule.id);
+      sayDone('done.ruleDeleted', { name: rule.name });
       reload();
     } catch (e) {
       toast({ title: t('rules.deleteFailed'), variant: 'destructive' });
@@ -110,6 +112,7 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
     if (!(await askDelete(t('rules.confirmDeleteTemplate', { name: tpl.name })))) return;
     try {
       await rulesApi.templateRemove(tpl.id);
+      sayDone('done.templateDeleted', { name: tpl.name });
       rulesApi.templates().then(setTemplates).catch(() => {});
     } catch (e) {
       // smí jen autor nebo admin — důvod ze serveru doslova

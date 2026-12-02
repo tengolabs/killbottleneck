@@ -343,7 +343,7 @@ H.beh(async () => {
     // d) and without the failure the stash works: one more idea, the step is gone
     forge = null;
     expect(await stashClick(), 'the same click without the failure');
-    expect(await waitToast(bossPage, /^Odloženo do zásobníku/, 10000), 'the stash is confirmed');
+    expect(await waitToast(bossPage, /^Úkol „Odkladany krok“ odložen do zásobníku/, 10000), 'the stash is confirmed, by the name of the task');
     await sleep(800);
     now = await ideas();
     expect(now.totalItems === ideasBefore + 3, `exactly one more idea exists (${ideasBefore + 2} → ${now.totalItems})`);

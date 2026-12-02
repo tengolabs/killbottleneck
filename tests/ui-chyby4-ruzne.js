@@ -12,6 +12,7 @@
 //     closed entry: the entry keeps its end, the person is told, the tab shows what really
 //     runs — and coming back to a tab re-reads the timer. (Server side: stopky-dvoji-stop.js.)
 const H = require('./_harness');
+const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 
 const uzel = (id, title, x, y) => ({ id, type: 'goalNode', position: { x, y }, data: { title, status: 'todo' } });
@@ -93,9 +94,8 @@ H.beh(async () => {
   const potvrzeniKalendare = async (p, id) => {
     await p.goto(`${inst.base}/admin/users?oddil=kalendare`, { waitUntil: 'networkidle2' });
     await p.waitForSelector(`[data-testid="kal-smazat-${id}"]`, { timeout: 20000 });
-    await (await p.$(`[data-testid="kal-smazat-${id}"]`)).click(); // first click only asks
-    await sleep(400);
-    return p.$eval(`[data-testid="kal-smazat-${id}"]`, (b) => b.innerText.trim());
+    await (await p.$(`[data-testid="kal-smazat-${id}"]`)).click(); // the app's dialog asks; answered "no" here
+    return odpovezOkno(p, false);
   };
 
   await prihlas(page, cs.email);
@@ -137,9 +137,9 @@ H.beh(async () => {
   expect(kb.tlacitko === 'Zapnout kanban (2 pravidla)', `tlačítko průvodce: „Zapnout kanban (2 pravidla)" („${kb.tlacitko}")`);
   expect(/Kanban zapnut — vznikla 2 pravidla/.test(kb.toast), `hláška po zapnutí: „vznikla 2 pravidla" („${kb.toast}")`);
   let pk = await potvrzeniKalendare(page, KAL1);
-  expect(pk === 'opravdu smazat (1 událost)', `potvrzení smazání kalendáře s jednou událostí („${pk}")`);
+  expect(/^Smazat kalendář „.+“\? Zmizí s ním 1 událost\.$/.test(pk), `potvrzení smazání kalendáře s jednou událostí („${pk}")`);
   pk = await potvrzeniKalendare(page, KAL2);
-  expect(pk === 'opravdu smazat (2 události)', `… se dvěma událostmi („${pk}")`);
+  expect(/^Smazat kalendář „.+“\? Zmizí s ním 2 události\.$/.test(pk), `… se dvěma událostmi („${pk}")`);
 
   console.log('== B) F6-03 anglicky (účet s jazykem en, čistý profil) ==');
   const ctx = await (browser.createBrowserContext ? browser.createBrowserContext() : browser.createIncognitoBrowserContext());
@@ -158,7 +158,7 @@ H.beh(async () => {
   expect(kb.tlacitko === 'Enable kanban (1 rule)', `wizard button: "Enable kanban (1 rule)" („${kb.tlacitko}")`);
   expect(/Kanban enabled — 1 rule created/.test(kb.toast), `toast: "1 rule created" („${kb.toast}")`);
   pk = await potvrzeniKalendare(ep, KALEN);
-  expect(pk === 'really delete (1 event)', `calendar delete confirmation („${pk}")`);
+  expect(/^Delete calendar “.+”\? 1 event goes with it\.$/.test(pk), `calendar delete confirmation („${pk}")`);
   await ctx.close();
 
   console.log('== C) F6-04: stopky ve dvou kartách ==');

@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { base44 } from '@/api/base44Client';
@@ -83,6 +84,7 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
     if (!(await askDelete(t('clients.confirmDelete', { name: c.name })))) return;
     try {
       await base44.entities.Client.delete(c.id);
+      sayDone('done.clientDeleted', { name: c.name });
       load();
       onChanged?.();
     } catch (e) {

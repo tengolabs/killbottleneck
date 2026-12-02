@@ -1,0 +1,117 @@
+// Where the notice of the last action (lib/undoNotice.jsx) goes in the full app: the spot nearest to
+// the bottom edge where it lies over nothing a person can press and — when a window is open —
+// beside that window, not over it (analysis 5 wave 3: the notice covered "Close" of the share window
+// and, on a phone, the controls of the map). Measured when the notice appears; it does not move
+// afterwards. The phone version (lite) does not load this file and keeps the fixed place from
+// components/ui/toaster.jsx (its size limit), until its assistant panel brings this file along.
+import { placer } from '@/lib/undoNotice';
+
+const PRESSABLE = 'button, a[href], input, select, textarea, summary, [role="button"], [role="switch"], [role="tab"], [role="menuitem"]';
+const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.right) - Math.max(a.x, b.left)) * Math.max(0, Math.min(a.y + a.h, b.bottom) - Math.max(a.y, b.top));
+
+// what can be pressed right now: on the screen and on top at its centre (a control under the cover of an
+// open window, or scrolled out of its box, is not in the way). Read with the notice taken out of the page for
+// that moment (display, not visibility: the notice has a transition on everything and stays "visible" to
+// elementFromPoint until the transition ends — it then hid the very buttons it was lying over).
+function surroundings(slot) {
+  const vw = window.innerWidth; const vh = window.innerHeight;
+  const before = slot.style.display;
+  slot.style.display = 'none';
+  const pressable = [];
+  for (const el of document.querySelectorAll(PRESSABLE)) {
+    if (slot.contains(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+    const hit = document.elementFromPoint(Math.min(vw - 1, Math.max(0, (r.left + r.right) / 2)), Math.min(vh - 1, Math.max(0, (r.top + r.bottom) / 2)));
+    if (hit && (el.contains(hit) || hit.closest(PRESSABLE) === el)) pressable.push(r);
+  }
+  slot.style.display = before;
+  const windows = [...document.querySelectorAll('[role="dialog"][data-state="open"]')].map((d) => d.getBoundingClientRect());
+  return { pressable, windows };
+}
+
+function place(slot) {
+  const box = slot.firstElementChild;
+  const vw = window.innerWidth; const vh = window.innerHeight;
+  const phone = vw < 640;
+  const edge = phone ? 8 : 16;
+  const s = slot.style;
+  const { pressable, windows } = surroundings(slot);
+  // (never hidden with `visibility` while it is measured: the notice has a transition on everything and a
+  // hidden → visible flip inside one task left it invisible for the length of that transition)
+  s.cssText = 'left:0;top:0;right:auto;bottom:auto;padding:0;max-width:none';
+  const heights = {};
+  const heightAt = (w) => { if (!heights[w]) { s.width = `${w}px`; heights[w] = box.offsetHeight; } return heights[w]; };
+
+  // candidates: full width first, then the gaps beside an open window, on a phone also narrower ones
+  const full = Math.min(420, vw - 2 * edge);
+  const columns = phone
+    ? [[edge, full], [44, vw - 44 - edge], [edge, 230], [vw - 230 - edge, 230]]
+    : [[(vw - full) / 2, full], [edge, full], [vw - full - edge, full]];
+  for (const d of windows) {
+    for (const [from, to] of [[0, d.left], [d.right, vw]]) {
+      const w = Math.min(420, to - from - 2 * edge);
+      if (w >= 240) columns.push([from + (to - from - w) / 2, w]);
+    }
+  }
+  let best = null;
+  columns.forEach(([x, w], order) => {
+    const h = heightAt(Math.round(w));
+    for (let y = vh - h - edge; y >= edge; y -= 12) {
+      const c = { x, y, w, h };
+      let score = order + (vh - y) / vh; // ties: the earlier column, the lower place
+      for (const r of pressable) if (overlap(c, r) > 0) score += 1e6;
+      for (const r of windows) score += overlap(c, r);
+      if (!best || score < best.score) best = { ...c, score };
+      if (score < 1e3 && !windows.length) break; // free and lowest in this column
+    }
+  });
+  if (!best) { s.cssText = ''; return; }
+  s.cssText = `left:${Math.round(best.x)}px;top:${Math.round(best.y)}px;right:auto;bottom:auto;padding:0;max-width:none;width:${Math.round(best.w)}px`;
+}
+
+let placed = null;
+// The page changes under a notice that is already shown (the window it appeared beside closes, a bar comes
+// back from under a cover): when it now lies over something that can be pressed, or over a window, it moves.
+function recheck() {
+  const slot = document.querySelector('[data-slot="action"]');
+  const box = slot && slot.firstElementChild;
+  if (!box || box !== placed) return;
+  const r = box.getBoundingClientRect();
+  const me = { x: r.left, y: r.top, w: r.width, h: r.height };
+  const { pressable, windows } = surroundings(slot);
+  if ([...pressable, ...windows].some((o) => overlap(me, o) > 0)) place(slot);
+}
+// While a notice is shown the page is looked at again: at once when a window, a menu or a cover is added to or
+// removed from <body> (the notice must not lie on the buttons of a window that has just opened, not even for a
+// moment), when an open window changes its size (a list unfolds in it and its buttons move down, under the
+// notice), and three times a second for the few seconds the notice lives, for everything else that moves.
+// A window that changes its size is seen in the same frame (ResizeObserver), before anybody can press in it.
+const grown = new ResizeObserver(() => recheck());
+const seen = new WeakSet();
+const watchWindows = () => {
+  for (const d of document.querySelectorAll('[role="dialog"][data-state="open"]')) if (!seen.has(d)) { seen.add(d); grown.observe(d); }
+};
+new MutationObserver(() => { watchWindows(); recheck(); }).observe(document.body, { childList: true });
+let watch = 0;
+const watchWhileShown = () => {
+  clearInterval(watch);
+  watchWindows();
+  watch = setInterval(() => {
+    if (!placed || !placed.isConnected) { clearInterval(watch); return; }
+    watchWindows();
+    recheck();
+  }, 300);
+};
+
+// the notice is on the page a frame or two after it was asked for; a new notice is a new element
+placer.run = () => {
+  let tries = 0;
+  const tick = () => {
+    const slot = document.querySelector('[data-slot="action"]');
+    const box = slot && slot.firstElementChild;
+    if (box && box !== placed) { placed = box; place(slot); watchWhileShown(); return; }
+    if (++tries < 40) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};

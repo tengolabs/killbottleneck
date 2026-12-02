@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useNavigate } from 'react-router-dom';
@@ -64,6 +65,7 @@ export default function TemplatesSection() {
     if (!(await askDelete(tr('templates.confirmDelete', { title: t.title })))) return;
     try {
       await base44.entities.Template.delete(t.id);
+      sayDone('done.templateDeleted', { name: t.title });
       setTemplates((prev) => prev.filter((x) => x.id !== t.id));
     } catch (e) {
       notifyFailure(tr('common:failure.deleteFailed'), e);

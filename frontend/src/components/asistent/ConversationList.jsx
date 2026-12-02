@@ -1,13 +1,14 @@
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { useMemo, useRef, useState } from 'react';
 import { useLayer } from '@/hooks/useLayer';
-import { Check, ChevronLeft, ChevronRight, Search, SquarePen, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, SquarePen, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GROUPS, conversationGroup } from '@/lib/conversationGroups';
 
 // Conversations list INSIDE the assistant panel (10 Nov 2026, Richard: the "+ New" button next to the title and the
 // clock icon with a dropdown "looked weird"). Approved mock-up: ‹ Back to conversation · big "New conversation" ·
-// search · groups Today / Yesterday / This week / Older · mode icon · bin with a confirmation step (a whole list makes
-// a mis-click easy; the old dropdown deleted at once). Esc = back to the conversation.
+// search · groups Today / Yesterday / This week / Older · mode icon · bin that asks in the app's dialog, by the
+// conversation's name (a whole list makes a mis-click easy). Esc = back to the conversation.
 // The server returns the 30 most recent conversations (chat.js seznamChatu) — the search filters those, by title.
 
 // case- and diacritics-insensitive ("porada" finds "Ranní porada", "dilna" finds "Dílna")
@@ -15,14 +16,12 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 
 export default function ConversationList({ items, activeId, modeIcons, t, onOpen, onNew, onDelete, onBack }) {
   const [q, setQ] = useState('');
-  const [pendingDelete, setPendingDelete] = useState(''); // id of the row waiting for delete confirmation
   const root = useRef(null);
-  // Esc: first cancels a pending delete, otherwise back to the conversation (inside the search field too — there is
-  // nothing else Esc should do there). Esc typed into a field elsewhere on the page (map editor)
+  // Esc: back to the conversation (inside the search field too — there is nothing else Esc should do there). Esc typed into a field elsewhere on the page (map editor)
   // belongs to that field, and a dialog or menu open over the page takes the key itself (hooks/useLayer.js).
   // Level 3 puts the list above the Office (documents) panel, which would otherwise close on that Esc. The list is
   // a view inside the panel, not a cover over the page, so the browser's back is not its business.
-  useLayer(true, () => { if (pendingDelete) setPendingDelete(''); else onBack(); }, { back: false, level: 3, typing: root });
+  useLayer(true, onBack, { back: false, level: 3, typing: root });
 
   const groups = useMemo(() => {
     const n = norm(q.trim());
@@ -66,15 +65,6 @@ export default function ConversationList({ items, activeId, modeIcons, t, onOpen
             {groups[k].map((c) => {
               const active = c.id === activeId;
               const label = `${modeIcons[c.mode] || ''}${c.title || t('newChat')}`;
-              if (pendingDelete === c.id) {
-                return (
-                  <div key={c.id} className="flex items-center gap-1 rounded-md bg-destructive/10 px-2 py-1" data-testid="chat-rozhovory-potvrdit">
-                    <span className="flex-1 truncate text-sm">{t('deleteConfirm')}</span>
-                    <Button size="icon" variant="destructive" className="h-7 w-7" title={t('delete')} aria-label={t('delete')} onClick={() => { setPendingDelete(''); onDelete(c.id); }} data-testid="chat-rozhovory-smazat-ano"><Check className="w-3.5 h-3.5" /></Button>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" title={t('cancel')} aria-label={t('cancel')} onClick={() => setPendingDelete('')} data-testid="chat-rozhovory-smazat-ne"><X className="w-3.5 h-3.5" /></Button>
-                  </div>
-                );
-              }
               return (
                 <div key={c.id} className={`group flex items-center gap-1 rounded-md ${active ? 'bg-secondary' : 'hover:bg-secondary/60'}`}>
                   <button
@@ -92,7 +82,12 @@ export default function ConversationList({ items, activeId, modeIcons, t, onOpen
                     type="button"
                     className="shrink-0 p-1.5 mr-1 rounded text-muted-foreground hover:text-destructive"
                     title={t('delete')} aria-label={t('delete')}
-                    onClick={() => setPendingDelete(c.id)}
+                    onClick={async () => {
+                      // the app's dialog names the conversation — the row keeps its title while it asks (x3-3)
+                      const name = c.title || t('newChat');
+                      if (!(await askIrreversible('ask.conversation', { name }))) return;
+                      if (await onDelete(c.id)) sayDone('done.conversationDeleted', { name });
+                    }}
                     data-testid="chat-rozhovory-smazat"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

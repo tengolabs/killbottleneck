@@ -155,7 +155,7 @@ H.beh(async () => {
   expect((await uzel('n2'))?.data?.deadline === CIL, `API: termín změněn na ${CIL}`);
   await sleep(800);
   expect(!!(await page.$(`[data-testid="gcal-den-${CIL}"] ${chipSel('Ochutnávka pro sousedy')}`)), 'chip je v cílovém dni');
-  const vratit = await page.waitForSelector('[data-testid="kal-vratit"]', { timeout: 8000 }).catch(() => null);
+  const vratit = await page.waitForSelector('[data-testid="undo-action"]', { timeout: 8000 }).catch(() => null);
   expect(!!vratit, 'hláška nabízí Vrátit');
   if (vratit) await vratit.click();
   await H.waitFor(async () => (await uzel('n2'))?.data?.deadline === den(2), { timeout: 8000, popis: 'vrácení termínu' }).catch(() => {});
@@ -289,7 +289,7 @@ H.beh(async () => {
   expect(n2?.data?.deadlineChangeWanted === NAVRH && n2?.data?.deadlineChangeRequestedBy === RESITEL, `API: uzel nese žádost o ${NAVRH} od řešitele`);
   expect(n2?.data?.deadline === den(2), 'API: samotný termín se žádostí NEZMĚNIL');
   // API nese žádost dřív, než prohlížeč dostane odpověď a ukáže hlášku → čekat na tlačítko
-  const vratit2 = await page2.waitForSelector('[data-testid="kal-vratit"]', { timeout: 8000 }).catch(() => null);
+  const vratit2 = await page2.waitForSelector('[data-testid="undo-action"]', { timeout: 8000 }).catch(() => null);
   expect(!!vratit2, 'hláška o odeslané žádosti nabízí Vrátit');
   if (vratit2) await vratit2.click();
   await H.waitFor(async () => !(await uzel('n2'))?.data?.deadlineChangeWanted, { timeout: 8000, popis: 'zrušení žádosti' }).catch(() => {});
@@ -339,7 +339,7 @@ H.beh(async () => {
   await page.click('[data-testid="kal-dialog-potvrdit"]');
   await H.waitFor(async () => (await udalosti())[0]?.day === CIL_U, { timeout: 8000, popis: 'přesun události' }).catch(() => {});
   expect((await udalosti())[0]?.day === CIL_U, `API: událost přesunuta na ${CIL_U}`);
-  const vratitU = await page.waitForSelector('[data-testid="kal-vratit"]', { timeout: 8000 }).catch(() => null);
+  const vratitU = await page.waitForSelector('[data-testid="undo-action"]', { timeout: 8000 }).catch(() => null);
   expect(!!vratitU, 'hláška nabízí Vrátit');
   if (vratitU) await vratitU.click();
   await H.waitFor(async () => (await udalosti())[0]?.day === den(0), { timeout: 8000, popis: 'vrácení události' }).catch(() => {});
@@ -415,12 +415,14 @@ H.beh(async () => {
   await page2.keyboard.press('Escape');
   await sleep(500);
   await otevriKalendar(page2);
-  // odebrat se: dvojklik na tlačítko (první = potvrzení) → chip zmizí, API bez účastníka
+  // odebrat se: okno aplikace jmenuje událost (dřív druhý klik na totéž tlačítko) → chip zmizí, API bez účastníka
   await page2.click(chipSel('14:00 Zubař'));
   await page2.waitForSelector('[data-testid="udalost-opustit"]', { timeout: 8000 }).catch(() => {});
   await page2.click('[data-testid="udalost-opustit"]');
-  await sleep(300);
-  await page2.click('[data-testid="udalost-opustit"]');
+  await page2.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"]', { timeout: 8000 }).catch(() => {});
+  const otazkaOpustit = await page2.$eval('[data-testid="potvrzeni-text"]', (el) => el.innerText).catch(() => '');
+  expect(/Opustit událost „Zubař“\?/.test(otazkaOpustit) && ((await udalosti())[0]?.participants || []).length === 1, `okno se ptá jménem události a zatím se nic nestalo („${otazkaOpustit.slice(0, 80)}“)`);
+  await page2.click('[data-testid="potvrzeni-ano"]');
   await H.waitFor(async () => ((await udalosti())[0]?.participants || []).length === 0, { timeout: 8000, popis: 'odebrání' }).catch(() => {});
   expect(((await udalosti())[0]?.participants || []).length === 0, 'API: pozvaný se z události odebral');
   await H.waitFor(async () => !(await page2.$(chipSel('14:00 Zubař'))), { timeout: 8000, popis: 'chip zmizel' }).catch(() => {});
@@ -576,9 +578,11 @@ H.beh(async () => {
     await page.click(`[data-testid="kal-upravit-${vedeni.id}"]`);
     await page.waitForSelector('[data-testid="kal-novy-smazat"]', { timeout: 5000 }).catch(() => {});
     await page.click('[data-testid="kal-novy-smazat"]');
-    await sleep(200);
-    expect(/1/.test(await page.$eval('[data-testid="kal-novy-smazat"]', (el) => el.textContent).catch(() => '')), 'první klik = potvrzení s počtem událostí (1)');
-    await page.click('[data-testid="kal-novy-smazat"]');
+    await page.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"]', { timeout: 8000 }).catch(() => {});
+    const otazkaKal = await page.$eval('[data-testid="potvrzeni-text"]', (el) => el.innerText).catch(() => '');
+    expect(/Smazat kalendář „Vedení“\? Zmizí s ním 1 událost\./.test(otazkaKal), `okno aplikace jmenuje kalendář a počet událostí („${otazkaKal.slice(0, 90)}“)`);
+    expect(((await inst.api('GET', '/api/kb/calendars', { token: V })).json.calendars || []).some((c) => c.id === vedeni.id), 'před potvrzením kalendář pořád je');
+    await page.click('[data-testid="potvrzeni-ano"]');
     await H.waitFor(async () => !((await inst.api('GET', '/api/kb/calendars', { token: V })).json.calendars || []).some((c) => c.id === vedeni.id), { timeout: 8000, popis: 'smazání' }).catch(() => {});
     expect(!((await inst.api('GET', '/api/kb/calendars', { token: V })).json.calendars || []).some((c) => c.id === vedeni.id), 'kalendář smazán z dialogu');
     expect(!((await inst.api('GET', `/api/kb/events?from=${den(5)}&to=${den(5)}`, { token: V })).json.events || []).some((e) => e.title === 'Porada vedení'), 'i s jeho událostí');

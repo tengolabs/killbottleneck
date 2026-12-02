@@ -12,13 +12,13 @@
 // viz product/tests/scale-limits.js; za komprimující proxy zhruba třetina).
 // Hlídá to product/tests/lite-bundle.js; když sáhnete po hotové komponentě
 // z components/ui/, ověřte si, co za sebou táhne.
-import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
+import { notifyFailureRetry } from '@/lib/notifyFailure';
+import { notifyUndo } from '@/lib/undoNotice';
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Sun, Moon, Send, Bell, Plus, ExternalLink, Palette, ArrowDown, X, Bot, CalendarDays } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
-import { useToast } from '@/components/ui/use-toast';
 import { fetchMyDay } from '@/api/myDay';
 import { useTodayKey } from '@/hooks/useTodayKey';
 import { saveMode, MODE_FULL } from '@/lib/liteMode';
@@ -64,7 +64,6 @@ export default function LiteApp() {
   const ai = useAiModes();
   const stavAs = stavAsistenta(ai);
   const popisAs = stavAs === 'vypadek' ? tNav(ai.hosted ? 'nav.aiChatVypadek' : 'nav.aiChatVlastniVypadek') : tNav('nav.aiChat');
-  const { toast } = useToast();
   const navigate = useNavigate();
   const [day, setDay] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -118,26 +117,10 @@ export default function LiteApp() {
 
   // Na dotyku se akce provede a řádek jen zmizí — bez potvrzení člověk neví,
   // CO se stalo (Richard 27. 7. 2026: „připnutí na mobilu nic nepíše").
-  // use-toast importuje jen React, takže tím do light balíku Radix nepřiteče.
-  const changed = useCallback((res, note, undo) => {
-    if (note) {
-      toast({
-        title: note,
-        // prostý <button>, ne ToastAction ze shadcn — ten by do lite balíku
-        // přitáhl Radix, což hlídá product/tests/lite-bundle.js
-        action: undo ? (
-          <button
-            type="button"
-            onClick={async () => { try { await undo(); } catch (e) { notifyFailure(tCommon('rowActions.undoFailed'), e); } finally { reload(); } }}
-            className="shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-secondary"
-          >
-            {tCommon('rowActions.undo')}
-          </button>
-        ) : undefined,
-      });
-    }
+  const changed = useCallback((res, note, undo, name) => {
+    if (note) notifyUndo(note, undo, { description: name, after: reload });
     reload();
-  }, [toast, reload, tCommon]);
+  }, [reload]);
 
   // Neúspěch se nesmí spolknout. Řádek by se po reloadu vrátil do původního
   // stavu a vypadalo by to, že akce prostě „nezabrala" — přesně ten tichý

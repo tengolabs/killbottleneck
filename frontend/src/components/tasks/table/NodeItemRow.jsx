@@ -135,7 +135,7 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
           {onRowAction && (
             <TaskRowActions item={{ ...item, planned: item.plannedOn }} only={['plan']}
               access={{ level: p.level, mine, locked: p.locked }}
-              onDone={(res, note) => onRowAction(null, note)} onError={(e, retry) => onRowAction(e, null, retry)} />
+              onDone={(res, note, undo, name) => onRowAction(null, note, null, undo, name)} onError={(e, retry) => onRowAction(e, null, retry)} />
           )}
           {onStashNodeItem && !item.isApex && (
             <Button variant="ghost" size="icon" className={`h-7 w-7 ${deniedCls('defer')}`} title={t('taskTable.stashTitle')}

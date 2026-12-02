@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useRef } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
@@ -282,6 +283,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
     if (!(await askDelete(t('nodeDialog.files.confirmDelete', { name: f.name })))) return;
     try {
       await base44.nodeFiles.remove(f.id);
+      sayDone('done.attachmentDeleted', { name: f.name });
       loadFiles();
     } catch (err) {
       toast({ title: t('nodeDialog.files.deleteFailed'), variant: 'destructive' });

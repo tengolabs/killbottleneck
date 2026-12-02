@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { askConfirm, showNotice } from '@/lib/appDialogs';
+import { askDelete, showNotice } from '@/lib/appDialogs';
+import { askIrreversible, sayDone, confirmText } from '@/lib/confirmUndo';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { copyToClipboard } from '@/lib/clipboard';
@@ -272,42 +273,48 @@ export default function UserAdmin() {
     }
   };
 
-  const handleRoleChange = async (userId, newRole) => {
+  // One write of a member's field, said in the notice. `undoable`: the change comes back exactly
+  // and tells nobody anything (role, AI manager — checked in the users hooks of the server) →
+  // "Undo" sets the previous value.
+  const setMemberField = async (u, field, value, doneKey, vars, undoable) => {
+    const before = u[field];
+    const write = async (v) => {
+      await base44.entities.User.update(u.id, { [field]: v });
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, [field]: v } : x)));
+    };
     try {
-      await base44.entities.User.update(userId, { role: newRole });
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u)));
+      await write(value);
+      sayDone(doneKey, { name: u.full_name || u.email, ...vars }, undoable ? () => write(before) : null);
     } catch (e) {
       // the server says why (e.g. the last administrator cannot be demoted)
       console.error(e);
       showNotice(duvod(e, t('userAdmin.actionFailed')));
     }
+  };
+
+  const handleRoleChange = async (u, newRole) => {
+    if (u.role === newRole) return;
+    // giving up my own administrator role cannot be taken back by me — ask first
+    // (the last administrator is not asked: the server refuses that change and says why)
+    const self = u.id === currentUser?.id && u.role === 'admin' && users.some((x) => x.role === 'admin' && x.id !== u.id);
+    if (self && !(await askIrreversible('ask.ownAdminRole', {}, { label: 'label.giveUpRole' }))) return;
+    await setMemberField(u, 'role', newRole, 'done.roleChanged', { role: roleLabel(newRole) }, !self);
   };
 
   // Správce AI agentů = samostatný příznak vedle role (admin i člen jím může být).
   // Server ho stejně vynucuje jen pro admina — tohle je jen ovládání.
-  const handleAiManagerChange = async (userId, value) => {
-    try {
-      await base44.entities.User.update(userId, { is_ai_manager: value });
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, is_ai_manager: value } : u)));
-    } catch (e) {
-      // the server says why (e.g. the last administrator cannot be demoted)
-      console.error(e);
-      showNotice(duvod(e, t('userAdmin.actionFailed')));
-    }
-  };
+  const handleAiManagerChange = (u, value) => setMemberField(u, 'is_ai_manager', value, value ? 'done.aiManagerOn' : 'done.aiManagerOff', {}, true);
 
   // Správce organizační struktury — stejný vzor jako správce AI (příznak kolmý
   // na roli). Smí kreslit strom pozic i jmenovat lidi; SMAZAT org mapu ale ne,
   // to zůstává adminovi (Richard 17. 8. 2026).
-  const handleOrgManagerChange = async (userId, value) => {
-    try {
-      await base44.entities.User.update(userId, { is_org_manager: value });
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, is_org_manager: value } : u)));
-    } catch (e) {
-      // the server says why (e.g. the last administrator cannot be demoted)
-      console.error(e);
-      showNotice(duvod(e, t('userAdmin.actionFailed')));
-    }
+  // No "Undo" in either direction: appointing sends the person a notification at once (it stays
+  // after the flag is taken back), and "Undo" of a removal would be a new appointment with a new
+  // notification — so the removal asks first, by name.
+  const handleOrgManagerChange = async (u, value) => {
+    const name = u.full_name || u.email;
+    if (!value && !(await askIrreversible('ask.orgManagerOff', { name }, { label: 'label.remove' }))) return;
+    await setMemberField(u, 'is_org_manager', value, value ? 'done.orgManagerOn' : 'done.orgManagerOff', {}, false);
   };
 
   // Obnova hesla rukou správce (jediná cesta na instanci bez pošty).
@@ -315,7 +322,7 @@ export default function UserAdmin() {
   // NEVRACÍ. Bez SMTP vrátí dočasné heslo, které správce člověku předá —
   // ukazuje se ve stejném kopírovatelném panelu jako u pozvánky, ne v alertu.
   const handleResetPassword = async (email) => {
-    if (!(await askConfirm(t('userAdmin.confirmResetPassword', { email })))) return;
+    if (!(await askDelete(t('userAdmin.confirmResetPassword', { email }), { title: await confirmText('title'), confirmLabel: await confirmText('label.resetPassword') }))) return;
     try {
       const res = await resetUserPassword(email);
       setInviteResult({ mode: 'reset', email, temp_password: res?.temp_password, sent_via_email: !!res?.sent_via_email });
@@ -422,7 +429,7 @@ export default function UserAdmin() {
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         {ROLES.map((r) => (
-          <DropdownMenuItem key={r.value} onClick={() => handleRoleChange(u.id, r.value)}>
+          <DropdownMenuItem key={r.value} onClick={() => handleRoleChange(u, r.value)}>
             <div>
               <p>{r.label}</p>
               <p className="text-xs text-muted-foreground">{r.hint}</p>
@@ -437,7 +444,7 @@ export default function UserAdmin() {
     <div className="flex flex-col items-start gap-1">
       <Switch
         checked={!!u.is_ai_manager}
-        onCheckedChange={(v) => handleAiManagerChange(u.id, v)}
+        onCheckedChange={(v) => handleAiManagerChange(u, v)}
         aria-label={t('userAdmin.aiManager')}
       />
       {u.role === 'admin' && bezAiSpravce && (
@@ -452,7 +459,7 @@ export default function UserAdmin() {
     <div className="flex flex-col items-start gap-1">
       <Switch
         checked={!!u.is_org_manager}
-        onCheckedChange={(v) => handleOrgManagerChange(u.id, v)}
+        onCheckedChange={(v) => handleOrgManagerChange(u, v)}
         aria-label={t('admin:userAdmin.orgManager')}
       />
       {u.role === 'admin' && bezOrgSpravce && (

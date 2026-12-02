@@ -1,6 +1,5 @@
 import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
 import { memo, useContext, useMemo } from 'react';
-import { askConfirm, askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { MembersContext, labelForEmail, isFormerMember } from '@/lib/memberLabel';
@@ -35,7 +34,7 @@ const aiMenuItems = [
 function GoalNode({ id, data, selected }) {
   const { t } = useTranslation('editor');
   useLazyNs('bottleneck'); // texty důvodů hrdel (tooltip) — líný ns, ať se neveze do lite
-  const { onAddChild, onEditNode, onDeleteNode, onExpandNode, onToggleCollapse, onCycleStatus, statusCycleNodeIds, statusOwnNodeIds, childCount, collapsed, expandingNodeId, searchQuery, readOnly, getProgress, myTasksOnly, currentUserEmail, commentCounts, fileCounts, onStashNode, onDetachNode, hasParent, taskStats, onShowNodeTasks, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, activeMapId, direction, compactNode, citelnost, orgMap, processMap, processStepIds, rhythmById, showBottlenecks, bottleneckNodeIds, bottleneckAnalysisMap } = useGoalMap();
+  const { onAddChild, onEditNode, onDeleteNode, onExpandNode, onToggleCollapse, onCycleStatus, statusCycleNodeIds, statusOwnNodeIds, childCount, collapsed, expandingNodeId, searchQuery, readOnly, publicView, getProgress, myTasksOnly, currentUserEmail, commentCounts, fileCounts, onStashNode, onDetachNode, hasParent, taskStats, onShowNodeTasks, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, activeMapId, direction, compactNode, citelnost, orgMap, processMap, processStepIds, rhythmById, showBottlenecks, bottleneckNodeIds, bottleneckAnalysisMap } = useGoalMap();
   // rytmus opakovaného kroku (ze serveru, vidí ho každý — i čtenář; 21. 10. 2026)
   const rytmus = rhythmById?.[id] || null;
   // PROCES: krok bez rytmu a bez termínu je POPIS procesu, s termínem jednorázový úkol
@@ -123,11 +122,7 @@ function GoalNode({ id, data, selected }) {
           </span>
           {!readOnly && (
             <button
-              onClick={async (e) => {
-                e.stopPropagation();
-                if (!(await askDelete(t('node.confirmDelete', { title: data.title || '' })))) return;
-                onDeleteNode(id);
-              }}
+              onClick={(e) => { e.stopPropagation(); onDeleteNode(id); }}
               className="text-muted-foreground hover:text-destructive transition-colors"
               title={t('node.deleteTitle')}
             >
@@ -250,6 +245,7 @@ function GoalNode({ id, data, selected }) {
               nad cizím krokem (konzultace, revize). Neuklízet jako nekonzistenci
               vůči štítku stavu a tužce — ty se u cizího kroku schovávají právem,
               tohle ne. Hlídá test ukol-bez-prav.js. */}
+          {!publicView && (
           <button
             onClick={handleTimer}
             className={timerRunsHere ? 'text-red-500' : 'text-muted-foreground hover:text-primary transition-colors'}
@@ -257,6 +253,7 @@ function GoalNode({ id, data, selected }) {
           >
             <Timer className={`w-3.5 h-3.5 ${timerRunsHere ? 'animate-spin' : ''}`} />
           </button>
+          )}
           {/* spolupracovník (work): viditelná cesta k detailu uzlu — akce musí
               být vidět pořád, dvojklik nikdo neobjeví (zásada z lite režimu) */}
           {readOnly && onEditNode && mujPracovniUzel && (
@@ -277,16 +274,11 @@ function GoalNode({ id, data, selected }) {
               <Unlink className="w-3.5 h-3.5" />
             </button>
           )}
-          {/* Odložení i smazání se PTAJÍ. Na mobilu nejsou tooltipy a ikonky
-              jsou drobné — bez potvrzení šlo omylem rozebrat hotovou mapu
-              a smazání bylo nevratné (nález Richarda 7. 8. 2026 v noci). */}
+          {/* Stash and delete act at once and the editor says what happened with "Undo" in the
+              notice (analysis 5, x3-1) — the same as the Delete key and "Delete selection". */}
           {!readOnly && onStashNode && (
             <button
-              onClick={async (e) => {
-                e.stopPropagation();
-                if (!(await askConfirm(t('node.confirmStash', { title: data.title || '' })))) return;
-                onStashNode(id);
-              }}
+              onClick={(e) => { e.stopPropagation(); onStashNode(id); }}
               className="text-muted-foreground hover:text-primary transition-colors"
               title={t('tasks:taskTable.stashTitle')}
             >
@@ -295,11 +287,7 @@ function GoalNode({ id, data, selected }) {
           )}
           {!readOnly && (
             <button
-              onClick={async (e) => {
-                e.stopPropagation();
-                if (!(await askDelete(t('node.confirmDelete', { title: data.title || '' })))) return;
-                onDeleteNode(id);
-              }}
+              onClick={(e) => { e.stopPropagation(); onDeleteNode(id); }}
               className="text-muted-foreground hover:text-destructive transition-colors"
               title={t('node.deleteTitle')}
             >

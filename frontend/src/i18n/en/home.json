@@ -50,7 +50,6 @@
     "archiveFailed": "Archiving failed",
     "restoreFailed": "Restore failed"
   },
-  "confirmDeleteProject": "Do you really want to delete this project (the map including its tasks)?",
   "mapCard": {
     "edited": "Edited {{date}}",
     "dashboard": "Dashboard",
@@ -107,7 +106,7 @@
     "projectNumberHint": "Sequential project number — tell the assistant “open {{number}}” or type it into the Archive search"
   },
   "templates": {
-    "confirmDelete": "Do you really want to delete the template \"{{title}}\"?",
+    "confirmDelete": "Delete template “{{title}}”?",
     "deleteTitle": "Delete template",
     "numberedTitle": "Projects from this template are numbered automatically",
     "numberedNext": "Numbered series — next: {{next}}",
@@ -206,7 +205,6 @@
     "loadFailed": "Couldn't load the change overview.",
     "historyNote": "The log starts when this version was deployed — earlier changes are not in it."
   },
-  "confirmArchiveProject": "Archive this project? It disappears from the home page; you will find it in the Archive.",
   "process": {
     "badge": "Process",
     "onTime": "runs on time",

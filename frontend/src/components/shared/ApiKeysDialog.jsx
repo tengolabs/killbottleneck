@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
 import { copyToClipboard } from '@/lib/clipboard';
@@ -28,7 +29,11 @@ export default function ApiKeysDialog({ open, onClose }) {
   const [label, setLabel] = useState('');
   const [scope, setScope] = useState('read');
   const [expiresAt, setExpiresAt] = useState('');
-  const [freshToken, setFreshToken] = useState('');
+  const [freshToken, setFreshTokenText] = useState('');
+  // the box "copy the new key now" belongs to ONE key: it goes away when that key is revoked
+  // (it kept showing the token of a key that no longer worked)
+  const freshId = useRef('');
+  const setFreshToken = (token, id) => { freshId.current = token ? (id || '') : ''; setFreshTokenText(token); };
 
   const load = () => {
     setLoading(true);
@@ -40,25 +45,32 @@ export default function ApiKeysDialog({ open, onClose }) {
 
   const create = () => f.run(async () => {
     const res = await base44.apiKeys.create(label.trim(), scope, expiresAt);
-    setFreshToken(res.token);
+    setFreshToken(res.token, res.id);
     setLabel('');
     load();
   });
   const f = useDialogForm({ open, onClose, submit: () => create(), onError: () => toast({ title: t('apiKeys.createFailed'), variant: 'destructive' }) });
 
-  const rotate = async (id) => {
+  // Both end the old key for good — whatever runs on it stops. Asked by the key's name first.
+  const nameOf = (k) => k.label || t('apiKeys.noLabel');
+  const rotate = async (k) => {
+    if (!(await askIrreversible('ask.keyRotate', { name: nameOf(k) }, { label: 'label.rotate' }))) return;
     try {
-      const res = await base44.apiKeys.rotate(id);
-      setFreshToken(res.token);
+      const res = await base44.apiKeys.rotate(k.id);
+      setFreshToken(res.token, k.id);
+      sayDone('done.keyRotated', { name: nameOf(k) });
       load();
     } catch {
       toast({ title: t('apiKeys.rotateFailed'), variant: 'destructive' });
     }
   };
 
-  const revoke = async (id) => {
+  const revoke = async (k) => {
+    if (!(await askIrreversible('ask.keyRevoke', { name: nameOf(k) }, { label: 'label.revoke', keep: true }))) return;
     try {
-      await base44.apiKeys.revoke(id);
+      await base44.apiKeys.revoke(k.id);
+      if (!freshId.current || freshId.current === k.id) setFreshToken('');
+      sayDone('done.keyRevoked', { name: nameOf(k) });
       load();
     } catch {
       toast({ title: t('apiKeys.revokeFailed'), variant: 'destructive' });
@@ -180,10 +192,10 @@ export default function ApiKeysDialog({ open, onClose }) {
                   </div>
                 </div>
                 <div className="flex shrink-0">
-                  <Button size="icon" variant="ghost" onClick={() => rotate(k.id)} title={t('apiKeys.rotateTitle')}>
+                  <Button size="icon" variant="ghost" onClick={() => rotate(k)} data-testid="api-key-rotate" title={t('apiKeys.rotateTitle')}>
                     <RefreshCw className="w-4 h-4" />
                   </Button>
-                  <Button size="icon" variant="ghost" className="text-destructive" onClick={() => revoke(k.id)} title={t('apiKeys.revokeTitle')}>
+                  <Button size="icon" variant="ghost" className="text-destructive" onClick={() => revoke(k)} data-testid="api-key-revoke" title={t('apiKeys.revokeTitle')}>
                     <Trash2 className="w-4 h-4" />
                   </Button>
                 </div>

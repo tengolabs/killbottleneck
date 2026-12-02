@@ -1,3 +1,4 @@
+import { askIrreversible } from '@/lib/confirmUndo';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pb } from '@/api/pb';
@@ -72,7 +73,9 @@ export default function CustomDomainSection() {
     } catch (err) { setError(chyba(err)); } finally { setBusy(false); }
   };
 
+  // connecting again means a new DNS verification → not something "Undo" can put back
   const odpojit = async () => {
+    if (!(await askIrreversible('ask.domain', { name: stav.active || '' }, { label: 'label.disconnect' }))) return;
     setBusy(true); setError('');
     try {
       await pb.send('/api/kb/custom-domain/remove', { method: 'POST', body: {} });

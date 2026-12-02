@@ -62,8 +62,6 @@
   "restore": "Vrátit předchozí verzi",
   "restored": "Vrácena předchozí verze (dalším kliknutím zpět).",
   "delete": "Smazat stránku",
-  "deleteConfirm": "Opravdu smazat?",
-  "deleteYes": "Smazat",
   "cancel": "Zrušit",
   "back": "Všechny stránky",
   "notFound": "Stránka nenalezena (možná ji někdo smazal).",

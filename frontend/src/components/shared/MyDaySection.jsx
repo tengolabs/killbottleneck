@@ -43,12 +43,12 @@ import { getDeadlineStatus, formatDeadline } from '@/lib/nodeMeta';
 import { todayNameDay } from '@/lib/nameDays';
 import { intlLocale } from '@/lib/locale';
 import { rhythmLabel } from '@/lib/rhythm';
-import { useToast } from '@/components/ui/use-toast';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 import { useTodayKey } from '@/hooks/useTodayKey';
 import { todayKey } from '@/lib/day';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
+import { notifyUndo } from '@/lib/undoNotice';
 import { projectLevel } from '@/lib/permissions';
 import { useWriteLock } from '@/hooks/useWriteLock';
 
@@ -72,9 +72,7 @@ const PER_SECTION = 5;
 // (lib/permissions.js); a project not in the list yet denies nothing (as before).
 export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask, onOpenNode, onOpenIdea, onChipClick, onChanged, orgName = '', orgLogo = '', storageKey = 'kb-myday', defaultCollapsed = false }) {
   const { t, i18n } = useTranslation('myday');
-  const { t: tCommon } = useTranslation('common');
   const navigate = useNavigate();
-  const { toast } = useToast();
   const locked = useWriteLock();
   const levelByMap = useMemo(() => Object.fromEntries((maps || []).map((m) => [m.id, projectLevel(m, user)])), [maps, user]);
   const ai = useAiModes();
@@ -497,24 +495,12 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                     className="pr-2"
                     // Hláška říká, CO se stalo, a u odbavení nabídne vrácení —
                     // jinak úkol jen zmizí a člověk neví kam (Richard 27. 7. 2026).
-                    onDone={(res, note, undo) => {
-                      if (note) {
-                        toast({
-                          title: note,
-                          action: undo ? (
-                            <button
-                              type="button"
-                              onClick={async () => { try { await undo(); } catch (e) { notifyFailure(tCommon('rowActions.undoFailed'), e); } finally { { reloadDay(); onChanged?.(); } } }}
-                              className="shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-secondary"
-                            >
-                              {tCommon('rowActions.undo')}
-                            </button>
-                          ) : undefined,
-                        });
-                      }
-                      { reloadDay(); onChanged?.(); }
+                    onDone={(res, note, undo, name) => {
+                      const again = () => { reloadDay(); onChanged?.(); };
+                      if (note) notifyUndo(note, undo, { description: name, after: again });
+                      again();
                     }}
-                    onError={(e, retry) => notifyFailureRetry(t('rowActions.failed', { ns: 'common' }), e, retry)}
+                    onError={(e, retry) => notifyFailureRetry(t('common:rowActions.failed'), e, retry)}
                   />
                   </div>
                 ))}

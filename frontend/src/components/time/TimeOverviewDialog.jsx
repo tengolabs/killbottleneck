@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { base44 } from '@/api/base44Client';
@@ -71,6 +72,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
       await base44.entities.TimeEntry.delete(entry.id);
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
       setReloadKey((k) => k + 1);
+      sayDone('done.timeEntryDeleted', { time: formatMinutes(entry.duration_min) });
     } catch (e) {
       notifyFailure(t('tasksPage.deleteFailed'), e);
     }

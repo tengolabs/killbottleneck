@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useCallback } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
@@ -70,10 +71,12 @@ export function useBufferNodes(user) {
     setItems((prev) => prev.filter((i) => i.id !== id));
     try {
       await base44.entities.BufferNode.delete(id);
+      return true;
     } catch (e) {
       // the idea comes back into the list — say why, it used to reappear without a word
       refresh();
       notifyFailure(i18next.t('common:failure.deleteFailed'), e);
+      return false;
     }
   }, [refresh]);
 
@@ -347,7 +350,7 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
                   // mobilu (drobné ikonky, žádný tooltip) stálo Richarda nápad,
                   // nenávratně (7. 8. 2026 v noci, ověřeno v datech instance).
                   if (!(await askDelete(t('tasks:tasksPage.confirmDeleteIdea', { title: item.title })))) return;
-                  buffer.remove(item.id);
+                  if (await buffer.remove(item.id)) sayDone('done.ideaDeleted', { name: item.title });
                 }}
               >
                 <Trash2 className="w-3.5 h-3.5" />

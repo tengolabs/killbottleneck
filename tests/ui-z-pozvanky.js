@@ -45,13 +45,23 @@ H.beh(async () => {
   await sleep(600);
   const znovu = await page.$eval('[data-testid="udalost-misto"]', (el) => el.value).catch(() => null);
   expect(znovu === 'Učebna B-208', `po znovuotevření je v poli nové místo (${znovu})`);
-  await page.click('[data-testid="udalost-smazat-serii"]'); await sleep(400);
-  const potvrd = await page.$eval('[data-testid="udalost-smazat-serii"]', (el) => el.innerText).catch(() => null);
+  // since v1.11.0: no two-step button — the app's window names the series, the keyboard starts on
+  // the refusing button, and only the confirming one deletes
+  await page.click('[data-testid="udalost-smazat-serii"]');
+  await page.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"]', { timeout: 6000 }).catch(() => {});
+  await sleep(400);
+  const potvrd = await page.$eval('[data-testid="potvrzeni-text"]', (el) => el.innerText).catch(() => null);
   const zbyva1 = ((await inst.api('GET', '/api/kb/events', { token: A })).json.events || []).length;
-  expect(zbyva1 === 4, `1. klik = jen dotaz, nic nesmazáno (${potvrd}; událostí ${zbyva1})`);
-  await page.click('[data-testid="udalost-smazat-serii"]'); await sleep(1500);
+  expect(zbyva1 === 4 && /Seminář/.test(potvrd || '') && /3/.test(potvrd || ''), `klik = jen dotaz se jménem série a počtem, nic nesmazáno (${potvrd}; událostí ${zbyva1})`);
+  await page.keyboard.press('Enter'); await sleep(900);
+  const poEnter = ((await inst.api('GET', '/api/kb/events', { token: A })).json.events || []).length;
+  expect(poEnter === 4 && !(await page.$('[data-testid="potvrzeni-dialog"][data-state="open"]')), `Enter okno zavře a nic nesmaže (událostí ${poEnter})`);
+  await page.click('[data-testid="udalost-smazat-serii"]');
+  await page.waitForSelector('[data-testid="potvrzeni-ano"]', { timeout: 6000 }).catch(() => {});
+  await sleep(700);
+  await page.click('[data-testid="potvrzeni-ano"]'); await sleep(1500);
   const zbyva = ((await inst.api('GET', '/api/kb/events', { token: A })).json.events || []);
-  expect(zbyva.length === 1 && zbyva[0].title === 'Mimo sérii', `2. klik smazal celou sérii, zbyla jen „Mimo sérii“ (${zbyva.map((e) => e.title)})`);
+  expect(zbyva.length === 1 && zbyva[0].title === 'Mimo sérii', `potvrzení smazalo celou sérii, zbyla jen „Mimo sérii“ (${zbyva.map((e) => e.title)})`);
   const toast = await page.evaluate(() => document.body.innerText.match(/[^\n]*(smazán|Smazán)[^\n]*/)?.[0] || '');
   expect(!!toast, `toast (${toast})`);
   expect(!(await page.$(`[data-testid^="gcal-chip-ev-${ids[1]}"]`)), 'chipy série z kalendáře zmizely');

@@ -1,3 +1,5 @@
+import { askIrreversible, confirmText } from '@/lib/confirmUndo';
+import { notifyUndo } from '@/lib/undoNotice';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarClock, Trash2, Bell, Users, LogOut, Plane, DoorOpen, Building2, AlertTriangle, Check, X, Sparkles, MapPin, Layers } from 'lucide-react';
@@ -50,11 +52,9 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
   const [osoba, setOsoba] = useState('');
   const [note, setNote] = useState('');
   const [place, setPlace] = useState('');
-  const [mazuSerii, setMazuSerii] = useState(false);
   const [ucastnici, setUcastnici] = useState([]);
   const [predstih, setPredstih] = useState('none');
   const [hledat, setHledat] = useState('');
-  const [mazu, setMazu] = useState(false);
   const [kolize, setKolize] = useState(null); // { text, next: {time, end_time} | null }
   const [rozhodnutiPozn, setRozhodnutiPozn] = useState('');
   const [rozhoduji, setRozhoduji] = useState(false);
@@ -89,11 +89,9 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
     setOsoba(udalost?.kind === 'absence' ? ((udalost.away || [])[0] || userEmail || '') : (userEmail || ''));
     setNote(udalost?.note || '');
     setPlace(udalost?.place || '');
-    setMazuSerii(false);
     setUcastnici(udalost?.participants || []);
     setPredstih(udalost ? (udalost.remind ? String(udalost.remind_before_min || 0) : 'none') : '30');
     setHledat('');
-    setMazu(false);
     setKolize(null);
     setRozhodnutiPozn('');
     setRozhoduji(false);
@@ -145,26 +143,29 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
 
   const handleDelete = async () => {
     if (!udalost?.id) return;
-    if (!mazu) { setMazu(true); return; }
+    // the app's dialog instead of the button that changed under the cursor (a double click deleted — x3-3)
+    const invited = (udalost.participants || []).length;
+    const extra = invited ? await confirmText('ask.eventInvited', { count: invited }) : '';
+    if (!(await askIrreversible('ask.event', { name: udalost.title }, { extra }))) return;
     // through f.run: one request at a time — a second quick click used to send the request again and its 404
     // showed a red "saving failed" after a successful action (finding F3-11)
     return f.run(async () => {
       await smazUdalost(udalost.id);
       window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
-      toast?.({ title: t('udalost.smazana', { title: udalost.title }) });
+      notifyUndo(t('udalost.smazana', { title: udalost.title }));
       onSaved?.(null);
       onClose();
     });
   };
 
-  // celá série z jedné pozvánky (dvojklik jako u smazání jedné)
+  // celá série z jedné pozvánky
   const handleDeleteSeries = async () => {
     if (!udalost?.series) return;
-    if (!mazuSerii) { setMazuSerii(true); return; }
+    if (!(await askIrreversible('ask.eventSeries', { name: udalost.title, count: pocetVSerii }))) return;
     return f.run(async () => { // one request at a time, see handleDelete
       const r = await smazSerii(udalost.series);
       window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
-      toast?.({ title: t('udalost.serieSmazana', { count: r?.events_deleted || pocetVSerii, title: udalost.title }) });
+      notifyUndo(t('udalost.serieSmazana', { count: r?.events_deleted || pocetVSerii, title: udalost.title }));
       onSaved?.(null);
       onClose();
     });
@@ -173,13 +174,13 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
   // pozvaný se odebere sám (Richard 19. 9. 2026) — událost mu zmizí z kalendáře i Můj den
   const handleLeave = async () => {
     if (!udalost?.id || mine) return;
-    if (!mazu) { setMazu(true); return; }
+    if (!(await askIrreversible('ask.eventLeave', { name: udalost.title }, { label: 'label.leave' }))) return;
     // through f.run: one request at a time — a second quick click used to send the request again and its 404
     // showed a red "saving failed" after a successful action (finding F3-11)
     return f.run(async () => {
       await opustUdalost(udalost.id);
       window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
-      toast?.({ title: t('udalost.opustena', { title: udalost.title }) });
+      notifyUndo(t('udalost.opustena', { title: udalost.title }));
       onSaved?.(null);
       onClose();
     });
@@ -388,20 +389,20 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
           {mine && udalost?.series && pocetVSerii > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-xs text-muted-foreground" data-testid="udalost-serie">
               <span className="flex items-center gap-1"><Layers className="w-3.5 h-3.5" /> {t('udalost.serie', { count: pocetVSerii })}</span>
-              <Button type="button" size="sm" variant={mazuSerii ? 'destructive' : 'ghost'} className="h-7" onClick={handleDeleteSeries} data-testid="udalost-smazat-serii">
-                <Trash2 className="w-3.5 h-3.5" /> {mazuSerii ? t('udalost.smazatSeriiPotvrdit', { count: pocetVSerii }) : t('udalost.smazatSerii', { count: pocetVSerii })}
+              <Button type="button" size="sm" variant="ghost" className="h-7" onClick={handleDeleteSeries} data-testid="udalost-smazat-serii">
+                <Trash2 className="w-3.5 h-3.5" /> {t('udalost.smazatSerii', { count: pocetVSerii })}
               </Button>
             </div>
           )}
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
           {mine && udalost?.id ? (
-            <Button type="button" variant={mazu ? 'destructive' : 'ghost'} onClick={handleDelete} data-testid="udalost-smazat">
-              <Trash2 className="w-4 h-4" /> {mazu ? t('udalost.smazatPotvrdit') : t('udalost.smazat')}
+            <Button type="button" variant="ghost" onClick={handleDelete} data-testid="udalost-smazat">
+              <Trash2 className="w-4 h-4" /> {t('udalost.smazat')}
             </Button>
           ) : jePozvany ? (
-            <Button type="button" variant={mazu ? 'destructive' : 'ghost'} onClick={handleLeave} data-testid="udalost-opustit">
-              <LogOut className="w-4 h-4" /> {mazu ? t('udalost.opustitPotvrdit') : t('udalost.opustit')}
+            <Button type="button" variant="ghost" onClick={handleLeave} data-testid="udalost-opustit">
+              <LogOut className="w-4 h-4" /> {t('udalost.opustit')}
             </Button>
           ) : <span />}
           <div className="flex gap-2">

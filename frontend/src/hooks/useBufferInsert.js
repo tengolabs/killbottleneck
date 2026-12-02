@@ -12,7 +12,7 @@ import { BUFFER_DRAG_MIME } from '@/components/goal-map/BufferPanel';
 // a `buffer` přichází jako vstup (stejný vzor jako skipNextSave).
 export function useBufferInsert({
   user, isPublicView, isTemplatePreview, nodes, edges, setNodes, setEdges, direction, rfInstance,
-  pushHistory, buffer, canRemoveNodeShared, assignedDeleteRefused, handleDeleteNode, setEditNodeId, toast, t,
+  pushHistory, buffer, canRemoveNodeShared, assignedDeleteRefused, handleDeleteNode, setEditNodeId, toast, t, sayStep,
 }) {
   // Zásobník jen pro přihlášené a mimo demo/náhled šablony (tam se mapa neukládá
   // a vložení by nápad ze zásobníku nenávratně spotřebovalo)
@@ -118,8 +118,9 @@ export function useBufferInsert({
       if (stashing.current) return;
       stashing.current = true;
       try {
+        let idea = null;
         try {
-          await buffer.add({
+          idea = await buffer.add({
             title: nodeTitle,
             description: override?.description ?? node.data?.description ?? '',
             color: override?.color ?? node.data?.color ?? '',
@@ -129,14 +130,15 @@ export function useBufferInsert({
           toast({ title: t('tasks:tasksPage.stashFailed'), description: t('common:misc.tryAgainPlease'), variant: 'destructive' });
           return;
         }
-        handleDeleteNode(nodeId);
+        handleDeleteNode(nodeId, { silent: true });
         setEditNodeId(null);
-        toast({ title: t('tasks:tasksPage.stashedToBuffer'), description: nodeTitle });
+        // "Undo" = the editor's Undo (the step is back in the map) and the idea it made leaves the buffer again
+        sayStep('done.stepStashed', { name: nodeTitle }, () => (idea?.id ? buffer.remove(idea.id) : undefined));
       } finally {
         stashing.current = false;
       }
     },
-    [nodes, buffer, handleDeleteNode, toast, canRemoveNodeShared, assignedDeleteRefused]
+    [nodes, buffer, handleDeleteNode, toast, canRemoveNodeShared, assignedDeleteRefused, sayStep]
   );
 
   return { bufferEnabled, insertBufferItem, handleBufferDragOver, handleBufferDrop, handleStashNode };

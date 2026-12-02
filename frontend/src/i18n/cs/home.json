@@ -50,7 +50,6 @@
     "archiveFailed": "Archivace se nepovedla",
     "restoreFailed": "Obnovení se nepovedlo"
   },
-  "confirmDeleteProject": "Opravdu chcete smazat tento projekt (mapu i s úkoly)?",
   "mapCard": {
     "edited": "Upraveno {{date}}",
     "dashboard": "Dashboard",
@@ -107,7 +106,7 @@
     "projectNumberHint": "Pořadové číslo projektu — řekněte asistentovi „otevři {{number}}“ nebo ho zadejte do hledání v Archivu"
   },
   "templates": {
-    "confirmDelete": "Opravdu smazat šablonu „{{title}}\"?",
+    "confirmDelete": "Smazat šablonu „{{title}}“?",
     "deleteTitle": "Smazat šablonu",
     "numberedTitle": "Projekty z této šablony se číslují automaticky",
     "numberedNext": "Číslovaná řada — další: {{next}}",
@@ -206,7 +205,6 @@
     "loadFailed": "Přehled změn se nepodařilo načíst.",
     "historyNote": "Záznamník běží od nasazení téhle verze — starší změny v něm nejsou."
   },
-  "confirmArchiveProject": "Opravdu archivovat tento projekt? Zmizí z titulní strany, najdete ho v Archivu.",
   "process": {
     "badge": "Proces",
     "onTime": "běží včas",

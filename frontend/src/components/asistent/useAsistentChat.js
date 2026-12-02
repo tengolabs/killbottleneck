@@ -411,10 +411,11 @@ export function useAsistentChat({ open, klient }) {
       await chatSmazat(id);
     } catch (e) {
       // 404 = it is gone already (deleted elsewhere) — the same result; anything else is said (x1-2)
-      if (e?.status !== 404) { notifyFailure(i18next.t('common:failure.deleteFailed'), e); nactiSeznam(); return; }
+      if (e?.status !== 404) { notifyFailure(i18next.t('common:failure.deleteFailed'), e); nactiSeznam(); return false; }
     }
     if (id === chatId) novy();
     nactiSeznam();
+    return true;
   }, [chatId, novy, nactiSeznam]);
 
   return { chat, chatId, seznam, loading, prubeh, error, model, setModel, send, potvrd, oprav, novy, smaz, otevriChat, zacniRezim, vratNastaveni };

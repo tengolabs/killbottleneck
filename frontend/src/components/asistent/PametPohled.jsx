@@ -1,3 +1,4 @@
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
@@ -23,8 +24,10 @@ function PametProjektu({ p, onUloz }) {
   const [chyba, setChyba] = useState(false);
   const uloz = async (hodnota) => {
     setUklada(true); setChyba(false);
-    try { await onUloz(p.map_id, hodnota); setText(hodnota); } catch { setChyba(true); /* the text stays */ }
+    let ok = true;
+    try { await onUloz(p.map_id, hodnota); setText(hodnota); } catch { ok = false; setChyba(true); /* the text stays */ }
     setUklada(false);
+    return ok;
   };
   return (
     <div className="rounded-lg border border-border p-2 space-y-1.5" data-testid="chat-pamet-projekt">
@@ -33,7 +36,7 @@ function PametProjektu({ p, onUloz }) {
       {chyba && <p role="alert" className="text-xs text-destructive" data-testid="chat-pamet-projekt-chyba">{t('memorySaveError')}</p>}
       <div className="flex gap-2">
         <Button size="sm" className="h-7 text-xs" disabled={uklada} onClick={() => uloz(text)}>{t('memorySave')}</Button>
-        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={uklada || !text} onClick={() => uloz('')} data-testid="chat-pamet-projekt-smaz">{t('memoryDelete')}</Button>
+        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={uklada || !text} onClick={async () => { if (await askIrreversible('ask.projectMemory', { name: p.title })) { if (await uloz('')) sayDone('done.projectMemoryDeleted', { name: p.title }); } }} data-testid="chat-pamet-projekt-smaz">{t('memoryDelete')}</Button>
       </div>
     </div>
   );
@@ -58,10 +61,13 @@ export default function PametPohled() {
   // `predchozi` = what to show again when clearing fails (the stored memory is still there)
   const uloz = async (hodnota, predchozi) => {
     setUklada(true); setChybaUlozeni(false);
+    let ok = true;
     try { const r = await chatPametUloz(hodnota); if (zivy.current) setText(r.text || ''); } catch {
+      ok = false;
       if (zivy.current) { setChybaUlozeni(true); if (predchozi !== undefined) setText(predchozi); }
     }
     if (zivy.current) setUklada(false);
+    return ok;
   };
   const ulozProjekt = async (mapId, hodnota) => {
     await chatPametUloz(hodnota, mapId);
@@ -84,7 +90,7 @@ export default function PametPohled() {
       {chybaUlozeni && <p role="alert" className="text-xs text-destructive" data-testid="chat-pamet-chyba-ulozeni">{t('memorySaveError')}</p>}
       <div className="flex gap-2 shrink-0">
         <Button size="sm" disabled={uklada || !nacteno} onClick={() => uloz(text)} data-testid="chat-pamet-uloz">{t('memorySave')}</Button>
-        <Button size="sm" variant="outline" disabled={uklada || !nacteno || !text} onClick={() => { const puvodni = text; setText(''); uloz('', puvodni); }} data-testid="chat-pamet-smaz">{t('memoryClear')}</Button>
+        <Button size="sm" variant="outline" disabled={uklada || !nacteno || !text} onClick={async () => { if (!(await askIrreversible('ask.memoryAll'))) return; const puvodni = text; setText(''); if (await uloz('', puvodni)) sayDone('done.memoryCleared'); }} data-testid="chat-pamet-smaz">{t('memoryClear')}</Button>
       </div>
       <h3 className="text-sm font-semibold mt-2">{t('memoryProjects')}</h3>
       {nacteno && projekty.length === 0 && <p className="text-xs text-muted-foreground">{t('memoryProjectsEmpty')}</p>}

@@ -1,3 +1,4 @@
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Download, Loader2, Maximize2, Minimize2, Pin, PinOff, RefreshCw, Trash2, X } from 'lucide-react';
@@ -45,14 +46,13 @@ export default function ObrazekVrstva() {
     return () => window.removeEventListener('resize', f);
   }, []);
   const [cela, setCela] = useState(false);
-  const [smazatPotvrdit, setSmazatPotvrdit] = useState(false);
   const [chyba, setChyba] = useState('');
   const [prace, setPrace] = useState(false);
   const [kresliId, setKresliId] = useState(''); // id kresleného (šipkami jde mezitím jinam)
   const polozky = (p && p.polozky) || [];
   const index = p ? Math.min(Math.max(0, p.index || 0), polozky.length - 1) : 0;
   const o = polozky[index];
-  useEffect(() => { setSmazatPotvrdit(false); setChyba(''); }, [o && o.id]);
+  useEffect(() => { setChyba(''); }, [o && o.id]);
 
   const chatW = A.open ? A.width : 0;
   const dokW = A.open && A.dokOpen ? Math.min(DOK_MAX_W, sirkaDokumentu(okno, A.width, A.dokWidth)) : 0;
@@ -91,15 +91,18 @@ export default function ObrazekVrstva() {
     try { zmenPolozku((await obrazekVytvorit(id, true)).obrazek); } catch (e) { setChyba(e.isTimeout ? t('img.timeout') : e.message); } finally { setKresliId(''); }
   };
   const smaz = async () => {
+    const name = o.title || '';
+    if (!(await askIrreversible(name ? 'ask.image' : 'ask.imageUnnamed', { name: name.length > 60 ? `${name.slice(0, 60)}…` : name }))) return;
     setPrace(true); setChyba('');
     try {
       await obrazekSmazat(o.id);
+      sayDone('done.imageDeleted');
       oznamZmenu(o.id);
       const zbyle = polozky.filter((y) => y.id !== o.id);
       if (p && p.onZmena) p.onZmena();
       if (!zbyle.length) zavri();
       else A.setProhlizec((x) => (x ? { ...x, polozky: zbyle, index: Math.min(index, zbyle.length - 1) } : x));
-    } catch (e) { setChyba(e.message); setSmazatPotvrdit(false); } finally { setPrace(false); }
+    } catch (e) { setChyba(e.message); } finally { setPrace(false); }
   };
 
   if (!o) return null;
@@ -144,9 +147,7 @@ export default function ObrazekVrstva() {
             <Tlacitko onClick={prepniTrvale} disabled={prace} aktivni={!!o.trvale} title={o.trvale ? t('obr.zrusitNatrvalo') : t('obr.ponechat')} testid="obrazek-vrstva-natrvalo">
               {o.trvale ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
             </Tlacitko>
-            {smazatPotvrdit
-              ? <Tlacitko onClick={smaz} disabled={prace} title={t('obr.smazatPotvrdit')} testid="obrazek-vrstva-smazat-ano" className="bg-red-600/80 hover:bg-red-600">{t('obr.smazatPotvrdit')}</Tlacitko>
-              : <Tlacitko onClick={() => setSmazatPotvrdit(true)} disabled={prace || !!(o.pouziti && o.pouziti.length)} title={o.pouziti && o.pouziti.length ? t('obr.nelzeSmazat') : t('obr.smazat')} testid="obrazek-vrstva-smazat"><Trash2 className="w-4 h-4" /></Tlacitko>}
+            <Tlacitko onClick={smaz} disabled={prace || !!(o.pouziti && o.pouziti.length)} title={o.pouziti && o.pouziti.length ? t('obr.nelzeSmazat') : t('obr.smazat')} testid="obrazek-vrstva-smazat"><Trash2 className="w-4 h-4" /></Tlacitko>
           </>
         )}
         <span className="mx-0.5 h-5 w-px bg-white/20" aria-hidden="true" />

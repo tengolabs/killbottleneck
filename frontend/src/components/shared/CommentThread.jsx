@@ -1,3 +1,4 @@
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useCallback } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
@@ -70,14 +71,20 @@ export default function CommentThread({ entity, filter, onCountChange }) {
     }
   };
 
-  const handleDelete = async (commentId) => {
+  // A comment is not in the editor's Undo (decision 17) and the server keeps no copy → ask first,
+  // with the beginning of the comment as its name.
+  const handleDelete = async (c) => {
+    const commentId = c.id;
+    const name = String(c.text || '').replace(/\s+/g, ' ').trim();
+    if (!(await askIrreversible('ask.comment', { name: name.length > 60 ? `${name.slice(0, 60)}…` : name }))) return;
     try {
       await base44.entities[entity].delete(commentId);
       setComments((prev) => {
-        const next = prev.filter((c) => c.id !== commentId);
+        const next = prev.filter((x) => x.id !== commentId);
         onCountChange?.(next.length);
         return next;
       });
+      sayDone('done.commentDeleted');
     } catch (e) {
       console.error(e);
       toast({ title: t('comments.deleteFailed'), variant: 'destructive' });
@@ -121,7 +128,7 @@ export default function CommentThread({ entity, filter, onCountChange }) {
               </div>
               {c.author_email === user?.email && (
                 <button
-                  onClick={() => handleDelete(c.id)}
+                  onClick={() => handleDelete(c)}
                   className="text-muted-foreground hover:text-destructive transition-colors shrink-0 mt-0.5"
                   title={t('comments.deleteTitle')}
                 >

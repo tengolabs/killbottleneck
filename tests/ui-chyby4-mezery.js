@@ -149,6 +149,10 @@ H.beh(async () => {
     expect(!!(await page.$('[data-testid="chat-pamet-projekt"]')) && (await page.$eval('[data-testid="chat-pamet-projekt-text"]', (el) => el.value)) === `${POZN} DOPLNEK.`, 'karta projektu i s textem zůstala (nic nevypadá smazané)');
     expect((await naServeru()).join('|') === `${POZN} DOPLNEK.`, 'na serveru poznámky dál jsou');
     podvrh = [];
+    // deleting asks first now (the app's dialog, answered "yes" by the helper) — its cover must be gone
+    // before the next real click, or the click lands on the fading cover
+    await page.waitForSelector('[data-testid="potvrzeni-dialog"]', { hidden: true, timeout: 5000 }).catch(() => {});
+    await sleep(300);
     await page.click('[data-testid="chat-pamet-projekt-smaz"]');
     // the server keeps an EMPTY row for the project (ulozPamet does not delete) — the text is what counts here
     const smazano = await E.cekej(async () => (await naServeru()).every((x) => x === ''), 8000, 'smazání poznámek');

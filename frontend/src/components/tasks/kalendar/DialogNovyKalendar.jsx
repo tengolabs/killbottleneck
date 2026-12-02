@@ -1,3 +1,5 @@
+import { notifyUndo } from '@/lib/undoNotice';
+import { askIrreversible, sayDone, confirmText } from '@/lib/confirmUndo';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarDays, Building2, DoorOpen, Plane, Users, Loader2, Archive, ArchiveRestore, Trash2 } from 'lucide-react';
@@ -19,7 +21,7 @@ const DRUHY = [
   { kind: 'absence', Ikona: Plane, color: '#14b8a6' },
 ];
 
-export default function DialogNovyKalendar({ open, kalendar = null, members = [], userEmail, onClose, onSaved, toast }) {
+export default function DialogNovyKalendar({ open, kalendar = null, members = [], userEmail, onClose, onSaved }) {
   const { t } = useTranslation('kalendar');
   const { t: tCommon } = useTranslation('common');
   const uprava = !!kalendar?.id;
@@ -32,7 +34,6 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
   const [hledat, setHledat] = useState('');
   const [busy, setBusy] = useState(false);
   const [chyba, setChyba] = useState('');
-  const [mazu, setMazu] = useState(false);
   const [pocetZive, setPocetZive] = useState(null); // počet událostí čerstvě ze serveru (seznam v panelu může být o chvíli pozadu)
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
     setName(kalendar?.name || ''); setKind(kalendar?.kind || 'shared');
     setVisibility(kalendar?.visibility === 'members' ? 'members' : 'all'); setVybrani(kalendar?.members || []);
     setWriteAccess(kalendar?.write_access === 'admins' ? 'admins' : 'all'); setNeedsApproval(!!kalendar?.needs_approval);
-    setHledat(''); setChyba(''); setBusy(false); setMazu(false); setPocetZive(null);
+    setHledat(''); setChyba(''); setBusy(false); setPocetZive(null);
     if (kalendar?.id) listKalendare().then((d) => { const c = (d?.calendars || []).find((x) => x.id === kalendar.id); if (c) setPocetZive(c.events_count || 0); }).catch(() => {});
   }, [open]);
 
@@ -51,7 +52,7 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
   }, [members, hledat, userEmail]);
   const prepni = (email) => setVybrani((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : prev.concat([email])));
   const valid = !!name.trim() && (visibility === 'all' || vybrani.length > 0);
-  const hotovo = (titulek) => { window.dispatchEvent(new CustomEvent('kb-udalosti-changed')); toast?.({ title: titulek }); onSaved?.(); onClose(); };
+  const hotovo = (titulek) => { window.dispatchEvent(new CustomEvent('kb-udalosti-changed')); notifyUndo(titulek); onSaved?.(); onClose(); };
 
   const uloz = async () => {
     if (!valid) return;
@@ -67,12 +68,19 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
   };
   const archivuj = async (archived) => {
     setBusy(true); setChyba('');
-    try { await ulozKalendar({ id: kalendar.id, archived }); hotovo(t(archived ? 'novyKal.archivovan' : 'novyKal.obnoven', { name: kalendar.name })); }
+    try {
+      await ulozKalendar({ id: kalendar.id, archived });
+      // archiving comes back completely (a flag, nobody is told) → the notice offers "Undo"
+      const oznam = () => window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
+      if (archived) { oznam(); onSaved?.(); onClose(); sayDone('done.calendarArchived', { name: kalendar.name }, async () => { await ulozKalendar({ id: kalendar.id, archived: false }); oznam(); }); }
+      else hotovo(t('novyKal.obnoven', { name: kalendar.name }));
+    }
     catch (e) { setChyba(e?.message || t('novyKal.selhalo')); }
     finally { setBusy(false); }
   };
   const smaz = async () => {
-    if (!mazu) { setMazu(true); return; }
+    const extra = pocet ? await confirmText('ask.calendarEvents', { count: pocet }) : '';
+    if (!(await askIrreversible('ask.calendar', { name: kalendar.name }, { extra }))) return;
     setBusy(true); setChyba('');
     try { await smazKalendar(kalendar.id); hotovo(t('novyKal.smazan', { name: kalendar.name })); }
     catch (e) { setChyba(e?.message || t('novyKal.selhalo')); }
@@ -149,8 +157,8 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
               <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => archivuj(!kalendar.archived)} data-testid="kal-novy-archivovat" title={t('novyKal.archivPozn')}>
                 {kalendar.archived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />} {kalendar.archived ? t('novyKal.obnovit') : t('novyKal.archivovat')}
               </Button>
-              <Button type="button" size="sm" variant={mazu ? 'destructive' : 'ghost'} disabled={busy} onClick={smaz} data-testid="kal-novy-smazat">
-                <Trash2 className="w-4 h-4" /> {mazu ? t('novyKal.smazatPotvrdit', { count: pocet }) : t('novyKal.smazat')}
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={smaz} data-testid="kal-novy-smazat">
+                <Trash2 className="w-4 h-4" /> {t('novyKal.smazat')}
               </Button>
             </div>
           ) : <span />}

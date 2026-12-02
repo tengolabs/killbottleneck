@@ -62,8 +62,6 @@
   "restore": "Restore previous version",
   "restored": "Previous version restored (click again to redo).",
   "delete": "Delete page",
-  "deleteConfirm": "Really delete?",
-  "deleteYes": "Delete",
   "cancel": "Cancel",
   "back": "All pages",
   "notFound": "Page not found (maybe it was deleted).",

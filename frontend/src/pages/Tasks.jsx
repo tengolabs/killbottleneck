@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
-import { askConfirm, askDelete } from '@/lib/appDialogs';
+import { askDelete } from '@/lib/appDialogs';
+import { sayDone, confirmText } from '@/lib/confirmUndo';
+import { notifyUndo } from '@/lib/undoNotice';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/AuthContext';
@@ -345,7 +347,7 @@ export default function Tasks({ kalendar = false }) {
 
   const handleDeleteBuffer = async (item) => {
     if (!(await askDelete(t('tasksPage.confirmDeleteIdea', { title: item.title })))) return;
-    buffer.remove(item.id);
+    if (await buffer.remove(item.id)) sayDone('done.ideaDeleted', { name: item.title });
   };
 
   // Úkol → zásobník: přesun (úkol vč. podúkolů a komentářů zmizí, vznikne nápad)
@@ -361,12 +363,13 @@ export default function Tasks({ kalendar = false }) {
     const warn = subCount > 0
       ? t('tasksPage.confirmStashTaskWithSubs', { title: task.title, subCount })
       : t('tasksPage.confirmStashTask', { title: task.title });
-    if (!(await askConfirm(warn))) return;
+    // not "Undo": the idea keeps only the name, description and due date — sub-tasks and comments are gone
+    if (!(await askDelete(warn, { title: await confirmText('title'), confirmLabel: await confirmText('label.stash') }))) return;
     try {
       await buffer.add({ title: task.title, description: task.description || '', deadline: task.deadline || '' });
       await tasksApi.remove(task.id);
       setDialogOpen(false);
-      toast({ title: t('tasksPage.stashedToBuffer'), description: task.title });
+      sayDone('done.taskStashed', { name: task.title });
     } catch {
       toast({ title: t('tasksPage.stashFailed'), variant: 'destructive' });
     }
@@ -427,7 +430,9 @@ export default function Tasks({ kalendar = false }) {
       ? t('tasksPage.confirmDeleteTaskWithSubs', { title: task.title, subCount })
       : t('tasksPage.confirmDeleteTask', { title: task.title });
     if (!(await askDelete(msg))) return;
-    tasksApi.remove(task.id).catch(() => toast({ title: t('tasksPage.deleteFailed'), variant: 'destructive' }));
+    tasksApi.remove(task.id)
+      .then(() => sayDone('done.taskDeleted', { name: task.title }))
+      .catch(() => toast({ title: t('tasksPage.deleteFailed'), variant: 'destructive' }));
   };
 
   if (isLoadingAuth || !user) {
@@ -797,10 +802,11 @@ export default function Tasks({ kalendar = false }) {
             onStashNodeItem={handleStashNodeItem}
             myWorkNodes={myWorkNodes}
             // řádková akce (odložit / připnout) — chyba přijde jako argument
-            onRowAction={(err, note, retry) => {
+            onRowAction={(err, note, retry, undo, name) => {
+              const again = () => { tasksApi.refresh(); loadMaps(); };
               if (err) { notifyFailureRetry(t('common:rowActions.failed'), err, retry); return; }
-              if (note) toast({ title: note });
-              tasksApi.refresh(); loadMaps();
+              if (note) notifyUndo(note, undo, { description: name, after: again });
+              again();
             }}
           />
         )}

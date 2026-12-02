@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.11.0": {
+    cs: [
+      "Aplikace se ptá jen na to, co nejde vrátit — jedním oknem, které řekne jméno věci a co s ní zmizí. Enter v něm nic nesmaže.",
+      "Všechno ostatní se provede hned a dole se na pár vteřin ukáže, co se stalo, s tlačítkem „Vrátit“: smazání kroku v mapě, archivace projektu, snížení přístupu, změna role.",
+      "Dvoukroková tlačítka „Opravdu smazat“ zmizela; nově se aplikace zeptá u API klíče, komentáře, paměti asistenta a odebrání člověka ze sdílení.",
+      "Mapa otevřená veřejným odkazem bez účtu je jen k prohlížení — návštěvník v ní nic nezmění ani na své obrazovce.",
+    ],
+    en: [
+      "The app asks only about what cannot be taken back — in one window that names the thing and says what goes with it. Enter deletes nothing there.",
+      "Everything else happens at once and for a few seconds a notice says what happened, with an \"Undo\" button: deleting a step in the map, archiving a project, a lower access level, a change of role.",
+      "The two-step \"Really delete\" buttons are gone; the app now asks about an API key, a comment, the assistant's memory and removing a person from sharing.",
+      "A map opened through its public link without an account is for looking only — a visitor cannot change anything in it, not even on their own screen.",
+    ],
+  },
   "v1.10.0": {
     cs: [
       "Nový vzhled: lišta, nabídky, okna a karty jsou ze skla a za stránkou svítí měkké světlo v barvách vašeho vzhledu — ve všech dvanácti vzhledech, světlých i tmavých.",

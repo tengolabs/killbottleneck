@@ -155,11 +155,7 @@
     "visAll": "whole team",
     "visMembers": "selected only",
     "membersCount": "selected members: {{count}} (edit)",
-    "delete": "Delete with its events (cannot be undone)",
-    "deleteConfirm_one": "really delete ({{count}} event)",
-    "deleteConfirm_few": "really delete ({{count}} events)",
-    "deleteConfirm_many": "really delete ({{count}} events)",
-    "deleteConfirm_other": "really delete ({{count}} events)"
+    "delete": "Delete with its events (cannot be undone)"
   },
   "vlastniAi": {
     "heading": "Own model or API key",

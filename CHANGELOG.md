@@ -7,6 +7,34 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.11.0 — 2026-12-02
+
+**The app asks only about what cannot be taken back — everything else happens at once and offers "Undo"; a public map is read-only**
+
+**Upgrade notes:** no schema migration, no new setting. Four behaviours change. (1) Confirmations: what cannot
+be taken back is asked about in one window, "This cannot be undone", which names the thing and says what goes
+with it; the two-step buttons ("Really delete?" in place, ✓ / ✕ in a row) are gone. New questions: revoking and
+rotating an API key, deleting a comment, the assistant's memory, a new or cancelled link of a page, removing a
+person from sharing, discarding an unsent voice message, using a template that hands steps out to other people.
+(2) In such a window the keyboard starts on the refusing button: Enter and Esc close it and nothing happens;
+Tab and Enter confirm. This holds for every red window of the app, the older ones too. (3) What can be taken
+back is no longer asked about: the bin on a step in the map, archiving a project or a calendar, a lower level
+of sharing, a role. One notice says what happened, by name, and carries "Undo" for seven seconds. (4) A map
+opened through its public link by a visitor without an account is read-only: no bin, no "Add goal", no
+connections to draw, no selection, no stopwatch and no step window. Until now such a visitor could change the
+map on their own screen (nothing was ever saved). The JavaScript of the phone view grew by 0.3 kB.
+
+- **One window for what cannot be taken back.** It names the thing ("Delete project “Web for Havlík”?"), says
+  what disappears with it and has the verb on its button. Enter does not delete.
+- **"Undo" for everything else.** Deleting a step, a note or a connection in the map, moving a step to the idea
+  stash, archiving, restoring from the archive, a lower sharing level, team access, the public link, a role —
+  done at once, with one notice and "Undo". Only one notice is on the screen; the next action replaces it.
+- **"Undo" only where it is the whole truth.** Where taking an action back would send somebody a new
+  notification or leave a dead key or link, the app asks first instead (removing a person from sharing, raising
+  a level tells them once and has no "Undo").
+- **A fast double click asks once.** The second click no longer answers the question that the first one opened.
+- **A public map is for looking.** Pan, zoom, collapse branches, search and export stay.
+
 ## v1.10.0 — 2026-12-02
 
 **A new look — glass, light and gentle motion — and a map where only what is overdue moves**

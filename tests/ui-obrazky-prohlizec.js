@@ -12,6 +12,7 @@
 //
 // Spuštění: KB_TEST_IMAGE=<image> node product/tests/ui-obrazky-prohlizec.js
 const H = require('./_harness');
+const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 
 const JPEG = [
@@ -146,8 +147,8 @@ H.beh(async () => {
   await page.click(`[data-testid="chat-obr-polozka"][data-id="${idDilna}"]`);
   await cekej('[data-testid="obrazek-vrstva"]', 8000);
   await page.click('[data-testid="obrazek-vrstva-smazat"]');
-  expect(await cekej('[data-testid="obrazek-vrstva-smazat-ano"]', 3000), 'Smazat se nejdřív zeptá (bez dialogu prohlížeče)');
-  await page.click('[data-testid="obrazek-vrstva-smazat-ano"]');
+  const otazkaObr = await odpovezOkno(page, true);
+  expect(/^Smazat (obrázek „.+“|tento obrázek)\?$/.test(otazkaObr), `Smazat se nejdřív zeptá oknem aplikace („${otazkaObr}“)`);
   expect(await zmizi(`[data-testid="chat-obr-polozka"][data-id="${idDilna}"]`, 8000), 'smazaný obrázek zmizel ze záložky');
   const zaznam = await inst.api('GET', `/api/kb/chat/obrazek/${idDilna}`, { token: A });
   expect(zaznam.status === 200 && zaznam.json.obrazek === null, `i na serveru je pryč (${zaznam.status} ${JSON.stringify(zaznam.json)})`);

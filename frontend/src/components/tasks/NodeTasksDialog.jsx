@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useMemo } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import {
@@ -40,7 +41,7 @@ export default function NodeTasksDialog({ map, nodeId, canEdit, onClose, onChang
   const handleDelete = async (task) => {
     if (!(await askDelete(t('nodeTasksDialog.confirmDeleteTask', { title: task.title })))) return;
     tasksApi.remove(task.id)
-      .then(() => onChanged?.())
+      .then(() => { sayDone('done.taskDeleted', { name: task.title }); onChanged?.(); })
       .catch(() => toast({ title: t('tasksPage.deleteFailed'), variant: 'destructive' }));
   };
 

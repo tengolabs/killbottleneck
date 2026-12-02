@@ -1,3 +1,4 @@
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, ChevronLeft, Circle, Code2, Copy, Download, ExternalLink, Globe, LayoutTemplate, Loader2, Plus, RefreshCw, Search, Sparkles, Trash2, Undo2, UserPlus, Users, X } from 'lucide-react';
@@ -247,14 +248,13 @@ export function DetailStranky({ id, verze, zmenene, onZpet, onSmazano }) {
   const [hlaska, setHlaska] = useState('');
   const [uklada, setUklada] = useState(false);
   const [zkopirovano, setZkopirovano] = useState(false);
-  const [potvrdSmazat, setPotvrdSmazat] = useState(false);
   const [lideOtevreno, setLideOtevreno] = useState(false);
   const [kod, setKod] = useState(false);
   const nacti = useCallback(async () => {
     try { const r = await apiStranka(id); setStr(r.stranka); setChyba(''); }
     catch (e) { setChyba(e.status === 404 ? t('notFound') : (e.message || t('errorLoad'))); }
   }, [id, t]);
-  useEffect(() => { setStr(null); setHlaska(''); setPotvrdSmazat(false); setLideOtevreno(false); setKod(false); nacti(); }, [id, nacti]);
+  useEffect(() => { setStr(null); setHlaska(''); setLideOtevreno(false); setKod(false); nacti(); }, [id, nacti]);
   const prvni = useRef(true);
   useEffect(() => {
     if (prvni.current) { prvni.current = false; return; }
@@ -345,20 +345,13 @@ export function DetailStranky({ id, verze, zmenene, onZpet, onSmazano }) {
               <Button size="sm" variant="outline" className="h-7" onClick={kopiruj} data-testid="chat-str-kopirovat">{zkopirovano ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-500" /> : <Copy className="w-3.5 h-3.5 mr-1" />}{zkopirovano ? t('copied') : t('copy')}</Button>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Button size="sm" variant="ghost" className="h-7 text-xs" title={t('shareNewHint')} disabled={uklada} onClick={() => akce(() => strankaSdilet({ id, akce: 'obnovit' }))} data-testid="chat-str-novy-odkaz"><RefreshCw className="w-3.5 h-3.5 mr-1" />{t('shareNew')}</Button>
-              <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground hover:text-destructive" disabled={uklada} onClick={() => akce(() => strankaSdilet({ id, akce: 'vypnout' }))} data-testid="chat-str-zrusit-odkaz">{t('shareOff')}</Button>
+              <Button size="sm" variant="ghost" className="h-7 text-xs" title={t('shareNewHint')} disabled={uklada} onClick={async () => { if (await askIrreversible('ask.pageNewLink', { name: str.title }, { label: 'label.newLink' })) akce(async () => { const r = await strankaSdilet({ id, akce: 'obnovit' }); sayDone('done.pageLinkNew', { name: str.title }); return r; }); }} data-testid="chat-str-novy-odkaz"><RefreshCw className="w-3.5 h-3.5 mr-1" />{t('shareNew')}</Button>
+              <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground hover:text-destructive" disabled={uklada} onClick={async () => { if (await askIrreversible('ask.pageLinkOff', { name: str.title }, { label: 'label.cancelLink', keep: true })) akce(async () => { const r = await strankaSdilet({ id, akce: 'vypnout' }); sayDone('done.pageLinkOff', { name: str.title }); return r; }); }} data-testid="chat-str-zrusit-odkaz">{t('shareOff')}</Button>
             </div>
           </div>
         )}
         {str.mine && lideOtevreno && str.stav === 'hotovo' && <LideStranky str={str} uklada={uklada} akce={akce} t={t} />}
-        {potvrdSmazat ? (
-          <div className="flex flex-wrap items-center gap-2" data-testid="chat-str-smazat-potvrzeni">
-            <span className="text-xs">{t('deleteConfirm')}</span>
-            <Button size="sm" variant="destructive" disabled={uklada} onClick={() => akce(async () => { await strankaSmazat(id); onSmazano(); })} data-testid="chat-str-smazat-ano">{t('deleteYes')}</Button>
-            <Button size="sm" variant="outline" disabled={uklada} onClick={() => setPotvrdSmazat(false)}>{t('cancel')}</Button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
             {str.html && (
               <Button size="sm" variant="outline" className="h-8" asChild>
                 <a href={`/stranka/${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer" title={t('openHint')} data-testid="chat-str-otevrit"><ExternalLink className="w-3.5 h-3.5 mr-1" />{t('open')}</a>
@@ -375,10 +368,9 @@ export function DetailStranky({ id, verze, zmenene, onZpet, onSmazano }) {
               <Button size="icon" variant="ghost" className="h-8 w-8" title={t('restore')} aria-label={t('restore')} disabled={uklada} onClick={() => akce(() => strankaVratit(id), t('restored'))} data-testid="chat-str-vratit"><Undo2 className="w-4 h-4" /></Button>
             )}
             {str.mine && (
-              <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" title={t('delete')} aria-label={t('delete')} onClick={() => setPotvrdSmazat(true)} data-testid="chat-str-smazat"><Trash2 className="w-4 h-4" /></Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" title={t('delete')} aria-label={t('delete')} disabled={uklada} onClick={async () => { if (await askIrreversible('ask.page', { name: str.title })) akce(async () => { await strankaSmazat(id); sayDone('done.pageDeleted', { name: str.title }); onSmazano(); }); }} data-testid="chat-str-smazat"><Trash2 className="w-4 h-4" /></Button>
             )}
-          </div>
-        )}
+        </div>
         <p className="text-3xs text-muted-foreground">{t('sandboxNote')}</p>
       </div>
     </div>

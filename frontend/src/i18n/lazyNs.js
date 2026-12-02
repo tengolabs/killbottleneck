@@ -112,6 +112,13 @@ const LOADERS = {
     cs: () => import('./cs/brain.json'),
     en: () => import('./en/brain.json'),
   },
+  // Confirmations and "Undo" notices (lib/confirmUndo.js): the question before what cannot be taken back
+  // and the sentence after an action. Outside the language pack — the lite bundle is at its limit and asks
+  // only inside the assistant panel, which is a lazy chunk itself.
+  confirm: {
+    cs: () => import('./cs/confirm.json'),
+    en: () => import('./en/confirm.json'),
+  },
 };
 const nactene = new Set();
 

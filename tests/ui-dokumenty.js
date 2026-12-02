@@ -6,6 +6,7 @@
 // úprava psaná KLÁVESNICÍ → Uložit → přežije reload, Vrátit, filtr, BEZ ruční „Nové poznámky“,
 // hlídání neuložených změn, přepis asistentem, smazání, šířka tažením, Esc, telefon.
 const H = require('./_harness');
+const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 
 const fronta = [];
@@ -143,7 +144,7 @@ H.beh(async () => {
   // smazat B ať dál sedí počty
   await page.click('[data-testid="chat-dok-polozka"][data-kind="note"]');
   await cekej('[data-testid="chat-dok-smazat"]'); await page.click('[data-testid="chat-dok-smazat"]');
-  await cekej('[data-testid="chat-dok-smazat-ano"]'); await page.click('[data-testid="chat-dok-smazat-ano"]');
+  await odpovezOkno(page, true);
   await cekej('[data-testid="chat-dok-seznam"]');
 
   console.log('== potvrzení karty neotevře znovu starý koncept (checkup 1. 10.) ==');
@@ -165,7 +166,7 @@ H.beh(async () => {
   await cekej('[data-testid="chat-dok-polozka"][data-kind="email"]');
   for (const el of await page.$$('[data-testid="chat-dok-polozka"]')) { if ((await el.evaluate((x) => x.innerText)).includes('E-mail ke kuchyni')) { await el.click(); break; } }
   await cekej('[data-testid="chat-dok-smazat"]'); await page.click('[data-testid="chat-dok-smazat"]');
-  await cekej('[data-testid="chat-dok-smazat-ano"]'); await page.click('[data-testid="chat-dok-smazat-ano"]');
+  await odpovezOkno(page, true);
   await cekej('[data-testid="chat-dok-seznam"]');
   // detail zpět na e-mail ať navazující sekce začíná jako dřív
   expect(await cekej('[data-testid="chat-dok-polozka"][data-kind="email"]') && !(await textDok()).includes('E-mail ke kuchyni'), 'koncept z tohoto kroku smazán, původní e-mail zůstal');
@@ -228,8 +229,8 @@ H.beh(async () => {
   await page.click('[data-testid="chat-dok-polozka"][data-kind="note"]');
   await cekej('[data-testid="chat-dok-smazat"]');
   await page.click('[data-testid="chat-dok-smazat"]');
-  expect(await cekej('[data-testid="chat-dok-smazat-potvrzeni"]'), 'smazání se potvrzuje v panelu (žádné okno prohlížeče)');
-  await page.click('[data-testid="chat-dok-smazat-ano"]');
+  const otazkaDok = await odpovezOkno(page, true);
+  expect(/^Smazat dokument „.+“\?$/.test(otazkaDok), `smazání se potvrzuje oknem aplikace se jménem dokumentu („${otazkaDok}“)`);
   expect(await cekej('[data-testid="chat-dok-prazdno"]'), 'smazáno → Poznámky prázdné');
   expect(!(await page.$('[data-testid="chat-dok-pamet"]')), 've filtru paměť připnutá není');
   await page.click('[data-testid="chat-dok-filtr"][data-skupina="vse"]');

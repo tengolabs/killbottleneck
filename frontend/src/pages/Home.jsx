@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { askConfirm, askDelete } from '@/lib/appDialogs';
+import { askIrreversible, sayDone, confirmText, listText } from '@/lib/confirmUndo';
 import { useNavigate, useSearchParams, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
@@ -17,7 +17,6 @@ import ReportRailButton from '@/components/shared/ReportRailButton';
 import MyDaySection from '@/components/shared/MyDaySection';
 import MapCard from '@/components/home/MapCard';
 import { useTasks } from '@/hooks/useTasks';
-import { useToast } from '@/components/ui/use-toast';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 import { useSidePanels } from '@/hooks/useSidePanels';
 import SkinPattern from '@/components/shared/SkinPattern';
@@ -31,7 +30,6 @@ import { useLiveReload } from '@/hooks/useLiveReload';
 export default function Home() {
   const navigate = useNavigate();
   const { t } = useTranslation('home');
-  const { toast } = useToast();
   const { user, isAuthenticated, isLoadingAuth } = useAuth();
   const [maps, setMaps] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -143,26 +141,42 @@ export default function Home() {
   // a colleague, the assistant or another window changed a map → the cards and counts follow
   useLiveReload(() => { refreshTasks(); loadMaps(); }, 'goalmaps', !!isAuthenticated);
 
+  // Archiving can be taken back: done at once, the notice offers "Undo" (analysis 5, x3-4 — it
+  // used to ask first here and not at all in the map).
   const handleArchive = async (mapId) => {
-    // Potvrzení stejně jako u mazání — archivace projekt schová z titulky
-    // a bez dotazu je to omylem jedno kliknutí (Richard 27. 7. 2026).
-    if (!(await askConfirm(t('confirmArchiveProject')))) return;
+    const name = maps.find((m) => m.id === mapId)?.title || '';
+    const set = async (archived) => {
+      await base44.entities.GoalMap.update(mapId, { archived });
+      setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, archived } : m)));
+      setArchivedCount((c) => c + (archived ? 1 : -1));
+    };
     try {
-      await base44.entities.GoalMap.update(mapId, { archived: true });
-      setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, archived: true } : m)));
-      setArchivedCount((c) => c + 1);
-      toast({ title: t('editor:toasts.archived'), description: t('editor:toasts.archivedDesc') });
+      await set(true);
+      sayDone('done.projectArchived', { name }, async () => { await set(false); loadMaps(); });
     } catch (e) {
       console.error(e);
       notifyFailure(t('toasts.archiveFailed'), e);
     }
   };
 
+  // Deleting cannot be taken back: the question names the project and what goes with it — from
+  // what the card already has (steps, people it is shared with). Tracked time is NOT in the list:
+  // time_entries.map has no cascade, the entries stay without a project.
   const handleDelete = async (mapId) => {
-    if (!(await askDelete(t('confirmDeleteProject')))) return;
+    const m = maps.find((x) => x.id === mapId);
+    const name = m?.title || '';
+    const steps = (m?.nodes || []).length; // the number and the word of the card itself (misc.goalsMeta)
+    const people = (m?.shared_with || []).length;
+    const extra = await confirmText('ask.projectLoses', { list: listText([
+      steps ? t('misc.goalsMeta', { count: steps }) : '',
+      people ? await confirmText('ask.sharedWith', { count: people }) : '',
+      ...(await confirmText('ask.projectRest')).split('|'),
+    ]) });
+    if (!(await askIrreversible('ask.project', { name }, { extra }))) return;
     try {
       await base44.entities.GoalMap.delete(mapId);
-      setMaps(maps.filter((m) => m.id !== mapId));
+      setMaps((prev) => prev.filter((x) => x.id !== mapId));
+      sayDone('done.projectDeleted', { name });
     } catch (e) {
       notifyFailure(t('common:failure.deleteFailed'), e);
     }

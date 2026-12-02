@@ -1,3 +1,4 @@
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parsujOsnovu, MAX_SNIMKU, MAX_ODRAZEK } from '@/lib/kancelar/osnova';
 import { useLayer } from '@/hooks/useLayer';
@@ -442,7 +443,6 @@ function Detail({ id, verze, zmenene, onZpet, onSmazano, hlidac, onProjekt, mobi
   const [pole, setPole] = useState({ title: '', text: '', email_to: '', email_subject: '', meta: PRAZDNA_META });
   const [uklada, setUklada] = useState(false);
   const [zkopirovano, setZkopirovano] = useState(false);
-  const [potvrdSmazat, setPotvrdSmazat] = useState(false);
   const [hlaska, setHlaska] = useState('');
   const [cizi, setCizi] = useState(false); // asistent dokument změnil, zatímco ho uživatel upravuje
   const upravaRef = useRef(false);
@@ -460,7 +460,7 @@ function Detail({ id, verze, zmenene, onZpet, onSmazano, hlidac, onProjekt, mobi
       setPole({ title: r.dokument.title || '', text: r.dokument.text || '', email_to: r.dokument.email_to || '', email_subject: r.dokument.email_subject || '', meta: r.dokument.meta || PRAZDNA_META });
     } catch (e) { setChyba(e.status === 404 ? t('dok.notFound') : (e.message || t('dok.errorLoad'))); }
   }, [id, t]);
-  useEffect(() => { setDok(null); setUprava(false); setPotvrdSmazat(false); setHlaska(''); nacti(); }, [id, nacti]);
+  useEffect(() => { setDok(null); setUprava(false); setHlaska(''); nacti(); }, [id, nacti]);
   // asistent přepsal PRÁVĚ tenhle dokument (update_document) → načíst; rozepsanou úpravu nepřepisovat
   const prvni = useRef(true);
   useEffect(() => {
@@ -492,8 +492,10 @@ function Detail({ id, verze, zmenene, onZpet, onSmazano, hlidac, onProjekt, mobi
     setUklada(false);
   };
   const smazat = async () => {
+    const name = (dok && dok.title) || '';
+    if (!(await askIrreversible('ask.document', { name }))) return;
     setUklada(true);
-    try { await dokumentSmazat(id); hlidac.current = false; onSmazano(); } catch (e) { setHlaska(e.message || t('dok.errorSave')); setUklada(false); }
+    try { await dokumentSmazat(id); hlidac.current = false; sayDone('done.documentDeleted', { name }); onSmazano(); } catch (e) { setHlaska(e.message || t('dok.errorSave')); setUklada(false); }
   };
   const aktualni = uprava ? pole : (dok || pole);
   const jeEmail = dok && dok.kind === 'email';
@@ -581,13 +583,7 @@ function Detail({ id, verze, zmenene, onZpet, onSmazano, hlidac, onProjekt, mobi
       </div>
       <div className="border-t px-3 py-2 space-y-1.5 shrink-0">
         {hlaska && <p className="text-xs text-muted-foreground" data-testid="chat-dok-hlaska">{hlaska}</p>}
-        {potvrdSmazat ? (
-          <div className="flex flex-wrap items-center gap-2" data-testid="chat-dok-smazat-potvrzeni">
-            <span className="text-xs">{t('dok.deleteConfirm')}</span>
-            <Button size="sm" variant="destructive" disabled={uklada} onClick={smazat} data-testid="chat-dok-smazat-ano">{t('dok.deleteYes')}</Button>
-            <Button size="sm" variant="outline" disabled={uklada} onClick={() => setPotvrdSmazat(false)}>{t('dok.cancel')}</Button>
-          </div>
-        ) : uprava ? (
+        {uprava ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={uklada || !zmeneno} onClick={uloz} data-testid="chat-dok-ulozit">{uklada ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Check className="w-3.5 h-3.5 mr-1" />}{t('dok.save')}</Button>
             <Button size="sm" variant="outline" disabled={uklada} onClick={() => (cizi ? zahodAUnacti() : (setUprava(false), setHlaska('')))} data-testid="chat-dok-zrusit">{t('dok.cancel')}</Button>
@@ -605,7 +601,7 @@ function Detail({ id, verze, zmenene, onZpet, onSmazano, hlidac, onProjekt, mobi
             {dok.ma_predchozi && (
               <Button size="icon" variant="ghost" className="h-8 w-8" title={t('dok.restore')} aria-label={t('dok.restore')} disabled={uklada} onClick={vratit} data-testid="chat-dok-vratit"><Undo2 className="w-4 h-4" /></Button>
             )}
-            <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" title={t('dok.delete')} aria-label={t('dok.delete')} onClick={() => setPotvrdSmazat(true)} data-testid="chat-dok-smazat"><Trash2 className="w-4 h-4" /></Button>
+            <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" title={t('dok.delete')} aria-label={t('dok.delete')} disabled={uklada} onClick={smazat} data-testid="chat-dok-smazat"><Trash2 className="w-4 h-4" /></Button>
           </div>
         )}
       </div>

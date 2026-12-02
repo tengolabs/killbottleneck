@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
@@ -67,6 +68,7 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
     if (!(await askDelete(t('aiAgents.confirmDelete', { name: a.name })))) return;
     try {
       await base44.aiAgents.remove(a.id);
+      sayDone('done.agentDeleted', { name: a.name });
       load();
       onChanged?.();
     } catch (err) {

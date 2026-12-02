@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useMemo } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
@@ -116,6 +117,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
     try {
       await base44.entities.TimeEntry.delete(entry.id);
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
+      sayDone('done.timeEntryDeleted', { time: formatMinutes(entry.duration_min) });
     } catch (e) {
       notifyFailure(t('tasksPage.deleteFailed'), e);
     }

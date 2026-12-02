@@ -1,3 +1,4 @@
+import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useRef } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
@@ -88,6 +89,7 @@ export default function OrgStructureSection() {
     setErr('');
     try {
       await orgRemove(r.node_id);
+      sayDone('done.positionRemoved', { name: r.title });
       await load();
     } catch (e) {
       setErr(e?.response?.error || e?.message || '');

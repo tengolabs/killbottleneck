@@ -30,52 +30,88 @@ H.beh(async () => {
   const cekejZavreno = () => E.cekej(async () => !(await okno()), 6000, 'okno zavřené');
   const teloKlikaci = () => page.evaluate(() => getComputedStyle(document.body).pointerEvents !== 'none');
 
-  console.log('== smazání kroku v mapě: okno aplikace, Zrušit nic nesmaže ==');
+  // Since "Confirmations and Undo" (analysis 5, x3-1) a step deleted in the map is taken back by
+  // Undo and asks nothing; the dialog is shown where nothing can be taken back — here the project
+  // card on the home page.
+  console.log('== smazání projektu z karty: okno aplikace, Zrušit nic nesmaže ==');
   const A = await E.zalozMapu(inst, S.token, 'Okna aplikace');
-  await S.otevriMapu(A.id);
-  expect(await S.akceUzlu('k1', 'Smazat'), 'klik na koš kroku k1');
+  const existuje = async () => (await inst.api('GET', `/api/collections/goalmaps/records/${A.id}`, { token: S.token })).status === 200;
+  await page.goto(`${inst.base}/`, { waitUntil: 'networkidle2' });
+  await page.waitForFunction(() => /Okna aplikace/.test(document.body.innerText), { timeout: 20000 });
+  const kosKarty = async () => {
+    const ok = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('div')].filter((e) => (e.innerText || '').includes('Okna aplikace') && String(e.className).includes('rounded-xl'));
+      const b = cards.length ? [...cards[cards.length - 1].querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Smazat') : null;
+      if (b) b.setAttribute('data-kos-karty', '1');
+      return !!b;
+    });
+    if (!ok) return false;
+    await page.click('[data-kos-karty="1"]');
+    return true;
+  };
+  expect(await kosKarty(), 'klik na koš karty projektu');
   expect(await cekejOkno(), 'otevřelo se okno aplikace');
   let o = await okno();
-  expect(o && o.druh === 'potvrzeni-dialog' && /Krok jedna/.test(o.text), `okno jmenuje krok („${o && o.text}“)`);
+  expect(o && o.druh === 'potvrzeni-dialog' && /Smazat projekt „Okna aplikace“\?/.test(o.text), `okno jmenuje projekt („${o && o.text}“)`);
   expect(o && o.ano && o.ano.text === 'Smazat' && /destructive/.test(o.ano.cls), `potvrzovací tlačítko je červené „Smazat“ („${o && o.ano && o.ano.text}“)`);
   expect(o && o.ne && o.ne.text === 'Zrušit', 'vedle je „Zrušit“');
-  expect(o && o.nadpis === 'Opravdu smazat?', `nadpis okna („${o && o.nadpis}“)`);
+  expect(o && o.nadpis === 'Tohle nejde vrátit', `nadpis okna („${o && o.nadpis}“)`);
   expect(nativni.length === 0, `žádné systémové okno prohlížeče (${nativni.length})`);
   await page.screenshot({ path: `${process.env.KB_SNIMKY || '/tmp'}/okno-smazat.png` }).catch(() => {});
   await page.click('[data-testid="potvrzeni-ne"]');
   expect(await cekejZavreno(), '„Zrušit“ okno zavře');
-  await sleep(1800);
-  expect(!!E.uzel(await db(A.id), 'k1') && (await S.uzlyNaPlatne()).length === 3, 'krok k1 po „Zrušit“ zůstal na plátně i v databázi');
+  await sleep(1200);
+  expect(await existuje(), 'projekt po „Zrušit“ zůstal v databázi');
 
   console.log('== Escape = ne ==');
-  expect(await S.akceUzlu('k1', 'Smazat'), 'klik na koš kroku k1 podruhé');
+  expect(await kosKarty(), 'klik na koš karty podruhé');
   expect(await cekejOkno(), 'okno aplikace');
   await page.keyboard.press('Escape');
   expect(await cekejZavreno(), 'Escape okno zavře');
-  await sleep(1800);
-  expect(!!E.uzel(await db(A.id), 'k1'), 'krok k1 po Escape zůstal');
+  await sleep(1200);
+  expect(await existuje(), 'projekt po Escape zůstal');
   expect(await teloKlikaci(), 'stránka je po zavření dál klikací');
 
-  console.log('== Smazat = ano; Enter potvrzuje jako dřív ==');
-  expect(await S.akceUzlu('k1', 'Smazat'), 'klik na koš kroku k1 potřetí');
-  expect(await cekejOkno(), 'okno aplikace');
-  expect((await okno()).fokus === 'potvrzeni-ano', `fokus je na potvrzovacím tlačítku (${(await okno()).fokus})`);
-  await page.keyboard.press('Enter');
-  expect(await cekejZavreno(), 'Enter okno zavře');
-  expect(await E.cekej(async () => !E.uzel(await db(A.id), 'k1'), 10000, 'k1 pryč'), 'krok k1 je smazaný i v databázi');
-  expect(await S.klikTitulek('Vrátit zpět'), 'Zpět po smazání funguje dál');
-  expect(await E.cekej(async () => !!E.uzel(await db(A.id), 'k1'), 10000, 'k1 zpět'), 'krok k1 je zpátky');
-
   console.log('== otázka, která není mazání: neutrální „Potvrdit“ ==');
-  expect(await S.akceUzlu('k2', 'Do zásobníku') || await S.akceUzlu('k2', 'Odložit'), 'klik „do zásobníku“ u kroku k2');
+  // a step that waits for its sub-steps: starting it early is a plain question, nothing is destroyed
+  const B = await E.zalozMapu(inst, S.token, 'Okna otázka', {
+    nodes: [...E.NODES().map((n) => (n.id === 'k1' ? { ...n, data: { ...n.data, waitForChildren: true } } : n)), { id: 'k3', type: 'goalNode', position: { x: 60, y: 520 }, data: { title: 'Podkrok', status: 'todo' } }],
+    edges: [...E.EDGES(), { id: 'e3', source: 'k1', target: 'k3' }],
+  });
+  await S.otevriMapu(B.id);
+  expect(await S.klikStav('k1'), 'klik na stav kroku k1, který čeká na podkrok');
   expect(await cekejOkno(), 'okno aplikace');
   o = await okno();
   expect(o && o.ano && o.ano.text === 'Potvrdit' && !/destructive/.test(o.ano.cls), `neutrální tlačítko „Potvrdit“ („${o && o.ano && o.ano.text}“)`);
   expect(o && o.nadpis === 'Potvrzení', `nadpis („${o && o.nadpis}“)`);
+  expect(o && o.fokus === 'potvrzeni-ano', `neutrální otázka má fokus dál na „Potvrdit“ (${o && o.fokus})`);
   await page.click('[data-testid="potvrzeni-ne"]');
   expect(await cekejZavreno(), 'zavřeno');
   await sleep(1500);
-  expect(!!E.uzel(await db(A.id), 'k2'), 'krok k2 zůstal v mapě');
+  expect(E.stav(await db(B.id), 'k1') === 'todo', 'krok k1 zůstal „Založeno“');
+
+  // A red question opens with the focus on the REFUSING button (Richard 2 Dec 2026): Enter and Esc both leave
+  // things as they are; deleting takes a click or Tab + Enter. (It used to be focused on "Smazat".)
+  console.log('== červené okno: fokus na „Zrušit“, Enter nic nesmaže; Tab + Enter smaže ==');
+  await page.goto(`${inst.base}/`, { waitUntil: 'networkidle2' });
+  await page.waitForFunction(() => /Okna aplikace/.test(document.body.innerText), { timeout: 20000 });
+  expect(await kosKarty(), 'klik na koš karty potřetí');
+  expect(await cekejOkno(), 'okno aplikace');
+  expect((await okno()).fokus === 'potvrzeni-ne', `fokus je po otevření na odmítacím tlačítku (${(await okno()).fokus})`);
+  await page.keyboard.press('Enter');
+  expect(await cekejZavreno(), 'Enter okno zavře');
+  await sleep(1500);
+  expect(await existuje(), 'po Enteru projekt na serveru dál existuje');
+  expect(await page.evaluate(() => !document.querySelector('[data-testid="action-notice"]')), 'a žádná hláška netvrdí, že se něco stalo');
+  await page.waitForSelector('[data-testid="potvrzeni-dialog"]', { hidden: true, timeout: 5000 }).catch(() => {});
+  await sleep(300);
+  expect(await kosKarty(), 'klik na koš karty počtvrté');
+  expect(await cekejOkno(), 'okno aplikace');
+  await page.keyboard.press('Tab');
+  expect((await okno()).fokus === 'potvrzeni-ano', `Tab přejde na červené „Smazat“ (${(await okno()).fokus})`);
+  await page.keyboard.press('Enter');
+  expect(await cekejZavreno(), 'Enter na „Smazat“ okno zavře');
+  expect(await E.cekej(async () => !(await existuje()), 10000, 'projekt pryč'), 'Tab + Enter projekt smazal i v databázi');
 
   console.log('== otázka z okna pod lištou (Klienti): okno, ze kterého se ptám, zůstane otevřené ==');
   // Dialogs opened from the user menu are non-modal; the app's question on top of them is "outside"

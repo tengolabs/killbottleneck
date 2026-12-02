@@ -18,20 +18,38 @@ async function appDialogy(page, odpoved) {
   const hlidac = () => {
     if (window.__kbAppDialogHlidac) return;
     window.__kbAppDialogHlidac = true;
+    // One answer per QUESTION, not per element: the dialog node is reused when the next question
+    // comes while the previous one is still fading out (or waits in the queue behind it) — a node
+    // marked "answered" for good left that next question open (found with the confirmations that
+    // "Confirmations and Undo" added, analysis 5 wave 3).
     const projdi = async () => {
-      const el = document.querySelector('[data-testid="potvrzeni-dialog"]:not([data-auto]), [data-testid="oznameni-dialog"]:not([data-auto])');
-      if (!el || el.getAttribute('data-state') !== 'open') return;
-      el.setAttribute('data-auto', '1');
-      const notice = el.getAttribute('data-testid') === 'oznameni-dialog';
-      const text = (el.querySelector('[data-testid="potvrzeni-text"]') || {}).innerText || '';
-      const ano = await window.__kbAppDialog(notice ? 'alert' : 'confirm', text);
-      const b = el.querySelector(notice ? '[data-testid="oznameni-ok"]' : (ano ? '[data-testid="potvrzeni-ano"]' : '[data-testid="potvrzeni-ne"]'));
-      if (b) b.click();
+      for (const el of document.querySelectorAll('[data-testid="potvrzeni-dialog"], [data-testid="oznameni-dialog"]')) {
+        if (el.getAttribute('data-state') !== 'open') { el.removeAttribute('data-auto'); continue; }
+        const notice = el.getAttribute('data-testid') === 'oznameni-dialog';
+        const text = (el.querySelector('[data-testid="potvrzeni-text"]') || {}).innerText || '';
+        if (el.getAttribute('data-auto') === `1${text}`) continue;
+        el.setAttribute('data-auto', `1${text}`);
+        const ano = await window.__kbAppDialog(notice ? 'alert' : 'confirm', text);
+        const b = el.querySelector(notice ? '[data-testid="oznameni-ok"]' : (ano ? '[data-testid="potvrzeni-ano"]' : '[data-testid="potvrzeni-ne"]'));
+        if (b) b.click();
+      }
     };
-    new MutationObserver(() => { projdi(); }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state'] });
+    new MutationObserver(() => { projdi(); }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-state'] });
   };
   await page.evaluateOnNewDocument(hlidac);
   await page.evaluate(hlidac).catch(() => {});
 }
 
-module.exports = { appDialogy };
+// Answer ONE open question of the app by hand: waits for the dialog, returns its text and presses
+// "yes" (the red / confirming button) or "no". For suites that do not use the automatic appDialogy().
+async function odpovezOkno(page, ano = true, timeout = 8000) {
+  await page.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"]', { timeout });
+  const text = await page.$eval('[data-testid="potvrzeni-dialog"][data-state="open"] [data-testid="potvrzeni-text"]', (el) => el.innerText);
+  await page.click(`[data-testid="potvrzeni-dialog"][data-state="open"] [data-testid="${ano ? 'potvrzeni-ano' : 'potvrzeni-ne'}"]`);
+  // gone from the page, not only "closing": while the cover fades out it still takes the next click
+  await page.waitForSelector('[data-testid="potvrzeni-dialog"]', { hidden: true, timeout }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 200));
+  return text;
+}
+
+module.exports = { appDialogy, odpovezOkno };

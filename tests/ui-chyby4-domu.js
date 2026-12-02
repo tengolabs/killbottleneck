@@ -57,9 +57,12 @@ H.beh(async () => {
     return el ? el.querySelector('button[aria-label="Archivovat"], button[title="Archivovat"]') : null;
   });
   if (karta.asElement()) {
-    await karta.asElement().click(); // window.confirm is accepted by the helper
+    await karta.asElement().click(); // archiving asks nothing (it can be taken back — the notice offers "Vrátit")
     expect(await E.cekej(() => page.evaluate((n) => new RegExp(`Archiv \\(${n}\\)`).test(document.body.innerText), ARCHIVNICH + 1), 10000, 'počet archivu'), `po archivaci jednoho projektu odkaz ukazuje „Archiv (${ARCHIVNICH + 1})“`);
-    expect(await page.evaluate(() => !document.body.innerText.includes('Zivy-07')), 'archivovaný projekt z titulní stránky zmizel');
+    // the cards, not the whole page: the notice names the archived project
+    expect(await page.evaluate(() => ![...document.querySelectorAll('h3, [class*="font-heading"]')].some((x) => !x.closest('[data-testid="toast-viewport"]') && (x.innerText || '').trim() === 'Zivy-07')), 'archivovaný projekt z titulní stránky zmizel');
+    const hlaskaArchiv = await page.evaluate(() => { const n = document.querySelector('[data-testid="action-notice"]'); return n ? { text: (n.innerText || '').replace(/\s+/g, ' ').trim(), vratit: !!n.querySelector('[data-testid="undo-action"]') } : null; });
+    expect(!!hlaskaArchiv && /Projekt „Zivy-07“ archivován/.test(hlaskaArchiv.text) && hlaskaArchiv.vratit, `hláška jmenuje projekt a nabízí „Vrátit“ (${JSON.stringify(hlaskaArchiv)})`);
   } else {
     expect(false, 'karta projektu má tlačítko „Archivovat“');
   }

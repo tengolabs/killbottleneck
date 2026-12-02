@@ -28,7 +28,6 @@
     "hotovo_few": "{{count}} goals changed",
     "hotovo_many": "{{count}} goals changed",
     "hotovo_other": "{{count}} goals changed",
-    "hotovoZpet": "Use Undo to revert.",
     "nicSeNezmenilo": "Nothing changed — the selected goals already had these values.",
     "otevrit": "Edit selected"
   }

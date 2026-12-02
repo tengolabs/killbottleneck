@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { askConfirm, askDelete } from '@/lib/appDialogs';
+import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { base44 } from '@/api/base44Client';
 import { shareMap } from '@/api/kb';
 import { cycleStatus } from '@/lib/statusMeta';
@@ -142,7 +143,8 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
   // dialogu). Čerstvý fetch mapy vytáhne i popis/barvu uzlu — jinak by se
   // odložením ztratily (řádek nese jen titulek a termín).
   const handleStashNodeItem = useCallback(async (item) => {
-    if (!(await askConfirm(t('tasksPage.confirmStashNode', { title: item.title })))) return;
+    // outside the editor there is no Undo and the idea keeps only the name, description and due date
+    if (!(await askIrreversible('ask.taskStash', { name: item.title }, { label: 'label.stash' }))) return;
     try {
       const fresh = (await base44.entities.GoalMap.filter({ id: item.map_id }))[0];
       const raw = (fresh?.nodes || []).find((n) => n.id === item.node_id);
@@ -158,7 +160,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
         color: raw?.data?.color || '',
         deadline: item.deadline || '',
       });
-      toast({ title: t('tasksPage.stashedToBuffer'), description: item.title });
+      sayDone('done.taskStashed', { name: item.title });
     } catch (e) {
       notifyFailure(t(e?.ideaKept ? 'tasksPage.saveToMapFailed' : 'tasksPage.stashFailed'), e);
     }
@@ -196,6 +198,8 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
     if (stashing.current) return;
     stashing.current = true;
     try {
+      // the same question as the stash icon of the row (the button in the step window used to ask nothing)
+      if (!(await askIrreversible('ask.taskStash', { name: nodeTitle }, { label: 'label.stash' }))) return;
       const freshMap = (await base44.entities.GoalMap.filter({ id: item.map_id }))[0];
       const blocked = nodeRemovalBlockedBy(freshMap, (freshMap?.nodes || []).find((n) => n.id === nodeId));
       if (blocked) {
@@ -209,7 +213,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
         deadline: override?.deadline ?? '',
       });
       setEditNodeItem(null);
-      toast({ title: t('tasksPage.stashedToBuffer'), description: nodeTitle });
+      sayDone('done.taskStashed', { name: nodeTitle });
     } catch (e) {
       notifyFailure(t(e?.ideaKept ? 'tasksPage.saveToMapFailed' : 'tasksPage.stashFailed'), e);
     } finally {
@@ -223,7 +227,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
     try {
       await removeMapNode(item.map_id, nodeId);
       setEditNodeItem(null);
-      toast({ title: t('tasksPage.nodeDeletedToast'), description: item?.title });
+      sayDone('done.taskDeleted', { name: item?.title });
     } catch (e) {
       notifyFailure(t('tasksPage.deleteFailed'), e);
     }

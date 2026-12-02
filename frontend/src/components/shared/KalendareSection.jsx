@@ -1,3 +1,4 @@
+import { askIrreversible, sayDone, confirmText } from '@/lib/confirmUndo';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,6 @@ export default function KalendareSection() {
   const [ukazArchiv, setUkazArchiv] = useState(false);
   const [clenove, setClenove] = useState([]);
   const [editClenu, setEditClenu] = useState(''); // id kalendáře s rozbaleným výběrem členů
-  const [mazuId, setMazuId] = useState(''); // první klik na koš = potvrzení
 
   const nacti = () => listKalendare().then((d) => setKalendare(d.calendars || [])).catch(() => {}).finally(() => setLoading(false));
   // getMembers() vrací POLE (F4-03: dřív tělo { members } → .filter padal a .catch to spolkl → seznam „jen vybraní“ byl vždy prázdný)
@@ -174,12 +174,17 @@ export default function KalendareSection() {
                         </td>
                         <td className="py-1.5 text-right">
                           <Button type="button" size="sm" variant="ghost" title={t('kalendare.archive')} disabled={saving} data-testid={`kal-archivovat-${c.id}`}
-                            onClick={() => uloz({ id: c.id, archived: true })}>
+                            onClick={async () => { if (await uloz({ id: c.id, archived: true })) sayDone('done.calendarArchived', { name: c.name }, async () => { await ulozKalendar({ id: c.id, archived: false }); await nacti(); }); }}>
                             <Archive className="w-3.5 h-3.5" />
                           </Button>
-                          <Button type="button" size="sm" variant={mazuId === c.id ? 'destructive' : 'ghost'} title={t('kalendare.delete')} disabled={saving} data-testid={`kal-smazat-${c.id}`}
-                            onClick={async () => { if (mazuId !== c.id) { setMazuId(c.id); return; } setSaving(true); setError(''); try { await smazKalendar(c.id); await nacti(); } catch (e) { setError(e?.message || t('kalendare.saveFailed')); } finally { setSaving(false); setMazuId(''); } }}>
-                            <Trash2 className="w-3.5 h-3.5" />{mazuId === c.id ? ` ${t('kalendare.deleteConfirm', { count: c.events_count || 0 })}` : ''}
+                          <Button type="button" size="sm" variant="ghost" title={t('kalendare.delete')} aria-label={t('kalendare.delete')} disabled={saving} data-testid={`kal-smazat-${c.id}`}
+                            onClick={async () => {
+                              const extra = c.events_count ? await confirmText('ask.calendarEvents', { count: c.events_count }) : '';
+                              if (!(await askIrreversible('ask.calendar', { name: c.name }, { extra }))) return;
+                              setSaving(true); setError('');
+                              try { await smazKalendar(c.id); await nacti(); sayDone('done.calendarDeleted', { name: c.name }); } catch (e) { setError(e?.message || t('kalendare.saveFailed')); } finally { setSaving(false); }
+                            }}>
+                            <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </td>
                       </tr>

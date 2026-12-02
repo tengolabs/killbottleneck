@@ -108,8 +108,11 @@ const clickText = async (page, text, sel = 'button, a') => {
     expect(!!(await doneBtn.asElement()), 'řádek má tlačítko Hotovo');
     await doneBtn.asElement().click();
     await sleep(2000);
-    txt = await page.evaluate(() => document.body.innerText);
-    expect(!txt.includes('LITE-DNES'), 'hotový úkol ze seznamu zmizel bez otevírání detailu');
+    // the notice names the task now (what "Vrátit" takes back) — the LIST is what must not hold it
+    const inList = await page.evaluate(() => [...document.querySelectorAll('button[aria-label="Hotovo"]')].some((b) => !b.closest('[data-testid="toast-viewport"]') && ((b.closest('div.group') || b.parentElement.parentElement).innerText || '').includes('LITE-DNES')));
+    const notice = await page.evaluate(() => (document.querySelector('[data-testid="action-notice"]') || {}).innerText || '');
+    expect(!inList, 'hotový úkol ze seznamu zmizel bez otevírání detailu');
+    expect(/Označeno jako hotové/.test(notice) && notice.includes('LITE-DNES'), `hláška říká, CO se stalo a s čím („${notice.replace(/\s+/g, ' ').slice(0, 80)}“)`);
 
     console.log('== omylem odbavené jde vrátit + „Hotovo dnes" ==');
     // Richard 27. 7. 2026: „klikl jsem omylem na hotovo a zmizel mi úkol

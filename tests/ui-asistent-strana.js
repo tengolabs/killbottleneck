@@ -8,6 +8,7 @@
 // does not; phone = full width, no ⇄. Conversations: ☰ shows the list instead of messages, ✎ new, groups, search without
 // diacritics, open, delete with confirmation (cancel keeps it), Esc back.
 const H = require('./_harness');
+const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 
 const fronta = [];
@@ -275,19 +276,23 @@ H.beh(async () => {
   // open the other conversation
   const kliknuto = await page.evaluate(() => { const el = [...document.querySelectorAll('[data-testid="chat-rozhovory-polozka"]')].find((e) => /Ranní plán/i.test(e.innerText)); if (el) el.click(); return !!el; });
   expect(kliknuto && await cekej('[data-testid="chat-panel"][data-pohled="chat"]') && await cekejText('ODP-PRVNI'), 'klik na položku otevře ten rozhovor');
-  // delete: bin → confirmation; ✕ keeps it, ✓ deletes
+  // delete: bin → the app's dialog names the conversation (the row keeps its title); Cancel and Esc keep it
   await page.click('[data-testid="chat-historie"]');
   await cekej('[data-testid="chat-rozhovory"]');
   const pred = (await page.$$('[data-testid="chat-rozhovory-polozka"]')).length;
+  const prvniNazev = await page.$eval('[data-testid="chat-rozhovory-polozka"]', (el) => el.innerText.trim());
   await page.click('[data-testid="chat-rozhovory-smazat"]');
-  expect(await cekej('[data-testid="chat-rozhovory-potvrdit"]'), 'koš se nejdřív zeptá „Smazat rozhovor?“');
-  await page.click('[data-testid="chat-rozhovory-smazat-ne"]');
-  expect(await zmizi('[data-testid="chat-rozhovory-potvrdit"]') && (await page.$$('[data-testid="chat-rozhovory-polozka"]')).length === pred, '✕ nechá rozhovor být');
+  const otazka = await odpovezOkno(page, false);
+  expect(/^Smazat rozhovor „.+“\?$/.test(otazka) && otazka.includes(prvniNazev.replace(/^\P{L}+/u, '').slice(0, 12)), `koš se nejdřív zeptá jménem rozhovoru („${otazka}“ × řádek „${prvniNazev}“)`);
+  expect((await page.$$('[data-testid="chat-rozhovory-polozka"]')).length === pred && (await page.$eval('[data-testid="chat-rozhovory-polozka"]', (el) => el.innerText.trim())) === prvniNazev, '„Zrušit“ nechá rozhovor být a řádek si drží název');
   await page.click('[data-testid="chat-rozhovory-smazat"]');
+  await page.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"]', { timeout: 8000 });
   await page.keyboard.press('Escape');
-  expect(await zmizi('[data-testid="chat-rozhovory-potvrdit"]') && !!(await page.$('[data-testid="chat-rozhovory"]')), 'Esc nejdřív zruší potvrzení, seznam zůstane');
+  expect(await zmizi('[data-testid="potvrzeni-dialog"][data-state="open"]') && !!(await page.$('[data-testid="chat-rozhovory"]')) && (await page.$$('[data-testid="chat-rozhovory-polozka"]')).length === pred, 'Esc zavře jen otázku, seznam i rozhovor zůstanou');
+  await page.waitForSelector('[data-testid="potvrzeni-dialog"]', { hidden: true, timeout: 5000 }).catch(() => {}); // the fading cover takes clicks
+  await sleep(200);
   await page.click('[data-testid="chat-rozhovory-smazat"]');
-  await page.click('[data-testid="chat-rozhovory-smazat-ano"]');
+  await odpovezOkno(page, true);
   const t0 = Date.now(); let po = pred;
   while (Date.now() - t0 < 5000) { po = (await page.$$('[data-testid="chat-rozhovory-polozka"]')).length; if (po === pred - 1) break; await sleep(200); }
   expect(po === pred - 1, `✓ rozhovor smaže (${pred} → ${po})`);

@@ -50,7 +50,7 @@
   "nodeDeleted": "(node deleted)",
   "appDialog": {
     "confirmTitle": "Please confirm",
-    "deleteTitle": "Really delete?",
+    "deleteTitle": "This cannot be undone",
     "noticeTitle": "Notice",
     "confirm": "Confirm",
     "ok": "Got it"

@@ -5,6 +5,7 @@ import { patchNodeData } from '@/lib/taskActions';
 import { ulozUdalost } from '@/api/udalosti';
 import { fmtDate } from '@/lib/locale';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { notifyUndo } from '@/lib/undoNotice';
 
 // Zápisová vrstva kalendáře na stránce Úkoly (Richard 7. 9. 2026):
 //   • termín — přetažení + potvrzovací dialog; uzel přes patchNodeData se zámkem
@@ -14,30 +15,18 @@ import { notifyFailure } from '@/lib/notifyFailure';
 //   • žádost o termín — POST /api/kb/deadline-requests (stejná routa jako detail
 //     uzlu), Vrátit v hlášce = action 'cancel'.
 // Každá akce dává hlášku, CO se stalo, a kde to jde, nabídne Vrátit (jeden krok
-// zpět jako všude v aplikaci — vzor MyDaySection). Chip se přesune až podle dat
+// zpět jako všude v aplikaci — společná hláška lib/undoNotice.jsx). Chip se přesune až podle dat
 // ze serveru; žádné optimistické UI.
 export const fmtDen = (k, opts) => (k ? fmtDate(k + 'T00:00:00', opts || { day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
 
 export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
   const { t } = useTranslation('kalendar');
-  const { t: tCommon } = useTranslation('common');
   const { t: tTasks } = useTranslation('tasks');
   const { t: tEditor } = useTranslation('editor');
 
   const chyba = useCallback((e, titulek) => {
     notifyFailure(titulek || tTasks('tasksPage.saveToMapFailed'), e);
   }, [tTasks]);
-
-  const vratit = useCallback((fn) => (
-    <button
-      type="button"
-      onClick={fn}
-      className="shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-secondary"
-      data-testid="kal-vratit"
-    >
-      {tCommon('rowActions.undo')}
-    </button>
-  ), [tCommon]);
 
   // jeden zápis jednoho pole; uzel = mapa (zámek + volitelný compare-and-set), úkol = záznam
   const zapis = useCallback(async (item, pole, hodnota, ocekavane) => {
@@ -67,19 +56,14 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
       chybaTerminu(e);
       throw e;
     }
-    let vraceno = false; // dvojklik na Vrátit nesmí zapsat dvakrát
-    toast({
-      title: t('toast.terminZmenen', { to: fmtDen(nova) }),
-      action: vratit(async () => {
-        if (vraceno) return;
-        vraceno = true;
-        try {
-          await zapis(item, 'deadline', puvodni, { deadline: nova });
-          toast({ title: t('toast.terminVracen', { from: fmtDen(puvodni) }) });
-        } catch (e) { vraceno = false; chybaTerminu(e); }
-      }),
-    });
-  }, [zapis, toast, t, vratit, chybaTerminu]);
+    // the shared notice with "Undo" (lib/undoNotice.jsx): one press only, the name of the item in it
+    notifyUndo(t('toast.terminZmenen', { to: fmtDen(nova) }), async () => {
+      try {
+        await zapis(item, 'deadline', puvodni, { deadline: nova });
+        notifyUndo(t('toast.terminVracen', { from: fmtDen(puvodni) }), null, { description: item.title });
+      } catch (e) { chybaTerminu(e); }
+    }, { description: item.title });
+  }, [zapis, t, chybaTerminu]);
 
   const zrusZadost = useCallback(async (item) => {
     try {
@@ -100,8 +84,8 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
       throw e;
     }
     loadMaps?.();
-    toast({ title: tEditor('nodeDialog.dlRequestSent'), action: vratit(() => zrusZadost(item)) });
-  }, [loadMaps, toast, tEditor, vratit, chyba, zrusZadost]);
+    notifyUndo(tEditor('nodeDialog.dlRequestSent'), () => zrusZadost(item), { description: item.title });
+  }, [loadMaps, tEditor, chyba, zrusZadost]);
 
   // přesun události na jiný den (jen vlastník; server nuluje reminded_at →
   // připomínka platí k novému dni); toast + Vrátit jako u termínu
@@ -114,20 +98,14 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
       chyba(e, t('toast.udalostSelhala'));
       throw e;
     }
-    let vraceno = false;
-    toast({
-      title: t('toast.udalostPresunuta', { to: fmtDen(nova) }),
-      action: vratit(async () => {
-        if (vraceno) return;
-        vraceno = true;
-        try {
-          await ulozUdalost({ id: item.raw.id, day: puvodni });
-          oznam();
-          toast({ title: t('toast.udalostVracena', { from: fmtDen(puvodni) }) });
-        } catch (e) { vraceno = false; chyba(e, t('toast.udalostSelhala')); }
-      }),
-    });
-  }, [toast, t, vratit, chyba]);
+    notifyUndo(t('toast.udalostPresunuta', { to: fmtDen(nova) }), async () => {
+      try {
+        await ulozUdalost({ id: item.raw.id, day: puvodni });
+        oznam();
+        notifyUndo(t('toast.udalostVracena', { from: fmtDen(puvodni) }), null, { description: item.title });
+      } catch (e) { chyba(e, t('toast.udalostSelhala')); }
+    }, { description: item.title });
+  }, [t, chyba]);
 
   return useMemo(() => ({ zmenTermin, posliZadost, zrusZadost, presunUdalost }), [zmenTermin, posliZadost, zrusZadost, presunUdalost]);
 }

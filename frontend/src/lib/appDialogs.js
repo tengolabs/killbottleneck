@@ -12,9 +12,11 @@ let host = null;
 const queue = [];
 
 const push = (item) => {
-  // a fast double click asks the same thing twice: one dialog, both callers get its answer
+  // A fast double click asks the same thing twice: one dialog, and only the FIRST caller gets its
+  // answer — the second is told "no". Both used to get "yes", so a confirmed delete ran twice and the
+  // second request ended in a red "could not delete" over a successful one.
   const same = queue.find((q) => q.kind === item.kind && q.message === item.message);
-  if (same) return same.promise;
+  if (same) return item.kind === 'notice' ? same.promise : Promise.resolve(false);
   let entry;
   const promise = new Promise((resolve) => { entry = { ...item, resolve }; });
   entry.promise = promise;

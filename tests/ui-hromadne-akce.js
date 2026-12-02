@@ -166,6 +166,10 @@ const register = async (email) => {
 
     await page.click('[data-bulk-pouzit]');
     await sleep(1200);
+    // the notice offers "Vrátit" itself — it used to send people to "the Zpět button", which is under ⋮ (c4-5)
+    const hlaskaHromadna = await page.evaluate(() => { const n = document.querySelector('[data-testid="action-notice"]'); return n ? { text: (n.innerText || '').replace(/\s+/g, ' ').trim(), vratit: !!n.querySelector('[data-testid="undo-action"]') } : null; });
+    ok(!!hlaskaHromadna && /^Změněny 3 cíle/.test(hlaskaHromadna.text) && hlaskaHromadna.vratit && !/tlačítkem Zpět/.test(hlaskaHromadna.text),
+      `hláška po hromadné úpravě říká počet a má tlačítko „Vrátit“ (${JSON.stringify(hlaskaHromadna)})`);
     // autosave má 1,2 s debounce
     await sleep(2500);
 
@@ -175,6 +179,15 @@ const register = async (email) => {
     ok(poResiteli.c.deadline === '2026-09-01', 'a VYPNUTÝ termín zůstal netknutý (nesmazal se)');
 
     console.log('== JÁDRO: cizí zadání se přeskočí a přizná ==');
+    // the notice of the bulk edit is still on the screen: it must not lie over the bar of the selection
+    const podHlaskou = await page.evaluate(() => {
+      const b = document.querySelector('[data-bulk-open]'); const n = document.querySelector('[data-testid="action-notice"]');
+      if (!b) return { chybi: 'tlačítko' };
+      const r = b.getBoundingClientRect(); const a = n ? n.getBoundingClientRect() : null;
+      const nahore = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return { tlacitko: [r.left, r.top, r.right, r.bottom].map(Math.round), hlaska: a ? [a.left, a.top, a.right, a.bottom].map(Math.round) : null, nahore: nahore ? (nahore.getAttribute('data-testid') || nahore.tagName) + ':' + (nahore.innerText || '').trim().slice(0, 30) : '', vTlacitku: !!(nahore && b.contains(nahore)) };
+    });
+    ok(podHlaskou.vTlacitku, `„Upravit vybrané“ není pod hláškou ani pod ničím jiným (${JSON.stringify(podHlaskou)})`);
     await page.click('[data-bulk-open]');
     await page.waitForSelector('[data-bulk-dialog]', { timeout: 10000 });
     await sleep(500);

@@ -50,7 +50,7 @@
   "nodeDeleted": "(uzel smazán)",
   "appDialog": {
     "confirmTitle": "Potvrzení",
-    "deleteTitle": "Opravdu smazat?",
+    "deleteTitle": "Tohle nejde vrátit",
     "noticeTitle": "Upozornění",
     "confirm": "Potvrdit",
     "ok": "Rozumím"
