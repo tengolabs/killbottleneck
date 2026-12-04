@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Cpu, Loader2, Check, PlugZap, ShieldAlert, Info } from 'lucide-react';
 import { intlLocale } from '@/lib/locale';
+import { useBusy } from '@/hooks/useBusy';
 
 // Vlastní model zákazníka na HOSTOVANÉ instanci (14. 10. 2026, rozhodnutí Richarda: jakékoli
 // OpenAI-kompatibilní API, tahy bez kvóty, všechny tarify, zatím jen textový chat asistenta).
@@ -34,9 +35,9 @@ export default function VlastniModelSekce({ onChange }) {
   const [active, setActive] = useState(false);
   const [pokrocile, setPokrocile] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, runSave] = useBusy();
   const [saved, setSaved] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const [testing, runTest] = useBusy();
   const [result, setResult] = useState(null);
 
   const prevezmi = (d) => {
@@ -54,8 +55,8 @@ export default function VlastniModelSekce({ onChange }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const uloz = async () => {
-    setSaving(true); setResult(null);
+  const uloz = () => runSave(async () => {
+    setResult(null);
     try {
       const d = await pb.send('/api/kb/ai-vlastni', { method: 'POST', body: { enabled, url, model, token, extra } });
       prevezmi(d);
@@ -66,19 +67,19 @@ export default function VlastniModelSekce({ onChange }) {
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
       setResult({ ok: false, message: e?.response?.error || t('saveFailed') });
-    } finally { setSaving(false); }
-  };
+    }
+  });
 
-  const otestuj = async () => {
-    setTesting(true); setResult(null);
+  const otestuj = () => runTest(async () => {
+    setResult(null);
     try {
       const d = await pb.send('/api/kb/ai-vlastni/test', { method: 'POST', body: { url, model, token, extra } });
       setResult(d);
       if (d.ok) { setOk(true); if (d.tested_at) setTestedAt(d.tested_at); }
     } catch (e) {
       setResult({ ok: false, message: e?.response?.error || t('testFailed') });
-    } finally { setTesting(false); }
-  };
+    }
+  });
 
   if (loading) return null;
   const plainHttp = /^http:\/\//i.test(url.trim());

@@ -323,8 +323,8 @@ const api = async (method, path, { token, body } = {}) => {
     await page.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"]', { timeout: 15000 });
     const predOdpovedi = (await api('GET', '/api/collections/goalmaps/records?perPage=50&sort=-created', { token: SEF })).json.items || [];
     const otazkaSablona = await odpovezOkno(page, true);
-    ok(/^Použít šablonu „Nábor s kolegou“\? Založí se projekt a 1 člověk hned dostane oznámení o přidělených krocích \(1\)\./.test(otazkaSablona) && !predOdpovedi.some((m) => m.title === 'Nábor s kolegou'),
-      `šablona, která rozdává kroky, se nejdřív zeptá a do odpovědi nic nezaloží („${otazkaSablona.slice(0, 110)}“)`);
+    ok(/^Použít šablonu „Nábor s kolegou“\? Založí se projekt a 1 člověk hned dostane oznámení o přidělených úkolech \(1\)\./.test(otazkaSablona) && !predOdpovedi.some((m) => m.title === 'Nábor s kolegou'),
+      `šablona, která rozdává úkoly, se nejdřív zeptá a do odpovědi nic nezaloží („${otazkaSablona.slice(0, 110)}“)`);
     await page.waitForFunction(() => ![...document.querySelectorAll('button')].some((b) => /Použít šablonu/.test(b.textContent || '')), { timeout: 45000 });
     await sleep(2500);
     const poNaboru = (await api('GET', '/api/collections/goalmaps/records?perPage=50&sort=-created', { token: SEF })).json.items || [];

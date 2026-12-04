@@ -179,7 +179,7 @@ H.beh(async () => {
     els.map((el) => ({ text: el.textContent, radek: el.closest('button')?.textContent || '' })));
   expect(hrdloStitky.length === 1, `právě 1 štítek úzkého hrdla (${hrdloStitky.length})`);
   expect(/PROPADLE HRDLO/.test(hrdloStitky[0]?.radek || ''), 'štítek sedí na propadlém blokujícím cíli');
-  expect(/drží 1 krok/.test(hrdloStitky[0]?.text || ''), `štítek nese fakt „drží 1 krok" (${hrdloStitky[0]?.text})`);
+  expect(/drží 1 úkol/.test(hrdloStitky[0]?.text || ''), `štítek nese fakt „drží 1 úkol" (${hrdloStitky[0]?.text})`);
   const listRadek = await page.evaluate(() => {
     const b = [...document.querySelectorAll('button')].find((el) => /PROPADLY LIST/.test(el.textContent || ''));
     return b ? b.textContent : '';

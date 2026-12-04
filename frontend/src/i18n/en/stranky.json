@@ -100,7 +100,7 @@
     "vedeni": {
       "nazev": "Presentation for management",
       "popis": "Project status, deadlines, who owns what, risks and next steps",
-      "zprava": "Make me a page: a presentation of the project for management — status, key deadlines, who owns what, risks and next steps. Stat cards with the key numbers at the top, a chart of step statuses and a timeline of deadlines; an icon for every part."
+      "zprava": "Make me a page: a presentation of the project for management — status, key deadlines, who owns what, risks and next steps. Stat cards with the key numbers at the top, a chart of task statuses and a timeline of deadlines; an icon for every part."
     },
     "tym": {
       "nazev": "Team overview",
@@ -114,8 +114,8 @@
     },
     "osa": {
       "nazev": "Timeline",
-      "popis": "Milestones and steps on a timeline with dates",
-      "zprava": "Make me a page: a project timeline — milestones and steps ordered by deadline, what is done, what is in progress and what is still ahead. As a Gantt chart by deadlines with a today marker, a status overview below it; icons for the parts."
+      "popis": "Milestones and tasks on a timeline with dates",
+      "zprava": "Make me a page: a project timeline — milestones and tasks ordered by deadline, what is done, what is in progress and what is still ahead. As a Gantt chart by deadlines with a today marker, a status overview below it; icons for the parts."
     },
     "report": {
       "nazev": "Status report",
@@ -124,8 +124,8 @@
     },
     "checklist": {
       "nazev": "Checklist",
-      "popis": "Interactive tick-off list built from the project steps",
-      "zprava": "Make me a page: an interactive checklist built from the project steps — each step as an item with a checkbox, its deadline and owner, and a counter of done items at the top. A progress bar at the top and status icons on the items."
+      "popis": "Interactive tick-off list built from the project tasks",
+      "zprava": "Make me a page: an interactive checklist built from the project tasks — each task as an item with a checkbox, its deadline and owner, and a counter of done items at the top. A progress bar at the top and status icons on the items."
     },
     "volne": {
       "nazev": "Custom brief",

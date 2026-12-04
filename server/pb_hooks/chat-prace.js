@@ -101,10 +101,10 @@ function popisAkce(app, auth, L, name, a) {
   const { nazevMapy, nazevUzlu } = SPOL().pojmenovani(app, auth);
   switch (name) {
     case "add_comment": return cs
-      ? `Přidat komentář ke kroku „${nazevUzlu(a.map_id, a.node_id)}“ (projekt „${nazevMapy(a.map_id)}“): „${SPOL().ocisti(a.text, 100)}“`
+      ? `Přidat komentář k úkolu „${nazevUzlu(a.map_id, a.node_id)}“ (projekt „${nazevMapy(a.map_id)}“): „${SPOL().ocisti(a.text, 100)}“`
       : `Add a comment to "${nazevUzlu(a.map_id, a.node_id)}" (project "${nazevMapy(a.map_id)}"): "${SPOL().ocisti(a.text, 100)}"`;
     case "start_timer": {
-      const na = a.map_id && a.node_id ? (cs ? ` na krok „${nazevUzlu(a.map_id, a.node_id)}“` : ` on "${nazevUzlu(a.map_id, a.node_id)}"`) : (a.label ? ` („${SPOL().ocisti(a.label, 80)}“)` : "");
+      const na = a.map_id && a.node_id ? (cs ? ` na úkol „${nazevUzlu(a.map_id, a.node_id)}“` : ` on "${nazevUzlu(a.map_id, a.node_id)}"`) : (a.label ? ` („${SPOL().ocisti(a.label, 80)}“)` : "");
       return cs ? `Spustit stopky${na} — běžící stopky se zastaví` : `Start the work timer${na} — a running timer is stopped first`;
     }
     case "stop_timer": return cs ? `Zastavit stopky${a.note ? ` s poznámkou „${SPOL().ocisti(a.note, 80)}“` : ""}` : `Stop the work timer${a.note ? ` with the note "${SPOL().ocisti(a.note, 80)}"` : ""}`;

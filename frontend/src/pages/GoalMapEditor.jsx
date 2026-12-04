@@ -27,7 +27,8 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Plus, Loader2, Target, Trash2, Lock, Unlock, Sun, Moon, ChevronDown, Map as MapIcon, Palette, SlidersHorizontal } from 'lucide-react';
 import { detectBottlenecks } from '@/lib/bottlenecks';
 import GoalNode from '@/components/goal-map/GoalNode';
-import { MembersContext } from '@/lib/memberLabel';
+import { MembersContext, labelForEmail } from '@/lib/memberLabel';
+import { accessOfMap } from '@/lib/people';
 import { useMembersWithContacts } from '@/lib/externalContacts';
 import SkinPattern from '@/components/shared/SkinPattern';
 import ApexGoalNode from '@/components/goal-map/ApexGoalNode';
@@ -85,6 +86,7 @@ import TitleStrip from '@/components/goal-map/editor/TitleStrip';
 import LeftRail from '@/components/goal-map/editor/LeftRail';
 import EditorDialogs from '@/components/goal-map/editor/EditorDialogs';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 import TrialBanner from '@/components/shared/TrialBanner';
 import { useWriteLock } from '@/hooks/useWriteLock';
 
@@ -288,7 +290,8 @@ function EditorContent({ mapId, personalMap = false }) {
     [ownerEmails, members]
   );
   // rozpracovaná/demo mapa nemá záznam — přístup má jen autor
-  const effectiveMapAccess = mapShare || { ownerEmail: user?.email || '', sharedWith: [], teamAccess: '' };
+  // the title follows what is typed in the bar (the question before sharing names the project)
+  const effectiveMapAccess = useMemo(() => (mapShare ? { ...mapShare, title } : { ownerEmail: user?.email || '', sharedWith: [], teamAccess: '', title }), [mapShare, title, user?.email]);
 
   // přisdílení mapy při výběru zodpovědné osoby bez přístupu (smí jen vlastník)
   const handleShareAdd = useCallback(async (email) => {
@@ -315,14 +318,19 @@ function EditorContent({ mapId, personalMap = false }) {
         sharedWithWork: (s?.sharedWithWork || []).includes(email) ? s.sharedWithWork : [...(s?.sharedWithWork || []), email],
       }));
       if (!res?.upgraded) setSharedCount((c) => c + 1);
-      toast({ title: t('tasks:tasksPage.mapShared'), description: t('tasks:tasksPage.mapSharedDesc', { email }) });
+      toast({ title: t('tasks:tasksPage.mapShared'), description: t('tasks:tasksPage.mapSharedDesc', { name: labelForEmail(members, email) }) });
       return true;
     } catch (e) {
       const msg = e.response?.error || t('tasks:tasksPage.shareOwnerOnly');
       toast({ title: t('tasks:tasksPage.shareFailed'), description: msg, variant: 'destructive' });
       return false;
     }
-  }, [activeMapId, toast]);
+  }, [activeMapId, toast, members]);
+  // the share window changed who has access → the person picker and the counter in the bar follow at once (c5-2)
+  const handleAccessChanged = useCallback((list) => {
+    setMapShare((s) => (s ? { ...s, ...list } : s));
+    setSharedCount(new Set([...(list.sharedWith || []), ...(list.sharedWithEdit || [])]).size);
+  }, []);
   // vybraný uzel → AI asistent („tenhle krok“ = vybraný uzel; Richard 14. 9. 2026).
   // Jen id + název (ne poloha), ať se kontext nemění při tažení uzlu.
   const { setUzel: hlasUzelAsistentovi, spust: spustAsistenta } = useAsistent();
@@ -575,7 +583,7 @@ function EditorContent({ mapId, personalMap = false }) {
             zapamatujServer(m);
             setSharedCount(((m.shared_with || []).concat(m.shared_with_edit || [])).filter((v, i, a) => a.indexOf(v) === i).length);
             setOwnerEmails([user?.email, ...(m.shared_with_edit || [])].filter((v, i, a) => v && a.indexOf(v) === i));
-            setMapShare({ ownerEmail: m.created_by, sharedWith: m.shared_with || [], teamAccess: m.team_access || '', sharedWithWork: m.shared_with_work || [], sharedWithEdit: m.shared_with_edit || [] });
+            setMapShare(accessOfMap(m));
             skipNextSave.current = true;
             setTitle(m.title || '');
             setColor(m.color || '');
@@ -850,9 +858,11 @@ function EditorContent({ mapId, personalMap = false }) {
 
   // Archivace (jen vlastník; server hlídá totéž). Update jde přes stejný
   // konfliktní mechanismus jako autosave (base_updated → 409).
-  const handleToggleArchive = useCallback(async () => {
-    if (!activeMapId) return;
-    try {
+  // one toggle at a time: a double click used to archive the project and restore it at once (x2-1)
+  const [, runArchive] = useBusy();
+  const handleToggleArchive = useCallback(() => {
+    if (!activeMapId) return undefined;
+    return runArchive(async () => {
       const updated = await base44.entities.GoalMap.update(activeMapId, {
         archived: !archived,
         base_updated: baseUpdated.current,
@@ -862,10 +872,8 @@ function EditorContent({ mapId, personalMap = false }) {
       // the same notice as on the project card: archiving offers "Undo" (analysis 5, x3-4)
       if (updated.archived) sayDone(mapKind === 'process' ? 'done.processArchived' : 'done.projectArchived', { name: title }, () => toggleArchiveRef.current());
       else sayDone('done.projectRestored', { name: title });
-    } catch (e) {
-      notifyFailure(t('toasts.changeFailed'), e);
-    }
-  }, [activeMapId, archived, mapKind, title]);
+    }, { failed: t('toasts.changeFailed') });
+  }, [activeMapId, archived, mapKind, title, runArchive]);
   // "Undo" runs later: it must toggle from the state of that moment, not of this render
   const toggleArchiveRef = useRef(handleToggleArchive);
   toggleArchiveRef.current = handleToggleArchive;
@@ -947,7 +955,7 @@ function EditorContent({ mapId, personalMap = false }) {
   );
   const assignedDeleteRefused = useCallback((n) => {
     const assigner = n?.data?.assignedBy || effectiveMapAccess.ownerEmail || '';
-    toast({ title: t('node.assignedNoDelete'), description: t('node.assignedNoDeleteHint', { email: assigner }) });
+    toast({ title: t('node.assignedNoDelete'), description: t('node.assignedNoDeleteHint', { email: labelForEmail(members, assigner) }) });
   }, [toast, t, effectiveMapAccess.ownerEmail]);
 
   // Tažení uzlu ve VODOROVNÉM (mobilním) zobrazení. Do 4. 10. 2026 bylo vodorovné
@@ -1991,7 +1999,7 @@ function EditorContent({ mapId, personalMap = false }) {
         dialogs={{
           rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
           taskNodeId, setTaskNodeId, saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
-          shareOpen, setShareOpen,
+          shareOpen, setShareOpen, handleAccessChanged,
         }}
       />
     </div>

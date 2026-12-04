@@ -10,6 +10,7 @@ import { Receipt, Loader2, Check, ChevronDown, ChevronRight, PanelLeftOpen } fro
 import { useLazyNs } from '@/i18n/lazyNs';
 import { invoicingProfile, invoicingProfileUloz, invoicingProfileMe, invoicingProfileMeUloz } from '@/api/asistentApi';
 import { ZEME_SEZNAM, MENY, predvolba, popiskyZeme, skupina } from '@/lib/faktura/zeme';
+import { useBusy } from '@/hooks/useBusy';
 
 const JINA = '__jina'; // volba „Jiná země“ v selectu → pole pro dvoupísmenný kód
 
@@ -38,7 +39,8 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
   const [jinaKod, setJinaKod] = useState(false); // uživatel zvolil „Jiná země“ a píše kód
   const ref = useRef(null);
   useEffect(() => { if (vychoziOtevreno) { setOpen(true); setTimeout(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); } }, [vychoziOtevreno]);
-  const [saving, setSaving] = useState(false);
+  // the error is said in the section itself, as before
+  const [saving, run] = useBusy({ onError: (err) => setError(err?.response?.error || err?.message || '') });
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
@@ -79,23 +81,16 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
   // „Jiná země“: dvoupísmenný kód; předvolby se použijí, až je kód celý
   // pole kódu zůstává otevřené i po smazání (jinak by select skočil na Česko a nechal cizí měnu); celý kód nebo prázdno = předvolba
   const setKod = (e) => { const c = String(e.target.value || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2); const pv = predvolba(c); setJinaKod(true); setForm((f) => ({ ...f, country: c, ...(c.length === 2 || c === '' ? { currency: pv.currency, vat_rate: pv.vat_rate } : {}) })); setSaved(false); };
-  const save = async () => {
-    setSaving(true); setError('');
-    try {
-      const telo = { ...form };
-      delete telo.iban; // IBAN dopočítá server z účtu (nebo přijme IBAN v poli účtu)
-      prevezmi(await (me ? invoicingProfileMeUloz(telo) : invoicingProfileUloz(telo)));
-      setSaved(true);
-    } catch (err) {
-      setError(err?.response?.error || err?.message || '');
-    } finally { setSaving(false); }
-  };
+  const save = () => run(async () => {
+    setError('');
+    const telo = { ...form };
+    delete telo.iban; // IBAN dopočítá server z účtu (nebo přijme IBAN v poli účtu)
+    prevezmi(await (me ? invoicingProfileMeUloz(telo) : invoicingProfileUloz(telo)));
+    setSaved(true);
+  });
   const smazVlastni = async () => {
     if (!(await askIrreversible('ask.ownBilling', { name: form.name || '' }))) return;
-    setSaving(true); setError('');
-    try { prevezmi(await invoicingProfileMeUloz({ smazat: true })); setSaved(false); sayDone('done.ownBillingDeleted'); }
-    catch (err) { setError(err?.response?.error || err?.message || ''); }
-    finally { setSaving(false); }
+    await run(async () => { setError(''); prevezmi(await invoicingProfileMeUloz({ smazat: true })); setSaved(false); sayDone('done.ownBillingDeleted'); });
   };
   const stitek = me
     ? (vlastni ? `${t('invoicing.me.own')} · ${form.name}` : (spolecny.complete ? t('invoicing.me.usingShared', { name: spolecny.name }) : t('invoicing.me.none')))

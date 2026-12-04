@@ -51,6 +51,7 @@ import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
 import { notifyUndo } from '@/lib/undoNotice';
 import { projectLevel } from '@/lib/permissions';
 import { useWriteLock } from '@/hooks/useWriteLock';
+import { usePersonLabel } from '@/lib/people';
 
 const PER_SECTION = 5;
 
@@ -71,6 +72,7 @@ const PER_SECTION = 5;
 // maps: the projects the page has loaded anyway — the access level of a row is read from them
 // (lib/permissions.js); a project not in the list yet denies nothing (as before).
 export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask, onOpenNode, onOpenIdea, onChipClick, onChanged, orgName = '', orgLogo = '', storageKey = 'kb-myday', defaultCollapsed = false }) {
+  const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t, i18n } = useTranslation('myday');
   const navigate = useNavigate();
   const locked = useWriteLock();
@@ -448,7 +450,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                     {item.kind === 'delegated' && item.assignee && (() => {
                       // externí kontakt jménem z adresáře (server posílá assignee_label);
                       // bez něj anonymně — pseudo-e-mail se neukazuje nikdy
-                      const who = item.assignee_label || (item.external ? t('nav:externalContacts.unknown') : item.assignee);
+                      const who = item.assignee_label || (item.external ? t('nav:externalContacts.unknown') : nameOf(item.assignee));
                       return (
                         <span
                           className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 shrink-0 max-w-[160px]"

@@ -457,7 +457,7 @@ function popisAkce(app, auth, L, name, a) {
       const rem = SPOL().pripominkyUzlu(app, auth, SPOL().mapaId(app, auth, a.map_id), SPOL().uzelId(app, auth, SPOL().mapaId(app, auth, a.map_id), a.node_id));
       const r0 = a.reminder_id ? rem.find((r) => r.id === String(a.reminder_id)) : rem[0];
       const kdy = r0 ? ` (${r0.fires_at})` : "";
-      return cs ? `Zrušit připomínku ke kroku „${nazevUzlu(a.map_id, a.node_id)}“${kdy} — termín zůstává` : `Remove the reminder on "${nazevUzlu(a.map_id, a.node_id)}"${kdy} — the deadline stays`;
+      return cs ? `Zrušit připomínku k úkolu „${nazevUzlu(a.map_id, a.node_id)}“${kdy} — termín zůstává` : `Remove the reminder on "${nazevUzlu(a.map_id, a.node_id)}"${kdy} — the deadline stays`;
     }
     case "create_event": {
       const E = require(`${__hooks}/events-api.js`);

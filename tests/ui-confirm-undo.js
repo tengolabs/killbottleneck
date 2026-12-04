@@ -180,34 +180,34 @@ H.beh(async () => {
     click: () => S.akceUzlu('k1', 'Smazat'),
     changed: async () => !(await hasNode('k1')),
     restored: () => hasNode('k1'),
-    notice: /Krok „Krok jedna“ smazán/,
+    notice: /Úkol „Krok jedna“ smazán/,
   });
   const selectNode = async (id) => { const n = await page.$(`.react-flow__node[data-id="${id}"] [data-name-uzlu]`) || await page.$(`.react-flow__node[data-id="${id}"]`); await n.click(); await sleep(400); return page.evaluate((i) => document.querySelector(`.react-flow__node[data-id="${i}"]`).classList.contains('selected'), id); };
   await rowV('Delete key', {
     click: async () => { if (!(await selectNode('k2'))) return false; await page.keyboard.press('Delete'); return true; },
     changed: async () => !(await hasNode('k2')),
     restored: () => hasNode('k2'),
-    notice: /Krok „Krok dva“ smazán/,
+    notice: /Úkol „Krok dva“ smazán/,
   });
   await rowV('"Delete selection"', {
     click: async () => { if (!(await selectNode('k1'))) return false; return S.klikText('Smazat výběr'); },
     changed: async () => !(await hasNode('k1')),
     restored: () => hasNode('k1'),
-    notice: /Krok „Krok jedna“ smazán/,
+    notice: /Úkol „Krok jedna“ smazán/,
   });
   await page.mouse.click(1500, 800); await sleep(300); // drop the selection
   await rowV('detach from the parent', {
     click: () => S.akceUzlu('k2', 'Odpojit'),
     changed: async () => !(await hasEdge('e2')),
     restored: () => hasEdge('e2'),
-    notice: /Krok „Krok dva“ odpojen/,
+    notice: /Úkol „Krok dva“ odpojen/,
   });
   const ideas = async () => ((await api('GET', '/api/collections/buffer_nodes/records')).json.items || []).map((x) => x.title);
   await rowV('stash (icon on the step)', {
     click: () => S.akceUzlu('k2', 'Odložit'),
     changed: async () => !(await hasNode('k2')) && (await ideas()).includes('Krok dva'),
     restored: async () => (await hasNode('k2')) && !(await ideas()).includes('Krok dva'),
-    notice: /Krok „Krok dva“ odložen do zásobníku/,
+    notice: /Úkol „Krok dva“ odložen do zásobníku/,
   });
 
   console.log('== the notice: stays at least 6 s; the next action replaces it ==');
@@ -231,7 +231,7 @@ H.beh(async () => {
   console.log('== "Undo" of a notice never takes back a later step ==');
   await closeNotices();
   expect(await S.akceUzlu('k1', 'Odpojit'), 'detach k1');
-  expect(await waitNotice(/Krok „Krok jedna“ odpojen/), 'notice with Undo for the detach');
+  expect(await waitNotice(/Úkol „Krok jedna“ odpojen/), 'notice with Undo for the detach');
   expect(await S.klikTitulek('Vrátit zpět'), 'the toolbar Undo is used instead');
   expect(await E.cekej(async () => (await notices()).length === 0, 3000, 'notice gone'), 'the notice left with the step it spoke about');
   expect(await E.cekej(() => hasEdge('e1'), 8000, 'e1'), 'the connection is back');
@@ -366,12 +366,12 @@ H.beh(async () => {
     notice: /Projekt „Stěhování skladu“ archivován/,
   });
   expect(await E.cekej(() => page.evaluate(() => /Stěhování skladu/.test(document.body.innerText)), 8000, 'card back'), 'after "Undo" the card is back on the home page');
-  expect(await page.evaluate(() => { const cards = [...document.querySelectorAll('div')].filter((e) => (e.innerText || '').includes('Web pro Havlíka') && String(e.className).includes('rounded-xl')); return /(^|\s)3 cíle(\s|$)/.test((cards[cards.length - 1] || {}).innerText || ''); }), 'the card of the project says "3 cíle" — the question must use the same number and word');
+  expect(await page.evaluate(() => { const cards = [...document.querySelectorAll('div')].filter((e) => (e.innerText || '').includes('Web pro Havlíka') && String(e.className).includes('rounded-xl')); return /(^|\s)3 úkoly(\s|$)/.test((cards[cards.length - 1] || {}).innerText || ''); }), 'the card of the project says "3 úkoly" — the question must use the same number and word');
   await rowN('delete a project from the card', {
     twice: async () => (await mark(cardButton, { title: 'Web pro Havlíka', label: 'Smazat' }, 'del')) && clickTwice('[data-t="del"]'),
     click: async () => (await mark(cardButton, { title: 'Web pro Havlíka', label: 'Smazat' }, 'del')) && clickOnce('[data-t="del"]'),
     named: /Smazat projekt „Web pro Havlíka“\?/,
-    consequence: /Zmizí\s3\scíle,\ssdílení\ss\s1\sčlověkem,\skomentáře\sa\spřílohy\.\sZapsaný čas zůstane, jen bez projektu\./,
+    consequence: /Zmizí\s3\súkoly,\ssdílení\ss\s1\sčlověkem,\skomentáře\sa\spřílohy\.\sZapsaný čas zůstane, jen bez projektu\./,
     exists: () => mapExists(P1.id),
     notice: /Projekt „Web pro Havlíka“ smazán/,
   });
@@ -429,7 +429,7 @@ H.beh(async () => {
     click: () => S.akceUzlu('k2', 'Smazat'),
     changed: async () => !(await hasNode('k2')),
     restored: () => hasNode('k2'),
-    notice: /Krok „Krok dva“ smazán/,
+    notice: /Úkol „Krok dva“ smazán/,
     whileShown: async () => {
       await sleep(400);
       const c = await coverage();
@@ -561,7 +561,7 @@ H.beh(async () => {
       const pos = (id) => { const n = document.querySelector(`.react-flow__node[data-id="${id}"]`); return n ? n.style.transform : ''; };
       return {
         bins: titled(/^Smazat/), stash: titled(/^Odložit/), detach: titled(/^Odpojit/), pencils: titled(/Upravit|detail/i), timers: titled(/měření času/),
-        add: texted(/^Přidat (cíl|podcíl|krok)/),
+        add: texted(/^Přidat (úkol|podúkol|krok)/),
         edges: document.querySelectorAll('.react-flow__edge').length, edgeCross: [...document.querySelectorAll('.react-flow__edgelabel-renderer button, .react-flow__edge button')].filter(shown).length,
         nodes: document.querySelectorAll('.react-flow__node').length,
         writable: [...document.querySelectorAll('.react-flow__node textarea, .react-flow__node input')].filter((x) => shown(x) && !x.readOnly && !x.disabled).length,
@@ -581,7 +581,7 @@ H.beh(async () => {
     let g = await offers(guest);
     expect(g.nodes === 4 && g.banner === 'Veřejně sdílená mapa — jen k nahlédnutí', `the visitor sees the map and the bar says what holds („${g.banner}“; ${g.nodes} items)`);
     expect(g.bins === 0 && g.stash === 0 && g.detach === 0, `no bin, no stash, no detach on the steps (bins ${g.bins}, stash ${g.stash}, detach ${g.detach})`);
-    expect(g.add === 0, `no "Přidat cíl / podcíl" (${g.add})`);
+    expect(g.add === 0, `no "Přidat úkol / podcíl" (${g.add})`);
     expect(g.writable === 0, `the note on the canvas cannot be written into (${g.writable} writable fields)`);
     expect(g.pencils === 0 && g.timers === 0, `no pencil that would open a step for editing and no stopwatch (${g.pencils}, ${g.timers})`);
     expect(g.edges === 2 && g.edgeCross === 0, `two connections, none with a cross to delete it (${g.edges}, crosses ${g.edgeCross})`);

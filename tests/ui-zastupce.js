@@ -4,6 +4,7 @@
 //    (set_owner i notify) a pravidlo se s ním klikací cestou uloží
 //  - pravidlo pak DOOPRAVDY fireuje: uzel se předá zástupci nastavenému v UI
 const puppeteer = require('puppeteer-core');
+const C = require('./_clovek');
 const { execSync } = require('child_process');
 
 const NAME = 'kb-e2e-ui-zastupce';
@@ -63,14 +64,8 @@ const api = async (method, path, { token, body } = {}) => {
     const trg = await page.$('[data-testid="deputy-kolega@example.com"]');
     ok(!!trg, 'řádek kolegy má ovladač zástupce');
     if (trg) {
-      await trg.click(); // reálná myš — Radix menu se otevírá na pointerdown
-      await sleep(600);
-      const items = await page.$$('[role="menuitem"]');
-      let clicked = false;
-      for (const it of items) {
-        const txt = await it.evaluate((el) => el.textContent || '');
-        if (txt.includes('zastupce@example.com')) { await it.click(); clicked = true; break; }
-      }
+      // the deputy cell opens THE person picker (tests/_clovek.js)
+      const clicked = await C.vyber(page, trg, 'zastupce@example.com');
       ok(clicked, 'v nabídce jde vybrat zastupce@example.com');
       await sleep(800);
     }

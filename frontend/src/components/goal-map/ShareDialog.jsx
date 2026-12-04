@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shareMap } from '@/api/kb';
 import { memberLabel } from '@/lib/memberLabel';
@@ -22,6 +22,7 @@ import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { serverOrigin } from '@/lib/serverUrl';
 import { useAuth } from '@/lib/AuthContext';
 import InviteDialog from '@/components/tasks/InviteDialog';
+import PersonPicker from '@/components/shared/PersonPicker';
 
 // isOwner: spolusprávce (jmenované „Upravovat") spravuje jen jmenovitý seznam —
 // týmový přístup a zveřejnění vidí a mění jen vlastník (server je stejně odmítne).
@@ -30,7 +31,9 @@ import InviteDialog from '@/components/tasks/InviteDialog';
 // v organizaci" — dřív tu bylo jen holé pole na e-mail a adresu bylo nutné znát
 // zpaměti). Výběr jen předvyplní e-mail; sdílení jde dál stejnou cestou (Pozvat).
 const PRAZDNE = []; // stabilní default, ať se useMemo kandidátů nepřepočítává při každém renderu bez prop
-export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped, orgMembers = PRAZDNE }) {
+// onAccessChanged({ sharedWith, sharedWithWork, sharedWithEdit, teamAccess }): the list as it is NOW — the editor's
+// person picker must know it at once, or it asks to share with somebody who was just added (analysis 5, c5-2).
+export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped, onAccessChanged, orgMembers = PRAZDNE }) {
   const { t } = useTranslation('editor');
   // každá mutace sdílení bumpne `updated` mapy — poslat editoru, ať si posune
   // base_updated a další autosave nespadne na falešný 409
@@ -60,14 +63,22 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
 
   // Kandidáti do výběru: členové týmu (ne externí kontakty — nemají účet, nemají
   // co vidět), bez mě a bez těch, kdo už v jmenovitém seznamu jsou.
+  const uzSdileno = useMemo(() => [user?.email, ...members.map((m) => m.email)].filter(Boolean), [members, user?.email]);
   const kandidati = useMemo(() => {
-    const uz = new Set(members.map((m) => String(m.email || '').toLowerCase()));
-    const ja = String(user?.email || '').toLowerCase();
-    return orgMembers
-      .filter((m) => !m.external && m.email)
-      .filter((m) => { const e = String(m.email).toLowerCase(); return e !== ja && !uz.has(e); })
-      .sort((a, b) => (memberLabel(a) || '').localeCompare(memberLabel(b) || '', undefined, { sensitivity: 'base' }));
-  }, [orgMembers, members, user?.email]);
+    const skip = new Set(uzSdileno.map((e) => String(e).toLowerCase()));
+    return orgMembers.filter((m) => !m.external && m.email && !skip.has(String(m.email).toLowerCase()));
+  }, [orgMembers, uzSdileno]);
+  const loaded = useRef(false);
+  useEffect(() => { if (!open) loaded.current = false; }, [open]);
+  useEffect(() => {
+    if (!open || !loaded.current) return;
+    onAccessChanged?.({
+      sharedWith: members.map((m) => m.email),
+      sharedWithWork: members.filter((m) => m.permission === 'work').map((m) => m.email),
+      sharedWithEdit: members.filter((m) => m.permission === 'edit').map((m) => m.email),
+      teamAccess,
+    });
+  }, [members, teamAccess]);
   const vybranyClen = kandidati.find((m) => m.email.toLowerCase() === email.trim().toLowerCase())?.email || '';
 
   const loadMembers = useCallback(async () => {
@@ -80,6 +91,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
       setTeamWorkers(res.team_workers || []);
       setIsPublic(res.is_public || false);
       setTeamAccess(res.team_access || '');
+      loaded.current = true;
     } catch {
       setError(t('shareDialog.loadFailed'));
     } finally {
@@ -328,21 +340,8 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
         <div className="space-y-4 py-2">
           <div className="space-y-2">
             {kandidati.length > 0 && (
-              <select
-                data-testid="share-member-select"
-                aria-label={t('shareDialog.pickMember')}
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                value={vybranyClen}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={f.busy}
-              >
-                <option value="">{t('shareDialog.pickMember')}</option>
-                {kandidati.map((m) => (
-                  <option key={m.email} value={m.email}>
-                    {memberLabel(m) !== m.email ? `${memberLabel(m)} (${m.email})` : m.email}
-                  </option>
-                ))}
-              </select>
+              <PersonPicker testId="share-member-select" value={vybranyClen} onChange={setEmail} members={orgMembers} exclude={uzSdileno}
+                placeholder={t('shareDialog.pickMember')} disabled={!!f.busy} />
             )}
             <div className="flex gap-2">
               <Input

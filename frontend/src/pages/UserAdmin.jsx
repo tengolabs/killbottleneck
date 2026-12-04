@@ -5,6 +5,8 @@ import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { copyToClipboard } from '@/lib/clipboard';
 import { base44 } from '@/api/base44Client';
+import PersonPicker from '@/components/shared/PersonPicker';
+import { labelForEmail } from '@/lib/memberLabel';
 import { getMembers, resetUserPassword, memberDeputy, savePurpose, userMaps, userMapCounts, deleteMember } from '@/api/kb';
 import { loadKbConfig, invalidateKbConfig } from '@/hooks/useKbConfig';
 import { useLazyNs } from '@/i18n/lazyNs';
@@ -45,6 +47,7 @@ import { serverOrigin } from '@/lib/serverUrl';
 import { PURPOSES } from '@/lib/purpose';
 import { useMedia } from '@/lib/useMedia';
 import { serverReason } from '@/lib/serverReason';
+import { useBusy } from '@/hooks/useBusy';
 
 export default function UserAdmin() {
   const { t } = useTranslation('auth');
@@ -88,7 +91,7 @@ export default function UserAdmin() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('user');
-  const [inviting, setInviting] = useState(false);
+  const [inviting, runInvite] = useBusy();
   // výsledek pozvánky (dočasné heslo) — kopírovatelný panel místo window.alert
   const [inviteResult, setInviteResult] = useState(null);
   const [inviteCopied, setInviteCopied] = useState(false);
@@ -144,7 +147,7 @@ export default function UserAdmin() {
   const nahledLoga = useMemo(() => (orgLogoFile ? URL.createObjectURL(orgLogoFile) : null), [orgLogoFile]);
   useEffect(() => () => { if (nahledLoga) URL.revokeObjectURL(nahledLoga); }, [nahledLoga]);
   const logoRef = useRef(null);
-  const [orgSaving, setOrgSaving] = useState(false);
+  const [orgSaving, runOrgSave] = useBusy();
   const [orgSaved, setOrgSaved] = useState(false);
 
   useEffect(() => {
@@ -188,8 +191,7 @@ export default function UserAdmin() {
   // whether anything happened.
   const duvod = (e, fallback) => serverReason(e) || fallback;
 
-  const handleOrgSave = async () => {
-    setOrgSaving(true);
+  const handleOrgSave = () => runOrgSave(async () => {
     try {
       const saved = await base44.org.save({ id: org?.id, name: orgName.trim(), logoFile: orgLogoFile });
       // merge: whatever else the page knows about the organisation (the purpose) stays (F4-03)
@@ -200,10 +202,8 @@ export default function UserAdmin() {
     } catch (e) {
       console.error(e);
       showNotice(duvod(e, t('userAdmin.actionFailed')));
-    } finally {
-      setOrgSaving(false);
     }
-  };
+  });
 
   const loadUsers = async () => {
     setLoadError('');
@@ -232,9 +232,8 @@ export default function UserAdmin() {
     }
   };
 
-  const handleInvite = async () => {
+  const handleInvite = () => runInvite(async () => {
     if (!inviteEmail.trim() || inviting) return; // Enter guard — dvojité odeslání = dvojitá pozvánka
-    setInviting(true);
     setInviteError('');
     try {
       const res = await base44.users.inviteUser(inviteEmail.trim(), inviteRole);
@@ -249,10 +248,8 @@ export default function UserAdmin() {
       console.error(e);
       // in the dialog, under the field: the form stays filled in and says why (F4-05)
       setInviteError(duvod(e, t('userAdmin.inviteFailed')));
-    } finally {
-      setInviting(false);
     }
-  };
+  });
 
   const closeInvite = () => {
     setInviteOpen(false);
@@ -472,26 +469,16 @@ export default function UserAdmin() {
 
   // zástupce = jiný člen; sebe server odmítá, tak se ani nenabízí
   const bunkaZastupce = (u) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="inline-flex items-center gap-1 text-sm px-2 py-1 -ml-2 rounded-md hover:bg-secondary text-left whitespace-nowrap" data-testid={`deputy-${u.email}`}>
-          {u.deputy
-            ? (users.find((x) => x.email === u.deputy)?.full_name || u.deputy)
-            : <span className="text-muted-foreground">{t('userAdmin.deputyNone')}</span>}
-          <ChevronDown className="w-3 h-3 shrink-0" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuItem onClick={() => handleDeputyChange(u.id, '')}>
-          {t('userAdmin.deputyNone')}
-        </DropdownMenuItem>
-        {users.filter((x) => x.id !== u.id).map((x) => (
-          <DropdownMenuItem key={x.id} onClick={() => handleDeputyChange(u.id, x.email)}>
-            {x.full_name ? `${x.full_name} (${x.email})` : x.email}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <PersonPicker value={u.deputy || ''} members={users} exclude={[u.email]} none={t('userAdmin.deputyNone')}
+      onChange={(email) => handleDeputyChange(u.id, email)}>
+      <button type="button" className="inline-flex items-center gap-1 text-sm px-2 py-1 -ml-2 rounded-md hover:bg-secondary text-left whitespace-nowrap" data-testid={`deputy-${u.email}`}
+        data-person-picker data-value={u.deputy || ''} title={u.deputy || undefined}>
+        {u.deputy
+          ? labelForEmail(users, u.deputy)
+          : <span className="text-muted-foreground">{t('userAdmin.deputyNone')}</span>}
+        <ChevronDown className="w-3 h-3 shrink-0" />
+      </button>
+    </PersonPicker>
   );
 
   const bunkaNaposledy = (u) => (loginLogs[u.id] || u.last_login ? (

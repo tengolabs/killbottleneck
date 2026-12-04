@@ -17,6 +17,7 @@ import FilesSection from './sections/FilesSection';
 import BehaviorSection from './sections/BehaviorSection';
 import TasksCommentsSection from './sections/TasksCommentsSection';
 import ColorPicker from './sections/ColorPicker';
+import { labelForEmail } from '@/lib/memberLabel';
 
 // Dialog uzlu — od 14. 8. 2026 rozpadlý na sekce (components/node-dialog/):
 // stav a handlery drží hook useNodeEditState, sekce jsou čistě prezentační.
@@ -62,7 +63,7 @@ export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, ma
                 variant="outline"
                 onClick={() => onStash(node.id, { title: s.title.trim(), description: s.description, color: s.color, deadline: s.deadline })}
                 disabled={!s.title.trim() || !s.canManageTask}
-                title={s.canManageTask ? t('nodeDialog.stashTitle') : t('nodeDialog.removeAssignerOnly', { email: s.taskAssigner })}
+                title={s.canManageTask ? t('nodeDialog.stashTitle') : t('nodeDialog.removeAssignerOnly', { email: labelForEmail(members, s.taskAssigner) })}
               >
                 <Inbox className="w-4 h-4" /> {t('tasks:taskDialog.stashButton')}
               </Button>
@@ -73,7 +74,7 @@ export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, ma
                 className="text-destructive hover:text-destructive"
                 onClick={() => onDelete(node.id)}
                 disabled={!s.canManageTask}
-                title={s.canManageTask ? t('nodeDialog.deleteTitle') : t('nodeDialog.removeAssignerOnly', { email: s.taskAssigner })}
+                title={s.canManageTask ? t('nodeDialog.deleteTitle') : t('nodeDialog.removeAssignerOnly', { email: labelForEmail(members, s.taskAssigner) })}
               >
                 <Trash2 className="w-4 h-4" />
               </Button>

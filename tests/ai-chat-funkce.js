@@ -99,7 +99,7 @@ H.beh(async () => {
   fronta.push(nastroj('delete_node', { map_id: 'Truhlářství', node_id: 'Poslat poptávku na spárovky' }));
   r = await chatuj(A, { message: 'Smaž krok Poslat poptávku na spárovky', context: { route: '/' } });
   let chat = r.json.chat; let k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Smazat krok „Poslat poptávku na spárovky“ i s podkroky z projektu „Truhlářství“ — nejde vrátit', `karta smazání kroku (${k && k.popis})`);
+  expect(!!k && k.popis === 'Smazat úkol „Poslat poptávku na spárovky“ i s podúkoly z projektu „Truhlářství“ — nejde vrátit', `karta smazání kroku (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   let m = await mapaZ(map.id);
@@ -129,7 +129,7 @@ H.beh(async () => {
   fronta.push(nastroj('request_deadline_change', { map_id: 'Truhlářství', node_id: 'Objednat kování', date: den(14), note: 'čekám na kování' }));
   r = await chatuj(B, { message: 'Požádej o posun termínu Objednat kování', context: { route: '/' } });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && /^Požádat o jiný termín u kroku „Objednat kování“: .*\(„čekám na kování“\) — termín se změní, až zadavatel souhlasí$/.test(k.popis), `karta žádosti o termín (${k && k.popis})`);
+  expect(!!k && /^Požádat o jiný termín u úkolu „Objednat kování“: .*\(„čekám na kování“\) — termín se změní, až zadavatel souhlasí$/.test(k.popis), `karta žádosti o termín (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(B, chat.id, k.id, true); chat = r.json.chat;
   m = await mapaZ(map.id);
@@ -141,7 +141,7 @@ H.beh(async () => {
   fronta.push(nastroj('decline_deadline_request', { map_id: 'Truhlářství', node_id: 'Objednat kování' }));
   r = await chatuj(A, { message: 'Zamítni Janě žádost o termín', context: { route: '/' } });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && /^Zamítnout žádost o jiný termín u kroku „Objednat kování“ \(clen@example.com chce .*\)$/.test(k.popis), `karta zamítnutí (${k && k.popis})`);
+  expect(!!k && /^Zamítnout žádost o jiný termín u úkolu „Objednat kování“ \(clen@example.com chce .*\)$/.test(k.popis), `karta zamítnutí (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   n3 = uzly(await mapaZ(map.id)).find((n) => n.id === 'n3');
@@ -165,7 +165,7 @@ H.beh(async () => {
   fronta.push(nastroj('delete_reminder', { map_id: 'Truhlářství', node_id: 'Objednat kování' }));
   r = await chatuj(A, { chat_id: chat.id, message: 'Zruš tu připomínku' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && /^Zrušit připomínku ke kroku „Objednat kování“ \(.* 16:00\) — termín zůstává$/.test(k.popis), `karta zrušení připomínky bez id (jediná) (${k && k.popis})`);
+  expect(!!k && /^Zrušit připomínku k úkolu „Objednat kování“ \(.* 16:00\) — termín zůstává$/.test(k.popis), `karta zrušení připomínky bez id (jediná) (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   expect(kartaPodleId(chat, k.id).stav === 'hotovo' && (await inst.api('GET', `/api/kb/node-reminders?map=${map.id}`, { token: A })).json.reminders.length === 0 && uzly(await mapaZ(map.id)).find((n) => n.id === 'n3').data.deadline === den(9), 'připomínka pryč, termín zůstal');
@@ -184,7 +184,7 @@ H.beh(async () => {
   fronta.push(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: 'Hotovo → oznámit', name: 'Hotovo → oznámit vlastníkovi', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok je hotový' }] }));
   r = await chatuj(A, { chat_id: chat.id, message: 'Přejmenuj to pravidlo na Hotovo → oznámit vlastníkovi' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Změnit pravidlo „Hotovo → oznámit vlastníkovi“ v projektu „Truhlářství“: Když u kteréhokoli kroku dáte Hotovo, přijde upozornění vlastníkovi projektu.', `karta úpravy pravidla podle názvu (${k && k.popis})`);
+  expect(!!k && k.popis === 'Změnit pravidlo „Hotovo → oznámit vlastníkovi“ v projektu „Truhlářství“: Když u kteréhokoli úkolu dáte Hotovo, přijde upozornění vlastníkovi projektu.', `karta úpravy pravidla podle názvu (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   pravidla = (await inst.api('GET', `/api/kb/rules?map=${map.id}`, { token: A })).json.rules || [];
@@ -210,7 +210,7 @@ H.beh(async () => {
   fronta.push(nastroj('save_rule_template', { name: 'Hotovo → oznámit (šablona)', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok hotov' }] }));
   r = await chatuj(A, { chat_id: chat.id, message: 'Ulož to jako šablonu' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Uložit šablonu pravidla „Hotovo → oznámit (šablona)“: Když u kteréhokoli kroku dáte Hotovo, přijde upozornění vlastníkovi projektu.', `karta šablony (${k && k.popis})`);
+  expect(!!k && k.popis === 'Uložit šablonu pravidla „Hotovo → oznámit (šablona)“: Když u kteréhokoli úkolu dáte Hotovo, přijde upozornění vlastníkovi projektu.', `karta šablony (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   let sablony = (await inst.api('GET', '/api/kb/rule-templates', { token: A })).json.templates || [];
@@ -276,7 +276,7 @@ H.beh(async () => {
   r = await chatuj(A, { message: 'Napiš ke kování komentář, že dorazí v pondělí', context: { route: '/' } });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
   expect(jmenaNastroju(posledniVolani()).includes('add_comment') && jmenaNastroju(posledniVolani()).includes('start_timer'), '„komentář“ otevře skupinu prace');
-  expect(!!k && k.popis === 'Přidat komentář ke kroku „Objednat kování“ (projekt „Truhlářství“): „Kování dorazí v pondělí.“' && k.detail === 'Kování dorazí v pondělí.', `karta komentáře (${k && k.popis})`);
+  expect(!!k && k.popis === 'Přidat komentář k úkolu „Objednat kování“ (projekt „Truhlářství“): „Kování dorazí v pondělí.“' && k.detail === 'Kování dorazí v pondělí.', `karta komentáře (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   const kom = (await inst.api('GET', '/api/collections/comments/records?filter=' + encodeURIComponent(`goalmap="${map.id}"`), { token: A })).json.items || [];
@@ -296,7 +296,7 @@ H.beh(async () => {
   fronta.push(nastroj('move_node', { map_id: 'Přesuny', node_id: 'Gama', parent_id: 'Beta' }));
   r = await chatuj(A, { message: 'Přesuň Gamu pod Betu', context: { route: '/' } });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Přesunout krok i s podkroky v projektu „Přesuny“', `karta přesunu (${k && k.popis})`);
+  expect(!!k && k.popis === 'Přesunout úkol i s podúkoly v projektu „Přesuny“', `karta přesunu (${k && k.popis})`);
   // cesta odkud → kam (15. 10. 2026): Gama je dnes pod vrcholem, půjde pod Betu (pod Alfou)
   expect(!!k && k.cesta && k.cesta.odkud && k.cesta.odkud.druh === 'uzel' && k.cesta.odkud.t === 'Gama' && (k.cesta.odkud.rodice || []).length === 0 && k.cesta.odkud.pocet === 0, `cesta: odkud = Gama pod vrcholem (${JSON.stringify(k && k.cesta)})`);
   expect(!!k && k.cesta && k.cesta.mapa.t === 'Přesuny' && JSON.stringify(k.cesta.rodice) === '["Alfa","Beta"]' && k.cesta.novy.t === 'Gama' && k.cesta.novy.druh === 'presun', `cesta: kam = Přesuny → Alfa → Beta → Gama (${JSON.stringify(k && k.cesta)})`);
@@ -308,7 +308,7 @@ H.beh(async () => {
   fronta.push(nastroj('move_node', { map_id: 'Přesuny', node_id: 'Gama', parent_id: 'apex' }));
   r = await chatuj(A, { chat_id: chat.id, message: 'Dej Gamu zpět nahoru' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Přesunout krok i s podkroky v projektu „Přesuny“', `karta přesunu pod vrchol (${k && k.popis})`);
+  expect(!!k && k.popis === 'Přesunout úkol i s podúkoly v projektu „Přesuny“', `karta přesunu pod vrchol (${k && k.popis})`);
   expect(!!k && k.cesta && JSON.stringify(k.cesta.odkud.rodice) === '["Alfa","Beta"]' && (k.cesta.rodice || []).length === 0, `cesta pod vrchol: odkud Alfa → Beta, kam bez rodičů (${JSON.stringify(k && k.cesta)})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
@@ -321,7 +321,7 @@ H.beh(async () => {
   fronta.push(nastroj('set_node_icons', { map_id: 'Přesuny', items: [{ node_id: 'Alfa', icon: '🅰️' }, { node_id: 'apex', icon: '🎯' }, { node_id: 'Gama', icon: '🌀' }] }));
   r = await chatuj(A, { message: 'Doplň ikonky všude', context: { route: '/' } });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Doplnit ikonky 3 krokům v projektu „Přesuny“' && (k.strom || []).length === 3 && k.strom[0].t === 'Alfa' && k.strom[0].i === '🅰️' && k.strom[1].t === 'Cíl' && k.strom[1].i === '🎯', `jedna karta se seznamem kroků a ikon, vrchol jménem cíle (${k && k.popis} ${JSON.stringify(k && k.strom)})`);
+  expect(!!k && k.popis === 'Doplnit ikonky 3 úkolům v projektu „Přesuny“' && (k.strom || []).length === 3 && k.strom[0].t === 'Alfa' && k.strom[0].i === '🅰️' && k.strom[1].t === 'Cíl' && k.strom[1].i === '🎯', `jedna karta se seznamem kroků a ikon, vrchol jménem cíle (${k && k.popis} ${JSON.stringify(k && k.strom)})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   let mpI = await mapaZ(mapaP.id); const ikonaZ = (id) => (((mpI.nodes || []).find((n) => n.id === id) || {}).data || {}).icon || '';
@@ -390,7 +390,7 @@ H.beh(async () => {
   fronta.push(nastroj('start_timer', { map_id: 'Truhlářství', node_id: 'Objednat kování' }));
   r = await chatuj(A, { chat_id: r.json.chat.id, message: 'Spusť stopky na kování' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Spustit stopky na krok „Objednat kování“ — běžící stopky se zastaví', `karta stopek (${k && k.popis})`);
+  expect(!!k && k.popis === 'Spustit stopky na úkol „Objednat kování“ — běžící stopky se zastaví', `karta stopek (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   const bezici = async () => ((await inst.api('GET', '/api/collections/time_entries/records?filter=' + encodeURIComponent("ended=''"), { token: A })).json.items || []);
@@ -489,7 +489,7 @@ H.beh(async () => {
   fronta.push(nastroj('delete_project', { map_id: 'Truhlářství 2026' }));
   r = await chatuj(A, { chat_id: chat.id, message: 'Smaž projekt Truhlářství 2026 úplně' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Smazat projekt „Truhlářství 2026“ se všemi kroky — nejde vrátit', `karta smazání projektu (${k && k.popis})`);
+  expect(!!k && k.popis === 'Smazat projekt „Truhlářství 2026“ se všemi úkoly — nejde vrátit', `karta smazání projektu (${k && k.popis})`);
   fronta.push(text('Dobře, nechám ho.'));
   r = await potvrd(A, chat.id, k.id, false); chat = r.json.chat;
   expect(kartaPodleId(chat, k.id).stav === 'zamitnuto' && (await mapaZ(map.id)).id === map.id && toolZ(posledniVolani()).some((m) => /zamítl/.test(m.content)), 'Ne → projekt zůstal, model dostal „uživatel zamítl“');

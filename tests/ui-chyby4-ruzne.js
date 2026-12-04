@@ -3,8 +3,8 @@
 //  A) F6-01: a rule "on a schedule" saves with what the form shows. The frequency select
 //     displays "daily" for a fresh schedule trigger; the saved rule now carries it too (the
 //     server refuses a schedule without `freq`, so the rule could not be saved at all).
-//  B) F6-03: texts with a number are declined — project cards on the home page ("1 cíl",
-//     "2 cíle", "5 cílů" / "1 goal", "3 goals"), the kanban wizard button and its toast
+//  B) F6-03: texts with a number are declined — project cards on the home page ("1 úkol",
+//     "2 úkoly", "5 úkolů" / "1 task", "3 tasks"), the kanban wizard button and its toast
 //     ("2 pravidla" / "1 rule"), the calendar delete confirmation in administration
 //     ("1 událost", "2 události" / "1 event"). Czech and English account.
 //  C) F6-04: the work timer in two tabs. Tab A measures, tab B starts another timer (the
@@ -128,11 +128,11 @@ H.beh(async () => {
   await page.goto(`${inst.base}/`, { waitUntil: 'networkidle2' });
   await page.waitForFunction(() => document.body.innerText.includes('PROJEKT-PET'), { timeout: 20000 }).catch(() => {});
   let k = await kartaProjektu(page, 'PROJEKT-JEDNA');
-  expect(/\b1 cíl(?![eů])/.test(k), `karta s jedním uzlem: „1 cíl" („${k}")`);
+  expect(/\b1 úkol(?![yů])/.test(k), `karta s jedním uzlem: „1 úkol" („${k}")`);
   k = await kartaProjektu(page, 'PROJEKT-DVA');
-  expect(/\b2 cíle/.test(k), `karta se dvěma: „2 cíle" („${k}")`);
+  expect(/\b2 úkoly/.test(k), `karta se dvěma: „2 úkoly" („${k}")`);
   k = await kartaProjektu(page, 'PROJEKT-PET');
-  expect(/\b5 cílů/.test(k), `karta s pěti: „5 cílů" („${k}")`);
+  expect(/\b5 úkolů/.test(k), `karta s pěti: „5 úkolů" („${k}")`);
   let kb = await kanban(page, KAN.id);
   expect(kb.tlacitko === 'Zapnout kanban (2 pravidla)', `tlačítko průvodce: „Zapnout kanban (2 pravidla)" („${kb.tlacitko}")`);
   expect(/Kanban zapnut — vznikla 2 pravidla/.test(kb.toast), `hláška po zapnutí: „vznikla 2 pravidla" („${kb.toast}")`);
@@ -151,9 +151,9 @@ H.beh(async () => {
   await ep.waitForFunction(() => document.body.innerText.includes('PROJECT-ONE'), { timeout: 20000 }).catch(() => {});
   expect(await ep.evaluate(() => document.documentElement.lang === 'en'), 'rozhraní účtu je anglicky');
   k = await kartaProjektu(ep, 'PROJECT-ONE');
-  expect(/\b1 goal(?!s)/.test(k), `card with one node: "1 goal" („${k}")`);
+  expect(/\b1 task(?!s)/.test(k), `card with one node: "1 task" („${k}")`);
   k = await kartaProjektu(ep, 'KANBAN-EN');
-  expect(/\b3 goals/.test(k), `card with three: "3 goals" („${k}")`);
+  expect(/\b3 tasks/.test(k), `card with three: "3 tasks" („${k}")`);
   kb = await kanban(ep, KANEN.id);
   expect(kb.tlacitko === 'Enable kanban (1 rule)', `wizard button: "Enable kanban (1 rule)" („${kb.tlacitko}")`);
   expect(/Kanban enabled — 1 rule created/.test(kb.toast), `toast: "1 rule created" („${kb.toast}")`);
@@ -167,7 +167,7 @@ H.beh(async () => {
     const u = [...document.querySelectorAll('.react-flow__node')].find((x) => (x.innerText || '').includes(n));
     return u ? u.querySelector(`button[title="${t}"]`) : null;
   }, nazev, title);
-  const START = 'Spustit měření času na tomto cíli', STOP = 'Zastavit měření času';
+  const START = 'Spustit měření času na tomto úkolu', STOP = 'Zastavit měření času';
   const klik = async (p, nazev, title) => { const h = (await hodinky(p, nazev, title)).asElement(); if (!h) return false; await h.click(); return true; };
   await otevriMapu(page, KAN.id);
   expect(await klik(page, 'Krok 1', START), 'karta A: hodinky na cíli „Krok 1" spuštěny');

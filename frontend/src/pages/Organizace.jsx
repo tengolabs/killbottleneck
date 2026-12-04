@@ -32,6 +32,7 @@ import { PAGE_CONTAINER } from '@/lib/layout';
 import { notifyFailure } from '@/lib/notifyFailure';
 import { useTodayKey } from '@/hooks/useTodayKey';
 import { parseDay } from '@/lib/day';
+import { useBusy } from '@/hooks/useBusy';
 
 const MAX_ROWS = 10;
 
@@ -55,19 +56,16 @@ export default function Organizace() {
   // DOM → obrázek → jsPDF, světlý vzhled) — „stav organizace, který můžu
   // poslat" (požadavek vlastníka 2. 9. 2026: MD/CSV nejsou pro lidi)
   const pdfRef = useRef(null);
-  const [pdfBusy, setPdfBusy] = useState(false);
-  const handlePdf = async (look) => {
-    if (pdfBusy || !pdfRef.current) return;
-    setPdfBusy(true);
+  const [pdfBusy, runPdf] = useBusy();
+  const handlePdf = (look) => runPdf(async () => {
+    if (!pdfRef.current) return;
     try {
       await new Promise((r) => setTimeout(r, 80)); // nechat zavřít menu
       await saveDashboardPdf(pdfRef.current, t('title'), { look });
     } catch (e) {
       notifyFailure(t('pdfFailed'), e);
-    } finally {
-      setPdfBusy(false);
     }
-  };
+  });
   const canSee = user?.role === 'admin' || user?.role === 'manager';
 
   const loadPortfolio = () => fetchPortfolio().then((d) => { setData(d); setFailed(false); }).catch(() => setFailed(true));

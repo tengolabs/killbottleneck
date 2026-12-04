@@ -800,7 +800,7 @@ export default function AsistentPanel({ lite = false }) {
       {!funkcni && <StavAsistenta stav={stav} hosted={!!ai.hosted} spravce={spravce} blik={blik} t={t} onZkusit={() => refreshAiModes()} onRelax={() => spustRelax({ minut: 0 })} onNastaveni={naNastaveniAi} />}
 
       {pohled === 'rozhovory' ? (
-        <ConversationList items={A.seznam} activeId={A.chat && A.chat.id} modeIcons={IKONA_REZIMU} t={t} onOpen={otevriRozhovor} onNew={novyRozhovor} onDelete={A.smaz} onBack={zpetDoChatu} />
+        <ConversationList items={A.seznam} error={A.seznamError} onRetry={A.nactiSeznam} activeId={A.chat && A.chat.id} modeIcons={IKONA_REZIMU} t={t} onOpen={otevriRozhovor} onNew={novyRozhovor} onDelete={A.smaz} onBack={zpetDoChatu} />
       ) : (
         <>
           <div key={`list-${listovani}`} className={`flex-1 overflow-y-auto px-3 py-3 space-y-2 ${listovani ? 'kb-chat-list' : ''}`} data-testid="chat-zpravy" data-list={listovani}>

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ShoppingCart, Loader2, CreditCard, Landmark, Check, ExternalLink, Mail, ChevronDown, ChevronRight } from 'lucide-react';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { TARIFY, perMonth } from '@/lib/kosikTarify';
+import { useBusy } from '@/hooks/useBusy';
 
 // Membership cart (admin only, hosted instance only). Plans and prices: lib/kosikTarify.js.
 // Since 12 Nov 2026 the offer mirrors the public price list (Unlimited AI ×3 + KB Cloud Start,
@@ -39,7 +40,7 @@ export default function MembershipSection({ billingComplete }) {
   const [config, setConfig] = useState(null);
   const [tier, setTier] = useState('cloud-lite');
   const [period, setPeriod] = useState('year');
-  const [ordering, setOrdering] = useState(false);
+  const [ordering, run] = useBusy();
   const [orderDone, setOrderDone] = useState(null);
   const [error, setError] = useState('');
   // karty tarifů se rozbalují až na požádání (maketa Správy organizace 29. 10. 2026 — trvale
@@ -85,8 +86,7 @@ export default function MembershipSection({ billingComplete }) {
     return Array.isArray(f) ? f : []; // chybějící klíč vrací řetězec — nespadnout s celou stránkou
   };
 
-  const objednatPrevodem = async () => {
-    setOrdering(true);
+  const objednatPrevodem = () => run(async () => {
     setError('');
     try {
       const res = await pb.send('/api/kb/order-transfer', {
@@ -96,10 +96,8 @@ export default function MembershipSection({ billingComplete }) {
       invalidateKbConfig(); // objednávka mění trial_* v configu (TrialBanner)
     } catch (err) {
       setError(err?.response?.error || err.message);
-    } finally {
-      setOrdering(false);
     }
-  };
+  });
 
   return (
     <div className="rounded-xl border bg-card p-4" data-testid="membership-section">

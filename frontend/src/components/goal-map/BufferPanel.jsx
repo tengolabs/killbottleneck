@@ -22,6 +22,8 @@ import { popisJakoText } from '@/lib/popisFormat';
 import { useAsistent } from '@/lib/AsistentContext';
 import { notifyFailure } from '@/lib/notifyFailure';
 import i18next from 'i18next';
+import ListState from '@/components/shared/ListState';
+import { useBusy } from '@/hooks/useBusy';
 
 export const BUFFER_DRAG_MIME = 'application/kb-buffer';
 
@@ -32,6 +34,7 @@ export function useBufferNodes(user) {
   const [loading, setLoading] = useState(false);
   // loaded = proběhl aspoň jeden fetch — odlišuje „ještě nenačteno" od „prázdný zásobník"
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(null);
 
   const userId = user?.id || '';
   const refresh = useCallback(async () => {
@@ -39,8 +42,10 @@ export function useBufferNodes(user) {
     setLoading(true);
     try {
       setItems(await base44.entities.BufferNode.list('-created_date'));
-    } catch {
-      // panel není kritický — při chybě jen zůstane prázdný
+      setError(null);
+    } catch (e) {
+      // a buffer that did not load is not an empty buffer — the panel says so (x2-3)
+      setError(e || true);
     } finally {
       setLoading(false);
       setLoaded(true);
@@ -86,7 +91,7 @@ export function useBufferNodes(user) {
     return item;
   }, []);
 
-  return { items, loading, loaded, add, remove, update, refresh };
+  return { items, loading, loaded, error, add, remove, update, refresh };
 }
 
 const formatDeadline = (d) => {
@@ -102,7 +107,7 @@ export function BufferEditDialog({ item, onSave, onClose }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [deadline, setDeadline] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
 
   useEffect(() => {
     if (item) {
@@ -112,17 +117,12 @@ export function BufferEditDialog({ item, onSave, onClose }) {
     }
   }, [item]);
 
-  const handleSave = async () => {
-    if (!title.trim() || saving) return;
-    setSaving(true);
-    try {
+  const handleSave = () => {
+    if (!title.trim()) return;
+    run(async () => {
       await onSave(item.id, { title: title.trim(), description, deadline });
       onClose();
-    } catch (e) {
-      notifyFailure(t('common:misc.saveFailed'), e); // the dialog stays open with the text
-    } finally {
-      setSaving(false);
-    }
+    }, { failed: t('common:misc.saveFailed') }); // on a failure the dialog stays open with the text
   };
 
   return (
@@ -189,7 +189,7 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
   const { setLeftPanelWidth } = asistent;
   useEffect(() => { if (!open) return undefined; setLeftPanelWidth('buffer', 288); return () => setLeftPanelWidth('buffer', 0); }, [open, setLeftPanelWidth]); // sm:w-72
   const [newTitle, setNewTitle] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [adding, run] = useBusy();
   const [editItem, setEditItem] = useState(null);
   const { items, loading } = buffer;
   const toggle = onToggle;
@@ -201,16 +201,11 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
 
   const handleAdd = async () => {
     const title = newTitle.trim();
-    if (!title || adding) return;
-    setAdding(true);
-    try {
+    if (!title) return;
+    run(async () => {
       await buffer.add({ title });
       setNewTitle('');
-    } catch (e) {
-      notifyFailure(t('common:misc.saveFailed'), e); // the text stays in the field
-    } finally {
-      setAdding(false);
-    }
+    }, { failed: t('common:misc.saveFailed') }); // on a failure the text stays in the field
   };
 
   if (!open) {
@@ -269,18 +264,13 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {loading && items.length === 0 && (
-          <div className="text-center text-muted-foreground text-sm py-8">
-            <Loader2 className="w-5 h-5 mx-auto animate-spin" />
-          </div>
-        )}
-        {!loading && items.length === 0 && (
+        <ListState compact testid="buffer" loading={loading} error={buffer.error} onRetry={buffer.refresh} empty={items.length === 0} emptyState={(
           <div className="text-center text-muted-foreground text-sm py-8">
             <Inbox className="w-8 h-8 mx-auto mb-2 opacity-40" />
             <p>{t('buffer.emptyTitle')}</p>
             <p className="text-xs mt-1">{t('buffer.emptyHint')}</p>
           </div>
-        )}
+        )} />
         {items.map((item) => (
           <div
             key={item.id}

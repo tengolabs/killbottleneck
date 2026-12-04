@@ -9,13 +9,13 @@ import {
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { AssigneeField } from '@/components/shared/PersonPicker';
+import { accessOfMap } from '@/lib/people';
+import { labelForEmail } from '@/lib/memberLabel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,7 +29,7 @@ import { useTranslation } from 'react-i18next';
 import OdkazyVPopisu from '@/components/shared/OdkazyVPopisu';
 import PopisEditor from '@/components/shared/PopisEditor';
 import { useDialogForm } from '@/hooks/useDialogForm';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 // hodnota „bez výběru" pro shadcn Select (neumí prázdný string jako item value)
 const NONE = '__none__';
@@ -42,9 +42,7 @@ const nodeOptions = (map, t) =>
     .filter((n) => n.type === 'goalNode' && n.data?.nodeType !== 'apex')
     .map((n) => ({ id: n.id, title: n.data?.title || t('common:misc.untitled') }));
 
-const CUSTOM = '__custom__';
-
-export default function TaskDialog({ open, task, defaults, maps = [], emailOptions = [], members = [], onSave, onStash, onClose, children }) {
+export default function TaskDialog({ open, task, defaults, maps = [], members = [], onShareMap, onContactsChanged, onSave, onStash, onClose, children }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState('todo');
@@ -52,14 +50,13 @@ export default function TaskDialog({ open, task, defaults, maps = [], emailOptio
   const [assignee, setAssignee] = useState('');
   const [mapId, setMapId] = useState('');
   const [nodeId, setNodeId] = useState('');
-  const [customAssignee, setCustomAssignee] = useState(false);
 
   const isSubtask = !!task?.parent_id || !!defaults?.parent_id;
-  const memberEmails = useMemo(() => members.map((m) => m.email), [members]);
   const timer = useTimer();
   const { toast } = useToast();
   const { t } = useTranslation('tasks');
   const timerRunsHere = !!task && timer.running?.task_id === task.id;
+  const [timerBusy, runTimer] = useBusy();
   const f = useDialogForm({
     open,
     onClose,
@@ -81,7 +78,6 @@ export default function TaskDialog({ open, task, defaults, maps = [], emailOptio
     setStatus(task?.status || 'todo');
     setDeadline(task?.deadline ?? defaults?.deadline ?? '');
     setAssignee(a);
-    setCustomAssignee(!!a && members.length > 0 && !members.some((m) => m.email === a));
     setMapId(task?.map_id ?? defaults?.map_id ?? '');
     setNodeId(task?.node_id ?? defaults?.node_id ?? '');
   }, [open, task, defaults, members]);
@@ -192,68 +188,16 @@ export default function TaskDialog({ open, task, defaults, maps = [], emailOptio
                 )}
               </div>
               {!canEditDeadline && (
-                <p className="text-xs text-muted-foreground">{t('taskDialog.deadlineOwnerOnly', { email: task?.created_by })}</p>
+                <p className="text-xs text-muted-foreground">{t('taskDialog.deadlineOwnerOnly', { email: labelForEmail(members, task?.created_by) })}</p>
               )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="task-assignee">{t('taskDialog.labelAssignee')}</Label>
-              {members.length > 0 && !customAssignee ? (
-                <Select
-                  value={assignee || NONE}
-                  onValueChange={(v) => {
-                    if (v === CUSTOM) {
-                      setCustomAssignee(true);
-                      setAssignee('');
-                    } else {
-                      setAssignee(v === NONE ? '' : v);
-                    }
-                  }}
-                >
-                  <SelectTrigger id="task-assignee">
-                    <SelectValue placeholder={t('taskDialog.nobody')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>{t('taskDialog.nobody')}</SelectItem>
-                    {members.filter((m) => !m.external).map((m) => (
-                      <SelectItem key={m.email} value={m.email}>
-                        {m.full_name ? `${m.full_name} (${m.email})` : m.email}
-                      </SelectItem>
-                    ))}
-                    {members.some((m) => m.external) && (
-                      <>
-                        <SelectSeparator />
-                        <SelectGroup>
-                          <SelectLabel>{t('nav:externalContacts.group')}</SelectLabel>
-                          {members.filter((m) => m.external).map((m) => (
-                            <SelectItem key={m.email} value={m.email}>{m.name}</SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </>
-                    )}
-                    <SelectItem value={CUSTOM}>{t('taskDialog.customEmail')}</SelectItem>
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="flex items-center gap-1">
-                  <Input
-                    id="task-assignee"
-                    type="email"
-                    list="task-assignee-options"
-                    value={assignee}
-                    onChange={(e) => setAssignee(e.target.value)}
-                    placeholder="email@example.com"
-                  />
-                  {members.length > 0 && (
-                    <Button variant="ghost" size="icon" className="shrink-0 h-9 w-9" title={t('taskDialog.pickFromTeam')}
-                      onClick={() => { setCustomAssignee(false); setAssignee(memberEmails.includes(assignee) ? assignee : ''); }}>
-                      <XIcon className="w-4 h-4" />
-                    </Button>
-                  )}
-                  <datalist id="task-assignee-options">
-                    {emailOptions.map((em) => <option key={em} value={em} />)}
-                  </datalist>
-                </div>
-              )}
+              {/* the same picker as a step has: names, search, external contacts, the question before
+                  work goes to somebody without access to the project (no free e-mail field any more) */}
+              <AssigneeField id="task-assignee" value={assignee} onChange={setAssignee} members={members}
+                mapAccess={accessOfMap(selectedMap)} onShareAdd={onShareMap && mapId ? (email) => onShareMap(mapId, email) : undefined}
+                onContactsChanged={onContactsChanged} />
             </div>
           </div>
 
@@ -337,8 +281,9 @@ export default function TaskDialog({ open, task, defaults, maps = [], emailOptio
               <Button
                 variant="ghost"
                 className={timerRunsHere ? 'text-red-500 hover:text-red-600' : 'text-muted-foreground'}
-                onClick={() => (timerRunsHere ? timer.stop() : timer.start({ task_id: task.id, map_id: task.map_id || '', label: task.title }))
-                  .catch((err) => notifyFailure(t('common:misc.timerToggleFailed'), err))}
+                disabled={!!timerBusy}
+                onClick={() => runTimer(() => (timerRunsHere ? timer.stop() : timer.start({ task_id: task.id, map_id: task.map_id || '', label: task.title })),
+                  { failed: t('common:misc.timerToggleFailed') })}
                 title={timerRunsHere ? t('taskDialog.timerStopTitle') : t('taskDialog.timerStartTitle')}
               >
                 <Timer className={`w-4 h-4 ${timerRunsHere ? 'animate-spin' : ''}`} />

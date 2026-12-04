@@ -6,11 +6,13 @@ import { pb } from '@/api/pb';
 import { getInitials } from '@/lib/nodeMeta';
 import { intlLocale } from '@/lib/locale';
 import { useTranslation } from 'react-i18next';
+import { usePersonLabel } from '@/lib/people';
 
 // Agregovaná diskuse uzlu: read-only komentáře ze VŠECH úkolů daného uzlu
 // (vlastní komentáře uzlu má vedle CommentThread). Jen čtení — psát se chodí
 // k úkolu, kam komentář patří.
 export default function NodeTaskComments({ mapId, nodeId }) {
+  const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t } = useTranslation('tasks');
   const [items, setItems] = useState([]);
 
@@ -62,11 +64,11 @@ export default function NodeTaskComments({ mapId, nodeId }) {
         {items.map((c) => (
           <div key={c.id} className="flex gap-2 p-2 rounded-lg bg-secondary/50">
             <span className="w-6 h-6 rounded-full bg-primary/20 text-primary text-3xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-              {getInitials(c.author_email) || '?'}
+              {getInitials(nameOf(c.author_email)) || '?'}
             </span>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium truncate">{c.author_email || t('comments.anonymous')}</span>
+                <span className="text-xs font-medium truncate" title={c.author_email || undefined}>{nameOf(c.author_email) || t('comments.anonymous')}</span>
                 <span className="text-3xs text-muted-foreground shrink-0">{formatDate(c.created)}</span>
               </div>
               <p className="text-3xs text-primary truncate">{t('comments.forTask', { title: c.taskTitle })}</p>

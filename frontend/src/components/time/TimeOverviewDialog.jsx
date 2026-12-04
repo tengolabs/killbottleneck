@@ -18,6 +18,9 @@ import ClientsDialog from '@/components/time/ClientsDialog';
 import FixEndDialog from '@/components/time/FixEndDialog';
 import { isAutoStopped, noteForDisplay } from '@/lib/timeFix';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
+import BusyIcon from '@/components/shared/BusyIcon';
 
 const NONE = '__none__';
 const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
@@ -51,9 +54,12 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
       .then((list) => setMaps((list || []).filter((m) => !m.archived)))
       .catch(() => {});
     base44.entities.Client.list('name').then(setClients).catch(() => {});
-    base44.entities.TimeEntry.list('-started', 20).then((list) => setEntries((list || []).filter((e) => e.ended))).catch(() => {});
+    // entries that did not load are said, the list does not just stay away (x2-3)
+    base44.entities.TimeEntry.list('-started', 20).then((list) => { setEntries((list || []).filter((e) => e.ended)); setLoadError(null); }).catch((e) => setLoadError(e || true));
   }, [open, reloadKey]);
 
+  const [loadError, setLoadError] = useState(null);
+  const [removing, runRemove] = useBusy();
   const patchEntry = async (id, patch) => {
     try {
       const rec = await base44.entities.TimeEntry.update(id, patch);
@@ -68,14 +74,12 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
     if (!(await askDelete(entry.label
       ? t('timeLog.confirmDeleteEntryNote', { time: formatMinutes(entry.duration_min), note: entry.label })
       : t('timeLog.confirmDeleteEntry', { time: formatMinutes(entry.duration_min) })))) return;
-    try {
+    await runRemove(async () => {
       await base44.entities.TimeEntry.delete(entry.id);
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
       setReloadKey((k) => k + 1);
       sayDone('done.timeEntryDeleted', { time: formatMinutes(entry.duration_min) });
-    } catch (e) {
-      notifyFailure(t('tasksPage.deleteFailed'), e);
-    }
+    }, { failed: t('tasksPage.deleteFailed'), key: entry.id });
   };
 
   return (
@@ -95,6 +99,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
 
         {open && <TimeSummary key={reloadKey} maps={maps} />}
 
+        <ListState compact testid="time-entries" error={loadError} onRetry={() => setReloadKey((k) => k + 1)} empty />
         {entries.length > 0 && (
           <div className="space-y-1.5">
             <p className="text-2xs font-semibold text-muted-foreground uppercase tracking-wide">
@@ -135,8 +140,8 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
                     ))}
                   </SelectContent>
                 </Select>
-                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 hover:text-destructive" title={t('timeLog.deleteEntryTitle')} onClick={() => removeEntry(e)}>
-                  <Trash2 className="w-3.5 h-3.5" />
+                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 hover:text-destructive" title={t('timeLog.deleteEntryTitle')} onClick={() => removeEntry(e)} disabled={!!removing}>
+                  <BusyIcon busy={removing === e.id} icon={Trash2} className="w-3.5 h-3.5" />
                 </Button>
               </div>
             ))}

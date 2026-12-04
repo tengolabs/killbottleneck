@@ -10,6 +10,18 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.12.0": {
+    cs: [
+      "Jedna věc, jedno slovo: položka mapy se všude jmenuje „úkol“, pod ní „podúkol“ a nahoře „cíl projektu“ — v mapě, v Úkolech, v oznámeních, v nápovědě i u asistenta.",
+      "Člověka vyberete všude ze stejného seznamu: vy nahoře, hledání psaním jména nebo e-mailu, u nepřítomných „pryč do…“. Místo e-mailu se ukazuje jméno.",
+      "Tlačítko, které právě ukládá, se zamkne a ukáže, že aplikace pracuje — druhé kliknutí už nic nezdvojí.",
+    ],
+    en: [
+      "One thing, one word: an item of a map is called a \"task\" everywhere, below it a \"subtask\" and on top the \"project goal\" — in the map, in Tasks, in notifications, in the help and in what the assistant says.",
+      "A person is chosen from the same list everywhere: you on top, search by typing a name or an e-mail, \"away until…\" for those who are out. The name is shown instead of the e-mail.",
+      "A button that is saving is locked and shows the app is working — a second click no longer doubles anything.",
+    ],
+  },
   "v1.11.0": {
     cs: [
       "Aplikace se ptá jen na to, co nejde vrátit — jedním oknem, které řekne jméno věci a co s ní zmizí. Enter v něm nic nesmaže.",

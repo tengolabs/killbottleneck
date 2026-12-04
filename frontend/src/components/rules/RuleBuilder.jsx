@@ -7,12 +7,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Plus, Trash2, ArrowUp, ArrowDown, Zap, Loader2 } from 'lucide-react';
 import DatePicker from '@/components/DatePicker';
-import OwnerSelect from '@/components/OwnerSelect';
+import PersonPicker, { AssigneeField } from '@/components/shared/PersonPicker';
 import { base44 } from '@/api/base44Client';
 import { getOrgStructure } from '@/api/kb';
 import { useToast } from '@/components/ui/use-toast';
 import { rulesApi, parseOutline, outlineToText } from './rulesApi';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 // dynamický cíl = rozřeší se až za běhu pravidla (zástupce / pozice org struktury)
 const isDynamicTarget = (v) => v === 'deputy_of_node_owner'
@@ -59,7 +60,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
   const [trigger, setTrigger] = useState({ type: 'node_status_changed' });
   const [conds, setConds] = useState([]);
   const [actions, setActions] = useState([{ type: 'notify', to: 'map_owner', message: '' }]);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
   const [fixWait, setFixWait] = useState(true);
   const [agents, setAgents] = useState([]);
   useEffect(() => {
@@ -142,9 +143,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
     return next;
   });
 
-  const handleSave = async () => {
-    if (saving) return;
-    setSaving(true);
+  const handleSave = () => run(async () => {
     try {
       const body = {
         map: mapId,
@@ -176,8 +175,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
       // důvod ze serveru doslova — validace je tam (jedna pravda o tvaru)
       notifyFailure(t('rules.saveFailed'), e);
     }
-    setSaving(false);
-  };
+  });
 
   const trigType = trigger.type || 'node_status_changed';
 
@@ -308,7 +306,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
                     )
                     : (
                       <div className="w-64">
-                        <OwnerSelect id={`rule-cond-owner-${i}`} value={c.value || ''}
+                        <AssigneeField id={`rule-cond-owner-${i}`} value={c.value || ''}
                           onChange={(v) => setConds((p) => p.map((x, xi) => (xi === i ? { ...x, value: v } : x)))}
                           mapAccess={mapAccess} members={members} onShareAdd={onShareAdd} onContactsChanged={onContactsChanged} />
                       </div>
@@ -379,7 +377,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
                   : (
                     // stejný výběr jako v dialogu uzlu (tým + externí kontakty),
                     // žádný volný text — nález Richarda: „nemohu vybírat lidi z organizace"
-                    <OwnerSelect id={`rule-set-owner-${i}`} value={a.owner || ''} onChange={(v) => setAct(i, { owner: v })}
+                    <AssigneeField id={`rule-set-owner-${i}`} value={a.owner || ''} onChange={(v) => setAct(i, { owner: v })}
                       mapAccess={mapAccess} members={members} onShareAdd={onShareAdd} onContactsChanged={onContactsChanged} />
                   )}
               </div>
@@ -492,12 +490,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
                 {!(['node_owner', 'map_owner'].includes(a.to) || isDynamicTarget(a.to)) && (
                   // jen ČLENOVÉ týmu: notifikace pro adresu bez účtu v instanci
                   // se nedá doručit (externí kontakty schválně nejsou v nabídce)
-                  <select className={selectCls} value={a.to || ''} onChange={(e) => setAct(i, { to: e.target.value })}>
-                    <option value="">{t('rules.pickMember')}</option>
-                    {members.filter((m) => !m.external).map((m) => (
-                      <option key={m.email} value={m.email}>{m.full_name ? `${m.full_name} (${m.email})` : m.email}</option>
-                    ))}
-                  </select>
+                  <PersonPicker testId={`rule-to-${i}`} value={a.to || ''} onChange={(v) => setAct(i, { to: v })} members={members} placeholder={t('rules.pickMember')} />
                 )}
                 <Input value={a.message || ''} maxLength={500} placeholder={t('rules.messagePlaceholder')} onChange={(e) => setAct(i, { message: e.target.value })} />
                 <p className="text-xs text-muted-foreground">{t('rules.notifyHint')}</p>
@@ -518,12 +511,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
                   {dynFallbackOption(a.to)}
                 </select>
                 {!(['node_owner', 'map_owner'].includes(a.to) || isDynamicTarget(a.to)) && (
-                  <select className={selectCls} value={a.to || ''} onChange={(e) => setAct(i, { to: e.target.value })}>
-                    <option value="">{t('rules.pickMember')}</option>
-                    {members.filter((m) => !m.external).map((m) => (
-                      <option key={m.email} value={m.email}>{m.full_name ? `${m.full_name} (${m.email})` : m.email}</option>
-                    ))}
-                  </select>
+                  <PersonPicker testId={`rule-to-${i}`} value={a.to || ''} onChange={(v) => setAct(i, { to: v })} members={members} placeholder={t('rules.pickMember')} />
                 )}
                 <p className="text-xs text-muted-foreground">{t('rules.assistHint')}</p>
               </div>

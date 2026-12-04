@@ -154,7 +154,7 @@ H.beh(async () => {
     const pencils = async (title) => { const row = await rowHandle(page, title); return row.evaluate((r) => [...r.querySelectorAll('button')].filter((b) => b.querySelector('svg.lucide-pencil')).map((b) => b.title)); };
     const pMine = await pencils('Vyber poradce'); const pOwn = await pencils('Muj vlastni krok');
     expect(pMine.length === 2 && pMine.every((t) => t === 'Otevřít úkol'), `collaborator: both pencils say „Otevřít úkol“ (${pMine.join(' | ')})`);
-    expect(pOwn.length === 2 && /^Upravit cíl/.test(pOwn[0]) && pOwn[1] === 'Upravit', `her own project: the pencils keep „Upravit…“ (${pOwn.join(' | ')})`);
+    expect(pOwn.length === 2 && /^Upravit úkol/.test(pOwn[0]) && pOwn[1] === 'Upravit', `her own project: the pencils keep „Upravit…“ (${pOwn.join(' | ')})`);
     // greyed = clearly different: faded and without colour, the same class on every denied control
     const looks = await (await rowHandle(page, 'Zapis rozhodnuti')).evaluate((r) => [...r.querySelectorAll('[data-denied]')].map((b) => { const el = b.matches('input') ? b : b; const cs = getComputedStyle(el); return `${b.getAttribute('data-denied')}:${cs.opacity}:${/grayscale\(1\)/.test(cs.filter) ? 'grey' : 'colour'}`; }));
     expect(looks.length === 6 && looks.every((x) => /:0\.4:grey$/.test(x)), `every denied control in the row has the same look, 40 % and grey (${looks.join(' ')})`);
@@ -187,7 +187,7 @@ H.beh(async () => {
     const open = async (title) => {
       const row = await rowHandle(page, title);
       await row.asElement().hover();
-      const pencil = (await row.asElement().$('button[title^="Upravit cíl"]')) || (await row.asElement().$('button[title="Otevřít úkol"]'));
+      const pencil = (await row.asElement().$('button[title^="Upravit úkol"]')) || (await row.asElement().$('button[title="Otevřít úkol"]'));
       await pencil.click();
       await page.waitForSelector('[role="dialog"]', { timeout: 8000 });
       await sleep(700);

@@ -1,12 +1,5 @@
 import { Handshake, UserPlus } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { AssigneeField } from '@/components/shared/PersonPicker';
 import { labelForEmail, isFormerMember } from '@/lib/memberLabel';
 import FormerMemberBadge from '@/components/shared/FormerMemberBadge';
 import { isExternalOwner } from '@/lib/externalContacts';
@@ -18,7 +11,8 @@ import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
 // Externí kontakty (members s external:true) mají vlastní sekci; jméno i iniciály
 // se berou z popisku (labelForEmail) — pseudo-e-mail kontaktu se nikdy neukazuje.
 // denied = why I may not reassign here (the picker shows who has it, greyed, and says why)
-export default function AssigneePicker({ value, members, onAssign, denied = '' }) {
+// access / onShareAdd: the project the work is in — the list then asks before work goes to somebody without access
+export default function AssigneePicker({ value, members, onAssign, denied = '', access, onShareAdd, onContactsChanged }) {
   const { t } = useTranslation('tasks');
   const label = value ? labelForEmail(members, value) : '';
   // externí kontakt vypadá jinak než člen (Richard 21. 8. 2026) — nikdo na tom
@@ -53,48 +47,27 @@ export default function AssigneePicker({ value, members, onAssign, denied = '' }
       <span className="text-xs text-muted-foreground">—</span>
     );
   }
-  const team = members.filter((m) => !m.external);
-  const external = members.filter((m) => m.external);
+  // the list is THE picker of a person (components/shared/PersonPicker.jsx); this file only draws the circle
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          onClick={(e) => e.stopPropagation()}
-          title={value ? (ext || former ? bublina : t('taskTable.assigneeChangeTitle', { email: label })) : t('taskTable.assignPerson')}
-          className="inline-flex items-center justify-center hover:opacity-80"
-        >
-          {value ? (former ? <FormerMemberBadge email={value} /> : (
-            <span className={kruh}>
-              {obsah}
-            </span>
-          )) : (
-            <span className="w-6 h-6 rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground inline-flex items-center justify-center">
-              <UserPlus className="w-3 h-3" />
-            </span>
-          )}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()}>
-        <DropdownMenuItem onClick={() => onAssign('')}>{t('taskTable.nobody')}</DropdownMenuItem>
-        {team.map((m) => (
-          <DropdownMenuItem key={m.email} onClick={() => onAssign(m.email)}>
-            {m.full_name ? `${m.full_name} (${m.email})` : m.email}
-          </DropdownMenuItem>
-        ))}
-        {external.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-2xs text-muted-foreground font-normal">
-              {t('nav:externalContacts.group')}
-            </DropdownMenuLabel>
-            {external.map((m) => (
-              <DropdownMenuItem key={m.email} onClick={() => onAssign(m.email)}>
-                {m.name}
-              </DropdownMenuItem>
-            ))}
-          </>
+    <AssigneeField value={value || ''} members={members} onChange={onAssign} mapAccess={access} onShareAdd={onShareAdd} onContactsChanged={onContactsChanged}>
+      <button
+        type="button"
+        data-person-picker
+        data-value={value || ''}
+        onClick={(e) => e.stopPropagation()}
+        title={value ? (ext || former ? bublina : t('taskTable.assigneeChangeTitle', { email: label })) : t('taskTable.assignPerson')}
+        className="inline-flex items-center justify-center hover:opacity-80"
+      >
+        {value ? (former ? <FormerMemberBadge email={value} /> : (
+          <span className={kruh}>
+            {obsah}
+          </span>
+        )) : (
+          <span className="w-6 h-6 rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground inline-flex items-center justify-center">
+            <UserPlus className="w-3 h-3" />
+          </span>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </button>
+    </AssigneeField>
   );
 }

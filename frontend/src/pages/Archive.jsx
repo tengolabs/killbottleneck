@@ -6,13 +6,15 @@ import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { Button } from '@/components/ui/button';
-import { Archive as ArchiveIcon, ArchiveRestore, Loader2, Target, Hash, FolderOpen, Search } from 'lucide-react';
+import { Archive as ArchiveIcon, ArchiveRestore, Target, Hash, FolderOpen, Search } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import AppHeader from '@/components/shared/AppHeader';
 import MapCard from '@/components/home/MapCard';
 import { compareLocale, fmtDateShort } from '@/lib/locale';
 import { PAGE_CONTAINER } from '@/lib/layout';
-import { notifyFailure } from '@/lib/notifyFailure';
+import BusyIcon from '@/components/shared/BusyIcon';
+import ListState from '@/components/shared/ListState';
+import { useBusy } from '@/hooks/useBusy';
 
 // Archiv dokončených projektů. Mapy z číslované šablony se seskupují do sérií
 // (Nabídka 1, 2, 3…) podle pole `series`; nadpis skupiny drží snapshot
@@ -33,14 +35,16 @@ export default function Archive() {
   const { t } = useTranslation('home');
   const { user } = useAuth();
   const [maps, setMaps] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [dotaz, setDotaz] = useState('');
 
   const load = () => {
     // the whole archive, page by page (a fixed limit of 200 hid older projects from the search too)
     listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived = true' })
-      .then(setMaps)
-      // a failed reload in the background keeps the list that is on the screen
-      .catch(() => setMaps((prev) => prev || []));
+      .then((list) => { setMaps(list); setLoadError(null); })
+      // a failed reload in the background keeps the list that is on the screen; a failed first
+      // load is not "the archive is empty" (x2-3)
+      .catch((e) => setLoadError(e || true));
   };
   useEffect(load, []);
   useLiveReload(load);
@@ -70,20 +74,16 @@ export default function Archive() {
     return { series: grouped, other: loose };
   }, [maps, t, dotaz]);
 
-  const handleRestore = async (m) => {
-    try {
-      await base44.entities.GoalMap.update(m.id, { archived: false });
-      setMaps((prev) => prev.filter((x) => x.id !== m.id));
-      // the same notice as archiving: by name, with "Undo" (back into the archive)
-      sayDone('done.projectRestored', { name: m.title }, async () => {
-        await base44.entities.GoalMap.update(m.id, { archived: true });
-        setMaps((prev) => (prev.some((x) => x.id === m.id) ? prev : [m, ...prev]));
-      });
-    } catch (e) {
-      console.error(e);
-      notifyFailure(t('toasts.restoreFailed'), e);
-    }
-  };
+  const [restoring, run] = useBusy();
+  const handleRestore = (m) => run(async () => {
+    await base44.entities.GoalMap.update(m.id, { archived: false });
+    setMaps((prev) => prev.filter((x) => x.id !== m.id));
+    // the same notice as archiving: by name, with "Undo" (back into the archive)
+    sayDone('done.projectRestored', { name: m.title }, async () => {
+      await base44.entities.GoalMap.update(m.id, { archived: true });
+      setMaps((prev) => (prev.some((x) => x.id === m.id) ? prev : [m, ...prev]));
+    });
+  }, { failed: t('toasts.restoreFailed'), key: m.id });
 
   const cardBadges = (m) => (
     <div className="flex items-center gap-0.5">
@@ -98,8 +98,10 @@ export default function Archive() {
           onClick={(e) => { e.stopPropagation(); handleRestore(m); }}
           className="text-muted-foreground hover:text-primary p-1 opacity-0 group-hover:opacity-100 transition-opacity"
           title={t('editor:toolbar.restoreFromArchive')}
+          aria-busy={restoring === m.id}
         >
-          <ArchiveRestore className="w-4 h-4" />
+          {/* no `disabled` here: a click on a disabled button would fall through to the card and open the project */}
+          <BusyIcon busy={restoring === m.id} icon={ArchiveRestore} />
         </button>
       )}
     </div>
@@ -155,11 +157,7 @@ export default function Archive() {
             />
           </div>
         )}
-        {maps === null ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          </div>
-        ) : maps.length === 0 ? (
+        <ListState testid="archive" loading={maps === null && !loadError} error={loadError} onRetry={load} empty={!maps?.length} emptyState={(
           <div className="text-center py-20">
             <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mx-auto mb-4">
               <ArchiveIcon className="w-8 h-8 text-muted-foreground" />
@@ -170,7 +168,8 @@ export default function Archive() {
             </p>
             <Button variant="outline" onClick={() => navigate('/')}>{t('archive.backToProjects')}</Button>
           </div>
-        ) : series.length === 0 && other.length === 0 ? (
+        )}>
+        {series.length === 0 && other.length === 0 ? (
           <p className="text-muted-foreground text-sm py-10 text-center" data-testid="archive-search-empty">{t('archive.searchEmpty', { q: dotaz })}</p>
         ) : (
           <div className="space-y-10">
@@ -192,6 +191,7 @@ export default function Archive() {
             )}
           </div>
         )}
+        </ListState>
       </div>
     </div>
   );

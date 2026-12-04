@@ -99,7 +99,7 @@
     "fullName": "Full name",
     "displayName": "Display name",
     "displayNamePlaceholder": "e.g. a nickname",
-    "displayNameHint": "This is how others see you on nodes and in lists. Empty = full name, or e-mail.",
+    "displayNameHint": "This is how others see you on tasks and in lists. Empty = full name, or e-mail.",
     "saveNames": "Save",
     "savedNames": "Saved.",
     "saveFailed": "Saving failed.",
@@ -121,7 +121,7 @@
       "uploadBadFile": "This is not a killBottleneck export file (killbottleneck.export/1).",
       "uploadTooLarge": "The file is larger than 50 MB.",
       "uploadFailed": "The upload failed.",
-      "uploaded": "Uploaded: {{maps}} projects ({{nodes}} goals, {{rules}} rules), {{ideas}} ideas.",
+      "uploaded": "Uploaded: {{maps}} projects ({{nodes}} tasks, {{rules}} rules), {{ideas}} ideas.",
       "uploadedSkipped": "Projects skipped: {{count}} (organization structure or invalid map).",
       "uploadedDropped": "Assignments to people who are not here: {{count}} cleared.",
       "hintInvoices": "Invoices (PDF) are not in this file — find them in the assistant's Documents → Invoices, also as one download."

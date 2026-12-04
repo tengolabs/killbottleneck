@@ -171,7 +171,7 @@ export default function TaskTimeline({
             items.push(polozkaOsy(node, {
               typ: 'node',
               key: `node-${map.id}-${node.id}`,
-              title: node.title || t('timeline.unnamedGoal', 'Cíl projektu'),
+              title: node.title || t('timeline.unnamedGoal', 'Úkol'),
               depth,
               start,
               end,
@@ -721,7 +721,7 @@ export default function TaskTimeline({
           <div data-testid="osa-hlavicka-vlevo" className="sticky top-0 z-30 h-[70px] shrink-0 px-2.5 sm:px-3.5 border-b border-border flex items-center justify-between bg-muted/80 backdrop-blur-xs font-semibold text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5 truncate">
               <Folder className="w-3.5 h-3.5 text-primary shrink-0" />
-              <span className="truncate">{t('timeline.itemHeader', 'Projekt / Cíl / Úkol')}</span>
+              <span className="truncate">{t('timeline.itemHeader', 'Projekt / Úkol')}</span>
             </span>
             <span className="hidden sm:inline">{t('timeline.statusHeader', 'Stav')}</span>
           </div>

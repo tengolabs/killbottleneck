@@ -42,7 +42,7 @@
     "save": "Přidat",
     "failed": "Úkol se nepodařilo přidat",
     "toBuffer": "Bez projektu (do zásobníku nápadů)",
-    "asTask": "Vznikne cíl v mapě projektu — přiřazený vám.",
+    "asTask": "Vznikne úkol v mapě projektu — přiřazený vám.",
     "asIdea": "Uloží se jako váš nápad do zásobníku — do projektu ho zařadíte později."
   },
   "switch": {

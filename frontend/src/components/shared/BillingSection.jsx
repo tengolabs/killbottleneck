@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FileText, Loader2, Check } from 'lucide-react';
 import { useLazyNs } from '@/i18n/lazyNs';
+import { useBusy } from '@/hooks/useBusy';
 
 // Fakturační údaje organizace (jen admin). Při registraci zkušebky se
 // NEVYŽADUJÍ — povinné jsou až při objednávce členství (MembershipSection
@@ -23,7 +24,7 @@ export default function BillingSection({ onChange }) {
   const { user } = useAuth();
   const [form, setForm] = useState({ company: '', ico: '', dic: '', street: '', city: '', zip: '', email: '' });
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [hosted, setHosted] = useState(null);
@@ -49,8 +50,7 @@ export default function BillingSection({ onChange }) {
 
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setSaved(false); };
 
-  const save = async () => {
-    setSaving(true);
+  const save = () => run(async () => {
     setError('');
     try {
       const res = await pb.send('/api/kb/billing', { method: 'POST', body: form });
@@ -58,10 +58,8 @@ export default function BillingSection({ onChange }) {
       onChange?.(!!res.complete);
     } catch (err) {
       setError(err?.response?.error || err.message);
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   const pole = [
     ['company', 'billingCompany', 'sm:col-span-2'],

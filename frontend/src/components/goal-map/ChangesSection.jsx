@@ -17,6 +17,7 @@ import { pb } from '@/api/pb';
 import { fmtDate } from '@/lib/locale';
 import { formatDeadline } from '@/lib/nodeMeta';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
+import { usePersonLabel } from '@/lib/people';
 
 const RANGES = [
   { key: '7', label: 'changes.range7' },
@@ -37,6 +38,7 @@ const GROUPS = [
 const STORE_KEY = 'kb-changes-range';
 
 export default function ChangesSection({ mapId }) {
+  const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t } = useTranslation('home');
   const [range, setRange] = useState(() => nactiKlic(STORE_KEY, '7'));
   const [data, setData] = useState(null);
@@ -67,7 +69,7 @@ export default function ChangesSection({ mapId }) {
       return t('changes.deadlineFromTo', { from: formatDeadline(item.from), to: formatDeadline(item.to) });
     }
     if (g.key === 'owner') {
-      return item.to ? t('changes.ownerTo', { to: item.to }) : t('changes.ownerCleared');
+      return item.to ? t('changes.ownerTo', { to: nameOf(item.to) }) : t('changes.ownerCleared');
     }
     if (g.key === 'moved') {
       // from/to nesou NÁZVY rodičů (kanban: „Reklamace1: D1 → D2")

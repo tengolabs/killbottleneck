@@ -101,9 +101,9 @@ const cizihoPuvodu = (m) => {
     });
     await sleep(600);
 
-    expect(await otevriSelect('Nadřazený cíl'), 'otevřen výběr nadřazeného cíle');
+    expect(await otevriSelect('Nadřazený úkol'), 'otevřen výběr nadřazeného cíle');
     const moznosti = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((o) => (o.innerText || '').trim()));
-    expect(moznosti.includes('Hlavní cíl (vrchol)') && moznosti.includes('Objednávky') && moznosti.includes('Web a marketing'),
+    expect(moznosti.includes('Cíl projektu (vrchol)') && moznosti.includes('Objednávky') && moznosti.includes('Web a marketing'),
       `nabídka: vrchol + běžné cíle (${moznosti.join(' | ')})`);
     await page.evaluate(() => {
       const o = [...document.querySelectorAll('[role="option"]')].find((x) => /Objednávky/.test(x.innerText || ''));

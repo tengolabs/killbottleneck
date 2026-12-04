@@ -1,6 +1,6 @@
 {
   "label": "Sort",
-  "title": "Sort sub-goals under each parent by the chosen key. The map structure stays the same and Undo works.",
+  "title": "Sort subtasks under each parent by the chosen key. The map structure stays the same and Undo works.",
   "podle": "Sort by",
   "deadline": "Deadline",
   "deadlineHint": "earliest in the whole branch, no deadline last",

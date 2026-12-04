@@ -71,7 +71,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // pod hlavním cílem — „Převést na úkol" byl odstraněn. Test dřív hlídal
     // odstraněnou funkci a po změně logicky spadl.
     console.log('== vložení nápadu do projektu = uzel pod hlavním cílem ==');
-    const conv = await page.$('button[title="Vložit do projektu (pod hlavní cíl)"]');
+    const conv = await page.$('button[title="Vložit do projektu (pod jeho cíl)"]');
     expect(!!conv, 'tlačítko „Vložit do projektu" v sekci zásobníku');
     await conv.click();
     await sleep(800);

@@ -30,7 +30,7 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
   const {
     rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
     taskNodeId, setTaskNodeId, saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
-    shareOpen, setShareOpen,
+    shareOpen, setShareOpen, handleAccessChanged,
   } = dialogs;
   return (
     <>
@@ -123,6 +123,7 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
         orgMembers={members}
         onClose={() => setShareOpen(false)}
         onMapBumped={(u) => { baseUpdated.current = u; }}
+        onAccessChanged={handleAccessChanged}
       />
     </>
   );

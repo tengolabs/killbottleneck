@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sparkles, Loader2, Check, PlugZap, Server, Cloud, Ban, Wrench, KeyRound, ImageIcon } from 'lucide-react';
+import { useBusy } from '@/hooks/useBusy';
 
 // Nastavení AI providera z administrace (zamčená kolekce ai_settings; token
 // nikdy nechodí do prohlížeče — server vrací jen token_set). Fallback: dokud
@@ -32,9 +33,9 @@ export default function AiSettingsSection() {
   const [transcribeModel, setTranscribeModel] = useState('');
   const [source, setSource] = useState('db');
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, runSave] = useBusy();
   const [saved, setSaved] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const [testing, runTest] = useBusy();
   const [testResult, setTestResult] = useState(null);
   // Obrázky v asistentovi (30. 9. 2026): bez KB_VISION_* v prostředí je zapne jen úspěšný test
   // vestavěného obrázku — model, který obrázky nevidí, by si přepis fotky vymyslel.
@@ -42,7 +43,7 @@ export default function AiSettingsSection() {
   const [visionModel, setVisionModel] = useState('');
   const [visionOk, setVisionOk] = useState(false);
   const [visionEnv, setVisionEnv] = useState(false);
-  const [visionTesting, setVisionTesting] = useState(false);
+  const [visionTesting, runVision] = useBusy();
   const [visionResult, setVisionResult] = useState(null);
 
   useEffect(() => {
@@ -70,8 +71,7 @@ export default function AiSettingsSection() {
     if ((v === 'ollama' || v === 'openai') && url === API_URL_PLACEHOLDER) setUrl('');
   };
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleSave = () => runSave(async () => {
     setTestResult(null);
     try {
       const d = await pb.send('/api/kb/ai-settings', {
@@ -88,13 +88,10 @@ export default function AiSettingsSection() {
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
       setTestResult({ ok: false, message: e?.response?.error || t('aiSettings.saveFailed') });
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
-  const handleTest = async () => {
-    setTesting(true);
+  const handleTest = () => runTest(async () => {
     setTestResult(null);
     try {
       const d = await pb.send('/api/kb/ai-test', {
@@ -104,14 +101,11 @@ export default function AiSettingsSection() {
       setTestResult(d);
     } catch (e) {
       setTestResult({ ok: false, message: t('aiSettings.testFailed') });
-    } finally {
-      setTesting(false);
     }
-  };
+  });
 
   // test čte ULOŽENÉ nastavení (server adresu z formuláře záměrně nebere)
-  const handleVisionTest = async () => {
-    setVisionTesting(true);
+  const handleVisionTest = () => runVision(async () => {
     setVisionResult(null);
     try {
       const d = await pb.send('/api/kb/ai-test', { method: 'POST', body: { mode: 'vision' } });
@@ -120,10 +114,8 @@ export default function AiSettingsSection() {
       refreshAiModes();
     } catch {
       setVisionResult({ ok: false, message: t('aiSettings.testFailed') });
-    } finally {
-      setVisionTesting(false);
     }
-  };
+  });
 
   if (loading) return null;
 

@@ -6,6 +6,7 @@
 // vidí přes API) → Zrušit odkaz (404) → Otevřít /stranka/:id → záložky Dokumenty | Stránky →
 // writer bez HTML → „Zkusit znovu“ → Smazat.
 const H = require('./_harness');
+const C = require('./_clovek');
 const { odpovezOkno } = require('./_app-dialogy');
 const { expect, sleep } = H;
 
@@ -116,10 +117,11 @@ H.beh(async () => {
   await page.click('[data-testid="chat-str-lide-prepinac"]');
   expect(await cekej('[data-testid="chat-str-lide-vyber"]'), 'sekce Lidé s výběrem členů');
   await sleep(500);
-  const volby = await page.$$eval('[data-testid="chat-str-lide-vyber"] option', (os) => os.map((o) => o.textContent));
-  expect(volby.some((v) => /Jana \(clen@example.com\)/.test(v)) && !volby.some((v) => /admin@example.com/.test(v)), `v nabídce je Jana, ne já (${volby.join(' | ')})`);
-  const hodnotaJana = await page.$$eval('[data-testid="chat-str-lide-vyber"] option', (os) => (os.find((o) => /Jana/.test(o.textContent)) || {}).value);
-  await page.select('[data-testid="chat-str-lide-vyber"]', hodnotaJana);
+  // the field is THE person picker (tests/_clovek.js): the name is the main text, the address is not shown
+  await C.otevri(page, '[data-testid="chat-str-lide-vyber"]');
+  const volby = (await C.nabidka(page)) || [];
+  expect(volby.some((v) => v.name === 'Jana' && v.email === 'clen@example.com') && !volby.some((v) => v.email === 'admin@example.com'), `v nabídce je Jana jménem, ne já (${volby.map((v) => v.name).join(' | ')})`);
+  await C.klikni(page, 'clen@example.com');
   await page.click('[data-testid="chat-str-lide-pridat"]');
   expect(await cekej('[data-testid="chat-str-clovek"]'), 'Jana v seznamu lidí');
   let tym = (await inst.api('GET', '/api/kb/chat/stranky?skupina=tym', { token: B })).json.stranky;

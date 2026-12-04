@@ -347,7 +347,7 @@ H.beh(async () => {
   // KLIK MIMO OTEVŘENOU NABÍDKU ji jen zavře — nesmí zároveň zmáčknout tlačítko
   // na uzlu pod kurzorem (uzly mají pointer-events: all, zámek kliků od Radixu
   // na ně neplatí; /checkup 2. 10. 2026: 14 ze 14 pokusů založilo cíl).
-  console.log('== klik mimo otevřenou nabídku jen zavře, nezmáčkne „Přidat podcíl" na uzlu ==');
+  console.log('== klik mimo otevřenou nabídku jen zavře, nezmáčkne „Přidat podúkol" na uzlu ==');
   {
     const uzluPred = await page.evaluate(() => document.querySelectorAll('.react-flow__node').length);
     const idZ = await page.evaluate(() => [...document.querySelectorAll('[data-testid="toolbar-zarovnat"],[data-testid="toolbar-zarovnat-narrow"]')].find((x) => x.offsetParent)?.getAttribute('data-testid'));
@@ -355,12 +355,12 @@ H.beh(async () => {
     await page.waitForSelector('[role="menu"]', { visible: true, timeout: 8000 });
     const cil = await page.evaluate(() => {
       const m = document.querySelector('[role="menu"]').getBoundingClientRect();
-      const b = [...document.querySelectorAll('.react-flow__node button')].filter((x) => (x.getAttribute('title') || '') === 'Přidat podcíl')
+      const b = [...document.querySelectorAll('.react-flow__node button')].filter((x) => (x.getAttribute('title') || '') === 'Přidat podúkol')
         .map((x) => x.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.top > 60 && r.bottom < window.innerHeight && (r.left > m.right + 10 || r.right < m.left - 10 || r.top > m.bottom + 10))[0];
       return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null;
     });
-    expect(!!cil, 'na plátně je tlačítko „Přidat podcíl" mimo otevřenou nabídku');
+    expect(!!cil, 'na plátně je tlačítko „Přidat podúkol" mimo otevřenou nabídku');
     if (cil) await page.mouse.click(cil.x, cil.y);
     await sleep(900);
     const poKliku = await page.evaluate(() => ({ menu: !!document.querySelector('[role="menu"]'), dialog: !!document.querySelector('[role="dialog"]'), uzlu: document.querySelectorAll('.react-flow__node').length }));

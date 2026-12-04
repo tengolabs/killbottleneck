@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Globe, Loader2, Check, Copy, AlertTriangle, X } from 'lucide-react';
 import { useLazyNs } from '@/i18n/lazyNs';
+import { useBusy } from '@/hooks/useBusy';
 
 // Vlastní doména (jen správce, jen vlastní server KB Cloud Pro / AI Agent — tam, kde
 // provisioning připravil cíl CNAME, config.custom_domain_enabled). Jako u Base44:
@@ -25,7 +26,8 @@ export default function CustomDomainSection() {
   const [vstup, setVstup] = useState('');
   const [navrh, setNavrh] = useState(null);   // {domain, apex, records} před odesláním
   const [checks, setChecks] = useState(null);
-  const [busy, setBusy] = useState(false);
+  // the error is said in the section itself, as before
+  const [busy, run] = useBusy({ onError: (err) => setError(chyba(err)) });
   const [error, setError] = useState('');
   const [zkopirovano, setZkopirovano] = useState('');
 
@@ -57,30 +59,26 @@ export default function CustomDomainSection() {
     return kod ? t(`customDomain.err.${kod}`, { defaultValue: t('customDomain.err.generic') }) : (err?.message || t('customDomain.err.generic'));
   }
 
-  const pripravit = async () => {
-    setBusy(true); setError(''); setChecks(null);
-    try {
-      setNavrh(await pb.send('/api/kb/custom-domain/records', { method: 'POST', body: { domain: vstup } }));
-    } catch (err) { setError(chyba(err)); } finally { setBusy(false); }
-  };
+  const pripravit = () => run(async () => {
+    setError(''); setChecks(null);
+    setNavrh(await pb.send('/api/kb/custom-domain/records', { method: 'POST', body: { domain: vstup } }));
+  });
 
-  const zkontrolovat = async (domena) => {
-    setBusy(true); setError('');
-    try {
-      const r = await pb.send('/api/kb/custom-domain/check', { method: 'POST', body: { domain: domena } });
-      setChecks(r.checks || null);
-      if (r.requested) { setNavrh(null); await nacti(); }
-    } catch (err) { setError(chyba(err)); } finally { setBusy(false); }
-  };
+  const zkontrolovat = (domena) => run(async () => {
+    setError('');
+    const r = await pb.send('/api/kb/custom-domain/check', { method: 'POST', body: { domain: domena } });
+    setChecks(r.checks || null);
+    if (r.requested) { setNavrh(null); await nacti(); }
+  });
 
   // connecting again means a new DNS verification → not something "Undo" can put back
   const odpojit = async () => {
     if (!(await askIrreversible('ask.domain', { name: stav.active || '' }, { label: 'label.disconnect' }))) return;
-    setBusy(true); setError('');
-    try {
+    await run(async () => {
+      setError('');
       await pb.send('/api/kb/custom-domain/remove', { method: 'POST', body: {} });
       setNavrh(null); setChecks(null); await nacti();
-    } catch (err) { setError(chyba(err)); } finally { setBusy(false); }
+    });
   };
 
   const kopiruj = (text) => {

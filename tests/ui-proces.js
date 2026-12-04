@@ -222,7 +222,7 @@ H.beh(async () => {
   for (let i = 0; i < 10 && !ry; i++) { await sleep(400); ry = await page.$eval('[data-testid="task-node-rhythm"]', (e) => e.innerText).catch(() => ''); }
   expect(/🔁 každ/.test(ry), `opakovaný krok s rytmem (${ry})`);
   const sp = await sekceUkolu('Stěhování skladu');
-  expect(/cíl projektu/.test(sp) && !/🔁 Proces/.test(sp) && /Nový cíl do mapy projektu/.test(sp), `projekt beze změny (${sp.slice(0, 120)})`);
+  expect(/cíl projektu/.test(sp) && !/🔁 Proces/.test(sp) && /Nový úkol do mapy projektu/.test(sp), `projekt beze změny (${sp.slice(0, 120)})`);
 
   console.log('== čtenář vidí rytmus slovy (pravidla nevidí) ==');
   const p2 = await novaStranka();

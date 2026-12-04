@@ -20,8 +20,8 @@
     "allTypes": "Všechny typy"
   },
   "type": {
-    "task_assigned": "Přiřazený úkol",
-    "task_comment": "Komentář u úkolu",
+    "task_assigned": "Starší položky úkolů — přiřazení",
+    "task_comment": "Starší položky úkolů — komentáře",
     "node_assigned": "Moje úkoly — přiřazení a změny",
     "node_unassigned": "Odebraný nebo předaný úkol",
     "node_unblocked": "Úkol je na řadě",

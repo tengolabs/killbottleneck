@@ -9,10 +9,11 @@ import { pb } from '@/api/pb';
 import { sledujKolekci } from '@/api/udalosti';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
-import { getMembers } from '@/api/kb';
 import { useAuth } from '@/lib/AuthContext';
 import { copyToClipboard } from '@/lib/clipboard';
-import { memberLabel } from '@/lib/memberLabel';
+import { labelForEmail } from '@/lib/memberLabel';
+import PersonPicker from '@/components/shared/PersonPicker';
+import { usePeople } from '@/lib/people';
 import { saveBlob, safeFilename } from '@/lib/saveFile';
 import { serverOrigin } from '@/lib/serverUrl';
 import { useLazyNs } from '@/i18n/lazyNs';
@@ -196,36 +197,31 @@ export function SeznamStranek({ verze, onOtevri, onNova, skupina, setSkupina, q,
 // Lidé: jmenovitě vybraní členové organizace (výběr ze seznamu jako v dialogu sdílení mapy) + celý tým
 function LideStranky({ str, uklada, akce, t }) {
   const { user } = useAuth();
-  const [members, setMembers] = useState(null);
-  const [vybrany, setVybrany] = useState('');
-  useEffect(() => {
-    let zivy = true;
-    getMembers().then((lide) => { if (zivy) setMembers(lide); }).catch(() => { if (zivy) setMembers([]); });
-    return () => { zivy = false; };
-  }, []);
+  const [members] = usePeople();
   const lide = str.shared_with || [];
-  const kandidati = useMemo(() => {
+  // who cannot be added: me and those who already are there
+  const exclude = useMemo(() => {
     const uz = new Set(lide.map((u) => u.id));
-    return (members || []).filter((m) => m.id !== user?.id && !uz.has(m.id))
-      .sort((a, b) => (memberLabel(a) || '').localeCompare(memberLabel(b) || '', undefined, { sensitivity: 'base' }));
-  }, [members, lide, user?.id]);
+    return [user?.email, ...members.filter((m) => uz.has(m.id)).map((m) => m.email)].filter(Boolean);
+  }, [members, lide, user?.email]);
+  const nameOf = (u) => labelForEmail(members, u.email) || u.name || u.email;
+  const skip = new Set(exclude.map((e) => String(e).toLowerCase()));
+  const candidates = members.filter((m) => !m.external && !skip.has(String(m.email).toLowerCase())).length;
+  const [vybrany, setVybrany] = useState('');
   const pridat = () => { if (!vybrany) return; akce(() => strankaLide({ id: str.id, akce: 'pridat', user: vybrany })); setVybrany(''); };
   return (
     <div className="rounded-md bg-secondary/60 px-2.5 py-2 space-y-2" data-testid="chat-str-lide">
       <p className="text-2xs text-muted-foreground">{t('lide.hint')}</p>
       <div className="flex items-center gap-1.5">
-        <select value={vybrany} onChange={(e) => setVybrany(e.target.value)} disabled={uklada || members === null} aria-label={t('lide.pick')}
-          className="h-8 flex-1 min-w-0 rounded-md border border-input bg-background px-2 text-xs" data-testid="chat-str-lide-vyber">
-          <option value="">{members === null ? '…' : kandidati.length ? t('lide.pick') : t('lide.nobody')}</option>
-          {kandidati.map((m) => <option key={m.id} value={m.id}>{memberLabel(m) !== m.email ? `${memberLabel(m)} (${m.email})` : m.email}</option>)}
-        </select>
+        <PersonPicker testId="chat-str-lide-vyber" className="h-8 flex-1 min-w-0 text-xs" value={vybrany} valueKey="id" members={members} exclude={exclude}
+          placeholder={candidates ? t('lide.pick') : t('lide.nobody')} disabled={uklada || !candidates} onChange={setVybrany} />
         <Button size="sm" variant="outline" className="h-8" disabled={uklada || !vybrany} onClick={pridat} data-testid="chat-str-lide-pridat"><UserPlus className="w-3.5 h-3.5 mr-1" />{t('lide.add')}</Button>
       </div>
       {lide.length > 0 && (
         <ul className="space-y-0.5" data-testid="chat-str-lide-seznam">
           {lide.map((u) => (
             <li key={u.id} className="flex items-center gap-1.5 text-xs" data-testid="chat-str-clovek" data-id={u.id}>
-              <span className="truncate flex-1">{u.name ? `${u.name} (${u.email})` : u.email}</span>
+              <span className="truncate flex-1" title={u.email}>{nameOf(u)}</span>
               <button type="button" className="text-muted-foreground hover:text-destructive" title={t('lide.remove')} aria-label={t('lide.remove')} disabled={uklada} onClick={() => akce(() => strankaLide({ id: str.id, akce: 'odebrat', user: u.id }))} data-testid="chat-str-clovek-odebrat"><X className="w-3.5 h-3.5" /></button>
             </li>
           ))}

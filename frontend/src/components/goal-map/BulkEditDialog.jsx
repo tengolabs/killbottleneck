@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import OwnerSelect from '@/components/OwnerSelect';
+import { AssigneeField } from '@/components/shared/PersonPicker';
 import DatePicker from '@/components/DatePicker';
 import EmojiPicker from '@/components/shared/EmojiPicker';
 import ColorPicker from '@/components/node-dialog/sections/ColorPicker';
@@ -88,7 +88,7 @@ export default function BulkEditDialog({
 
           {radek('resitel', uzResitel, setUzResitel, t('hromadne.resitel'), (
             <>
-              <OwnerSelect
+              <AssigneeField
                 id="bulk-resitel-select"
                 value={resitel}
                 onChange={setResitel}

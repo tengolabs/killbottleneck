@@ -12,6 +12,7 @@
 //      assignee picker of the step; the address stays readable in the bubble;
 //   C) a living member still shows initials (the badge is not painted for everybody).
 const H = require('./_harness');
+const C = require('./_clovek');
 const { expect, sleep } = H;
 
 H.beh(async () => {
@@ -81,15 +82,18 @@ H.beh(async () => {
   expect(/Smazat účet prvni\.odchazi@byv\.cz\?/.test(t) && /PŘEJDE/.test(t) && /ZANIKNE/.test(t) && /ZŮSTANE/.test(t), 'dialog aplikace jmenuje účet a říká, co přejde, zanikne a zůstane');
   expect(nativni.length === 0, `žádné systémové okno prohlížeče (${nativni.length})`);
   t = await txt('[data-testid="smazat-kroky-pocet"]');
-  expect(/kroků v projektech, které zůstanou: 2 \(projektů: 2\)/.test(t), `říká počet otevřených kroků — hotový krok nepočítá („${t}")`);
+  expect(/úkolů v projektech, které zůstanou: 2 \(projektů: 2\)/.test(t), `říká počet otevřených úkolů — hotový úkol nepočítá („${t}")`);
   t = await txt('[data-testid="smazat-kroky-vysledek"]');
   expect(/zůstanou označené „bývalý člen“/.test(t), `bez výběru: kroky zůstanou označené („${t.slice(0, 80)}")`);
-  const moznosti = await page.$$eval('[data-testid="smazat-preradit"] option', (o) => o.map((x) => x.value));
-  expect(moznosti[0] === '' && moznosti.includes(novy.email) && moznosti.includes(admin.email) && !moznosti.includes(prvni.email), `výběr nabízí ostatní členy, mazaného ne (${moznosti.join(', ')})`);
-  await page.select('[data-testid="smazat-preradit"]', novy.email);
-  await page.waitForFunction(() => /Přeřadí se kroků/.test((document.querySelector('[data-testid="smazat-kroky-vysledek"]') || {}).innerText || ''), { timeout: 10000 }).catch(() => {});
+  // the field is THE person picker (tests/_clovek.js)
+  await C.otevri(page, '[data-testid="smazat-preradit"]');
+  const moznosti = ((await C.nabidka(page)) || []).map((x) => x.email);
+  const nechat = await C.specialy(page);
+  expect(nechat.length === 1 && moznosti.includes(novy.email) && moznosti.includes(admin.email) && !moznosti.includes(prvni.email), `výběr nabízí „${nechat[0]}“ a ostatní členy, mazaného ne (${moznosti.join(', ')})`);
+  await C.klikni(page, novy.email);
+  await page.waitForFunction(() => /Přeřadí se úkolů/.test((document.querySelector('[data-testid="smazat-kroky-vysledek"]') || {}).innerText || ''), { timeout: 10000 }).catch(() => {});
   t = await txt('[data-testid="smazat-kroky-vysledek"]');
-  expect(/Přeřadí se kroků: 1\./.test(t) && /Zbylých 1 je v projektech, kam tento člověk nevidí/.test(t), `s vybraným člověkem: 1 přejde, 1 zůstane („${t}")`);
+  expect(/Přeřadí se úkolů: 1\./.test(t) && /Zbylých 1 je v projektech, kam tento člověk nevidí/.test(t), `s vybraným člověkem: 1 přejde, 1 zůstane („${t}")`);
   await page.screenshot({ path: `${process.env.KB_SNIMKY || '/tmp'}/byvaly-clen-dialog.png` }).catch(() => {});
   await page.click('[data-testid="smazat-potvrdit"]');
   await H.waitFor(async () => (await inst.api('GET', `/api/collections/users/records/${prvni.id}`, { token: ST })).status === 404, { timeout: 15000, popis: 'smazání prvního' }).catch(() => {});

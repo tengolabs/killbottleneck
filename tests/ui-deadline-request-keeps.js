@@ -72,7 +72,7 @@ H.beh(async () => {
   const otevriZUkolu = async (title) => {
     const btn = await P.page.evaluateHandle((t) => {
       const row = [...document.querySelectorAll('tr')].find((r) => (r.innerText || '').includes(t));
-      return row ? [...row.querySelectorAll('button')].find((b) => (b.getAttribute('title') || '').startsWith('Upravit cíl')) || null : null;
+      return row ? [...row.querySelectorAll('button')].find((b) => (b.getAttribute('title') || '').startsWith('Upravit úkol')) || null : null;
     }, title);
     if (!btn.asElement()) return false;
     await btn.asElement().click();
@@ -80,7 +80,7 @@ H.beh(async () => {
   };
   await P.page.goto(`${inst.base}/tasks`, { waitUntil: 'networkidle2' });
   await P.page.waitForFunction(() => /Krok jedna/.test(document.body.innerText), { timeout: 30000 }).catch(() => {});
-  expect(await otevriZUkolu('Krok jedna'), 'Petr: Tasks › pencil "Upravit cíl" on the row of k1');
+  expect(await otevriZUkolu('Krok jedna'), 'Petr: Tasks › pencil "Upravit úkol" on the row of k1');
   expect(await posliZadost(P), 'Petr: "Navrhnout jiný termín" › day 15 › "Odeslat žádost"');
   expect(await ceka(async () => !!(await zadost(A.id, 'k1')).wanted, 'request in DB'), `the request is in the database (${popis(await zadost(A.id, 'k1'))})`);
   const wantedA = (await zadost(A.id, 'k1')).wanted;

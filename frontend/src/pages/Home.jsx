@@ -24,8 +24,10 @@ import { PAGE_CONTAINER } from '@/lib/layout';
 import { useMembersWithContacts } from '@/lib/externalContacts';
 import { chipTasksUrl } from '@/lib/myDayChips';
 import { listAllPages } from '@/lib/listAll';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
+import BusyIcon from '@/components/shared/BusyIcon';
 import { useLiveReload } from '@/hooks/useLiveReload';
+import { labelForEmail } from '@/lib/memberLabel';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -143,21 +145,19 @@ export default function Home() {
 
   // Archiving can be taken back: done at once, the notice offers "Undo" (analysis 5, x3-4 — it
   // used to ask first here and not at all in the map).
-  const handleArchive = async (mapId) => {
+  // One card action at a time (hooks/useBusy.js): a double click on the archive icon used to send
+  // the change twice and count the project into the archive twice (x2-1).
+  const [cardBusy, runCard] = useBusy();
+  const handleArchive = (mapId) => runCard(async () => {
     const name = maps.find((m) => m.id === mapId)?.title || '';
     const set = async (archived) => {
       await base44.entities.GoalMap.update(mapId, { archived });
       setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, archived } : m)));
       setArchivedCount((c) => c + (archived ? 1 : -1));
     };
-    try {
-      await set(true);
-      sayDone('done.projectArchived', { name }, async () => { await set(false); loadMaps(); });
-    } catch (e) {
-      console.error(e);
-      notifyFailure(t('toasts.archiveFailed'), e);
-    }
-  };
+    await set(true);
+    sayDone('done.projectArchived', { name }, async () => { await set(false); loadMaps(); });
+  }, { failed: t('toasts.archiveFailed'), key: `archive-${mapId}` });
 
   // Deleting cannot be taken back: the question names the project and what goes with it — from
   // what the card already has (steps, people it is shared with). Tracked time is NOT in the list:
@@ -173,13 +173,11 @@ export default function Home() {
       ...(await confirmText('ask.projectRest')).split('|'),
     ]) });
     if (!(await askIrreversible('ask.project', { name }, { extra }))) return;
-    try {
+    await runCard(async () => {
       await base44.entities.GoalMap.delete(mapId);
       setMaps((prev) => prev.filter((x) => x.id !== mapId));
       sayDone('done.projectDeleted', { name });
-    } catch (e) {
-      notifyFailure(t('common:failure.deleteFailed'), e);
-    }
+    }, { failed: t('common:failure.deleteFailed'), key: `delete-${mapId}` });
   };
 
   if (!isAuthenticated) {
@@ -357,8 +355,10 @@ export default function Home() {
                               className="inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
                               title={t('editor:toasts.archiveAction')}
                               aria-label={t('editor:toasts.archiveAction')}
+                              aria-busy={cardBusy === `archive-${m.id}`}
                             >
-                              <Archive className="w-4 h-4" />
+                              {/* no `disabled`: a click on a disabled button would fall through to the card and open the project */}
+                              <BusyIcon busy={cardBusy === `archive-${m.id}`} icon={Archive} />
                             </button>
                             {/* koš úplně stranou (ml-auto) — co nejdál od Dashboardu */}
                             <button
@@ -366,8 +366,9 @@ export default function Home() {
                               className="ml-auto inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
                               title={t('common:actions.delete')}
                               aria-label={t('common:actions.delete')}
+                              aria-busy={cardBusy === `delete-${m.id}`}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <BusyIcon busy={cardBusy === `delete-${m.id}`} icon={Trash2} />
                             </button>
                           </>
                         }
@@ -399,7 +400,7 @@ export default function Home() {
                           icon={Users}
                           iconWrapClass="bg-accent"
                           iconClass="text-accent-foreground"
-                          meta={`${t('misc.goalsMeta', { count: m.nodes?.length || 0 })} · ${m.created_by}`}
+                          meta={`${t('misc.goalsMeta', { count: m.nodes?.length || 0 })} · ${labelForEmail(orgMembers, m.created_by)}`}
                           onClick={() => navigate(`/map/${m.id}`)}
                           badges={count > 0 ? (
                             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-primary/10 text-primary text-xs font-medium" title={t('badges.myOpenTitle')}>
@@ -431,7 +432,7 @@ export default function Home() {
                         key={m.id}
                         map={m}
                         icon={Building2}
-                        meta={`${t('misc.goalsMeta', { count: m.nodes?.length || 0 })} · ${m.created_by}`}
+                        meta={`${t('misc.goalsMeta', { count: m.nodes?.length || 0 })} · ${labelForEmail(orgMembers, m.created_by)}`}
                         onClick={() => navigate(`/map/${m.id}`)}
                         badges={<span className="text-xs text-muted-foreground">{m.team_access === 'edit' ? t('misc.accessEdit') : t('misc.accessRead')}</span>}
                       />

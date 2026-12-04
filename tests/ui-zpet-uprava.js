@@ -44,7 +44,7 @@ H.beh(async () => {
   expect((await S.zpetAktivni()) === false, 'historie je prázdná');
 
   console.log('== Ctrl+Z na plátně = tlačítko Zpět ==');
-  expect(await S.akceUzlu('k2', 'Přidat podcíl'), '„Přidat podcíl“ pod k2');
+  expect(await S.akceUzlu('k2', 'Přidat podúkol'), '„Přidat podúkol“ pod k2');
   expect(await E.cekej(async () => ((await db(A.id)).nodes || []).length === 4, 10000, 'podcíl v DB'), 'podcíl je v databázi (4 uzly)');
   await klikPlatno();
   await ctrlZ();
@@ -52,7 +52,7 @@ H.beh(async () => {
   expect((await S.uzlyNaPlatne()).length === 3, 'i na plátně jsou 3 uzly');
 
   console.log('== Ctrl+Z při psaní do pole mapu nevrací ==');
-  expect(await S.akceUzlu('k2', 'Přidat podcíl'), '„Přidat podcíl“ pod k2 znovu');
+  expect(await S.akceUzlu('k2', 'Přidat podúkol'), '„Přidat podúkol“ pod k2 znovu');
   expect(await E.cekej(async () => ((await db(A.id)).nodes || []).length === 4, 10000, 'podcíl v DB'), 'podcíl je v databázi');
   await klikPlatno();
   expect(await S.otevriDialog('k1'), 'dialog k1');

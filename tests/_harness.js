@@ -220,6 +220,7 @@ function httpMock(handler) {
   const pozadavky = [];
   const server = http.createServer((req, res) => {
     let telo = '';
+    req.setEncoding('utf8'); // a multi-byte character split across two chunks must not turn into \uFFFD
     req.on('data', (c) => { telo += c; });
     req.on('end', () => { pozadavky.push({ method: req.method, url: req.url, headers: req.headers, body: telo }); handler(req, res, telo); });
   });

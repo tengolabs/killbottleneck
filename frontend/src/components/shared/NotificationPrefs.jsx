@@ -6,6 +6,7 @@ import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { NOTIFY_TYPES, NOTIFY_EMAIL_DEFAULT_ON, notifyMeta } from '@/lib/notifyMeta';
+import { useBusy } from '@/hooks/useBusy';
 
 // Nastavení notifikací per uživatel: typ × kanál (v aplikaci / e-mailem).
 // Chybějící záznam = in-app zapnuto, e-mail vypnuto (viz helpers.notifyChannels).
@@ -22,7 +23,7 @@ export default function NotificationPrefs({ emailEnabled = false }) {
   const [navratOn, setNavratOn] = useState(true);
   // ranní sumář e-mailem (29. 10. 2026): opt-in, mění ho jen vlastník účtu (users update hook)
   const [sumarOn, setSumarOn] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
 
   useEffect(() => {
     setPrefs(user?.notify_prefs || {});
@@ -31,10 +32,9 @@ export default function NotificationPrefs({ emailEnabled = false }) {
     setSumarOn(!!user?.sumar_email);
   }, [user]);
 
-  const changeSumar = async (on) => {
+  const changeSumar = (on) => run(async () => {
     const prev = sumarOn;
     setSumarOn(on); // optimisticky, stejný vzor jako changeNavrat
-    setSaving(true);
     try {
       const saved = await base44.entities.User.update(user.id, { sumar_email: on });
       setSumarOn(!!saved.sumar_email);
@@ -44,15 +44,12 @@ export default function NotificationPrefs({ emailEnabled = false }) {
       console.error(err);
       setSumarOn(prev);
       toast({ title: t('prefs.saveFailed'), variant: 'destructive' });
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
-  const changeNavrat = async (on) => {
+  const changeNavrat = (on) => run(async () => {
     const prev = navratOn;
     setNavratOn(on); // optimisticky, stejný vzor jako changeMode
-    setSaving(true);
     try {
       const saved = await base44.entities.User.update(user.id, { navrat: { odhlaseno: !on } });
       setNavratOn(!(saved.navrat && saved.navrat.odhlaseno === true));
@@ -62,18 +59,15 @@ export default function NotificationPrefs({ emailEnabled = false }) {
       console.error(err);
       setNavratOn(prev);
       toast({ title: t('prefs.saveFailed'), variant: 'destructive' });
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   // '' (starý účet bez volby) se chová jako 'instant' — dnešní stav beze změny
   const modeInstant = emailMode === '' || emailMode === 'instant';
 
-  const changeMode = async (mode) => {
+  const changeMode = (mode) => run(async () => {
     const prev = emailMode;
     setEmailMode(mode); // optimisticky, stejný vzor jako toggle níže
-    setSaving(true);
     try {
       const saved = await base44.entities.User.update(user.id, { notify_email_mode: mode });
       setEmailMode(saved.notify_email_mode || '');
@@ -83,10 +77,8 @@ export default function NotificationPrefs({ emailEnabled = false }) {
       console.error(err);
       setEmailMode(prev);
       toast({ title: t('prefs.saveFailed'), variant: 'destructive' });
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   const channelOn = (type, channel) => {
     const p = prefs[type] || {};
@@ -94,7 +86,7 @@ export default function NotificationPrefs({ emailEnabled = false }) {
     return channel === 'in_app' ? p.in_app !== false : (p.email === undefined ? NOTIFY_EMAIL_DEFAULT_ON.includes(type) : p.email === true);
   };
 
-  const toggle = async (type, channel, value) => {
+  const toggle = (type, channel, value) => run(async () => {
     const cur = prefs[type] || {};
     const next = {
       ...prefs,
@@ -106,7 +98,6 @@ export default function NotificationPrefs({ emailEnabled = false }) {
       },
     };
     setPrefs(next); // optimisticky, ať přepínač nepodskakuje
-    setSaving(true);
     try {
       const saved = await base44.entities.User.update(user.id, { notify_prefs: next });
       // hodnota ze serveru PO sanitizaci (users update hook) je zdroj pravdy
@@ -120,10 +111,8 @@ export default function NotificationPrefs({ emailEnabled = false }) {
       console.error(err);
       setPrefs(prefs); // vrátit zpět, server hodnotu nepřijal
       toast({ title: t('prefs.saveFailed'), variant: 'destructive' });
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   return (
     <div className="rounded-xl border bg-card">

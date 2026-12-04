@@ -163,9 +163,9 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Rozepiš prototyp', context: { route: '/' } } });
   const am = r.json.chat.messages[r.json.chat.messages.length - 1];
   const karta = (am.karty || []).find((k) => k.type === 'akce');
-  expect(!!karta && /Návrh průchodu, MVP scope, Stack, Repozitář/.test(karta.popis) && /celkem 8 uzlů/.test(karta.popis), `karta: 4 názvy + „celkem 8 uzlů“ (${karta && karta.popis})`);
+  expect(!!karta && /Návrh průchodu, MVP scope, Stack, Repozitář/.test(karta.popis) && /celkem 8 úkolů/.test(karta.popis), `karta: 4 názvy + „celkem 8 uzlů“ (${karta && karta.popis})`);
   fronta.push(nastroj('add_nodes', { map_id: 'Startup', parent_id: 'apex', items: [{ title: 'A' }, { title: 'B' }] }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Dva', context: { route: '/' } } });
   const k2 = (r.json.chat.messages[r.json.chat.messages.length - 1].karty || []).find((k) => k.type === 'akce');
-  expect(!!k2 && /uzly: A, B$/.test(k2.popis), `do 4 uzlů bez dovětku (${k2 && k2.popis})`);
+  expect(!!k2 && /úkoly: A, B$/.test(k2.popis), `do 4 uzlů bez dovětku (${k2 && k2.popis})`);
 }, { nazev: 'AI-KREDITY' });

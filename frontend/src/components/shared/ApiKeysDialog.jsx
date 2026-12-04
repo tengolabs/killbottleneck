@@ -14,9 +14,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
-import { KeyRound, Trash2, Copy, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { KeyRound, Trash2, Copy, Plus, RefreshCw } from 'lucide-react';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
 import { todayKey } from '@/lib/day';
 
 // B2: správa per-user API klíčů. Token se ukáže JEN jednou po vytvoření/rotaci.
@@ -26,6 +28,9 @@ export default function ApiKeysDialog({ open, onClose }) {
   const { toast } = useToast();
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  // rotating or revoking a key: one at a time, the key's button shows it (hooks/useBusy.js)
+  const [rowBusy, runRow] = useBusy();
   const [label, setLabel] = useState('');
   const [scope, setScope] = useState('read');
   const [expiresAt, setExpiresAt] = useState('');
@@ -37,7 +42,8 @@ export default function ApiKeysDialog({ open, onClose }) {
 
   const load = () => {
     setLoading(true);
-    base44.apiKeys.list().then(setKeys).catch(() => {}).finally(() => setLoading(false));
+    // keys that did not load are not "no keys yet" (x2-3)
+    base44.apiKeys.list().then((list) => { setKeys(list); setLoadError(null); }).catch((e) => setLoadError(e || true)).finally(() => setLoading(false));
   };
   useEffect(() => {
     if (open) { setFreshToken(''); setLabel(''); setScope('read'); setExpiresAt(''); load(); }
@@ -55,26 +61,22 @@ export default function ApiKeysDialog({ open, onClose }) {
   const nameOf = (k) => k.label || t('apiKeys.noLabel');
   const rotate = async (k) => {
     if (!(await askIrreversible('ask.keyRotate', { name: nameOf(k) }, { label: 'label.rotate' }))) return;
-    try {
+    await runRow(async () => {
       const res = await base44.apiKeys.rotate(k.id);
       setFreshToken(res.token, k.id);
       sayDone('done.keyRotated', { name: nameOf(k) });
       load();
-    } catch {
-      toast({ title: t('apiKeys.rotateFailed'), variant: 'destructive' });
-    }
+    }, { key: `rotate-${k.id}`, failed: t('apiKeys.rotateFailed') });
   };
 
   const revoke = async (k) => {
     if (!(await askIrreversible('ask.keyRevoke', { name: nameOf(k) }, { label: 'label.revoke', keep: true }))) return;
-    try {
+    await runRow(async () => {
       await base44.apiKeys.revoke(k.id);
       if (!freshId.current || freshId.current === k.id) setFreshToken('');
       sayDone('done.keyRevoked', { name: nameOf(k) });
       load();
-    } catch {
-      toast({ title: t('apiKeys.revokeFailed'), variant: 'destructive' });
-    }
+    }, { key: `revoke-${k.id}`, failed: t('apiKeys.revokeFailed') });
   };
 
   const copy = async (text) => {
@@ -169,12 +171,9 @@ export default function ApiKeysDialog({ open, onClose }) {
         </div>
 
         <div className="space-y-2">
-          {loading ? (
-            <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-          ) : keys.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">{t('apiKeys.empty')}</p>
-          ) : (
-            keys.map((k) => (
+          <ListState compact testid="api-keys" loading={loading} error={loadError} onRetry={load} empty={loading || keys.length === 0}
+            emptyState={<p className="text-sm text-muted-foreground text-center py-4">{t('apiKeys.empty')}</p>}>
+            {keys.map((k) => (
               <div key={k.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -192,16 +191,16 @@ export default function ApiKeysDialog({ open, onClose }) {
                   </div>
                 </div>
                 <div className="flex shrink-0">
-                  <Button size="icon" variant="ghost" onClick={() => rotate(k)} data-testid="api-key-rotate" title={t('apiKeys.rotateTitle')}>
-                    <RefreshCw className="w-4 h-4" />
+                  <Button size="icon" variant="ghost" onClick={() => rotate(k)} disabled={!!rowBusy} data-testid="api-key-rotate" title={t('apiKeys.rotateTitle')}>
+                    <BusyIcon busy={rowBusy === `rotate-${k.id}`} icon={RefreshCw} />
                   </Button>
-                  <Button size="icon" variant="ghost" className="text-destructive" onClick={() => revoke(k)} data-testid="api-key-revoke" title={t('apiKeys.revokeTitle')}>
-                    <Trash2 className="w-4 h-4" />
+                  <Button size="icon" variant="ghost" className="text-destructive" onClick={() => revoke(k)} disabled={!!rowBusy} data-testid="api-key-revoke" title={t('apiKeys.revokeTitle')}>
+                    <BusyIcon busy={rowBusy === `revoke-${k.id}`} icon={Trash2} />
                   </Button>
                 </div>
               </div>
-            ))
-          )}
+            ))}
+          </ListState>
         </div>
       </DialogContent>
     </Dialog>

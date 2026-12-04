@@ -267,7 +267,7 @@ H.beh(async () => {
 
     await goto('/tasks');
     await row({ name: 'Select (Tasks: status filter)', is: '[role="listbox"]', open: () => press('[role="combobox"]', /^Všechny stavy$/), esc, beside: besideMenu, back });
-    await row({ name: 'Popover (Tasks: icon of a step)', is: '[data-radix-popper-content-wrapper] [role="dialog"]', open: () => press('button[title="Ikona uzlu"]'), esc, beside: besideMenu, back });
+    await row({ name: 'Popover (Tasks: icon of a step)', is: '[data-radix-popper-content-wrapper] [role="dialog"]', open: () => press('button[title="Ikona úkolu"]'), esc, beside: besideMenu, back });
 
     await goto('/kalendar');
     await waitVisible('.gcal-more-btn', 15000);

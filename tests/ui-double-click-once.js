@@ -52,9 +52,9 @@ H.beh(async () => {
 
   console.log('== 1) Tasks › "+" in the row, double click ==');
   await page.goto(`${inst.base}/tasks`, { waitUntil: 'networkidle2' });
-  await page.waitForSelector('button[title="Přidat podcíl"]', { timeout: 15000 });
+  await page.waitForSelector('button[title="Přidat podúkol"]', { timeout: 15000 });
   let before = (await nodesOf(map.id)).length;
-  await doubleClick(page, await centre(page, await page.$('button[title="Přidat podcíl"]')));
+  await doubleClick(page, await centre(page, await page.$('button[title="Přidat podúkol"]')));
   await sleep(2500);
   let after = (await nodesOf(map.id)).length;
   expect(after === before + 1, `one sub-goal added (steps ${before} → ${after})`);
@@ -162,7 +162,7 @@ H.beh(async () => {
     expect(n === 1, `icon on the node: one idea in the buffer (${n})`);
     expect(!(await page.$('.react-flow__node[data-id="e2"]')), 'and the step left the map');
     const notice = await page.evaluate(() => { const x = document.querySelector('[data-testid="action-notice"]'); return x ? { text: (x.innerText || '').replace(/\s+/g, ' ').trim(), undo: !!x.querySelector('[data-testid="undo-action"]') } : null; });
-    expect(!!notice && /Krok „Editor step two“ odložen do zásobníku/.test(notice.text) && notice.undo, `the notice names the step and offers "Vrátit" (${JSON.stringify(notice)})`);
+    expect(!!notice && /Úkol „Editor step two“ odložen do zásobníku/.test(notice.text) && notice.undo, `the notice names the step and offers "Vrátit" (${JSON.stringify(notice)})`);
   }
   await sleep(2000); // autosave
   const left = (await nodesOf(ed.id)).map((n) => n.id).join(',');

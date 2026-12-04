@@ -6,6 +6,7 @@
 //    do mapy (jeden zdroj pravdy oběma směry)
 const puppeteer = require('puppeteer-core');
 const { appDialogy } = require('./_app-dialogy');
+const C = require('./_clovek');
 const { execSync } = require('child_process');
 
 const NAME = 'kb-e2e-ui-org';
@@ -91,13 +92,8 @@ const api = async (method, path, { token, body } = {}) => {
     await sleep(800);
     ok(await page.evaluate(() => !!document.querySelector('[data-testid="org-holder"]')), 'dialog má kategorii Pozice s výběrem držitele');
     ok(await page.evaluate(() => !document.querySelector('[role="dialog"] [data-cat="tasks"]')), 'kategorie úkolů na pozici NENÍ (server je stejně odmítá)');
-    const setSelect = (sel, val) => page.evaluate((s, v) => {
-      const el = document.querySelector(s);
-      if (!el) return false;
-      el.value = v;
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
-    }, sel, val);
+    // holder and deputy are THE person picker (tests/_clovek.js); '' = the "vacant / no deputy" row
+    const setSelect = (sel, val) => C.vyber(page, sel, val);
     ok(await setSelect('[data-testid="org-holder"]', 'kolega@example.com'), 'vybrán držitel');
     ok(await setSelect('[data-testid="org-deputy"]', 'zastupce@example.com'), 'vybrán zástupce pozice');
     await page.evaluate(() => {
@@ -112,7 +108,7 @@ const api = async (method, path, { token, body } = {}) => {
     console.log('== tabulka ve Správě organizace = tentýž zdroj ==');
     await page.goto(`${BASE}/admin/users?oddil=struktura`, { waitUntil: 'networkidle2' });
     await sleep(2000);
-    ok(await page.evaluate(() => document.querySelector('[data-testid="org-holder-pos1"]')?.value === 'kolega@example.com'),
+    ok(await page.evaluate(() => document.querySelector('[data-testid="org-holder-pos1"]')?.getAttribute('data-value') === 'kolega@example.com'),
       'tabulka ukazuje držitele nastaveného v mapě');
     ok(await setSelect('[data-testid="org-deputy-fun1"]', ''), 'v tabulce jde zástupce funkce zrušit');
     await sleep(1200);
@@ -183,13 +179,13 @@ const api = async (method, path, { token, body } = {}) => {
     });
     ok(vrchol.includes('Organizace') && !vrchol.includes('Projekt') && !vrchol.includes('%'),
       `vrchol org mapy není „projekt" — bez stavu a pokroku (${vrchol.split('\n').join(' · ').slice(0, 60)})`);
-    // + na vrcholu zakládá POZICI („Nová pozice"), ne „Nový podcíl"
+    // + na vrcholu zakládá POZICI („Nová pozice"), ne „Nový podúkol"
     await page.evaluate(() => {
       const el = document.querySelector('.react-flow__node-apexNode');
       [...(el?.querySelectorAll('button') || [])].find((b) => (b.title || '').includes('pozice'))?.click();
     });
     await sleep(1500);
-    ok(await page.evaluate(() => document.body.innerText.includes('Nová pozice') && !document.body.innerText.includes('Nový podcíl')),
+    ok(await page.evaluate(() => document.body.innerText.includes('Nová pozice') && !document.body.innerText.includes('Nový podúkol')),
       'nový uzel z vrcholu je „Nová pozice", ne podcíl');
 
     const zavazne = errs.filter((e) => !/favicon|manifest/i.test(e));

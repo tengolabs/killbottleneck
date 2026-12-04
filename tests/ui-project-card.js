@@ -123,10 +123,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     };
     expect(poradi('FMEA — kanban', 'Snížit počet reklamací'),
       'hlavní cíl je POD názvem projektu, ne nad ním');
-    // the count line is declined since finding F6-03 of code analysis 4 ("1 cíl", "2 cíle", "5 cílů")
-    const pocetCilu = (kartaFmea.match(/\d+ cíl(e|ů)?(?![a-zá-ž])/) || [''])[0];
+    // the count line is declined since finding F6-03 of code analysis 4 ("1 úkol", "2 úkoly", "5 úkolů")
+    const pocetCilu = (kartaFmea.match(/\d+ úkol(y|ů)?(?![a-zá-ž])/) || [''])[0];
     expect(!!pocetCilu && poradi('Snížit počet reklamací', pocetCilu),
-      `hlavní cíl stojí nad řádkem s počtem cílů („${pocetCilu}")`);
+      `hlavní cíl stojí nad řádkem s počtem úkolů („${pocetCilu}")`);
     // shoda názvů = řádek se neopakuje (dvakrát totéž pod sebou je šum)
     const kartaStejna = await textKarty('PROJEKT-KARTA');
     expect((kartaStejna.match(/PROJEKT-KARTA/g) || []).length === 1,

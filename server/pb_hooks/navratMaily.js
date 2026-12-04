@@ -70,7 +70,7 @@ const NV = {
       "3) Jedna věta povzbuzení k návratu.\n" +
       "O naléhavosti rozhoduje VÝHRADNĚ sekce, ve které položka leží — ne datum na řádku. " +
       "Když má položka „chci řešit“, uživatel se pro ten den rozhodl sám: neoznačuj ji za dnešní ani za propadlou. " +
-      "Doporučuj VŽDY položku ze začátku řádku (název před hranatou závorkou) — uzel uvedený až za ⚠ je práce někoho jiného, " +
+      "Doporučuj VŽDY položku ze začátku řádku (název před hranatou závorkou) — úkol uvedený až za ⚠ je práce někoho jiného, " +
       "která na uživatele čeká; tu mu neukládej. " +
       "Kroky řaď podle téže priority (nejdřív to, co blokuje ostatní). " +
       "Uživateli VYKEJ (úvod e-mailu mu vyká, text nesmí přeskočit do tykání). Data piš česky („13. 10.“), nikdy ve tvaru RRRR-MM-DD. " +
@@ -97,7 +97,7 @@ const NV = {
       "3) One sentence of encouragement to come back.\n" +
       "Urgency is decided SOLELY by the section an item sits in — never by the date on the line. " +
       "When an item says \"plan to work on\", the user picked that day themselves: do not call it today's or overdue. " +
-      "ALWAYS recommend the item at the START of the line (the title before the square bracket) — a node listed after ⚠ is someone else's work " +
+      "ALWAYS recommend the item at the START of the line (the title before the square bracket) — a task listed after ⚠ is someone else's work " +
       "waiting on the user; do not assign that to them. " +
       "Order the steps by the same priority (whatever blocks others comes first). Write dates as words or \"13 Oct\", never as YYYY-MM-DD. " +
       "Tone: " + o.ton + ". Do not start with a greeting or salutation (no \"Hi\", \"Hello\"), no signature, no opening phrases, never make anything up, 1–2 emoji are fine.",

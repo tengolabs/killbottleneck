@@ -126,10 +126,10 @@ H.beh(async () => {
   };
   const bEn = await beh(EN, 'en@e2e.cz');
   const duvodEn = String(bEn.beh.detail || '') + ' ' + JSON.stringify(bEn.beh.actions_done || []);
-  expect(bEn.status === 200 && bEn.beh.status === 'skipped' && /skipped: set_owner \(the step has no responsible person/.test(duvodEn) && !/přeskočeno|zodpovědnou/.test(duvodEn),
+  expect(bEn.status === 200 && bEn.beh.status === 'skipped' && /skipped: set_owner \(the task has no responsible person/.test(duvodEn) && !/přeskočeno|zodpovědnou/.test(duvodEn),
     `anglický vlastník čte důvod anglicky (${bEn.beh.status}: ${bEn.beh.detail})`);
   const bCs = await beh(A, 'a@e2e.cz');
-  expect(bCs.beh.status === 'skipped' && /přeskočeno: set_owner \(uzel nemá zodpovědnou osobu/.test(String(bCs.beh.detail || '')), `český vlastník beze změny česky (${bCs.beh.detail})`);
+  expect(bCs.beh.status === 'skipped' && /přeskočeno: set_owner \(úkol nemá zodpovědnou osobu/.test(String(bCs.beh.detail || '')), `český vlastník beze změny česky (${bCs.beh.detail})`);
   inst.stop();
 
   console.log('== S8-04: souběžná kreslení nepřečerpají týdenní kvótu kreditů ==');

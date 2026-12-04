@@ -12,6 +12,7 @@ import { validateSkin } from '@/lib/skinValidator';
 import { syncSkin } from '@/lib/theme';
 import { invalidateKbConfig } from '@/hooks/useKbConfig';
 import { Palette, Loader2, Check } from 'lucide-react';
+import { useBusy } from '@/hooks/useBusy';
 
 // Výchozí skin INSTANCE (admin) — platí pro uživatele bez vlastní volby
 // (firemní barvy pro celý tým). Zamčená kolekce instance_settings, admin routy
@@ -24,7 +25,7 @@ export default function InstanceSkinSection() {
   const [choice, setChoice] = useState('none');   // none | <builtin id> | custom
   const [customText, setCustomText] = useState('');
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,7 +46,7 @@ export default function InstanceSkinSection() {
       .finally(() => setLoading(false));
   }, []);
 
-  const save = async () => {
+  const save = () => run(async () => {
     setError('');
     let skin = null;
     if (choice === 'custom') {
@@ -65,7 +66,6 @@ export default function InstanceSkinSection() {
       const { id, ...data } = getBuiltinSkin(choice);
       skin = data;
     }
-    setSaving(true);
     try {
       const builtinId = choice !== 'none' && choice !== 'custom' ? choice : '';
       await pb.send('/api/kb/instance-skin', { method: 'POST', body: { skin, builtin_id: builtinId } });
@@ -75,10 +75,8 @@ export default function InstanceSkinSection() {
       invalidateKbConfig().then(() => syncSkin(user)).catch(() => {});   // admin s vlastní volbou změnu neuvidí — správně
     } catch (e) {
       setError(e?.response?.error || t('instanceSkin.saveFailed'));
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   return (
     <div className="rounded-xl border bg-card p-4" data-instance-skin>

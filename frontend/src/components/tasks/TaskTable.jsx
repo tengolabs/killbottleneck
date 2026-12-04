@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/table';
 import { ChevronRight, Pencil, Plus, Map as MapIcon, Inbox } from 'lucide-react';
 import { labelForEmail } from '@/lib/memberLabel';
+import { accessOfMap } from '@/lib/people';
 import { projectIcon, projectName } from '@/lib/projectColors';
 import { cycleStatus } from '@/lib/statusMeta';
 import { compareLocale } from '@/lib/locale';
@@ -24,6 +25,7 @@ import { SortHead } from './table/RowBits';
 import { useProcessRhythms } from '@/hooks/useProcessHealth';
 import { projectLevel, stepPermissions, deniedReasonKey, DENIED_CLASS } from '@/lib/permissions';
 import { useWriteLock } from '@/hooks/useWriteLock';
+import { useBusy } from '@/hooks/useBusy';
 
 const STATUS_ORDER = { todo: 0, in_progress: 1, done: 2 };
 
@@ -32,16 +34,15 @@ const STATUS_ORDER = { todo: 0, in_progress: 1, done: 2 };
 function QuickAddNodeRow({ onAdd, process = false, denied = '' }) {
   const { t } = useTranslation('tasks');
   const [val, setVal] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    if (!val.trim() || busy) return;
-    setBusy(true);
-    try {
-      await onAdd(val.trim());
-      setVal('');
-    } catch { /* toast řeší volající */ } finally {
-      setBusy(false);
-    }
+  const [busy, run] = useBusy();
+  const submit = () => {
+    if (!val.trim()) return;
+    run(async () => {
+      try {
+        await onAdd(val.trim());
+        setVal('');
+      } catch { /* toast řeší volající */ }
+    });
   };
   return (
     <TableRow className="hover:bg-transparent">
@@ -67,7 +68,7 @@ function QuickAddNodeRow({ onAdd, process = false, denied = '' }) {
 // tasks = úkoly nejvyšší úrovně (už profiltrované), byParent = všechny podúkoly,
 // nodeTrees = { mapId: [kořeny stromu uzlů] } — osnova projektu (editovatelná),
 // bufferItems = nápady ze zásobníku (editovatelné, sekce na konci)
-export default function TaskTable({ tasks, byParent, maps, members = [], nodeTrees = {}, bufferItems = [], meEmail, onEditAppearance, onSetProjectIcon, onEditProject, onSetNodeIcon, onEdit, onCycle, onDelete, onAssign, onOpenNode, onOpenTaskMap, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onQuickAddNode, onEditBuffer, onDeleteBuffer, onConvertBuffer, onStashTask, onStashNodeItem, onRowAction, commentCounts = {}, myWorkNodes = {} }) {
+export default function TaskTable({ tasks, byParent, maps, members = [], nodeTrees = {}, bufferItems = [], meEmail, onEditAppearance, onSetProjectIcon, onEditProject, onSetNodeIcon, onEdit, onCycle, onDelete, onAssign, onOpenNode, onOpenTaskMap, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onQuickAddNode, onEditBuffer, onDeleteBuffer, onConvertBuffer, onStashTask, onStashNodeItem, onRowAction, onShareMap, onContactsChanged, commentCounts = {}, myWorkNodes = {} }) {
   const { t } = useTranslation('tasks');
   // what I may do in which project — one answer for the whole table (lib/permissions.js)
   const locked = useWriteLock();
@@ -213,10 +214,13 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
   // přes NodeItemRow/TaskRow/BufferRow. Obal onCycle (cycleStatus) je tentýž,
   // jaký dřív dostával každý TaskRow inline.
   const rhythms = useProcessRhythms(maps);
+  const accessOf = useCallback((mapId) => accessOfMap(mapById[mapId]), [mapById]);
   const tableCtx = useMemo(() => ({
     members,
     meEmail,
     commentCounts,
+    // the project a row's work is in → the person picker asks before work goes to somebody without access
+    accessOf, onShareMap, onContactsChanged,
     node: {
       onEdit: onEditNodeItem,
       onCycle: onCycleNodeItem,
@@ -240,7 +244,7 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
     rhythms,
     stepPerms,
     isMyWork,
-  }), [stepPerms, isMyWork, rhythms, members, meEmail, commentCounts, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onOpenNode, onSetNodeIcon, onStashNodeItem, onEdit, onCycle, onDelete, onAssign, onOpenTaskMap, onStashTask, onEditBuffer, onDeleteBuffer, onConvertBuffer, onEditAppearance, onSetProjectIcon, onRowAction]);
+  }), [accessOf, onShareMap, onContactsChanged, stepPerms, isMyWork, rhythms, members, meEmail, commentCounts, onEditNodeItem, onCycleNodeItem, onAssignNodeItem, onAddChildNode, onOpenNode, onSetNodeIcon, onStashNodeItem, onEdit, onCycle, onDelete, onAssign, onOpenTaskMap, onStashTask, onEditBuffer, onDeleteBuffer, onConvertBuffer, onEditAppearance, onSetProjectIcon, onRowAction]);
 
   if (tasks.length === 0 && Object.keys(nodeTrees).length === 0 && bufferItems.length === 0) {
     return (

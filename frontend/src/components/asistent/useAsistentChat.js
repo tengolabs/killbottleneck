@@ -148,6 +148,7 @@ export function useAsistentChat({ open, klient }) {
   const chatNow = useRef(null);
   chatNow.current = chat;
   const [seznam, setSeznam] = useState([]);
+  const [seznamError, setSeznamError] = useState(null);
   const [loading, setLoading] = useState(false);
   // Průběh tahu (5. 10. 2026): server během tahu píše do ai_chat_prubeh (jeden záznam na uživatele), co právě dělá;
   // odběr přes PocketBase realtime jen po dobu tahu. null = nic neběží. Text skládá panel (textPrubehu).
@@ -179,7 +180,8 @@ export function useAsistentChat({ open, klient }) {
     if (id) ulozKlic(KEY_CHAT, id); else smazKlic(KEY_CHAT);
   }, []);
   const nactiSeznam = useCallback(async () => {
-    try { const r = await chatSeznam(); if (zivy.current) setSeznam(r.chats || []); } catch { /* seznam je bonus */ }
+    // a list that did not load is not "no conversations yet" — the panel says so (x2-3)
+    try { const r = await chatSeznam(); if (zivy.current) { setSeznam(r.chats || []); setSeznamError(null); } } catch (e) { if (zivy.current) setSeznamError(e || true); }
   }, []);
   // ponechChybu: znovunačtení rozhovoru PO chybě (zpráva neodešla, karta se nepotvrdila) nesmí smazat hlášku, která
   // právě říká proč — dřív ji smazalo hned, takže v rozběhnutém rozhovoru zpráva jen beze slova zmizela
@@ -418,5 +420,5 @@ export function useAsistentChat({ open, klient }) {
     return true;
   }, [chatId, novy, nactiSeznam]);
 
-  return { chat, chatId, seznam, loading, prubeh, error, model, setModel, send, potvrd, oprav, novy, smaz, otevriChat, zacniRezim, vratNastaveni };
+  return { chat, chatId, seznam, seznamError, nactiSeznam, loading, prubeh, error, model, setModel, send, potvrd, oprav, novy, smaz, otevriChat, zacniRezim, vratNastaveni };
 }

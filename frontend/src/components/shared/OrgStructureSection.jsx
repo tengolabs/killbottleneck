@@ -3,16 +3,20 @@ import { useState, useEffect, useRef } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { getOrgStructure, createOrgMap, orgAssign, orgAdd, orgRemove, getMembers } from '@/api/kb';
+import { getOrgStructure, createOrgMap, orgAssign, orgAdd, orgRemove } from '@/api/kb';
+import PersonPicker from '@/components/shared/PersonPicker';
+import { usePeople } from '@/lib/people';
 import { Button } from '@/components/ui/button';
 import { Network, Loader2, ExternalLink, Plus, Check, Trash2 } from 'lucide-react';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
+import BusyIcon from '@/components/shared/BusyIcon';
 
 // Správa organizace → „Organizační struktura a zastupování".
 // JEDEN ZDROJ PRAVDY: tabulka je jen pohled nad org MAPOU (kind='org') —
 // zápis jde routou /org-structure/assign do týchž uzlů, které kreslí editor.
 // Kdo koho zastupuje per POZICE (kvalitář Petr → Pavel; auditor Petr → Tomáš);
 // osobní zástupce ve sloupci uživatelů je jen záloha, když pozice zástupce nemá.
-const selectCls = 'h-8 rounded-md border border-input bg-background px-2 text-sm max-w-[220px]';
 
 export default function OrgStructureSection() {
   const { t } = useTranslation('auth');
@@ -21,8 +25,11 @@ export default function OrgStructureSection() {
   const [exists, setExists] = useState(false);
   const [mapIdOrg, setMapIdOrg] = useState('');
   const [rows, setRows] = useState([]);
-  const [members, setMembers] = useState([]);
-  const [busy, setBusy] = useState(false);
+  const [members] = usePeople(); // only members of the instance are offered — an external contact cannot hold a position
+  const [busy, run] = useBusy();
+  // adding or removing a position: one at a time — a double click on "+" used to add two (x2-1)
+  const [rowBusy, runRow] = useBusy();
+  const [loadError, setLoadError] = useState(null);
   const [err, setErr] = useState('');
   // verze načtení: součást key inputů názvů — po ODMÍTNUTÉM přejmenování se
   // title nezmění a bez bumpnutí verze by nekontrolovaný input dál ukazoval
@@ -36,23 +43,24 @@ export default function OrgStructureSection() {
       setMapIdOrg(res.map_id || '');
       setRows(res.positions || []);
       setVerze((v) => v + 1);
-    } catch { /* starší server bez routy */ }
-    try { setMembers(await getMembers()); } catch { /* bez adresáře */ }
+      setLoadError(null);
+    } catch (e) {
+      // a structure that did not load is not "no structure yet" — "Create" must not be offered then (x2-3)
+      setLoadError(e || true);
+    }
     setLoading(false);
   };
   useEffect(() => { load(); }, []);
 
   // idempotentní: existující mapu vrátí a dorovná adminům edit sdílení
-  const openMap = async () => {
-    setBusy(true);
+  const openMap = () => run(async () => {
     try {
       const res = await createOrgMap();
       navigate(`/map/${res.map.id}`);
     } catch (e) {
       setErr(e?.response?.error || e?.message || '');
     }
-    setBusy(false);
-  };
+  });
 
   // změny se ukládají OKAMŽITĚ (žádné tlačítko Uložit) — po zápisu blikne ✓
   const [savedRow, setSavedRow] = useState('');
@@ -73,7 +81,7 @@ export default function OrgStructureSection() {
   };
 
   // založení pozice přímo z tabulky — bez vstupu do mapy
-  const addPosition = async (parentNodeId) => {
+  const addPosition = (parentNodeId) => runRow(async () => {
     setErr('');
     try {
       await orgAdd(parentNodeId);
@@ -81,25 +89,23 @@ export default function OrgStructureSection() {
     } catch (e) {
       setErr(e?.response?.error || e?.message || '');
     }
-  };
+  }, { key: `add-${parentNodeId}` });
 
   // odebrání pozice — s podřízenými server odmítne (kaskáda jen vědomě v mapě)
   const removePosition = async (r) => {
     if (!(await askDelete(t('orgStructure.confirmRemove', { title: r.title })))) return;
-    setErr('');
-    try {
-      await orgRemove(r.node_id);
-      sayDone('done.positionRemoved', { name: r.title });
-      await load();
-    } catch (e) {
-      setErr(e?.response?.error || e?.message || '');
-    }
+    await runRow(async () => {
+      setErr('');
+      try {
+        await orgRemove(r.node_id);
+        sayDone('done.positionRemoved', { name: r.title });
+        await load();
+      } catch (e) {
+        setErr(e?.response?.error || e?.message || '');
+      }
+    }, { key: `remove-${r.node_id}` });
   };
 
-  const label = (email) => {
-    const m = members.find((x) => x.email === email);
-    return m?.full_name ? `${m.full_name} (${m.email})` : email;
-  };
 
   return (
     <div className="rounded-xl border bg-card p-4" data-testid="org-structure-section">
@@ -109,6 +115,8 @@ export default function OrgStructureSection() {
       <p className="text-xs text-muted-foreground mb-3">{t('orgStructure.hint')}</p>
       {loading ? (
         <Loader2 className="w-5 h-5 animate-spin text-primary" />
+      ) : loadError && !exists ? (
+        <ListState compact testid="org-structure" error={loadError} onRetry={load} empty />
       ) : !exists ? (
         <div className="flex items-center gap-3">
           <p className="text-sm text-muted-foreground flex-1">{t('orgStructure.empty')}</p>
@@ -120,8 +128,8 @@ export default function OrgStructureSection() {
       ) : (
         <>
           <div className="flex justify-end gap-2 mb-2">
-            <Button variant="outline" size="sm" onClick={() => addPosition('')} data-testid="org-add-root">
-              <Plus className="w-4 h-4" /> {t('orgStructure.addPosition')}
+            <Button variant="outline" size="sm" onClick={() => addPosition('')} disabled={!!rowBusy} data-testid="org-add-root">
+              <BusyIcon busy={rowBusy === 'add-'} icon={Plus} /> {t('orgStructure.addPosition')}
             </Button>
             <Button variant="outline" size="sm" onClick={openMap} disabled={busy} data-testid="org-open-map">
               <ExternalLink className="w-4 h-4" /> {t('orgStructure.openMap')}
@@ -156,37 +164,35 @@ export default function OrgStructureSection() {
                             onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
                           />
                           <button
-                            className="text-muted-foreground hover:text-primary transition-colors p-1 shrink-0"
+                            className="text-muted-foreground hover:text-primary transition-colors p-1 shrink-0 disabled:opacity-50"
                             title={t('orgStructure.addSub')}
                             data-testid={`org-add-${r.node_id}`}
                             onClick={() => addPosition(r.node_id)}
+                            disabled={!!rowBusy}
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <BusyIcon busy={rowBusy === `add-${r.node_id}`} icon={Plus} className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            className="text-muted-foreground hover:text-destructive transition-colors p-1 shrink-0"
+                            className="text-muted-foreground hover:text-destructive transition-colors p-1 shrink-0 disabled:opacity-50"
                             title={t('orgStructure.remove')}
                             data-testid={`org-remove-${r.node_id}`}
                             onClick={() => removePosition(r)}
+                            disabled={!!rowBusy}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <BusyIcon busy={rowBusy === `remove-${r.node_id}`} icon={Trash2} className="w-3.5 h-3.5" />
                           </button>
                           {savedRow === r.node_id && <Check className="w-3.5 h-3.5 text-green-600 shrink-0" title={t('orgStructure.saved')} />}
                         </div>
                       </td>
                       <td className="px-3 py-2 text-xs text-muted-foreground">{t(`orgStructure.kind_${r.position_kind}`)}</td>
                       <td className="px-3 py-2">
-                        <select className={selectCls} value={r.holder} onChange={(e) => assign(r.node_id, 'holder', e.target.value)} data-testid={`org-holder-${r.node_id}`}>
-                          <option value="">{t('orgStructure.vacant')}</option>
-                          {/* zástupce pozice se nenabízí — držitel ≠ zástupce */}
-                          {members.filter((m) => m.email !== r.deputy).map((m) => <option key={m.email} value={m.email}>{label(m.email)}</option>)}
-                        </select>
+                        {/* the position's deputy is not offered — holder ≠ deputy */}
+                        <PersonPicker testId={`org-holder-${r.node_id}`} className="h-8 max-w-[220px]" value={r.holder} members={members}
+                          onChange={(v) => assign(r.node_id, 'holder', v)} none={t('orgStructure.vacant')} exclude={r.deputy ? [r.deputy] : undefined} />
                       </td>
                       <td className="px-3 py-2">
-                        <select className={selectCls} value={r.deputy} onChange={(e) => assign(r.node_id, 'deputy', e.target.value)} data-testid={`org-deputy-${r.node_id}`}>
-                          <option value="">{t('orgStructure.noDeputy')}</option>
-                          {members.filter((m) => m.email !== r.holder).map((m) => <option key={m.email} value={m.email}>{label(m.email)}</option>)}
-                        </select>
+                        <PersonPicker testId={`org-deputy-${r.node_id}`} className="h-8 max-w-[220px]" value={r.deputy} members={members}
+                          onChange={(v) => assign(r.node_id, 'deputy', v)} none={t('orgStructure.noDeputy')} exclude={r.holder ? [r.holder] : undefined} />
                       </td>
                     </tr>
                   ))}

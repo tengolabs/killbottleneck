@@ -651,7 +651,7 @@ H.beh(async () => {
     // krok s termínem BEZ řešitele se nezapíše — model dostane chybu s pokynem zeptat se (Richard 17. 9.: Zakázka pana Meyera)
     // otázka na řešitele v rozhovoru (bez ní aplikace kroky s termínem pro uživatele nezapíše — Richard 17. 9. „vždy se zeptat“)
     const zeptejResitele = async (cid) => {
-      fronta.push(nastroj('ask_user', { questions: [{ text: 'Chcete být řešitelem kroků s termínem? Pak je uvidíte v Můj den.', options: ['Ano, řeším je já', 'Ne, nechat bez řešitele'] }] }));
+      fronta.push(nastroj('ask_user', { questions: [{ text: 'Chcete být řešitelem úkolů s termínem? Pak je uvidíte v Můj den.', options: ['Ano, řeším je já', 'Ne, nechat bez řešitele'] }] }));
       const q = await inst.api('POST', '/api/kb/chat', { token: A, body: cid ? { chat_id: cid, message: 'Založ projekt s termínem' } : { message: 'Založ projekt s termínem' } });
       return q.json.chat.id;
     };
@@ -660,7 +660,7 @@ H.beh(async () => {
     rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Založ projekt se zítřejším termínem' } });
     const bezKaret = rr.json.chat.messages.flatMap((m) => m.karty || []).filter((x) => x.type === 'akce');
     const chybaBez = (volani[volani.length - 1].messages || []).filter((m) => m.role === 'tool').map((m) => m.content).join(' ');
-    expect(volani.length - predBez === 2 && bezKaret.length === 0 && /has not been asked who handles these steps with a deadline: "Termínový krok"/.test(chybaBez) && /Chcete být řešitelem kroků s termínem/.test(chybaBez), `krok s termínem bez řešitele: žádná karta, model dostane pokyn zeptat se (${chybaBez.slice(0, 120)})`);
+    expect(volani.length - predBez === 2 && bezKaret.length === 0 && /has not been asked who handles these steps with a deadline: "Termínový krok"/.test(chybaBez) && /Chcete být řešitelem úkolů s termínem/.test(chybaBez), `krok s termínem bez řešitele: žádná karta, model dostane pokyn zeptat se (${chybaBez.slice(0, 120)})`);
     // model sám dá owner me BEZ otázky (a uživatel nic takového nenapsal) → taky chyba, žádná karta (rc4: model se neptal a přiřadil)
     const predMe = volani.length;
     fronta.push(nastroj('create_project', { title: 'Bez otázky', outline: [{ title: 'Můj termín', deadline: den(1), owner: 'me' }] }), text('Zeptám se.'));
@@ -677,7 +677,7 @@ H.beh(async () => {
     expect(/Termín \(deadline\) = dohodnuté datum/.test(systemZ(posledniVolani())) && !/Nikdy neměň termín/.test(systemZ(posledniVolani())), 'systémová instrukce: termín smí navrhnout, neslibovat, co aplikace neumí');
     // 8) řešitel kroků s termínem (Richard 17. 9.: projekt z obrázku s dodávkou na zítra, v Můj den nic):
     //    model se zeptá, při „Ano“ dá krokům owner „me“ → server dosadí e-mail PŘED kartou a krok je v Můj den
-    expect(/Chcete být řešitelem kroků s termínem\? Pak je uvidíte v Můj den/.test(systemZ(posledniVolani())), 'systémová instrukce: u kroků s termínem se zeptat na řešitele');
+    expect(/Chcete být řešitelem úkolů s termínem\? Pak je uvidíte v Můj den/.test(systemZ(posledniVolani())), 'systémová instrukce: u kroků s termínem se zeptat na řešitele');
     const cid8 = await zeptejResitele();
     fronta.push(nastroj('create_project', { title: 'Dodávka sad', goal: 'Dodat zboží', outline: [{ title: 'Dodat 105 sad', deadline: den(1), owner: 'me' }, { title: 'Fakturovat', owner: 'Já' }, { title: 'Bez řešitele' }] }));
     rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: cid8, message: '1) Ano, řeším je já — založ projekt' } });
@@ -700,7 +700,7 @@ H.beh(async () => {
     fronta.push(nastroj('add_nodes', { map_id: 'Dodávka sad', parent_id: 'apex', items: [{ title: 'Další hovor', deadline: den(2), owner: 'me' }] }));
     rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: cid8, message: '1) Ano, řeším je já — přidej do mapy Dodávka sad' } });
     const kAdd = rr.json.chat.messages.flatMap((m) => m.karty || []).filter((x) => x.type === 'akce' && x.stav === 'ceka').pop();
-    expect(!!kAdd && /Přidat do projektu „Dodávka sad“ uzly: Další hovor · přiřazeno: admin@example\.com/.test(kAdd.popis), `karta add_nodes ukáže řešitele (${kAdd && kAdd.popis})`);
+    expect(!!kAdd && /Přidat do projektu „Dodávka sad“ úkoly: Další hovor · přiřazeno: admin@example\.com/.test(kAdd.popis), `karta add_nodes ukáže řešitele (${kAdd && kAdd.popis})`);
     // 12. 11. 2026 (measurement): a write the server REJECTED wrote nothing → the assignee answer stays valid
     // (before: tree rejected for its format, corrected tree then failed "not asked" → the model asked a second time)
     const cid9 = await zeptejResitele();
@@ -877,11 +877,11 @@ H.beh(async () => {
   expect((await inst.api('GET', '/api/kb/chat/seznam', { token: A })).json.chats.length >= 1 && (await inst.api('GET', '/api/collections/goalmaps/records?filter=' + encodeURIComponent('title="Oslava"'), { token: A })).json.totalItems === 1, 'projekt Oslava skutečně založen');
   // 12. 11. 2026 (Richard: A): card keeps at most 3 questions, but the assignee question passes on top — trimmed
   // away it came back as a separate round (measured: 12/12 first cards had it, all cut, 20/24 asked again)
-  const q5 = (resitel) => ['Termín?', 'Rozpočet?', 'Prostory?', 'Personál?'].map((t) => ({ text: t, options: ['A', 'B'] })).concat(resitel ? [{ text: 'Chcete být řešitelem kroků s termínem? Pak je uvidíte v Můj den.', options: ['Ano, řeším je já', 'Ne, nechat bez řešitele'] }] : []);
+  const q5 = (resitel) => ['Termín?', 'Rozpočet?', 'Prostory?', 'Personál?'].map((t) => ({ text: t, options: ['A', 'B'] })).concat(resitel ? [{ text: 'Chcete být řešitelem úkolů s termínem? Pak je uvidíte v Můj den.', options: ['Ano, řeším je já', 'Ne, nechat bez řešitele'] }] : []);
   fronta.push(nastroj('ask_user', { questions: q5(true) }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Kavárna u nádraží', context: { route: '/' } } });
   let qk = ((r.json.chat.messages.at(-1).karty || []).find((k) => k.type === 'otazky') || {}).questions || [];
-  expect(qk.length === 4 && /řešitelem kroků/.test(qk[3].text) && qk[2].text === 'Prostory?', `3 otázky + řešitel navíc projde (${qk.map((q) => q.text).join(' | ')})`);
+  expect(qk.length === 4 && /řešitelem úkolů/.test(qk[3].text) && qk[2].text === 'Prostory?', `3 otázky + řešitel navíc projde (${qk.map((q) => q.text).join(' | ')})`);
   fronta.push(nastroj('ask_user', { questions: q5(false) }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Kavárna u nádraží 2', context: { route: '/' } } });
   qk = ((r.json.chat.messages.at(-1).karty || []).find((k) => k.type === 'otazky') || {}).questions || [];
@@ -1360,7 +1360,7 @@ H.beh(async () => {
   expect(JSON.stringify(volbyPo) === '["Ano","Ne"]', `po potvrzení karty se k otázce volba nového projektu nepřidá (${JSON.stringify(volbyPo)})`);
   // Richard 17. 9.: otázka na řešitele v tahu s obrázkem nedostane nesouvisející „Založit nový projekt“
   frontaVize.push('- dodat 336 sad do středy');
-  fronta.push(nastroj('ask_user', { questions: [{ text: 'Chcete být řešitelem kroků s termínem? Pak je uvidíte v Můj den.', options: ['Ano, řeším je já', 'Ne, nechat bez řešitele'] }] }));
+  fronta.push(nastroj('ask_user', { questions: [{ text: 'Chcete být řešitelem úkolů s termínem? Pak je uvidíte v Můj den.', options: ['Ano, řeším je já', 'Ne, nechat bez řešitele'] }] }));
   r = await inst5.api('POST', '/api/kb/chat', { token: F, body: { message: '', image_base64: JPG } });
   const volbyResitel = r.json.chat.messages.flatMap((m) => m.karty || []).filter((k) => k.type === 'otazky').pop().questions[0].options;
   expect(JSON.stringify(volbyResitel) === '["Ano, řeším je já","Ne, nechat bez řešitele"]', `otázka na řešitele u obrázku bez volby nového projektu (${JSON.stringify(volbyResitel)})`);

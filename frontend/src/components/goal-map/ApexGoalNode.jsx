@@ -15,7 +15,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 // Typy mise/vize/strategie/cíl zrušeny; vrchol = „projekt". Barvy tu zůstávají
 // jen jako default accent podle staré hodnoty goalType (existující mapy beze
@@ -55,12 +55,15 @@ function ApexGoalNode({ id, data, selected }) {
   // Měření času na vrcholu = práce na projektu jako celku; stav uzlu nemění
   const timer = useTimer();
   const timerRunsHere = timer.running?.node_id === id;
+  // while the server answers, the stopwatch is dimmed and a second click does nothing (hooks/useBusy.js);
+  // not `disabled`: a click on a disabled button would fall through to the node
+  const [timerBusy, runTimer] = useBusy();
   const handleTimer = (e) => {
     e.stopPropagation();
-    (timerRunsHere
+    runTimer(() => (timerRunsHere
       ? timer.stop()
       : timer.start({ map_id: activeMapId || '', node_id: id, label: data.title || data.apexText || '' })
-    ).catch((err) => notifyFailure(t('common:misc.timerToggleFailed'), err));
+    ), { failed: t('common:misc.timerToggleFailed') });
   };
   const isExpanding = expandingNodeId === id;
   const count = childCount(id);
@@ -213,7 +216,8 @@ function ApexGoalNode({ id, data, selected }) {
             <button
               onClick={handleTimer}
               title={timerRunsHere ? t('node.timerStop') : t('node.timerStart')}
-              className={`inline-flex items-center justify-center w-7 h-7 rounded-full transition-colors ${timerRunsHere ? 'bg-red-500/15 text-red-500' : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'}`}
+              className={`inline-flex items-center justify-center w-7 h-7 rounded-full transition-colors ${timerRunsHere ? 'bg-red-500/15 text-red-500' : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'}${timerBusy ? ' opacity-50' : ''}`}
+              aria-busy={!!timerBusy}
             >
               <Timer className={`w-3.5 h-3.5 ${timerRunsHere ? 'animate-spin' : ''}`} />
             </button>

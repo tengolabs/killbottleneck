@@ -4,8 +4,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { X as XIcon, CalendarClock } from 'lucide-react';
 import DatePicker, { formatDay } from '@/components/DatePicker';
-import OwnerSelect from '@/components/OwnerSelect';
+import { AssigneeField } from '@/components/shared/PersonPicker';
 import { lazy, Suspense } from 'react';
+import { labelForEmail } from '@/lib/memberLabel';
 // připomínka k uzlu (19. 9. 2026) — líný chunk, jen u uzlu s uloženým termínem
 const PripominkaUzlu = lazy(() => import('./PripominkaUzlu'));
 
@@ -27,7 +28,7 @@ export default function AssignmentSection({ s, mapAccess, members, onShareAdd, o
           )}
         </div>
         {!s.canEditDeadline && (
-          <p className="text-xs text-muted-foreground">{t('nodeDialog.deadlineOwnerOnly', { email: s.taskAssigner })}</p>
+          <p className="text-xs text-muted-foreground">{t('nodeDialog.deadlineOwnerOnly', { email: labelForEmail(members, s.taskAssigner) })}</p>
         )}
         {/* soukromá časová připomínka k termínu — mimo node.data, ukládá se hned; termín nemění */}
         {!s.isApex && s.origDeadline && s.status !== 'done' && s.node?.id && s.mapId && (
@@ -70,7 +71,7 @@ export default function AssignmentSection({ s, mapAccess, members, onShareAdd, o
           <div className="space-y-1.5 rounded-lg border border-amber-300/60 bg-amber-500/5 p-2">
             <p className="text-xs font-medium flex items-center gap-1.5">
               <CalendarClock className="w-3.5 h-3.5 shrink-0 text-amber-600" />
-              {t('nodeDialog.dlRequestPanel', { email: s.dlBy, date: formatDay(s.dlWanted) })}
+              {t('nodeDialog.dlRequestPanel', { email: labelForEmail(members, s.dlBy), date: formatDay(s.dlWanted) })}
             </p>
             {s.dlNote && <p className="text-xs text-muted-foreground">{s.dlNote}</p>}
             <div className="flex gap-2 justify-end">
@@ -87,9 +88,9 @@ export default function AssignmentSection({ s, mapAccess, members, onShareAdd, o
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${idPrefix}owner`}>{t('nodeDialog.ownerLabel')}</Label>
-        <OwnerSelect id={`${idPrefix}owner`} value={s.owner} onChange={s.setOwner} mapAccess={mapAccess} members={members} onShareAdd={onShareAdd} onContactsChanged={onContactsChanged} />
+        <AssigneeField id={`${idPrefix}owner`} value={s.owner} onChange={s.setOwner} mapAccess={mapAccess} members={members} onShareAdd={onShareAdd} onContactsChanged={onContactsChanged} />
         {s.owner && mapAccess?.ownerEmail && s.owner !== mapAccess.ownerEmail && (
-          <p className="text-xs text-muted-foreground">{t('nodeDialog.assignedBy', { email: s.taskAssigner })}</p>
+          <p className="text-xs text-muted-foreground">{t('nodeDialog.assignedBy', { email: labelForEmail(members, s.taskAssigner) })}</p>
         )}
       </div>
     </>

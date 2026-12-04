@@ -1,7 +1,7 @@
 {
   "historie": {
     "nadpis": "Životopis",
-    "popis": "Co se s tímhle cílem dělo — odshora od nejnovějšího.",
+    "popis": "Co se s tímhle úkolem dělo — odshora od nejnovějšího.",
     "prazdno": "Zatím se tu nic nestalo. Jakmile někdo změní stav, termín, řešitele nebo přidá komentář, objeví se to tady.",
     "nacitam": "Načítám…",
     "chyba": "Životopis se nepodařilo načíst.",
@@ -13,8 +13,8 @@
       "asistent": "AI asistent"
     },
     "udalost": {
-      "created": "Cíl založen",
-      "deleted": "Cíl smazán",
+      "created": "Úkol založen",
+      "deleted": "Úkol smazán",
       "status": "Stav: {{z}} → {{na}}",
       "statusNovy": "Stav nastaven na {{na}}",
       "deadline": "Termín: {{z}} → {{na}}",

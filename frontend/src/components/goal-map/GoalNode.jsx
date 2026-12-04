@@ -20,7 +20,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 // action = interní enum (jde do AI požadavku) — labely přes editor:node.aiActions.*
 const aiMenuItems = [
@@ -62,12 +62,15 @@ function GoalNode({ id, data, selected }) {
   // Richarda). Funguje i v read-only mapě (měřím svůj čas, mapu neměním).
   const timer = useTimer();
   const timerRunsHere = timer.running?.node_id === id;
+  // while the server answers, the stopwatch is dimmed and a second click does nothing (hooks/useBusy.js);
+  // not `disabled`: a click on a disabled button would fall through to the node
+  const [timerBusy, runTimer] = useBusy();
   const handleTimer = (e) => {
     e.stopPropagation();
-    (timerRunsHere
+    runTimer(() => (timerRunsHere
       ? timer.stop()
       : timer.start({ map_id: activeMapId || '', node_id: id, label: data.title || data.apexText || '' })
-    ).catch((err) => notifyFailure(t('common:misc.timerToggleFailed'), err));
+    ), { failed: t('common:misc.timerToggleFailed') });
   };
   const isExpanding = expandingNodeId === id;
   const count = childCount(id);
@@ -248,7 +251,8 @@ function GoalNode({ id, data, selected }) {
           {!publicView && (
           <button
             onClick={handleTimer}
-            className={timerRunsHere ? 'text-red-500' : 'text-muted-foreground hover:text-primary transition-colors'}
+            className={`${timerRunsHere ? 'text-red-500' : 'text-muted-foreground hover:text-primary transition-colors'}${timerBusy ? ' opacity-50' : ''}`}
+            aria-busy={!!timerBusy}
             title={timerRunsHere ? t('node.timerStop') : t('node.timerStart')}
           >
             <Timer className={`w-3.5 h-3.5 ${timerRunsHere ? 'animate-spin' : ''}`} />

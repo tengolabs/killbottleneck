@@ -17,6 +17,9 @@ import { rulesApi } from './rulesApi';
 import RuleBuilder from './RuleBuilder';
 import KanbanWizard from './KanbanWizard';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
+import BusyIcon from '@/components/shared/BusyIcon';
 
 // lidský souhrn triggeru do řádku seznamu
 function triggerSummary(t, trig) {
@@ -46,6 +49,10 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
   const [builderDefaults, setBuilderDefaults] = useState({});
   const [runsFor, setRunsFor] = useState(null);   // null = log skrytý; '' = celá mapa; id = pravidlo
   const [runs, setRuns] = useState([]);
+  // runs and templates that did not load are not "none yet" (x2-3)
+  const [runsError, setRunsError] = useState(null);
+  const [runsAttempt, setRunsAttempt] = useState(0);
+  const [templatesError, setTemplatesError] = useState(null);
   // šablony pravidel: null = panel skrytý; [] = načteno (Richard 14. 8.:
   // „chci mít pravidlo jako šablonu a tu si načíst v dané mapě")
   const [templates, setTemplates] = useState(null);
@@ -73,9 +80,11 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
   }, [open, reload, defaults?.openNew, defaults?.node_id, defaults?.trigger_type, defaults?.showRunsRule, defaults?.openKanban]);
   useEffect(() => {
     if (runsFor === null || !mapId) { setRuns([]); return; }
-    rulesApi.runs(mapId, runsFor || undefined).then(setRuns).catch(() => setRuns([]));
-  }, [runsFor, mapId]);
+    rulesApi.runs(mapId, runsFor || undefined).then((r) => { setRuns(r); setRunsError(null); }).catch((e) => { setRuns([]); setRunsError(e || true); });
+  }, [runsFor, mapId, runsAttempt]);
 
+  // one write on a row at a time; "save as template" used to save two on a double click (x2-1)
+  const [rowBusy, runRow] = useBusy();
   const handleToggle = async (rule, enabled) => {
     try {
       await rulesApi.toggle(mapId, rule.id, enabled);
@@ -86,38 +95,35 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
   };
   const handleDelete = async (rule) => {
     if (!(await askDelete(t('rules.confirmDelete', { name: rule.name })))) return;
-    try {
-      await rulesApi.remove(rule.id);
-      sayDone('done.ruleDeleted', { name: rule.name });
-      reload();
-    } catch (e) {
-      toast({ title: t('rules.deleteFailed'), variant: 'destructive' });
-    }
+    await runRow(async () => {
+      try {
+        await rulesApi.remove(rule.id);
+        sayDone('done.ruleDeleted', { name: rule.name });
+        reload();
+      } catch (e) {
+        toast({ title: t('rules.deleteFailed'), variant: 'destructive' });
+      }
+    }, { key: `delete-${rule.id}` });
   };
   // pravidlo → knihovna šablon: ukládá se TVAR (bez mapy a bez scope uzlu)
-  const handleSaveAsTemplate = async (rule) => {
-    try {
-      await rulesApi.templateSave({ name: rule.name, trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions });
-      toast({ title: t('rules.templateSaved', { name: rule.name }) });
-      if (templates !== null) rulesApi.templates().then(setTemplates).catch(() => {});
-    } catch (e) {
-      notifyFailure(t('rules.templateSaveFailed'), e);
-    }
-  };
+  const handleSaveAsTemplate = (rule) => runRow(async () => {
+    await rulesApi.templateSave({ name: rule.name, trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions });
+    toast({ title: t('rules.templateSaved', { name: rule.name }) });
+    if (templates !== null) rulesApi.templates().then(setTemplates).catch(() => {});
+  }, { failed: t('rules.templateSaveFailed'), key: `template-${rule.id}` });
+  const loadTemplates = () => rulesApi.templates().then((list) => { setTemplates(list); setTemplatesError(null); }).catch((e) => { setTemplates([]); setTemplatesError(e || true); });
   const toggleTemplates = () => {
     if (templates !== null) { setTemplates(null); return; }
-    rulesApi.templates().then(setTemplates).catch(() => setTemplates([]));
+    loadTemplates();
   };
   const handleDeleteTemplate = async (tpl) => {
     if (!(await askDelete(t('rules.confirmDeleteTemplate', { name: tpl.name })))) return;
-    try {
+    // smí jen autor nebo admin — důvod ze serveru doslova
+    await runRow(async () => {
       await rulesApi.templateRemove(tpl.id);
       sayDone('done.templateDeleted', { name: tpl.name });
       rulesApi.templates().then(setTemplates).catch(() => {});
-    } catch (e) {
-      // smí jen autor nebo admin — důvod ze serveru doslova
-      notifyFailure(t('rules.templateDeleteFailed'), e);
-    }
+    }, { failed: t('rules.templateDeleteFailed'), key: `tpl-delete-${tpl.id}` });
   };
 
   if (!nsReady) return null;
@@ -177,7 +183,8 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
               {templates !== null && (
                 <div className="rounded-lg border p-3 space-y-2" data-testid="templates-panel">
                   <p className="text-xs text-muted-foreground">{t('rules.templatesHint')}</p>
-                  {templates.length === 0 && <p className="text-sm text-muted-foreground">{t('rules.templatesEmpty')}</p>}
+                  <ListState compact testid="rule-templates" error={templatesError} onRetry={loadTemplates} empty={templates.length === 0}
+                    emptyState={<p className="text-sm text-muted-foreground">{t('rules.templatesEmpty')}</p>} />
                   {templates.map((tpl) => (
                     <div key={tpl.id} className="flex items-center gap-2 text-sm" data-testid="template-row">
                       <span className="flex-1 min-w-0 truncate">
@@ -188,8 +195,8 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
                         onClick={() => { setBuilderDefaults((p) => ({ node_id: p.node_id || '', template: tpl })); setEditing({}); }}>
                         {t('rules.loadTemplate')}
                       </Button>
-                      <button className="text-muted-foreground hover:text-destructive p-1 shrink-0" onClick={() => handleDeleteTemplate(tpl)} title={t('rules.templateDeleteTitle')}>
-                        <Trash2 className="w-3.5 h-3.5" />
+                      <button className="text-muted-foreground hover:text-destructive p-1 shrink-0 disabled:opacity-50" disabled={!!rowBusy} onClick={() => handleDeleteTemplate(tpl)} title={t('rules.templateDeleteTitle')}>
+                        <BusyIcon busy={rowBusy === `tpl-delete-${tpl.id}`} icon={Trash2} className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ))}
@@ -210,8 +217,8 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
                   <div className="flex items-center gap-2">
                     <Switch checked={r.enabled} onCheckedChange={(v) => handleToggle(r, v)} title={t('rules.toggleTitle')} />
                     <span className="flex-1 min-w-0 truncate text-sm font-medium">{r.name}</span>
-                    <button className="text-muted-foreground hover:text-primary p-1" onClick={() => handleSaveAsTemplate(r)} title={t('rules.saveAsTemplate')} data-testid="rule-save-template">
-                      <BookmarkPlus className="w-3.5 h-3.5" />
+                    <button className="text-muted-foreground hover:text-primary p-1 disabled:opacity-50" disabled={!!rowBusy} onClick={() => handleSaveAsTemplate(r)} title={t('rules.saveAsTemplate')} data-testid="rule-save-template">
+                      <BusyIcon busy={rowBusy === `template-${r.id}`} icon={BookmarkPlus} className="w-3.5 h-3.5" />
                     </button>
                     <button className="text-muted-foreground hover:text-primary p-1" onClick={() => setRunsFor(r.id)} title={t('rules.runsTitle')}>
                       <History className="w-3.5 h-3.5" />
@@ -219,8 +226,8 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
                     <button className="text-muted-foreground hover:text-primary p-1" onClick={() => setEditing(r)} title={t('common:actions.edit')}>
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <button className="text-muted-foreground hover:text-destructive p-1" onClick={() => handleDelete(r)} title={t('rules.deleteTitle')}>
-                      <Trash2 className="w-3.5 h-3.5" />
+                    <button className="text-muted-foreground hover:text-destructive p-1 disabled:opacity-50" disabled={!!rowBusy} onClick={() => handleDelete(r)} title={t('rules.deleteTitle')}>
+                      <BusyIcon busy={rowBusy === `delete-${r.id}`} icon={Trash2} className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -242,7 +249,8 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
               </div>
               {runsFor !== null && (
                 <div className="rounded-lg border divide-y" data-testid="rule-runs">
-                  {runs.length === 0 && <p className="p-2.5 text-xs text-muted-foreground">{t('rules.noRuns')}</p>}
+                  <ListState compact testid="rule-runs" error={runsError} onRetry={() => setRunsAttempt((n) => n + 1)} empty={runs.length === 0}
+                    emptyState={<p className="p-2.5 text-xs text-muted-foreground">{t('rules.noRuns')}</p>} />
                   {runs.map((run) => (
                     <div key={run.id} className="px-2.5 py-1.5 text-xs flex items-center gap-2">
                       <span className={`w-2 h-2 rounded-full shrink-0 ${

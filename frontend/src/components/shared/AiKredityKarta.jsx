@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { fmtDate, intlLocale } from '@/lib/locale';
 import { Coins, Loader2, Check } from 'lucide-react';
+import { useBusy } from '@/hooks/useBusy';
 
 // AI kredity organizace (Správa organizace, jen admin; Richard 14. 9. 2026):
 // spotřeba chatu asistenta v kreditech tento týden — celek, skupiny správci ×
@@ -40,7 +41,7 @@ export default function AiKredityKarta({ vlastniModel = false }) {
   const [failed, setFailed] = useState(false);
   const [kvota, setKvota] = useState('');
   const [podil, setPodil] = useState('30');
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const savedTimer = useRef(null);
@@ -58,16 +59,16 @@ export default function AiKredityKarta({ vlastniModel = false }) {
     return () => { zivy = false; clearTimeout(savedTimer.current); };
   }, []);
 
-  const uloz = async () => {
-    setSaving(true); setError(''); setSaved(false);
+  const uloz = () => run(async () => {
+    setError(''); setSaved(false);
     try {
       const d = await pb.send('/api/kb/ai-kredity/nastaveni', { method: 'POST', body: { kvota_tyden: Number(kvota), podil_admin: Number(podil) } });
       setData(d); setSaved(true);
       clearTimeout(savedTimer.current); savedTimer.current = setTimeout(() => setSaved(false), 2500);
     } catch (e) {
       setError(e?.response?.error || e?.message || 'error');
-    } finally { setSaving(false); }
-  };
+    }
+  });
 
   // efektivní kvóta = vlastní hodnota omezená stropem provozovatele (env); bez obojího = bez stropu
   const strop = Number(data?.strop_env) || 0;

@@ -74,8 +74,8 @@ function popisAkce(app, auth, L, name, a) {
   const { nazevUzlu } = SPOL().pojmenovani(app, auth);
   switch (name) {
     case "request_deadline_change": {
-      if (a.cancel) return cs ? `Stáhnout žádost o jiný termín u kroku „${nazevUzlu(a.map_id, a.node_id)}“` : `Withdraw the deadline request on "${nazevUzlu(a.map_id, a.node_id)}"`;
-      return cs ? `Požádat o jiný termín u kroku „${nazevUzlu(a.map_id, a.node_id)}“: ${SPOL().datumKratce(a.date, L)}${a.note ? ` („${SPOL().ocisti(a.note, 120)}“)` : ""} — termín se změní, až zadavatel souhlasí`
+      if (a.cancel) return cs ? `Stáhnout žádost o jiný termín u úkolu „${nazevUzlu(a.map_id, a.node_id)}“` : `Withdraw the deadline request on "${nazevUzlu(a.map_id, a.node_id)}"`;
+      return cs ? `Požádat o jiný termín u úkolu „${nazevUzlu(a.map_id, a.node_id)}“: ${SPOL().datumKratce(a.date, L)}${a.note ? ` („${SPOL().ocisti(a.note, 120)}“)` : ""} — termín se změní, až zadavatel souhlasí`
         : `Ask for a different deadline on "${nazevUzlu(a.map_id, a.node_id)}": ${SPOL().datumKratce(a.date, L)}${a.note ? ` ("${SPOL().ocisti(a.note, 120)}")` : ""} — the deadline changes once the assigner agrees`;
     }
     case "decline_deadline_request": {
@@ -83,7 +83,7 @@ function popisAkce(app, auth, L, name, a) {
       const { jsonVal } = require(`${__hooks}/helpers.js`);
       const n = p ? jsonVal(p.map, "nodes", []).find((x) => x.id === SPOL().uzelId(app, auth, p.map.id, a.node_id)) : null;
       const d = (n && n.data) || {};
-      return cs ? `Zamítnout žádost o jiný termín u kroku „${nazevUzlu(a.map_id, a.node_id)}“${d.deadlineChangeWanted ? ` (${d.deadlineChangeRequestedBy || "?"} chce ${SPOL().datumKratce(d.deadlineChangeWanted, L)})` : ""}`
+      return cs ? `Zamítnout žádost o jiný termín u úkolu „${nazevUzlu(a.map_id, a.node_id)}“${d.deadlineChangeWanted ? ` (${d.deadlineChangeRequestedBy || "?"} chce ${SPOL().datumKratce(d.deadlineChangeWanted, L)})` : ""}`
         : `Decline the deadline request on "${nazevUzlu(a.map_id, a.node_id)}"${d.deadlineChangeWanted ? ` (${d.deadlineChangeRequestedBy || "?"} wants ${SPOL().datumKratce(d.deadlineChangeWanted, L)})` : ""}`;
     }
     default: return "";

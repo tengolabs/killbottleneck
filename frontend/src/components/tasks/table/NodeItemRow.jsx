@@ -8,6 +8,7 @@ import { rhythmLabel } from '@/lib/rhythm';
 import { useTranslation } from 'react-i18next';
 import { useTaskTable } from './TaskTableContext';
 import AssigneePicker from './AssigneePicker';
+import { labelForEmail } from '@/lib/memberLabel';
 import { RowTimerButton, StatusBadge, NodeIconPopover, deadlineClass } from './RowBits';
 import { toast } from '@/components/ui/use-toast';
 import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
@@ -18,6 +19,7 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
   const { t } = useTranslation('tasks');
   const {
     members,
+    accessOf, onShareMap, onContactsChanged,
     meEmail,
     onRowAction,
     rhythms,
@@ -106,10 +108,11 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
         <span className="text-xs text-muted-foreground">—</span>
       </TableCell>
       <TableCell className="w-[90px]">
-        <AssigneePicker value={item.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(item, email) : undefined} denied={p.assign ? '' : p.why} />
+        <AssigneePicker value={item.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(item, email) : undefined} denied={p.assign ? '' : p.why}
+          access={accessOf?.(item.map_id)} onShareAdd={onShareMap ? (email) => onShareMap(item.map_id, email) : undefined} onContactsChanged={onContactsChanged} />
         {item.created_by && item.assignee_email && item.created_by !== item.assignee_email && (
           <span className="block text-3xs text-muted-foreground truncate mt-0.5" title={item.created_by}>
-            {t('taskTable.assignedByShort', { email: item.created_by })}
+            {t('taskTable.assignedByShort', { email: labelForEmail(members, item.created_by) })}
           </span>
         )}
       </TableCell>

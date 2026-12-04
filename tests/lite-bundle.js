@@ -48,7 +48,10 @@ const SRC = path.join(__dirname, '../frontend/src');
 // 30 Nov 2026: 575 → 577. v1.8.0 measured exactly 575.0 kB (zero headroom). The public demo (KB_DEMO) keeps its
 // texts, entry page and sign-in in lazy chunks fetched only on the demo instance; what stays in the shared entry
 // is ~1 kB of routes (/enter, /vstup) and the lite demo bar's lazy hook. Reported to Richard as a deviation.
-const MAX_KB = Number(process.env.LITE_MAX_KB || 577);
+// 3 Dec 2026 (Richard: "raise the limit"): 577 → 585. v1.11.0 measured 576.1 kB (0.9 kB headroom) and wave 4
+// (one vocabulary, one "working" hook, one person picker) touches the shared texts and the quick add. The number
+// 585 was chosen by the assistant and reported to Richard; the measured size stays in the output of this suite.
+const MAX_KB = Number(process.env.LITE_MAX_KB || 585);
 // Styles are not part of the limit above (a phone parses CSS far faster than it runs script), but they are not free
 // either: the whole app shares ONE stylesheet and lite fetches all of it. v1.9.0 measured 99 868 B decoded; the new
 // look (2 Dec 2026: derived tokens, shared building blocks, glass) brought it to about 108 700 B. The limit (in

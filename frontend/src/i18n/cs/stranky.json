@@ -100,7 +100,7 @@
     "vedeni": {
       "nazev": "Prezentace pro vedení",
       "popis": "Stav projektu, termíny, kdo co má na starosti, rizika a další kroky",
-      "zprava": "Udělej mi stránku: prezentace projektu pro vedení — stav, klíčové termíny, kdo co má na starosti, rizika a další kroky. Nahoře karty s hlavními čísly, graf stavu kroků a časová osa termínů; u každé části ikonka."
+      "zprava": "Udělej mi stránku: prezentace projektu pro vedení — stav, klíčové termíny, kdo co má na starosti, rizika a další kroky. Nahoře karty s hlavními čísly, graf stavu úkolů a časová osa termínů; u každé části ikonka."
     },
     "tym": {
       "nazev": "Přehled pro tým",
@@ -114,8 +114,8 @@
     },
     "osa": {
       "nazev": "Časová osa",
-      "popis": "Milníky a kroky na ose s termíny",
-      "zprava": "Udělej mi stránku: časová osa projektu — milníky a kroky seřazené podle termínů, co je hotové, co běží a co teprve přijde. Jako Ganttův graf podle termínů se značkou dneška, pod ním přehled stavů; ikonky u částí."
+      "popis": "Milníky a úkoly na ose s termíny",
+      "zprava": "Udělej mi stránku: časová osa projektu — milníky a úkoly seřazené podle termínů, co je hotové, co běží a co teprve přijde. Jako Ganttův graf podle termínů se značkou dneška, pod ním přehled stavů; ikonky u částí."
     },
     "report": {
       "nazev": "Report stavu",
@@ -124,8 +124,8 @@
     },
     "checklist": {
       "nazev": "Kontrolní seznam",
-      "popis": "Interaktivní seznam s odškrtáváním z kroků projektu",
-      "zprava": "Udělej mi stránku: interaktivní kontrolní seznam z kroků projektu — každý krok jako položka s políčkem k odškrtnutí, termín a kdo ho má na starosti, počítadlo hotových nahoře. Nahoře pruh postupu, u položek ikonky stavu."
+      "popis": "Interaktivní seznam s odškrtáváním z úkolů projektu",
+      "zprava": "Udělej mi stránku: interaktivní kontrolní seznam z úkolů projektu — každý úkol jako položka s políčkem k odškrtnutí, termín a kdo ho má na starosti, počítadlo hotových nahoře. Nahoře pruh postupu, u položek ikonky stavu."
     },
     "volne": {
       "nazev": "Vlastní zadání",

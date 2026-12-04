@@ -9,6 +9,7 @@ import { fmtDateTime } from '@/lib/locale';
 import { formatDeadline } from '@/lib/nodeMeta';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { STATUSES } from '@/lib/statusMeta';
+import { usePersonLabel } from '@/lib/people';
 
 // ŽIVOTOPIS CÍLE — jedna časová osa: kdo, kdy (VČETNĚ ČASU) a co udělal.
 //
@@ -36,6 +37,7 @@ const BARVY = {
 };
 
 export default function HistorySection({ mapId, nodeId }) {
+  const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t } = useTranslation('historie');
   const nsReady = useLazyNs('historie');
   const [data, setData] = useState(null);
@@ -100,8 +102,8 @@ export default function HistorySection({ mapId, nodeId }) {
     }
     if (f === 'owner') {
       if (!it.to) return t('historie.udalost.ownerZrusen');
-      if (!it.from) return t('historie.udalost.ownerNovy', { na: it.to });
-      return t('historie.udalost.owner', { z: it.from, na: it.to });
+      if (!it.from) return t('historie.udalost.ownerNovy', { na: nameOf(it.to) });
+      return t('historie.udalost.owner', { z: nameOf(it.from), na: nameOf(it.to) });
     }
     if (f === 'title' || f === 'parent') {
       return t(`historie.udalost.${f}`, {

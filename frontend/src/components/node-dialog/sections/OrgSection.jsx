@@ -2,18 +2,16 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import PopisEditor from '@/components/shared/PopisEditor';
 import { Label } from '@/components/ui/label';
+import PersonPicker from '@/components/shared/PersonPicker';
 
 // Kategorie „Pozice" v dialogu uzlu ORGANIZAČNÍ STRUKTURY (mapa kind='org'):
 // název + druh (pozice daná strukturou / jmenovaná funkce) + OBSAZENÍ —
 // držitel a zástupce TÉTO pozice (zástupce je per pozice, ne per člověk;
 // Richard 14. 8. 2026). Nabízejí se JEN členové instance — externí kontakt
 // pozici držet nemůže (nemá účet, pravidla by mu nedoručila).
-const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
 export default function OrgSection({ s, members = [] }) {
   const { t } = useTranslation('editor');
-  const team = members.filter((m) => !m.external);
-  const label = (m) => (m.full_name ? `${m.full_name} (${m.email})` : m.email);
   const conflict = s.holder && s.deputy && s.holder === s.deputy;
 
   return (
@@ -46,20 +44,16 @@ export default function OrgSection({ s, members = [] }) {
 
       <div className="space-y-2">
         <Label htmlFor="org-holder">{t('nodeDialog.org.holderLabel')}</Label>
-        <select id="org-holder" className={selectCls} value={s.holder} onChange={(e) => s.setHolder(e.target.value)} data-testid="org-holder">
-          <option value="">{t('nodeDialog.org.vacant')}</option>
-          {/* zástupce se nenabízí — držitel ≠ zástupce (server by to stejně odmítl) */}
-          {team.filter((m) => m.email !== s.deputy).map((m) => <option key={m.email} value={m.email}>{label(m)}</option>)}
-        </select>
+        {/* the deputy is not offered — holder ≠ deputy (the server would refuse it anyway) */}
+        <PersonPicker id="org-holder" testId="org-holder" value={s.holder} onChange={s.setHolder} members={members}
+          none={t('nodeDialog.org.vacant')} exclude={s.deputy ? [s.deputy] : undefined} />
         <p className="text-xs text-muted-foreground">{t('nodeDialog.org.holderHint')}</p>
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="org-deputy">{t('nodeDialog.org.deputyLabel')}</Label>
-        <select id="org-deputy" className={selectCls} value={s.deputy} onChange={(e) => s.setDeputy(e.target.value)} data-testid="org-deputy">
-          <option value="">{t('nodeDialog.org.noDeputy')}</option>
-          {team.filter((m) => m.email !== s.holder).map((m) => <option key={m.email} value={m.email}>{label(m)}</option>)}
-        </select>
+        <PersonPicker id="org-deputy" testId="org-deputy" value={s.deputy} onChange={s.setDeputy} members={members}
+          none={t('nodeDialog.org.noDeputy')} exclude={s.holder ? [s.holder] : undefined} />
         <p className="text-xs text-muted-foreground">{t('nodeDialog.org.deputyHint')}</p>
         {conflict && <p className="text-xs text-destructive">{t('nodeDialog.org.conflict')}</p>}
       </div>

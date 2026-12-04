@@ -12,10 +12,12 @@ import { Label } from '@/components/ui/label';
 import ProjectColorPicker from '@/components/shared/ProjectColorPicker';
 import { useToast } from '@/components/ui/use-toast';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, Trash2, Pencil, Loader2, Plus, Check, X as XIcon, ChevronDown, ChevronRight, Receipt } from 'lucide-react';
+import { Briefcase, Trash2, Pencil, Plus, Check, X as XIcon, ChevronDown, ChevronRight, Receipt } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
 import { notifyFailure } from '@/lib/notifyFailure';
 
 // Číselník klientů (měření času, přiřazení projektů). Vidí ho každý přihlášený,
@@ -27,6 +29,9 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
   const { user } = useAuth();
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  // saving or deleting a row: one at a time, the row's button shows it (hooks/useBusy.js)
+  const [rowBusy, runRow] = useBusy();
   const [name, setName] = useState('');
   const [color, setColor] = useState('');
   const [editId, setEditId] = useState(null);
@@ -48,8 +53,9 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
     setLoading(true);
     base44.entities.Client.list('name').then((list) => {
       setClients(list);
+      setLoadError(null);
       if (vybranyId) { const c = list.find((x) => x.id === vybranyId); if (c) { zacniUpravu(c); setFaktOpen(true); } }
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch((e) => setLoadError(e || true)).finally(() => setLoading(false)); // not "no clients yet" (x2-3)
   };
   useEffect(() => { if (open) { setName(''); setColor(''); setEditId(null); load(); } }, [open, vybranyId]);
 
@@ -70,26 +76,22 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
     if (!editName.trim()) return;
     const mena = String(editFakt.currency || '').trim().toUpperCase();
     if (mena && !/^[A-Z]{3}$/.test(mena)) { toast({ title: t('clients.currencyInvalid'), variant: 'destructive' }); return; }
-    try {
+    await runRow(async () => {
       await base44.entities.Client.update(editId, { name: editName.trim(), color: editColor, address: editFakt.address.trim(), ico: editFakt.ico.trim(), dic: editFakt.dic.trim(), email: editFakt.email.trim(), currency: mena });
       setEditId(null);
       load();
       onChanged?.();
-    } catch (e) {
-      notifyFailure(t('clients.billingSaveFailed'), e);
-    }
+    }, { failed: t('clients.billingSaveFailed'), key: 'save' });
   };
 
   const remove = async (c) => {
     if (!(await askDelete(t('clients.confirmDelete', { name: c.name })))) return;
-    try {
+    await runRow(async () => {
       await base44.entities.Client.delete(c.id);
       sayDone('done.clientDeleted', { name: c.name });
       load();
       onChanged?.();
-    } catch (e) {
-      notifyFailure(t('tasksPage.deleteFailed'), e);
-    }
+    }, { failed: t('tasksPage.deleteFailed'), key: c.id });
   };
 
   return (
@@ -118,20 +120,17 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
         </div>
 
         <div className="space-y-2">
-          {loading ? (
-            <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-          ) : clients.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">{t('clients.empty')}</p>
-          ) : (
-            clients.map((c) => (
+          <ListState compact testid="clients" loading={loading} error={loadError} onRetry={load} empty={loading || clients.length === 0}
+            emptyState={<p className="text-sm text-muted-foreground text-center py-4">{t('clients.empty')}</p>}>
+            {clients.map((c) => (
               <div key={c.id} className="rounded-lg border border-border px-3 py-2">
                 {editId === c.id ? (
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <Input value={editName} onChange={(e) => setEditName(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && saveEdit()} autoFocus />
-                      <Button size="icon" variant="ghost" className="shrink-0" onClick={saveEdit} title={t('common:actions.save')}>
-                        <Check className="w-4 h-4" />
+                      <Button size="icon" variant="ghost" className="shrink-0" onClick={saveEdit} disabled={!!rowBusy} title={t('common:actions.save')}>
+                        <BusyIcon busy={rowBusy === 'save'} icon={Check} />
                       </Button>
                       <Button size="icon" variant="ghost" className="shrink-0" onClick={() => setEditId(null)} title={t('common:actions.cancel')}>
                         <XIcon className="w-4 h-4" />
@@ -168,16 +167,16 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
                           <Pencil className="w-3.5 h-3.5" />
                         </Button>
                         <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0 hover:text-destructive"
-                          onClick={() => remove(c)} title={t('common:actions.delete')}>
-                          <Trash2 className="w-3.5 h-3.5" />
+                          onClick={() => remove(c)} disabled={!!rowBusy} title={t('common:actions.delete')}>
+                          <BusyIcon busy={rowBusy === c.id} icon={Trash2} className="w-3.5 h-3.5" />
                         </Button>
                       </>
                     )}
                   </div>
                 )}
               </div>
-            ))
-          )}
+            ))}
+          </ListState>
         </div>
       </DialogContent>
     </Dialog>

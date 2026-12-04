@@ -22,6 +22,7 @@
 import { serverReason } from '@/lib/serverReason';
 import { useState, useEffect, useRef } from 'react';
 import { useLayer } from '@/hooks/useLayer';
+import { useBusy } from '@/hooks/useBusy';
 import { useTranslation } from 'react-i18next';
 import { X, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -40,8 +41,9 @@ export default function LiteQuickAdd({ onClose, onAdded }) {
   const [deadline, setDeadline] = useState('');
   const [maps, setMaps] = useState(null);
   const [mapId, setMapId] = useState('');
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // ulozDoMapy throws a code, not a sentence (finding F4-09) — the project was deleted or unshared meanwhile
+  const [saving, run] = useBusy({ onError: (err) => setError(err?.message === 'mapNotFound' ? t('tasks:tasksPage.mapNotFound') : (serverReason(err) || t('add.failed'))) });
 
   const me = user?.email || '';
   useEffect(() => {
@@ -63,12 +65,11 @@ export default function LiteQuickAdd({ onClose, onAdded }) {
       .catch(() => setMaps([]));
   }, [me]);
 
-  const save = async (e) => {
+  const save = (e) => {
     e.preventDefault();
-    if (!title.trim() || saving) return;
-    setSaving(true);
-    setError('');
-    try {
+    if (!title.trim()) return;
+    run(async () => {
+      setError('');
       if (mapId) {
         // Jen uzel — a je vždycky MŮJ (bez vlastníka by se v „co mám dělat"
         // neobjevil). Termín se zapíše na uzel; tím se z něj stává úkol.
@@ -90,11 +91,7 @@ export default function LiteQuickAdd({ onClose, onAdded }) {
         });
       }
       onAdded();
-    } catch (err) {
-      // ulozDoMapy throws a code, not a sentence (finding F4-09) — the project was deleted or unshared meanwhile
-      setError(err?.message === 'mapNotFound' ? t('tasks:tasksPage.mapNotFound') : (serverReason(err) || t('add.failed')));
-      setSaving(false);
-    }
+    });
   };
 
   // the phone's back, Esc (from the fields too) and a press on the veil close the form like ✕

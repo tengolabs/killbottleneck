@@ -14,6 +14,7 @@
 //  4) nasdílený kolega z výběru zmizí (nenabízet dvakrát),
 //  5) volný e-mail dál funguje (člověk mimo adresář).
 const puppeteer = require('puppeteer-core');
+const C = require('./_clovek');
 const { execSync } = require('child_process');
 
 const NAME = 'kb-e2e-ui-sdileni-vyber';
@@ -88,7 +89,13 @@ const api = async (method, path, { token, body } = {}) => {
       await page.waitForSelector('[data-testid="share-member-select"]', { timeout: 10000 });
       await sleep(500);
     };
-    const moznosti = () => page.evaluate(() => [...document.querySelector('[data-testid="share-member-select"]').options].map((o) => o.value).filter(Boolean));
+    // the member field is THE person picker (tests/_clovek.js): open it, read who is offered, close it
+    const moznosti = async () => {
+      if (!(await C.otevri(page, '[data-testid="share-member-select"]'))) return [];
+      const lide = ((await C.nabidka(page)) || []).map((r) => r.email);
+      await C.zavri(page);
+      return lide;
+    };
     const seznamSdileni = () => page.evaluate(() => [...document.querySelectorAll('[role="dialog"] p.text-sm.font-medium.truncate')].map((p) => p.textContent.trim()));
     const pozvat = async () => {
       await page.evaluate(() => {
@@ -111,7 +118,7 @@ const api = async (method, path, { token, body } = {}) => {
     ok(/napište e-mail/.test(placeholder), `pole e-mailu říká, že je i druhá cesta („${placeholder}")`);
 
     console.log('== 2) výběr předvyplní e-mail ==');
-    await page.select('[data-testid="share-member-select"]', KOLEGA);
+    ok(await C.vyber(page, '[data-testid="share-member-select"]', KOLEGA), 'kolega jde ve výběru zvolit');
     await sleep(300);
     const hodnota = await page.$eval('[role="dialog"] input[type="email"]', (i) => i.value);
     ok(hodnota === KOLEGA, `pole e-mailu má vybraného kolegu (${hodnota})`);

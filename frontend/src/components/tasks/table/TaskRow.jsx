@@ -7,12 +7,14 @@ import { formatDeadline } from '@/lib/nodeMeta';
 import { useTranslation } from 'react-i18next';
 import { useTaskTable } from './TaskTableContext';
 import AssigneePicker from './AssigneePicker';
+import { labelForEmail } from '@/lib/memberLabel';
 import { RowTimerButton, StatusBadge, deadlineClass } from './RowBits';
 
 export default function TaskRow({ task, sub, subCount, expanded, onToggle, nodeLabel, canDelete = true }) {
   const { t } = useTranslation('tasks');
   const {
     members,
+    accessOf, onShareMap, onContactsChanged,
     commentCounts,
     onRowAction,
     task: { onEdit, onCycle, onDelete, onAssign, onOpenMap: onOpenTaskMap, onStash: onStashTask },
@@ -66,10 +68,11 @@ export default function TaskRow({ task, sub, subCount, expanded, onToggle, nodeL
         {nodeLabel}
       </TableCell>
       <TableCell className="w-[90px]">
-        <AssigneePicker value={task.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(task, email) : undefined} />
+        <AssigneePicker value={task.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(task, email) : undefined}
+          access={accessOf?.(task.map_id)} onShareAdd={onShareMap && task.map_id ? (email) => onShareMap(task.map_id, email) : undefined} onContactsChanged={onContactsChanged} />
         {task.created_by && task.assignee_email && task.created_by !== task.assignee_email && (
           <span className="block text-3xs text-muted-foreground truncate mt-0.5" title={task.created_by}>
-            {t('taskTable.assignedByShort', { email: task.created_by })}
+            {t('taskTable.assignedByShort', { email: labelForEmail(members, task.created_by) })}
           </span>
         )}
       </TableCell>

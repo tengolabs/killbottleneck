@@ -351,7 +351,7 @@ H.beh(async () => {
   fronta.push(nastroj('add_nodes', { map_id: 'web dílny', items: [{ title: 'Texty na titulku' }] }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Přidej do webu krok Texty na titulku' } });
   akce = karty(r.json.chat, 'akce').at(-1) || {};
-  expect(r.json.chat.pending.length === 1 && /^Přidat do projektu „Nový web dílny 2026“ uzly: Texty na titulku/.test(akce.popis || ''), `karta jmenuje projekt celým názvem, ne „web dílny“ (${akce.popis})`);
+  expect(r.json.chat.pending.length === 1 && /^Přidat do projektu „Nový web dílny 2026“ úkoly: Texty na titulku/.test(akce.popis || ''), `karta jmenuje projekt celým názvem, ne „web dílny“ (${akce.popis})`);
   fronta.push(text('Dobře, nic.'));
   await inst.api('POST', '/api/kb/chat/potvrdit', { token: A, body: { chat_id: r.json.chat.id, action_id: akce.id, ok: false } });
 

@@ -3,7 +3,7 @@
 //    vygeneruje N−1 pravidel „Kanban: Dx → Dy"
 //  - kanban pak DOOPRAVDY jede z UI: klik na stavový odznak karty → done →
 //    karta se v mapě přesune pod další sloupec, dostane osobu, vrátí se na todo
-//  - builder: podmínka „nadřazený uzel" (jen je/není) + akce „přesuň uzel"
+//  - builder: podmínka „nadřazený úkol" (jen je/není) + akce „přesuň úkol"
 //    jdou naklikat i ručně a editace kanban pravidla je ukazuje správně
 //  - vstup z okna uzlu (kategorie Automatizace) předvyplní řadu
 const puppeteer = require('puppeteer-core');
@@ -101,7 +101,7 @@ const api = async (method, path, { token, body } = {}) => {
     const radky = await page.evaluate(() => [...document.querySelectorAll('[data-testid="rule-row"]')].map((r) => r.innerText));
     ok(radky.length === 2, `vznikla 2 pravidla (${radky.length})`);
     ok(radky.some((r) => r.includes('Kanban: D1 – Sestavení týmu → D2 – Popis problému')), 'pravidlo nese názvy sloupců');
-    ok(radky.every((r) => r.includes('přesuň uzel')), 'řádky přiznávají akci „přesuň uzel"');
+    ok(radky.every((r) => r.includes('přesuň úkol')), 'řádky přiznávají akci „přesuň úkol"');
 
     console.log('== editace kanban pravidla ukazuje podmínku i cíl přesunu ==');
     await page.evaluate(() => {
@@ -111,15 +111,15 @@ const api = async (method, path, { token, body } = {}) => {
     });
     await sleep(800);
     ok(await page.evaluate(() => document.querySelector('[data-testid="rule-cond-parent-0"]')?.value === 'D1'),
-      'podmínka „nadřazený uzel je D1" se v builderu ukázala');
+      'podmínka „nadřazený úkol je D1" se v builderu ukázala');
     ok(await page.evaluate(() => document.querySelector('[data-testid^="rule-move-to-"]')?.value === 'D2'),
-      'akce „přesuň uzel" má cíl D2');
+      'akce „přesuň úkol" má cíl D2');
     // operátory podmínky parent = jen je/není
     ok(await page.evaluate(() => {
       const row = document.querySelector('[data-testid="rule-cond-parent-0"]')?.closest('div');
       const ops = row ? [...row.querySelectorAll('select')[1].options].map((o) => o.value) : [];
       return ops.join(',') === 'eq,ne';
-    }), 'podmínka „nadřazený uzel" nabízí jen je/není');
+    }), 'podmínka „nadřazený úkol" nabízí jen je/není');
     await page.evaluate(() => {
       const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => /Zrušit/i.test(x.textContent || ''));
       b && b.click();
@@ -144,7 +144,7 @@ const api = async (method, path, { token, body } = {}) => {
     ok(r1?.data.owner === 'kolega@example.com', 'kartu dostal kolega (osoba sloupce D2)');
     ok(r1?.data.status === 'todo', 'stav se vrátil na Založeno');
 
-    console.log('== ruční cesta builderem: podmínka parent + akce přesuň uzel ==');
+    console.log('== ruční cesta builderem: podmínka parent + akce přesuň úkol ==');
     await page.goto(`${BASE}/map/${mapa.json.id}`, { waitUntil: 'networkidle2' });
     await page.waitForSelector('.react-flow__node', { timeout: 45000 }); // pod zátěží klik-testu boot trvá
     await sleep(1500);
@@ -165,7 +165,7 @@ const api = async (method, path, { token, body } = {}) => {
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(i, v);
       i.dispatchEvent(new Event('input', { bubbles: true }));
     }, 'Ruční přesun');
-    // podmínka: + Podmínka → pole „nadřazený uzel" → hodnota D2
+    // podmínka: + Podmínka → pole „nadřazený úkol" → hodnota D2
     await page.evaluate(() => {
       const b = [...document.querySelectorAll('[data-testid="rule-builder"] button')].find((x) => (x.textContent || '').trim() === 'Podmínka');
       b && b.click();
@@ -179,7 +179,7 @@ const api = async (method, path, { token, body } = {}) => {
     });
     await sleep(400);
     ok(await setSelect('[data-testid="rule-cond-parent-0"]', 'D2'), 'hodnota podmínky = sloupec D2 (select uzlů)');
-    // akce: přepnout na „přesuň uzel" → cíl D3
+    // akce: přepnout na „přesuň úkol" → cíl D3
     await page.evaluate(() => {
       const act = document.querySelector('[data-testid="rule-action"] select');
       act.value = 'move_node';

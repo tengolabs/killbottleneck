@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import i18next from 'i18next';
-import { Bell, CheckCheck, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bell, CheckCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -17,6 +17,7 @@ import { intlLocale, parsePbDate } from '@/lib/locale';
 import { NOTIFY_TYPES, notifyMeta, notifyTarget } from '@/lib/notifyMeta';
 import { openTimeFix } from '@/lib/timeFix';
 import { notifyFailure } from '@/lib/notifyFailure';
+import ListState from '@/components/shared/ListState';
 
 const PER_PAGE = 30;
 
@@ -38,6 +39,7 @@ export default function Notifications() {
   const navigate = useNavigate();
 
   const [data, setData] = useState(null); // { items, page, totalPages, totalItems }
+  const [loadError, setLoadError] = useState(null);
   const [page, setPage] = useState(1);
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
@@ -55,8 +57,9 @@ export default function Notifications() {
   const load = useCallback(() => {
     base44.entities.Notification
       .listPage('-created_date', page, PER_PAGE, rawFilter ? { rawFilter } : {})
-      .then(setData)
-      .catch(() => setData({ items: [], page: 1, totalPages: 1, totalItems: 0 }));
+      .then((d) => { setData(d); setLoadError(null); })
+      // a failed load is not "no notifications yet"; what is on the screen stays (x2-3)
+      .catch((e) => setLoadError(e || true));
     base44.entities.Notification.count({ rawFilter: 'read = false' }).then(setUnread).catch(() => {});
   }, [page, rawFilter]);
 
@@ -153,11 +156,7 @@ export default function Notifications() {
           </Select>
         </div>
 
-        {data === null ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          </div>
-        ) : items.length === 0 ? (
+        <ListState testid="notifications" loading={data === null && !loadError} error={loadError} onRetry={load} empty={items.length === 0} emptyState={(
           <div className="text-center py-20">
             <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mx-auto mb-4">
               <Bell className="w-8 h-8 text-muted-foreground" />
@@ -166,7 +165,7 @@ export default function Notifications() {
               {onlyUnread ? t('page.emptyUnread') : t('page.empty')}
             </p>
           </div>
-        ) : (
+        )}>
           <div className="rounded-xl border bg-card divide-y overflow-hidden">
             {items.map((n) => {
               const { icon: Icon, className } = notifyMeta(n.type);
@@ -190,7 +189,7 @@ export default function Notifications() {
               );
             })}
           </div>
-        )}
+        </ListState>
 
         {totalPages > 1 && (
           <div className="flex items-center justify-between mt-4">

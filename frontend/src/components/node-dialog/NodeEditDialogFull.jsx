@@ -17,6 +17,7 @@ import FilesSection from './sections/FilesSection';
 import BehaviorSection from './sections/BehaviorSection';
 import TasksCommentsSection from './sections/TasksCommentsSection';
 import HistorySection from './sections/HistorySection';
+import { labelForEmail } from '@/lib/memberLabel';
 
 // VELKÉ okno uzlu pro EDITORY mapy (rozhodnutí Richarda 14. 8. 2026): skoro
 // celoobrazovkový dialog, vlevo svislé menu kategorií (vzor menu pod panáčkem
@@ -135,7 +136,7 @@ export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAc
                 variant="outline"
                 onClick={() => onStash(node.id, { title: s.title.trim(), description: s.description, color: s.color, deadline: s.deadline })}
                 disabled={!s.title.trim() || !s.canManageTask}
-                title={s.canManageTask ? t('nodeDialog.stashTitle') : t('nodeDialog.removeAssignerOnly', { email: s.taskAssigner })}
+                title={s.canManageTask ? t('nodeDialog.stashTitle') : t('nodeDialog.removeAssignerOnly', { email: labelForEmail(members, s.taskAssigner) })}
               >
                 <Inbox className="w-4 h-4" /> {t('tasks:taskDialog.stashButton')}
               </Button>
@@ -146,7 +147,7 @@ export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAc
                 className="text-destructive hover:text-destructive"
                 onClick={() => onDelete(node.id)}
                 disabled={!s.canManageTask}
-                title={s.canManageTask ? t('nodeDialog.deleteTitle') : t('nodeDialog.removeAssignerOnly', { email: s.taskAssigner })}
+                title={s.canManageTask ? t('nodeDialog.deleteTitle') : t('nodeDialog.removeAssignerOnly', { email: labelForEmail(members, s.taskAssigner) })}
               >
                 <Trash2 className="w-4 h-4" />
               </Button>

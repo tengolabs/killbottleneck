@@ -25,6 +25,8 @@ import SeznamObrazku from './SeznamObrazku';
 import { FakturySeznam, FakturaDetail, FAKTURA_PREFIX } from './FakturaPohled';
 import { useSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
 import { zacniTah } from '@/lib/tahSirky';
+import { useBusy } from '@/hooks/useBusy';
+import BusyIcon from '@/components/shared/BusyIcon';
 
 // Dokumenty asistenta (30. 9. 2026) — poznámky, koncepty e-mailů a sumáře, které
 // asistent napsal (draft_text) nebo si uživatel založil sám. Richard: „jako když
@@ -234,6 +236,8 @@ function ObrazkyKancelare({ dok, onDok, onNacti, uklada }) {
   const [popis, setPopis] = useState('');
   const [slot, setSlot] = useState('');
   const [chyba, setChyba] = useState('');
+  // adding or removing an image: one at a time — a second Enter or a double click used to add the image twice (x2-1)
+  const [meni, run] = useBusy();
   const obrazky = dok.obrazky || [];
   const meta = dok.meta || PRAZDNA_META;
   const jePrezentace = dok.kind === 'presentation';
@@ -249,19 +253,21 @@ function ObrazkyKancelare({ dok, onDok, onNacti, uklada }) {
   const pise = obrazky.some((o) => o.stav === 'pise' || (o.stav === 'ceka' && !zapomenuty(o) && !spustene.current.has(o.id))) && !Object.keys(kresli).length;
   useEffect(() => { if (!pise) return undefined; const tm = setTimeout(onNacti, 3000); return () => clearTimeout(tm); }, [pise, onNacti, dok.obrazky]);
   if (!['presentation', 'card'].includes(dok.kind) || meta.template === 'certificate' || (!ai.has('chat_draw') && !obrazky.length)) return null;
-  const odeber = async (id) => {
+  const odeber = (id) => run(async () => {
     setChyba('');
     try { const r = await dokumentUloz({ id: dok.id, meta: { ...meta, images: (meta.images || []).filter((x) => x.id !== id) } }); onDok(r.dokument); } catch (e) { setChyba(e.message || t('dok.errorSave')); }
-  };
-  const pridej = async () => {
+  });
+  const pridej = () => {
     if (!popis.trim()) return;
-    setChyba('');
-    try {
-      const r = await dokumentObrazek(dok.id, jePrezentace ? slot : '', popis.trim());
-      onDok(r.dokument); setPopis('');
-      spustene.current.add(r.obrazek.id);
-      nakresli(r.obrazek.id, false);
-    } catch (e) { setChyba(e.message || t('dok.imgFailed')); }
+    run(async () => {
+      setChyba('');
+      try {
+        const r = await dokumentObrazek(dok.id, jePrezentace ? slot : '', popis.trim());
+        onDok(r.dokument); setPopis('');
+        spustene.current.add(r.obrazek.id);
+        nakresli(r.obrazek.id, false);
+      } catch (e) { setChyba(e.message || t('dok.imgFailed')); }
+    }, { key: 'pridej' });
   };
   const nazevSlotu = (s) => (s ? s : jePrezentace ? t('dok.imgSlotTitle') : t('dok.imgSlotCard'));
   const nadpisy = jePrezentace ? nadpisySnimku(dok.text) : [];
@@ -283,7 +289,7 @@ function ObrazkyKancelare({ dok, onDok, onNacti, uklada }) {
                 <p className="truncate text-2xs text-muted-foreground" title={nazevSlotu(o.slot)}>{nazevSlotu(o.slot)}</p>
                 <div className="flex flex-col items-start gap-0.5 text-2xs">
                   {ai.has('chat_draw') && <button type="button" className="inline-flex items-center gap-0.5 whitespace-nowrap text-primary hover:underline disabled:opacity-50" disabled={bezi || uklada} onClick={() => nakresli(o.id, true)} data-testid="chat-dok-obrazek-znovu"><RefreshCw className="w-3 h-3" />{t('dok.imgRedraw')}</button>}
-                  <button type="button" className="text-muted-foreground hover:text-destructive hover:underline disabled:opacity-50" disabled={bezi || uklada} onClick={() => odeber(o.id)} data-testid="chat-dok-obrazek-odebrat">{t('dok.imgRemove')}</button>
+                  <button type="button" className="text-muted-foreground hover:text-destructive hover:underline disabled:opacity-50" disabled={bezi || uklada || !!meni} onClick={() => odeber(o.id)} data-testid="chat-dok-obrazek-odebrat">{t('dok.imgRemove')}</button>
                 </div>
               </div>
             );
@@ -299,7 +305,7 @@ function ObrazkyKancelare({ dok, onDok, onNacti, uklada }) {
             </select>
           )}
           <Input value={popis} onChange={(e) => setPopis(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') pridej(); }} placeholder={t('dok.imgPrompt')} maxLength={1000} className="h-7 flex-1 min-w-[12rem] text-xs" data-testid="chat-dok-obrazek-popis" />
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={!popis.trim() || uklada} onClick={pridej} data-testid="chat-dok-obrazek-pridat"><ImagePlus className="w-3.5 h-3.5 mr-1" />{t('dok.imgAdd')}</Button>
+          <Button size="sm" variant="outline" className="h-7 px-2" disabled={!popis.trim() || uklada || !!meni} onClick={pridej} data-testid="chat-dok-obrazek-pridat"><BusyIcon busy={meni === 'pridej'} icon={ImagePlus} className="w-3.5 h-3.5 mr-1" />{t('dok.imgAdd')}</Button>
         </div>
       )}
       <p className="text-2xs text-muted-foreground">{t('dok.imgHint')}</p>

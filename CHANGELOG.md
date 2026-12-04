@@ -7,6 +7,36 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.12.0 — 2026-12-04
+
+**One thing, one way: one word for a piece of work, one behaviour of a button that is saving, one list for choosing a person**
+
+**Upgrade notes:** no schema migration, no new setting. Three things change. (1) Words: an item of a map below
+its apex is called a **task** everywhere (Czech "úkol"), its child a subtask, the apex the project goal; "node"
+is gone from what the user reads and "step" stays only for a process map. Buttons, notices, e-mails, the help
+and the assistant follow. Texts you search for or quote in your own guides may read differently ("Add goal" →
+"Add task", "3 goals" → "3 tasks" on a project card). (2) Choosing a person: every place uses the same list —
+me first, search by name or address, who is away. People are shown by name; the address appears only where two
+people share a name or the name is empty. A leftover item (a record of the old task list) now asks before it
+goes to somebody without access to the project and shares the project on "yes", the same as a task of a map;
+its window no longer has "Another e-mail…" with a free field. (3) The limit of the phone view's JavaScript
+moved from 577 to 585 kB; the view grew by about 1 kB.
+
+- **One word.** Task, subtask, project goal — the same in the map, in Tasks, in notices, in e-mails, in the
+  help and in what the assistant says. About 250 texts in each language.
+- **A button that is saving is locked.** It shows that the app is working and a second click does nothing;
+  eleven places that could save twice no longer can. Lists share one look for "loading", "nothing here" and
+  "it did not work" (with the reason and "Try again").
+- **One list for choosing a person**, in 24 places: the assignee in the map, in Tasks and in rules, the filter
+  of Tasks, sharing, invitees of an event, members of a calendar, the deputy, the org structure, handing over
+  the work of a deleted member. Search by typing, "me" on top, "away until…" from the absence calendars.
+- **The name instead of the address**: who assigned a task, the author of a comment, notices about sharing, the
+  project overview, "What changed", the history of a task.
+- Fixed on the way: choosing a colleague who already collaborates in the project from the task window in Tasks
+  asked about sharing and ended with "already shared"; an external contact chosen in a row of Tasks was "shared"
+  the map at a made-up address; after a change in the Share window the assignee list knew the new state only
+  after a reload.
+
 ## v1.11.0 — 2026-12-02
 
 **The app asks only about what cannot be taken back — everything else happens at once and offers "Undo"; a public map is read-only**

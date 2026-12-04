@@ -66,7 +66,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log('== editor mapy ==');
     await page.goto(`${BASE}/map/${mapId}`, { waitUntil: 'networkidle2' });
     await sleep(2500);
-    const nodeClocks = await page.$$('button[title="Spustit měření času na tomto cíli"]');
+    const nodeClocks = await page.$$('button[title="Spustit měření času na tomto úkolu"]');
     expect(nodeClocks.length >= 2, `hodinky na uzlech viditelné (${nodeClocks.length})`);
     const panelBtn = await page.$('button[title*="Měření času"]');
     expect(!!panelBtn, 'tlačítko panelu Měření času vlevo existuje');

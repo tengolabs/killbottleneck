@@ -13,7 +13,8 @@ import BusyIcon from '@/components/shared/BusyIcon';
 import DatePicker from '@/components/DatePicker';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { useKbConfig } from '@/hooks/useKbConfig';
-import { memberLabel } from '@/lib/memberLabel';
+import { labelForEmail } from '@/lib/memberLabel';
+import PersonPicker, { PeopleChecklist } from '@/components/shared/PersonPicker';
 import { ulozUdalost, smazUdalost, smazSerii, opustUdalost, rozhodniNepritomnost } from '@/api/udalosti';
 import { useAsistent } from '@/lib/AsistentContext';
 
@@ -54,7 +55,6 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
   const [place, setPlace] = useState('');
   const [ucastnici, setUcastnici] = useState([]);
   const [predstih, setPredstih] = useState('none');
-  const [hledat, setHledat] = useState('');
   const [kolize, setKolize] = useState(null); // { text, next: {time, end_time} | null }
   const [rozhodnutiPozn, setRozhodnutiPozn] = useState('');
   const [rozhoduji, setRozhoduji] = useState(false);
@@ -91,7 +91,6 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
     setPlace(udalost?.place || '');
     setUcastnici(udalost?.participants || []);
     setPredstih(udalost ? (udalost.remind ? String(udalost.remind_before_min || 0) : 'none') : '30');
-    setHledat('');
     setKolize(null);
     setRozhodnutiPozn('');
     setRozhoduji(false);
@@ -102,15 +101,8 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
     if (absence) { setTime(''); setEndTime(''); if (!udalost) setPredstih('none'); }
   }, [absence, open]);
 
-  const clenove = useMemo(() => {
-    const q = hledat.trim().toLowerCase();
-    return (members || [])
-      .filter((m) => !m.external && m.email && m.email !== userEmail)
-      .filter((m) => !q || String(m.email).toLowerCase().includes(q) || memberLabel(m).toLowerCase().includes(q));
-  }, [members, hledat, userEmail]);
-  const lideInstance = useMemo(() => (members || []).filter((m) => !m.external && m.email), [members]);
+  const jenJa = useMemo(() => [userEmail].filter(Boolean), [userEmail]);
 
-  const prepni = (email) => setUcastnici((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : prev.concat([email])));
 
   const handleSave = () => f.run(async () => {
     setKolize(null);
@@ -218,7 +210,7 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
             <Ikona className="w-4 h-4 text-primary" /> {udalost?.id ? (mine ? t('udalost.titulekUprava') : t('udalost.titulekDetail')) : t('udalost.titulekNova')}
           </DialogTitle>
           <DialogDescription>
-            {mine ? (kal ? t('udalost.popisSdilena', { name: kal.name }) : t('udalost.popis')) : (kal ? t('udalost.popisSdilenaCteni', { who: udalost?.owner_email || (udalost?.owner_former ? t('udalost.byvalyClen') : ''), name: kal.name }) : t('udalost.popisPozvany', { who: udalost?.owner_email || (udalost?.owner_former ? t('udalost.byvalyClen') : '') }))}
+            {mine ? (kal ? t('udalost.popisSdilena', { name: kal.name }) : t('udalost.popis')) : (kal ? t('udalost.popisSdilenaCteni', { who: labelForEmail(members, udalost?.owner_email) || (udalost?.owner_former ? t('udalost.byvalyClen') : ''), name: kal.name }) : t('udalost.popisPozvany', { who: labelForEmail(members, udalost?.owner_email) || (udalost?.owner_former ? t('udalost.byvalyClen') : '') }))}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -272,17 +264,9 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
             <div className="space-y-1.5">
               <Label htmlFor="udalost-osoba" className="flex items-center gap-1"><Plane className="w-3.5 h-3.5" /> {t('udalost.kdoJePryc')}</Label>
               {mine && spravce ? (
-                <Select value={osoba} onValueChange={setOsoba}>
-                  <SelectTrigger id="udalost-osoba" data-testid="udalost-osoba"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {lideInstance.map((m) => (
-                      <SelectItem key={m.email} value={m.email}>{m.email === userEmail ? t('udalost.ja') : memberLabel(m)}</SelectItem>
-                    ))}
-                    {!lideInstance.some((m) => m.email === osoba) && osoba && <SelectItem value={osoba}>{osoba}</SelectItem>}
-                  </SelectContent>
-                </Select>
+                <PersonPicker id="udalost-osoba" testId="udalost-osoba" value={osoba} onChange={setOsoba} members={members} />
               ) : (
-                <p className="text-sm" data-testid="udalost-osoba">{osoba === userEmail || !osoba ? t('udalost.ja') : osoba}</p>
+                <p className="text-sm" data-testid="udalost-osoba" title={osoba || undefined}>{osoba === userEmail || !osoba ? t('udalost.ja') : labelForEmail(members, osoba)}</p>
               )}
             </div>
           )}
@@ -362,23 +346,11 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
             <div className="space-y-1.5">
               <Label className="flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {t('udalost.ucastnici')}</Label>
               {mine ? (
-                <>
-                  {members.length > 1 && (
-                    <Input value={hledat} onChange={(e) => setHledat(e.target.value)} placeholder={t('udalost.ucastniciHledat')} className="h-8" />
-                  )}
-                  <div className="max-h-32 overflow-y-auto rounded-md border p-1 space-y-0.5" data-testid="udalost-ucastnici">
-                    {clenove.length === 0 && <p className="text-xs text-muted-foreground px-2 py-1">{t('udalost.ucastniciZadni')}</p>}
-                    {clenove.map((m) => (
-                      <label key={m.email} className="flex items-center gap-2 px-2 py-1 text-sm rounded hover:bg-secondary cursor-pointer">
-                        <input type="checkbox" checked={ucastnici.includes(m.email)} onChange={() => prepni(m.email)} data-testid={`udalost-ucastnik-${m.email}`} />
-                        <span className="truncate">{memberLabel(m)}</span>
-                        {memberLabel(m) !== m.email && <span className="text-xs text-muted-foreground truncate">{m.email}</span>}
-                      </label>
-                    ))}
-                  </div>
-                </>
+                // the same list as every person picker; who is away THAT day is marked (c8-11)
+                <PeopleChecklist testId="udalost-ucastnici" values={ucastnici} onChange={setUcastnici} members={members} exclude={jenJa}
+                  awayDay={day} optionTestId={(email) => `udalost-ucastnik-${email}`} emptyText={t('udalost.ucastniciZadni')} />
               ) : (
-                <p className="text-sm text-muted-foreground">{ucastnici.length ? ucastnici.join(', ') : t('udalost.ucastniciZadni')}</p>
+                <p className="text-sm text-muted-foreground">{ucastnici.length ? ucastnici.map((e) => labelForEmail(members, e)).join(', ') : t('udalost.ucastniciZadni')}</p>
               )}
             </div>
           )}

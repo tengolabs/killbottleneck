@@ -27,7 +27,7 @@ import {
 import { User as UserIcon, LogOut, Shield, UserPlus, Info, BookOpen, KeyRound, Clock, Languages, Bot, Cable, Smartphone, Palette, UserCog, Network, Bug, LayoutDashboard } from 'lucide-react';
 import { useLanguageSwitch } from '@/components/LanguageToggle';
 import { useKbConfig } from '@/hooks/useKbConfig';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 // líně — dialog i jeho texty jsou mimo hlavní balík (viz AgentSetupGate)
 const AgentSetupDialog = lazy(() => import('@/components/shared/AgentSetupDialog'));
 
@@ -99,7 +99,7 @@ export default function UserMenu({ onInvited }) {
   // „kde má Jana začít upravovat?").
   const smiSpravovatStrukturu = user?.role === 'admin' || !!user?.is_org_manager;
   const [orgMapId, setOrgMapId] = useState('');
-  const [zakladamStrukturu, setZakladamStrukturu] = useState(false);
+  const [, runStructure] = useBusy();
   useEffect(() => {
     if (!user) return;
     getOrgStructure()
@@ -111,19 +111,12 @@ export default function UserMenu({ onInvited }) {
   // druhá org mapa nikdy nevznikne, i kdyby dva lidé klikli naráz).
   const otevriStrukturu = async () => {
     if (orgMapId) { navigate(`/map/${orgMapId}`); return; }
-    if (zakladamStrukturu) return;
-    setZakladamStrukturu(true);
-    try {
+    // the menu item used to do nothing at all when the creation failed (code analysis 4, F6-09)
+    await runStructure(async () => {
       const res = await createOrgMap();
       const id = res?.map?.id;
       if (id) { setOrgMapId(id); navigate(`/map/${id}`); }
-    } catch (e) {
-      console.error(e);
-      // the menu item used to do nothing at all when the creation failed (code analysis 4, F6-09)
-      notifyFailure(t('menu.orgStructureFailed'), e);
-    } finally {
-      setZakladamStrukturu(false);
-    }
+    }, { failed: t('menu.orgStructureFailed') });
   };
 
   return (

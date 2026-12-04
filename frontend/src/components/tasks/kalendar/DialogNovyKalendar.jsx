@@ -7,8 +7,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { memberLabel } from '@/lib/memberLabel';
+import { PeopleChecklist } from '@/components/shared/PersonPicker';
 import { ulozKalendar, smazKalendar, listKalendare } from '@/api/udalosti';
+import { useBusy } from '@/hooks/useBusy';
 
 // Sdílený kalendář: založení i ÚPRAVA z kalendáře samotného (Richard 15. 10. 2026: „sám si nemůžu
 // založit sdílený kalendář?“ · „dal bych ho ještě pod + Vytvořit“ · „už ho neumím smazat a měnit
@@ -31,8 +32,8 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
   const [vybrani, setVybrani] = useState([]);
   const [writeAccess, setWriteAccess] = useState('all');
   const [needsApproval, setNeedsApproval] = useState(false);
-  const [hledat, setHledat] = useState('');
-  const [busy, setBusy] = useState(false);
+  // the error is said in the dialog itself, as before
+  const [busy, run, resetBusy] = useBusy({ onError: (e) => setChyba(e?.message || t('novyKal.selhalo')) });
   const [chyba, setChyba] = useState('');
   const [pocetZive, setPocetZive] = useState(null); // počet událostí čerstvě ze serveru (seznam v panelu může být o chvíli pozadu)
 
@@ -41,50 +42,37 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
     setName(kalendar?.name || ''); setKind(kalendar?.kind || 'shared');
     setVisibility(kalendar?.visibility === 'members' ? 'members' : 'all'); setVybrani(kalendar?.members || []);
     setWriteAccess(kalendar?.write_access === 'admins' ? 'admins' : 'all'); setNeedsApproval(!!kalendar?.needs_approval);
-    setHledat(''); setChyba(''); setBusy(false); setPocetZive(null);
+    setChyba(''); resetBusy(); setPocetZive(null);
     if (kalendar?.id) listKalendare().then((d) => { const c = (d?.calendars || []).find((x) => x.id === kalendar.id); if (c) setPocetZive(c.events_count || 0); }).catch(() => {});
   }, [open]);
 
-  const clenove = useMemo(() => {
-    const q = hledat.trim().toLowerCase();
-    return (members || []).filter((m) => !m.external && m.email && m.email !== userEmail)
-      .filter((m) => !q || String(m.email).toLowerCase().includes(q) || memberLabel(m).toLowerCase().includes(q));
-  }, [members, hledat, userEmail]);
-  const prepni = (email) => setVybrani((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : prev.concat([email])));
+  const jenJa = useMemo(() => [userEmail].filter(Boolean), [userEmail]);
   const valid = !!name.trim() && (visibility === 'all' || vybrani.length > 0);
   const hotovo = (titulek) => { window.dispatchEvent(new CustomEvent('kb-udalosti-changed')); notifyUndo(titulek); onSaved?.(); onClose(); };
 
-  const uloz = async () => {
+  const uloz = () => {
     if (!valid) return;
-    setBusy(true); setChyba('');
-    try {
+    run(async () => {
+      setChyba('');
       const druh = DRUHY.find((d) => d.kind === kind) || DRUHY[0];
       const body = { name: name.trim(), visibility, members: visibility === 'members' ? vybrani : [], write_access: writeAccess };
       if (uprava) { body.id = kalendar.id; if (kind === 'absence') body.needs_approval = needsApproval; } else { body.kind = kind; body.color = druh.color; }
       await ulozKalendar(body);
       hotovo(t(uprava ? 'novyKal.ulozen' : 'novyKal.zalozen', { name: name.trim() }));
-    } catch (e) { setChyba(e?.message || t('novyKal.selhalo')); }
-    finally { setBusy(false); }
+    });
   };
-  const archivuj = async (archived) => {
-    setBusy(true); setChyba('');
-    try {
+  const archivuj = (archived) => run(async () => {
+      setChyba('');
       await ulozKalendar({ id: kalendar.id, archived });
       // archiving comes back completely (a flag, nobody is told) → the notice offers "Undo"
       const oznam = () => window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
       if (archived) { oznam(); onSaved?.(); onClose(); sayDone('done.calendarArchived', { name: kalendar.name }, async () => { await ulozKalendar({ id: kalendar.id, archived: false }); oznam(); }); }
       else hotovo(t('novyKal.obnoven', { name: kalendar.name }));
-    }
-    catch (e) { setChyba(e?.message || t('novyKal.selhalo')); }
-    finally { setBusy(false); }
-  };
+  });
   const smaz = async () => {
     const extra = pocet ? await confirmText('ask.calendarEvents', { count: pocet }) : '';
     if (!(await askIrreversible('ask.calendar', { name: kalendar.name }, { extra }))) return;
-    setBusy(true); setChyba('');
-    try { await smazKalendar(kalendar.id); hotovo(t('novyKal.smazan', { name: kalendar.name })); }
-    catch (e) { setChyba(e?.message || t('novyKal.selhalo')); }
-    finally { setBusy(false); }
+    await run(async () => { setChyba(''); await smazKalendar(kalendar.id); hotovo(t('novyKal.smazan', { name: kalendar.name })); });
   };
   const pocet = pocetZive !== null ? pocetZive : (kalendar?.events_count || 0);
 
@@ -121,16 +109,8 @@ export default function DialogNovyKalendar({ open, kalendar = null, members = []
             </div>
             {visibility === 'members' && (
               <>
-                {members.length > 1 && <Input value={hledat} onChange={(e) => setHledat(e.target.value)} placeholder={t('udalost.ucastniciHledat')} className="h-8" />}
-                <div className="max-h-36 overflow-y-auto rounded-md border p-1 space-y-0.5" data-testid="kal-novy-clenove">
-                  {clenove.length === 0 && <p className="text-xs text-muted-foreground px-2 py-1">{t('udalost.ucastniciZadni')}</p>}
-                  {clenove.map((m) => (
-                    <label key={m.email} className="flex items-center gap-2 px-2 py-1 text-sm rounded hover:bg-secondary cursor-pointer">
-                      <input type="checkbox" checked={vybrani.includes(m.email)} onChange={() => prepni(m.email)} data-testid={`kal-novy-clen-${m.email}`} />
-                      <span className="truncate">{memberLabel(m)}</span>
-                    </label>
-                  ))}
-                </div>
+                <PeopleChecklist testId="kal-novy-clenove" values={vybrani} onChange={setVybrani} members={members} exclude={jenJa}
+                  away={false} optionTestId={(email) => `kal-novy-clen-${email}`} emptyText={t('udalost.ucastniciZadni')} />
                 <p className="text-2xs text-muted-foreground">{t('novyKal.vidPozn')}</p>
               </>
             )}

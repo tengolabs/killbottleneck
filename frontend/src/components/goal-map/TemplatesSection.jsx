@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
-import { Loader2, LayoutGrid, ArrowRight, Trash2, User as UserIcon, Lock, Building2, Hash } from 'lucide-react';
+import { LayoutGrid, ArrowRight, Trash2, User as UserIcon, Lock, Building2, Hash } from 'lucide-react';
 import DynamicIcon from './DynamicIcon';
 import { useAuth } from '@/lib/AuthContext';
 import { templateForLang } from '@/lib/templateConvert';
@@ -13,10 +13,13 @@ import { categoryLabels, getCategoryLabel } from '@/lib/templateCategories';
 import { nextSeriesTitle, autoCreateLabel } from '@/lib/seriesFormat';
 import { AlarmClock } from 'lucide-react';
 import { notifyFailure } from '@/lib/notifyFailure';
+import ListState from '@/components/shared/ListState';
+import { usePersonLabel } from '@/lib/people';
 
 // Galerie šablon ve třech úrovních: osobní (vidí jen autor) a firemní nahoře,
 // aby nezapadly mezi předpřipravenými; univerzální dole s filtrem kategorií.
 export default function TemplatesSection() {
+  const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const navigate = useNavigate();
   // `t` je v tomto souboru položka šablony (map/filter) — překladač proto jako `tr`
   const { t: tr } = useTranslation('home');
@@ -25,18 +28,21 @@ export default function TemplatesSection() {
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState('all');
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const data = await base44.entities.Template.list('-updated_date', 200);
-        setTemplates(data);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+  // a failed load is not "no templates yet" (x2-3)
+  const [loadError, setLoadError] = useState(null);
+  const load = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      setTemplates(await base44.entities.Template.list('-updated_date', 200));
+    } catch (e) {
+      console.error(e);
+      setLoadError(e || true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => { load(); }, []);
 
   // ⭐ SKUPINA = KDO ŠABLONU VIDÍ, ne kdo ji vytvořil (Richard 18. 8. 2026:
   // „firemní šablony přesunout do sekce Šablony organizace a v Mých nechat jen
@@ -141,16 +147,9 @@ export default function TemplatesSection() {
     );
   };
 
-  if (loading) {
+  if (loading || loadError || templates.length === 0) {
     return (
-      <div className="flex justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (templates.length === 0) {
-    return (
+      <ListState testid="templates" loading={loading} error={loadError} onRetry={load} empty emptyState={(
       <div className="text-center py-20">
         <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mx-auto mb-4">
           <LayoutGrid className="w-8 h-8 text-muted-foreground" />
@@ -162,6 +161,7 @@ export default function TemplatesSection() {
           {tr('templates.emptyDesc')}
         </p>
       </div>
+      )} />
     );
   }
 
@@ -222,8 +222,8 @@ export default function TemplatesSection() {
                 key={t.id}
                 t={t}
                 badge={
-                  <span className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary" title={tr('templates.orgAuthorTitle', { author: t.owner_email || '' })}>
-                    <UserIcon className="w-2.5 h-2.5" /> {t.owner_email ? t.owner_email.split('@')[0] : tr('templates.orgFallback')}
+                  <span className="inline-flex items-center gap-1 text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary" title={tr('templates.orgAuthorTitle', { author: nameOf(t.owner_email || '') })}>
+                    <UserIcon className="w-2.5 h-2.5" /> {t.owner_email ? nameOf(t.owner_email) : tr('templates.orgFallback')}
                   </span>
                 }
               />

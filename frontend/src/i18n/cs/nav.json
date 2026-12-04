@@ -65,9 +65,7 @@
   "ownerSelect": {
     "none": "Nikdo",
     "hasAccess": "Má přístup k mapě",
-    "others": "Ostatní členové týmu (nasdílí mapu)",
-    "confirmShare": "{{email}} nemá přístup k této mapě.\n\nNasdílet mu ji jako spolupracovníkovi (vidí mapu, plní své úkoly) a přiřadit ho?",
-    "confirmUpgrade": "{{email}} má tuhle mapu jen ke čtení.\n\nDát mu práva spolupracovníka (vidí mapu, plní své úkoly), ať je vidět, že tu má práci? Přiřadit ho můžete i bez toho."
+    "others": "Ostatní členové týmu (nasdílí mapu)"
   },
   "skins": {
     "title": "Vzhled aplikace",
@@ -91,9 +89,9 @@
     "rotaceDnes": "Dnes: {{name}} · zítra další"
   },
   "formerMember": {
-      "badge": "bývalý člen",
-      "hint": "Bývalý člen ({{email}}) — účet už neexistuje. Přeřaďte krok na někoho jiného.",
-      "option": "bývalý člen ({{email}})"
+    "badge": "bývalý člen",
+    "hint": "Bývalý člen ({{email}}) — účet už neexistuje. Přeřaďte úkol na někoho jiného.",
+    "option": "bývalý člen ({{email}})"
   },
   "externalContacts": {
     "title": "Externí kontakty",

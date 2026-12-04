@@ -9,7 +9,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { fmtDen } from '@/hooks/useKalendarZapis';
 import { listPripominkyUzlu, ulozPripominkuUzlu, smazPripominkuUzlu } from '@/api/udalosti';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 // Připomínka k uzlu (19. 9. 2026): „den před termínem v 16:00“ — SOUKROMÁ,
 // per uživatel, RELATIVNÍ k termínu (posun termínu ji přepočítá server) a termín
@@ -26,7 +26,7 @@ export default function PripominkaUzlu({ mapId, nodeId, deadline }) {
   const [offset, setOffset] = useState('1');
   const [time, setTime] = useState('16:00');
   const [otevreno, setOtevreno] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy();
   const [nacteno, setNacteno] = useState(false);
 
   const nacti = useCallback(async () => {
@@ -41,29 +41,21 @@ export default function PripominkaUzlu({ mapId, nodeId, deadline }) {
   useEffect(() => { setOtevreno(false); setNacteno(false); nacti(); }, [nacti]);
 
   const zmenOffset = (v) => { setOffset(v); if (!rec) setTime(VYCHOZI_CAS[v] || '09:00'); };
-  const uloz = async () => {
-    setBusy(true);
-    try {
-      const r = await ulozPripominkuUzlu({ map: mapId, node_id: nodeId, offset_days: Number(offset), time });
-      setRec(r.reminder);
-      setOtevreno(false);
-      window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
-      toast({ title: t('pripominka.ulozena', { at: `${fmtDen(r.reminder.day)} ${r.reminder.time}` }) });
-    } catch (e) {
-      notifyFailure(t('pripominka.selhala'), e);
-    } finally { setBusy(false); }
-  };
-  const zrus = async () => {
+  const uloz = () => run(async () => {
+    const r = await ulozPripominkuUzlu({ map: mapId, node_id: nodeId, offset_days: Number(offset), time });
+    setRec(r.reminder);
+    setOtevreno(false);
+    window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
+    toast({ title: t('pripominka.ulozena', { at: `${fmtDen(r.reminder.day)} ${r.reminder.time}` }) });
+  }, { failed: t('pripominka.selhala') });
+  const zrus = () => {
     if (!rec) return;
-    setBusy(true);
-    try {
+    run(async () => {
       await smazPripominkuUzlu(rec.id);
       setRec(null);
       window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
       toast({ title: t('pripominka.zrusena') });
-    } catch (e) {
-      notifyFailure(t('pripominka.selhala'), e);
-    } finally { setBusy(false); }
+    }, { failed: t('pripominka.selhala') });
   };
 
   if (!nsReady || !nacteno) return null;

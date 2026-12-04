@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useLayer } from '@/hooks/useLayer';
 import { ChevronLeft, ChevronRight, Search, SquarePen, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import ListState from '@/components/shared/ListState';
 import { GROUPS, conversationGroup } from '@/lib/conversationGroups';
 
 // Conversations list INSIDE the assistant panel (10 Nov 2026, Richard: the "+ New" button next to the title and the
@@ -14,7 +15,7 @@ import { GROUPS, conversationGroup } from '@/lib/conversationGroups';
 // case- and diacritics-insensitive ("porada" finds "Ranní porada", "dilna" finds "Dílna")
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-export default function ConversationList({ items, activeId, modeIcons, t, onOpen, onNew, onDelete, onBack }) {
+export default function ConversationList({ items, error, onRetry, activeId, modeIcons, t, onOpen, onNew, onDelete, onBack }) {
   const [q, setQ] = useState('');
   const root = useRef(null);
   // Esc: back to the conversation (inside the search field too — there is nothing else Esc should do there). Esc typed into a field elsewhere on the page (map editor)
@@ -57,7 +58,8 @@ export default function ConversationList({ items, activeId, modeIcons, t, onOpen
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-3">
-        {!(items || []).length && <p className="px-2 py-3 text-sm text-muted-foreground" data-testid="chat-rozhovory-prazdno">{t('historyEmpty')}</p>}
+        <ListState compact testid="chat-rozhovory" error={error} onRetry={onRetry} empty={!(items || []).length}
+          emptyState={<p className="px-2 py-3 text-sm text-muted-foreground" data-testid="chat-rozhovory-prazdno">{t('historyEmpty')}</p>} />
         {(items || []).length > 0 && none && <p className="px-2 py-3 text-sm text-muted-foreground" data-testid="chat-rozhovory-nenalezeno">{t('searchNothing')}</p>}
         {GROUPS.filter((k) => groups[k].length).map((k) => (
           <div key={k} className="mb-2" data-testid="chat-rozhovory-skupina" data-skupina={k}>

@@ -65,9 +65,7 @@
   "ownerSelect": {
     "none": "Nobody",
     "hasAccess": "Has access to the map",
-    "others": "Other team members (will share the map)",
-    "confirmShare": "{{email}} doesn't have access to this map.\n\nShare it with them as a collaborator (view map, work on own tasks) and assign them?",
-    "confirmUpgrade": "{{email}} only has read access to this map.\n\nGive them collaborator rights (view map, work on own tasks) so it shows they have work here? You can assign them either way."
+    "others": "Other team members (will share the map)"
   },
   "skins": {
     "title": "Appearance",
@@ -91,9 +89,9 @@
     "rotaceDnes": "Today: {{name}} · another one tomorrow"
   },
   "formerMember": {
-      "badge": "former member",
-      "hint": "Former member ({{email}}) — the account no longer exists. Reassign the step to somebody else.",
-      "option": "former member ({{email}})"
+    "badge": "former member",
+    "hint": "Former member ({{email}}) — the account no longer exists. Reassign the task to somebody else.",
+    "option": "former member ({{email}})"
   },
   "externalContacts": {
     "title": "External contacts",

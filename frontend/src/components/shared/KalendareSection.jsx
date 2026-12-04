@@ -6,10 +6,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/select';
-import { CalendarDays, Plus, Loader2, Archive, ArchiveRestore, Building2, DoorOpen, Plane, Trash2 } from 'lucide-react';
+import { CalendarDays, Plus, Archive, ArchiveRestore, Building2, DoorOpen, Plane, Trash2 } from 'lucide-react';
 import { listKalendare, ulozKalendar, smazKalendar } from '@/api/udalosti';
-import { getMembers } from '@/api/kb';
-import { memberLabel } from '@/lib/memberLabel';
+import { PeopleChecklist } from '@/components/shared/PersonPicker';
+import { usePeople } from '@/lib/people';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
+import BusyIcon from '@/components/shared/BusyIcon';
 
 // Správa SDÍLENÝCH KALENDÁŘŮ (týmový kalendář, Richard 14. 10. 2026): firemní akce,
 // zasedací místnosti a jiné zdroje, nepřítomnosti. Zakládá správce (tady) nebo
@@ -31,30 +34,32 @@ export default function KalendareSection() {
   const [kalendare, setKalendare] = useState([]);
   const [loading, setLoading] = useState(true);
   const [novy, setNovy] = useState(null); // { name, kind, color, write_access }
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
+  const [loadError, setLoadError] = useState(null);
   const [error, setError] = useState('');
   const [editId, setEditId] = useState('');
   const [editName, setEditName] = useState('');
   const [ukazArchiv, setUkazArchiv] = useState(false);
-  const [clenove, setClenove] = useState([]);
+  const [clenove] = usePeople(); // the shared directory; the checklist offers the team only
   const [editClenu, setEditClenu] = useState(''); // id kalendáře s rozbaleným výběrem členů
 
-  const nacti = () => listKalendare().then((d) => setKalendare(d.calendars || [])).catch(() => {}).finally(() => setLoading(false));
-  // getMembers() vrací POLE (F4-03: dřív tělo { members } → .filter padal a .catch to spolkl → seznam „jen vybraní“ byl vždy prázdný)
-  useEffect(() => { nacti(); getMembers().then((lide) => setClenove(lide.filter((x) => !x.external && x.email))).catch(() => {}); }, []);
+  // calendars that did not load are not "no calendar yet" — and the presets must not be offered then (x2-3)
+  const nacti = () => listKalendare().then((d) => { setKalendare(d.calendars || []); setLoadError(null); }).catch((e) => setLoadError(e || true)).finally(() => setLoading(false));
+  useEffect(() => { nacti(); }, []);
 
-  const uloz = async (body) => {
+  // one write at a time (hooks/useBusy.js); the error is said under the table, as before
+  const zapis = (fn) => run(async () => {
     setError('');
-    setSaving(true);
     try {
-      await ulozKalendar(body);
+      await fn();
       await nacti();
       return true;
     } catch (e) {
       setError(e?.message || t('kalendare.saveFailed'));
       return false;
-    } finally { setSaving(false); }
-  };
+    }
+  });
+  const uloz = (body) => zapis(() => ulozKalendar(body));
   const zaloz = async () => {
     if (!novy || !novy.name.trim()) return;
     if (await uloz({ name: novy.name.trim(), kind: novy.kind, color: novy.color || '', write_access: novy.write_access || 'all' })) setNovy(null);
@@ -76,9 +81,7 @@ export default function KalendareSection() {
       </h2>
       <p className="text-sm text-muted-foreground mb-3">{t('kalendare.desc')}</p>
 
-      {loading ? (
-        <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-      ) : (
+      <ListState compact="sm" testid="kal" loading={loading} error={loadError} onRetry={nacti} empty={loading || (!!loadError && kalendare.length === 0)}>
         <>
           {/* předvolby — co ještě není založené */}
           {PREDVOLBY.some((p) => !jePredvolbaHotova(p)) && (
@@ -142,16 +145,9 @@ export default function KalendareSection() {
                               </button>
                             )}
                             {c.visibility === 'members' && editClenu === c.id && (
-                              <div className="max-h-32 overflow-y-auto rounded-md border p-1 space-y-0.5 w-56" data-testid={`kal-clenove-seznam-${c.id}`}>
-                                {clenove.map((m) => (
-                                  <label key={m.email} className="flex items-center gap-2 px-2 py-0.5 text-xs rounded hover:bg-secondary cursor-pointer">
-                                    <input type="checkbox" checked={(c.members || []).includes(m.email)} disabled={saving}
-                                      onChange={(e) => uloz({ id: c.id, members: e.target.checked ? (c.members || []).concat([m.email]) : (c.members || []).filter((x) => x !== m.email) })}
-                                      data-testid={`kal-clen-${c.id}-${m.email}`} />
-                                    <span className="truncate">{memberLabel(m)}</span>
-                                  </label>
-                                ))}
-                              </div>
+                              <PeopleChecklist className="w-56 text-xs" testId={`kal-clenove-seznam-${c.id}`} values={c.members || []} members={clenove}
+                                away={false} disabled={!!saving} optionTestId={(email) => `kal-clen-${c.id}-${email}`}
+                                onChange={(next) => uloz({ id: c.id, members: next })} />
                             )}
                           </div>
                         </td>
@@ -181,8 +177,7 @@ export default function KalendareSection() {
                             onClick={async () => {
                               const extra = c.events_count ? await confirmText('ask.calendarEvents', { count: c.events_count }) : '';
                               if (!(await askIrreversible('ask.calendar', { name: c.name }, { extra }))) return;
-                              setSaving(true); setError('');
-                              try { await smazKalendar(c.id); await nacti(); sayDone('done.calendarDeleted', { name: c.name }); } catch (e) { setError(e?.message || t('kalendare.saveFailed')); } finally { setSaving(false); }
+                              if (await zapis(() => smazKalendar(c.id))) sayDone('done.calendarDeleted', { name: c.name });
                             }}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
@@ -230,7 +225,7 @@ export default function KalendareSection() {
               <div className="flex gap-2 justify-end">
                 <Button type="button" variant="outline" size="sm" onClick={() => setNovy(null)}>{tCommon('actions.cancel')}</Button>
                 <Button type="button" size="sm" onClick={zaloz} disabled={saving || !novy.name.trim()} data-testid="kal-novy-ulozit">
-                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} {t('kalendare.create')}
+                  <BusyIcon busy={saving} icon={Plus} className="w-3.5 h-3.5" /> {t('kalendare.create')}
                 </Button>
               </div>
             </div>
@@ -261,7 +256,7 @@ export default function KalendareSection() {
           )}
           {error && <p className="text-sm text-destructive mt-2" data-testid="kal-chyba">{error}</p>}
         </>
-      )}
+      </ListState>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 {
   "historie": {
     "nadpis": "History",
-    "popis": "What happened to this goal — newest first.",
+    "popis": "What happened to this task — newest first.",
     "prazdno": "Nothing has happened yet. Once someone changes the status, deadline or owner, or adds a comment, it shows up here.",
     "nacitam": "Loading…",
     "chyba": "The history could not be loaded.",
@@ -13,8 +13,8 @@
       "asistent": "AI assistant"
     },
     "udalost": {
-      "created": "Goal created",
-      "deleted": "Goal deleted",
+      "created": "Task created",
+      "deleted": "Task deleted",
       "status": "Status: {{z}} → {{na}}",
       "statusNovy": "Status set to {{na}}",
       "deadline": "Deadline: {{z}} → {{na}}",
@@ -29,7 +29,7 @@
       "icon": "Icon changed",
       "color": "Colour changed",
       "executor": "Executor changed",
-      "waiting": "Waiting for sub-goals changed",
+      "waiting": "Waiting for subtasks changed",
       "komentar": "Comment added",
       "priloha": "Attachment {{nazev}} added",
       "odkaz": "Link {{nazev}} added",

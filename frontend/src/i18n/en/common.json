@@ -47,7 +47,7 @@
     "placeholder": "Pick a date…",
     "format": "d MMM yyyy"
   },
-  "nodeDeleted": "(node deleted)",
+  "nodeDeleted": "(task deleted)",
   "appDialog": {
     "confirmTitle": "Please confirm",
     "deleteTitle": "This cannot be undone",
@@ -112,6 +112,7 @@
   "misc": {
     "untitled": "(untitled)",
     "saveFailed": "Saving failed",
+    "loadFailed": "Loading failed.",
     "requestFailed": "The request failed. Please try again.",
     "serverUnreachable": "The server did not answer. Check the connection and try again.",
     "statusChangeFailed": "Status change failed",
@@ -125,9 +126,9 @@
     "reportFilename": "killbottleneck-report",
     "mapFilename": "goal-map",
     "colProject": "Project",
-    "colNode": "Node",
-    "colTask": "Task",
-    "colParentTask": "Parent task",
+    "colNode": "Task",
+    "colTask": "Item",
+    "colParentTask": "Parent item",
     "colStatus": "Status",
     "colAssignee": "Assignee",
     "colDeadline": "Deadline",
@@ -136,8 +137,8 @@
     "generated": "Generated {{date}} from killBottleneck.",
     "projectHeading": "Project: {{title}}",
     "unknownProject": "(unknown)",
-    "tasksWithoutNode": "Tasks without a node:",
-    "looseTasks": "Loose tasks (no project)",
+    "tasksWithoutNode": "Items without a task:",
+    "looseTasks": "Loose items (no project)",
     "overdueHeading": "⚠️ Overdue ({{count}})",
     "deadlineNote": "due {{date}}",
     "inProgressNote": "in progress"
@@ -232,5 +233,13 @@
     "othersWork": "This task is not yours — you can only comment on it and propose a different due date.",
     "othersRead": "This task is not yours — you can only read it and comment on it.",
     "readOnly": "You can only read this project."
+  },
+  "people": {
+    "me": "me",
+    "search": "Search by name or e-mail…",
+    "pick": "Pick a person…",
+    "noMatch": "Nobody like that here.",
+    "nobody": "There is nobody to offer.",
+    "awayUntil": "away until {{date}}"
   }
 }

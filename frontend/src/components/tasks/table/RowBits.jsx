@@ -8,7 +8,7 @@ import { statusConfig } from '@/lib/statusMeta';
 import { getDeadlineStatus } from '@/lib/nodeMeta';
 import { useTimer } from '@/lib/TimerContext';
 import { useTranslation } from 'react-i18next';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 import { toast } from '@/components/ui/use-toast';
 
 // Stopky u řádku (úkol I cíl-uzel mapy) — VŽDY viditelné hodinky: klik = start
@@ -21,18 +21,17 @@ export function RowTimerButton({ target }) {
   const isMine = target.task_id
     ? running?.task_id === target.task_id
     : !!target.node_id && running?.node_id === target.node_id;
-  const handle = async (e) => {
+  // while the server answers, the stopwatch is dimmed and a second click does nothing (hooks/useBusy.js);
+  // not `disabled`: a click on a disabled button would fall through to the row and open the project
+  const [busy, run] = useBusy();
+  const handle = (e) => {
     e.stopPropagation();
-    try {
-      if (isMine) await stop();
-      else await start(target);
-    } catch (err) {
-      notifyFailure(t('common:misc.timerToggleFailed'), err);
-    }
+    run(() => (isMine ? stop() : start(target)), { failed: t('common:misc.timerToggleFailed') });
   };
   return (
     <Button variant="ghost" size="icon"
-      className={`h-7 w-7 ${isMine ? 'text-red-500 hover:text-red-600' : 'text-muted-foreground hover:text-primary'}`}
+      aria-busy={!!busy}
+      className={`h-7 w-7 ${isMine ? 'text-red-500 hover:text-red-600' : 'text-muted-foreground hover:text-primary'}${busy ? ' opacity-50' : ''}`}
       title={isMine ? t('taskTable.timerStop') : t('taskTable.timerStart')} onClick={handle}>
       <Timer className={`w-3.5 h-3.5 ${isMine ? 'animate-spin' : ''}`} />
     </Button>

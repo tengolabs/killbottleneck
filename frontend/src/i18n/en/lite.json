@@ -42,7 +42,7 @@
     "save": "Add",
     "failed": "Couldn't add the task",
     "toBuffer": "No project (to the idea inbox)",
-    "asTask": "Creates a goal in the project map — assigned to you.",
+    "asTask": "Creates a task in the project map — assigned to you.",
     "asIdea": "Saved as your idea in the inbox — file it into a project later."
   },
   "switch": {

@@ -5,7 +5,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { userMaps } from '@/api/kb';
-import { memberLabel } from '@/lib/memberLabel';
+import PersonPicker from '@/components/shared/PersonPicker';
+import { useBusy } from '@/hooks/useBusy';
 
 // Deleting a member (decision 11 Nov 2026 + 15 Nov 2026). The dialog says BEFOREHAND what
 // passes on, what goes and what stays, and lets the administrator pass the member's OPEN
@@ -21,13 +22,13 @@ export default function DeleteMemberDialog({ member, summary, people, onConfirm,
   const [target, setTarget] = useState('');
   const [counts, setCounts] = useState(null); // steps for the chosen person; null = not loaded
   const [countsFailed, setCountsFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, run, resetBusy] = useBusy();
   const gen = useRef(0);
   const open = !!member;
   const sm = summary?.summary || {};
   const steps = summary?.steps || { open: 0, maps: 0 };
 
-  useEffect(() => { setTarget(''); setCounts(null); setCountsFailed(false); setBusy(false); }, [member?.id]);
+  useEffect(() => { setTarget(''); setCounts(null); setCountsFailed(false); resetBusy(); }, [member?.id, resetBusy]);
 
   const choose = async (email) => {
     setTarget(email);
@@ -44,10 +45,7 @@ export default function DeleteMemberDialog({ member, summary, people, onConfirm,
     }
   };
 
-  const confirm = async () => {
-    setBusy(true);
-    try { await onConfirm(target); } finally { setBusy(false); }
-  };
+  const confirm = () => run(() => onConfirm(target));
 
   const row = (text) => <p className="whitespace-pre-line">{text}</p>;
   const waiting = !!target && !counts && !countsFailed;
@@ -83,19 +81,8 @@ export default function DeleteMemberDialog({ member, summary, people, onConfirm,
             {steps.open > 0 && (
               <>
                 <Label htmlFor="smazat-preradit" className="text-xs text-muted-foreground">{t('userAdmin.del.stepsReassignLabel')}</Label>
-                <select
-                  id="smazat-preradit"
-                  data-testid="smazat-preradit"
-                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                  value={target}
-                  disabled={busy}
-                  onChange={(e) => choose(e.target.value)}
-                >
-                  <option value="">{t('userAdmin.del.stepsKeep')}</option>
-                  {(people || []).map((m) => (
-                    <option key={m.email} value={m.email}>{memberLabel(m) === m.email ? m.email : `${memberLabel(m)} (${m.email})`}</option>
-                  ))}
-                </select>
+                <PersonPicker id="smazat-preradit" testId="smazat-preradit" value={target} onChange={choose} members={people || []}
+                  none={t('userAdmin.del.stepsKeep')} disabled={!!busy} />
                 <p className="text-xs text-muted-foreground" data-testid="smazat-kroky-vysledek">
                   {!target && t('userAdmin.del.stepsKeepHint')}
                   {waiting && <Loader2 className="w-3 h-3 animate-spin inline" />}

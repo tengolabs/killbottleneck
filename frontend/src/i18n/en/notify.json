@@ -20,8 +20,8 @@
     "allTypes": "All types"
   },
   "type": {
-    "task_assigned": "Task assigned",
-    "task_comment": "Task comment",
+    "task_assigned": "Legacy task items — assigned",
+    "task_comment": "Legacy task items — comments",
     "node_assigned": "My tasks — assigned and changed",
     "node_unassigned": "Task taken away or handed over",
     "node_unblocked": "Task is ready",

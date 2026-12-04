@@ -15,6 +15,7 @@ import { useLazyNs } from '@/i18n/lazyNs';
 import InvoicingSection from '@/components/shared/InvoicingSection';
 import { useAsistent } from '@/lib/AsistentContext';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 // Můj účet (Richard 8. 8. 2026): jméno + ZOBRAZOVANÉ jméno (přezdívka, pod
 // kterou člověka zná tým — ukazuje se v uzlech a seznamech místo e-mailu)
@@ -33,14 +34,13 @@ export default function AccountDialog({ open, onClose, sekce }) {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newPassword2, setNewPassword2] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
   const [hesloOpen, setHesloOpen] = useState(false);
   const fileRef = useRef(null);
 
   // nahrání souboru z exportu: ověřit formát v prohlížeči, poslat celý na /import-all
-  const importFile = async (file) => {
+  const importFile = (file) => run(async () => {
     if (file.size > 50 * 1024 * 1024) { toast({ title: t('account.data.uploadTooLarge'), variant: 'destructive' }); return; }
-    setSaving(true);
     try {
       let data;
       try { data = JSON.parse(await file.text()); } catch { data = null; }
@@ -53,10 +53,8 @@ export default function AccountDialog({ open, onClose, sekce }) {
       toast({ title: t('account.data.uploaded', { maps: r.maps_imported, nodes: r.nodes_imported, rules: r.rules_imported, ideas: r.ideas_imported }), description: desc || undefined });
     } catch (e) {
       notifyFailure(t('account.data.uploadFailed'), e);
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   useEffect(() => {
     if (open) {
@@ -66,8 +64,7 @@ export default function AccountDialog({ open, onClose, sekce }) {
     }
   }, [open, user]);
 
-  const saveNames = async () => {
-    setSaving(true);
+  const saveNames = () => run(async () => {
     try {
       await pb.collection('users').update(user.id, {
         full_name: fullName.trim(), name: displayName.trim(),
@@ -76,17 +73,14 @@ export default function AccountDialog({ open, onClose, sekce }) {
       toast({ title: t('account.savedNames') });
     } catch (e) {
       notifyFailure(t('account.saveFailed'), e);
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
-  const changePassword = async () => {
+  const changePassword = () => run(async () => {
     if (!newPassword || newPassword !== newPassword2) {
       toast({ title: t('account.passwordMismatch'), variant: 'destructive' });
       return;
     }
-    setSaving(true);
     try {
       markLeavingOnPurpose(); // the change invalidates this token; our own sign-out follows
       await pb.collection('users').update(user.id, {
@@ -100,10 +94,8 @@ export default function AccountDialog({ open, onClose, sekce }) {
     } catch (e) {
       markLeavingOnPurpose(false);
       notifyFailure(t('account.passwordFailed'), e);
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   if (!nsReady) return null;
   return (

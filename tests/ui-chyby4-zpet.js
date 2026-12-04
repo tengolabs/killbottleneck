@@ -29,7 +29,7 @@ H.beh(async () => {
   console.log('== vlastní změny mimo historii přežijí Zpět ==');
   const A = await E.zalozMapu(inst, S.token, 'Zpět vlastní');
   await S.otevriMapu(A.id);
-  expect(await S.akceUzlu('k2', 'Přidat podcíl'), 'šéf: „Přidat podcíl“ pod k2 (krok v historii)');
+  expect(await S.akceUzlu('k2', 'Přidat podúkol'), 'šéf: „Přidat podúkol“ pod k2 (krok v historii)');
   await sleep(600);
   expect(await S.klikStav('k2'), 'šéf: stav k2 → Probíhá (do historie nejde)');
   expect(await S.otevriDialog('k2'), 'šéf: dialog k2');
@@ -67,7 +67,7 @@ H.beh(async () => {
   const B = await E.zalozMapu(inst, S.token, 'Zpět s kolegou', { nodes: E.NODES().map((n) => (n.id === 'k1' ? { ...n, data: { ...n.data, owner: 'kolega@example.com' } } : n)) });
   expect((await share(S.token, { action: 'share', mapId: B.id, email: 'kolega@example.com', permission: 'work' })).status === 200, 'šéf nasdílel mapu kolegovi (pracovat)');
   await S.otevriMapu(B.id);
-  expect(await S.akceUzlu('k2', 'Přidat podcíl'), 'šéf: „Přidat podcíl“ pod k2');
+  expect(await S.akceUzlu('k2', 'Přidat podúkol'), 'šéf: „Přidat podúkol“ pod k2');
   await sleep(2500);
   await K.otevriMapu(B.id);
   expect(await K.klikStav('k1'), 'kolega: klik na stav svého kroku k1'); await sleep(700);
@@ -86,7 +86,7 @@ H.beh(async () => {
   const C = await E.zalozMapu(inst, S.token, 'Zpět odmítnuto');
   expect((await share(S.token, { action: 'share', mapId: C.id, email: 'kolega@example.com', permission: 'edit' })).status === 200, 'šéf nasdílel mapu kolegovi (upravovat)');
   await S.otevriMapu(C.id);
-  expect(await S.akceUzlu('k1', 'Přidat podcíl'), 'šéf: „Přidat podcíl“ pod k1');
+  expect(await S.akceUzlu('k1', 'Přidat podúkol'), 'šéf: „Přidat podúkol“ pod k1');
   expect(await E.cekej(async () => !!novy(await db(C.id)), 10000, 'podcíl v DB'), 'šéfův podcíl je uložený');
   const pid = novy(await db(C.id)).id;
   await K.otevriMapu(C.id);
@@ -95,7 +95,7 @@ H.beh(async () => {
   expect(await E.cekej(async () => (await S.stavNaPlatne(pid)).includes('Probíhá'), 70000, 'slití na plátno šéfa'), 'šéf: po tiku hlídače vidí podcíl „Probíhá“');
   expect(await S.klikTitulek('Vrátit zpět'), 'šéf: klik „Vrátit zpět“');
   expect(await E.cekej(async () => (await S.toasty()).some((x) => /už nejde vrátit/.test(x)), 6000, 'hláška'), `šéf dostal hlášku „Tenhle krok už nejde vrátit“ (${JSON.stringify((await S.toasty()).slice(0, 1)).slice(0, 200)})`);
-  expect((await S.toasty()).some((x) => /Nový podcíl/.test(x) && /nic nezměnilo/.test(x)), 'hláška jmenuje uzel a říká, že se nic nezměnilo');
+  expect((await S.toasty()).some((x) => /Nový podúkol/.test(x) && /nic nezměnilo/.test(x)), 'hláška jmenuje uzel a říká, že se nic nezměnilo');
   await sleep(2500);
   const cPo = await db(C.id);
   expect((cPo.nodes || []).length === 4 && E.stav(cPo, pid) === 'in_progress', `v databázi podcíl zůstal i s kolegovým stavem (${popis(cPo)})`);

@@ -9,6 +9,10 @@ import { getInitials } from '@/lib/nodeMeta';
 import { intlLocale } from '@/lib/locale';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/components/ui/use-toast';
+import ListState from '@/components/shared/ListState';
+import BusyIcon from '@/components/shared/BusyIcon';
+import { useBusy } from '@/hooks/useBusy';
+import { usePersonLabel } from '@/lib/people';
 
 const PAGE = 100; // comments loaded at once — the NEWEST ones
 
@@ -16,6 +20,7 @@ const PAGE = 100; // comments loaded at once — the NEWEST ones
 // entity = 'Comment' | 'TaskComment'; filter = identifikace vlákna
 // (Comment: {goalmap_id, node_id}, TaskComment: {task_id}).
 export default function CommentThread({ entity, filter, onCountChange }) {
+  const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t } = useTranslation('tasks');
   const { user } = useAuth();
   const [comments, setComments] = useState([]);
@@ -23,7 +28,9 @@ export default function CommentThread({ entity, filter, onCountChange }) {
   const { toast } = useToast();
   const [olderHidden, setOlderHidden] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [submitting, run] = useBusy();
+  const [deleting, runDelete] = useBusy();
 
   const ready = filter && Object.values(filter).every(Boolean);
   const filterKey = JSON.stringify(filter);
@@ -38,8 +45,10 @@ export default function CommentThread({ entity, filter, onCountChange }) {
       setComments(result);
       setOlderHidden(result.length >= PAGE);
       onCountChange?.(result.length);
+      setLoadError(null);
     } catch (e) {
       console.error(e);
+      setLoadError(e || true); // comments that did not load are not "no comments yet" (x2-3)
     } finally {
       setLoading(false);
     }
@@ -52,9 +61,8 @@ export default function CommentThread({ entity, filter, onCountChange }) {
     else setComments([]);
   }, [loadComments, ready]);
 
-  const handleAdd = async () => {
+  const handleAdd = () => run(async () => {
     if (!text.trim() || !ready) return;
-    setSubmitting(true);
     try {
       const created = await base44.entities[entity].create({ ...filter, text: text.trim() });
       setComments((prev) => {
@@ -66,10 +74,8 @@ export default function CommentThread({ entity, filter, onCountChange }) {
     } catch (e) {
       console.error(e);
       toast({ title: t('common:misc.saveFailed'), variant: 'destructive' }); // the text stays in the field
-    } finally {
-      setSubmitting(false);
     }
-  };
+  });
 
   // A comment is not in the editor's Undo (decision 17) and the server keeps no copy → ask first,
   // with the beginning of the comment as its name.
@@ -77,6 +83,7 @@ export default function CommentThread({ entity, filter, onCountChange }) {
     const commentId = c.id;
     const name = String(c.text || '').replace(/\s+/g, ' ').trim();
     if (!(await askIrreversible('ask.comment', { name: name.length > 60 ? `${name.slice(0, 60)}…` : name }))) return;
+    await runDelete(async () => {
     try {
       await base44.entities[entity].delete(commentId);
       setComments((prev) => {
@@ -89,6 +96,7 @@ export default function CommentThread({ entity, filter, onCountChange }) {
       console.error(e);
       toast({ title: t('comments.deleteFailed'), variant: 'destructive' });
     }
+    }, { key: commentId });
   };
 
   const formatDate = (dateStr) => {
@@ -105,23 +113,18 @@ export default function CommentThread({ entity, filter, onCountChange }) {
         <Label className="text-sm font-medium">{t('comments.heading', { count: comments.length })}</Label>
       </div>
 
-      {loading ? (
-        <div className="flex justify-center py-3">
-          <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-        </div>
-      ) : comments.length === 0 ? (
-        <p className="text-xs text-muted-foreground py-2">{t('comments.empty')}</p>
-      ) : (
+      <ListState compact="sm" testid="comments" loading={loading} error={loadError} onRetry={loadComments} empty={loading || comments.length === 0}
+        emptyState={<p className="text-xs text-muted-foreground py-2">{t('comments.empty')}</p>}>
         <div className="space-y-2 max-h-40 overflow-y-auto">
           {olderHidden && <p className="text-3xs text-muted-foreground" data-testid="comments-older-hidden">{t('comments.olderHidden', { count: PAGE })}</p>}
           {comments.map((c) => (
             <div key={c.id} className="flex gap-2 p-2 rounded-lg bg-secondary/50">
               <span className="w-6 h-6 rounded-full bg-primary/20 text-primary text-3xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                {getInitials(c.author_email) || '?'}
+                {getInitials(nameOf(c.author_email)) || '?'}
               </span>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium truncate">{c.author_email || t('comments.anonymous')}</span>
+                  <span className="text-xs font-medium truncate" title={c.author_email || undefined}>{nameOf(c.author_email) || t('comments.anonymous')}</span>
                   <span className="text-3xs text-muted-foreground shrink-0">{formatDate(c.created_date)}</span>
                 </div>
                 <p className="text-xs text-foreground mt-0.5 break-words whitespace-pre-wrap">{c.text}</p>
@@ -129,16 +132,17 @@ export default function CommentThread({ entity, filter, onCountChange }) {
               {c.author_email === user?.email && (
                 <button
                   onClick={() => handleDelete(c)}
-                  className="text-muted-foreground hover:text-destructive transition-colors shrink-0 mt-0.5"
+                  disabled={!!deleting}
+                  className="text-muted-foreground hover:text-destructive transition-colors shrink-0 mt-0.5 disabled:opacity-50"
                   title={t('comments.deleteTitle')}
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <BusyIcon busy={deleting === c.id} icon={Trash2} className="w-3 h-3" />
                 </button>
               )}
             </div>
           ))}
         </div>
-      )}
+      </ListState>
 
       <div className="flex gap-2">
         <input

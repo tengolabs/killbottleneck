@@ -47,7 +47,7 @@
     "placeholder": "Vybrat termín…",
     "format": "d. M. yyyy"
   },
-  "nodeDeleted": "(uzel smazán)",
+  "nodeDeleted": "(úkol smazán)",
   "appDialog": {
     "confirmTitle": "Potvrzení",
     "deleteTitle": "Tohle nejde vrátit",
@@ -112,6 +112,7 @@
   "misc": {
     "untitled": "(bez názvu)",
     "saveFailed": "Uložení se nepovedlo",
+    "loadFailed": "Načtení se nepovedlo.",
     "requestFailed": "Nepovedlo se to. Zkuste to prosím znovu.",
     "serverUnreachable": "Server neodpověděl. Zkontrolujte připojení a zkuste to znovu.",
     "statusChangeFailed": "Změna stavu se nepovedla",
@@ -125,9 +126,9 @@
     "reportFilename": "killbottleneck-report",
     "mapFilename": "mapa-cilu",
     "colProject": "Projekt",
-    "colNode": "Uzel",
-    "colTask": "Úkol",
-    "colParentTask": "Nadřazený úkol",
+    "colNode": "Úkol",
+    "colTask": "Položka",
+    "colParentTask": "Nadřazená položka",
     "colStatus": "Stav",
     "colAssignee": "Přiřazeno",
     "colDeadline": "Termín",
@@ -136,8 +137,8 @@
     "generated": "Vygenerováno {{date}} z killBottleneck.",
     "projectHeading": "Projekt: {{title}}",
     "unknownProject": "(neznámý)",
-    "tasksWithoutNode": "Úkoly bez uzlu:",
-    "looseTasks": "Volné úkoly (bez projektu)",
+    "tasksWithoutNode": "Položky bez úkolu:",
+    "looseTasks": "Volné položky (bez projektu)",
     "overdueHeading": "⚠️ Po termínu ({{count}})",
     "deadlineNote": "termín {{date}}",
     "inProgressNote": "probíhá"
@@ -232,5 +233,13 @@
     "othersWork": "Tento úkol není váš — můžete ho jen komentovat a navrhnout jiný termín.",
     "othersRead": "Tento úkol není váš — můžete ho jen číst a komentovat.",
     "readOnly": "Tento projekt můžete jen číst."
+  },
+  "people": {
+    "me": "já",
+    "search": "Hledat podle jména nebo e-mailu…",
+    "pick": "Vyberte člověka…",
+    "noMatch": "Nikdo takový tu není.",
+    "nobody": "Není koho nabídnout.",
+    "awayUntil": "pryč do {{date}}"
   }
 }

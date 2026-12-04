@@ -168,7 +168,7 @@ const register = async (email) => {
     await sleep(1200);
     // the notice offers "Vrátit" itself — it used to send people to "the Zpět button", which is under ⋮ (c4-5)
     const hlaskaHromadna = await page.evaluate(() => { const n = document.querySelector('[data-testid="action-notice"]'); return n ? { text: (n.innerText || '').replace(/\s+/g, ' ').trim(), vratit: !!n.querySelector('[data-testid="undo-action"]') } : null; });
-    ok(!!hlaskaHromadna && /^Změněny 3 cíle/.test(hlaskaHromadna.text) && hlaskaHromadna.vratit && !/tlačítkem Zpět/.test(hlaskaHromadna.text),
+    ok(!!hlaskaHromadna && /^Změněny 3 úkoly/.test(hlaskaHromadna.text) && hlaskaHromadna.vratit && !/tlačítkem Zpět/.test(hlaskaHromadna.text),
       `hláška po hromadné úpravě říká počet a má tlačítko „Vrátit“ (${JSON.stringify(hlaskaHromadna)})`);
     // autosave má 1,2 s debounce
     await sleep(2500);

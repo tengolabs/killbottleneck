@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useBusy } from '@/hooks/useBusy';
 
 // Společný tvar formulářového dialogu (analýza kódu 27. 8. 2026, F4-07: 24 z 31
 // dialogů opakovalo tytéž věci pod šesti různými jmény — saving/creating/
@@ -16,32 +17,23 @@ import { useState, useEffect, useCallback } from 'react';
 // Reset polí při otevření tu ZÁMĚRNĚ není: každý dialog má jiné závislosti
 // (open + mapTitle + user…) a jiné načítání — zůstává v dialogu.
 export function useDialogForm({ open, onClose, submit, onError } = {}) {
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // the lock, the state and the release are the app's one "working" hook (hooks/useBusy.js)
+  const [busy, runOnce, reset] = useBusy({
+    // a failed request carries its sentence already (api/pb.js)
+    onError: (e) => { const msg = e?.message || ''; if (onError) onError(e, msg); else setError(msg); },
+  });
 
   // otevření = čistý stav (zavřený dialog s točícím spinnerem by se jinak
   // otevřel „rozdělaný", když volání skončilo až po zavření)
   useEffect(() => {
-    if (open) { setBusy(false); setError(''); }
-  }, [open]);
+    if (open) { reset(); setError(''); }
+  }, [open, reset]);
 
-  const run = useCallback(async (fn) => {
-    if (busy) return undefined;
-    setBusy(true);
-    setError('');
-    try {
-      return await fn();
-    } catch (e) {
-      const msg = e?.message || ''; // a failed request carries its sentence already (api/pb.js)
-      if (onError) onError(e, msg); else setError(msg);
-      return undefined;
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, onError]);
+  const run = useCallback((fn) => runOnce(() => { setError(''); return fn(); }), [runOnce]);
 
   const onOpenChange = useCallback((v) => { if (!v && onClose) onClose(); }, [onClose]);
   const onEnter = useCallback((e) => { if (e.key === 'Enter' && submit) submit(); }, [submit]);
 
-  return { busy, setBusy, error, setError, run, onOpenChange, onEnter };
+  return { busy, error, setError, run, onOpenChange, onEnter };
 }

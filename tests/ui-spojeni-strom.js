@@ -138,7 +138,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       // poznat, jestli přibyla hrana, nebo se mapa nevykreslila
       ok(await zivaMapa(2), `mapa se pořád kreslí (${await pocetUzlu()} uzlů / ${await pocetHran()} hran)`);
       ok(po === pred, `hrana NEPŘIBYLA (${pred} → ${po})`);
-      ok((await text()).includes('Cíl už někde visí'), 'člověk dostal vysvětlení, ne tiché nic');
+      ok((await text()).includes('Úkol už někde visí'), 'člověk dostal vysvětlení, ne tiché nic');
     }
 
     console.log('== kruh: Alfa → vrchol (vrchol je předek Alfy) ==');

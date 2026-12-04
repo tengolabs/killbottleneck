@@ -9,13 +9,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Bot, Trash2, Pencil, Loader2, Plus, Check, X as XIcon, KeyRound, Copy, AlertTriangle } from 'lucide-react';
+import { Bot, Trash2, Pencil, Plus, Check, X as XIcon, KeyRound, Copy, AlertTriangle } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { copyToClipboard } from '@/lib/clipboard';
 import { useToast } from '@/components/ui/use-toast';
 import { serverOrigin } from '@/lib/serverUrl';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
 import { notifyFailure } from '@/lib/notifyFailure';
 
 const EMPTY = { id: '', name: '', description: '', webhook_url: '', secret: '', enabled: true, allowed_emails: [] };
@@ -30,6 +32,8 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
   const [agents, setAgents] = useState([]);
   const [callback, setCallback] = useState({ url: '', warn: false });
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [removing, runRemove] = useBusy();
   const [form, setForm] = useState(EMPTY);
   const f = useDialogForm({ open, onClose, onError: (err) => notifyFailure(t('aiAgents.saveFailed'), err) });
 
@@ -39,8 +43,9 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
       .then((res) => {
         setAgents(res.agents);
         setCallback({ url: res.callbackUrl, warn: res.callbackWarn });
+        setLoadError(null);
       })
-      .catch(() => setAgents([]))
+      .catch((e) => { setAgents([]); setLoadError(e || true); }) // not "no agent yet" (x2-3)
       .finally(() => setLoading(false));
   };
   useEffect(() => { if (open) { setForm(EMPTY); load(); } }, [open]);
@@ -66,14 +71,16 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
 
   const remove = async (a) => {
     if (!(await askDelete(t('aiAgents.confirmDelete', { name: a.name })))) return;
-    try {
-      await base44.aiAgents.remove(a.id);
-      sayDone('done.agentDeleted', { name: a.name });
-      load();
-      onChanged?.();
-    } catch (err) {
-      toast({ title: t('aiAgents.saveFailed'), variant: 'destructive' });
-    }
+    await runRemove(async () => {
+      try {
+        await base44.aiAgents.remove(a.id);
+        sayDone('done.agentDeleted', { name: a.name });
+        load();
+        onChanged?.();
+      } catch (err) {
+        toast({ title: t('aiAgents.saveFailed'), variant: 'destructive' });
+      }
+    }, { key: a.id });
   };
 
   // ZE SERVERU, ne z window.location — správce musí vidět adresu, kterou agent
@@ -89,11 +96,8 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
-          {loading ? (
-            <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
-          ) : agents.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">{t('aiAgents.empty')}</p>
-          ) : (
+          <ListState compact testid="ai-agents" loading={loading} error={loadError} onRetry={load} empty={loading || agents.length === 0}
+            emptyState={<p className="text-sm text-muted-foreground text-center py-6">{t('aiAgents.empty')}</p>}>
             <div className="rounded-lg border divide-y">
               {agents.map((a) => (
                 <div key={a.id} className="flex items-start gap-3 px-3 py-2.5">
@@ -123,15 +127,16 @@ export default function AiAgentsDialog({ open, onClose, onChanged }) {
                   </button>
                   <button
                     onClick={() => remove(a)}
-                    className="text-muted-foreground hover:text-destructive p-1"
+                    disabled={!!removing}
+                    className="text-muted-foreground hover:text-destructive p-1 disabled:opacity-50"
                     title={t('aiAgents.delete')}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <BusyIcon busy={removing === a.id} icon={Trash2} />
                   </button>
                 </div>
               ))}
             </div>
-          )}
+          </ListState>
 
           <div className="rounded-lg border p-3 space-y-3">
             <p className="text-sm font-medium">{form.id ? t('aiAgents.editTitle') : t('aiAgents.newTitle')}</p>

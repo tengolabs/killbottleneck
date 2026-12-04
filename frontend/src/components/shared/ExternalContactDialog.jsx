@@ -9,9 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Loader2, UserPlus, Lock, Pencil, Trash2, Plus, Check, X as XIcon } from 'lucide-react';
+import { UserPlus, Lock, Pencil, Trash2, Plus, Check, X as XIcon } from 'lucide-react';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
 import { base44 } from '@/api/base44Client';
 import { listExternalContacts } from '@/lib/externalContacts';
 import { useAuth } from '@/lib/AuthContext';
@@ -30,6 +32,9 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
   const { user } = useAuth();
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  // saving or deleting a row: one at a time, the row's button shows it (hooks/useBusy.js)
+  const [rowBusy, runRow] = useBusy();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
@@ -40,7 +45,8 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
 
   const load = () => {
     setLoading(true);
-    listExternalContacts().then(setContacts).finally(() => setLoading(false));
+    // contacts that did not load are not "no contacts yet" (x2-3)
+    listExternalContacts().then((list) => { setContacts(list); setLoadError(null); }).catch((e) => setLoadError(e || true)).finally(() => setLoading(false));
   };
   useEffect(() => {
     if (!open) return;
@@ -69,28 +75,24 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
 
   const saveEdit = async () => {
     if (!edit.name.trim()) return;
-    try {
+    await runRow(async () => {
       await base44.entities.ExternalContact.update(editId, {
         name: edit.name.trim(), email: edit.email.trim(), note: edit.note.trim(), private: edit.private,
       });
       setEditId(null);
       load();
-    } catch (e) {
-      notifyFailure(t('common:misc.saveFailed'), e);
-    }
+    }, { failed: t('common:misc.saveFailed'), key: 'save' });
   };
 
   const remove = async (c) => {
     // potvrzení VŽDY — na mobilu není druhá šance (poučení ze ztráty dat v zásobníku)
     if (!(await askDelete(t('externalContacts.deleteConfirm', { name: c.name })))) return;
-    try {
+    await runRow(async () => {
       await base44.entities.ExternalContact.delete(c.id);
       sayDone('done.contactDeleted', { name: c.name });
       if (editId === c.id) setEditId(null);
       load();
-    } catch (e) {
-      notifyFailure(t('externalContacts.deleteFailed'), e);
-    }
+    }, { failed: t('externalContacts.deleteFailed'), key: c.id });
   };
 
   const privateToggle = (checked, onCheck) => (
@@ -136,20 +138,17 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
         </div>
 
         <div className="space-y-2">
-          {loading ? (
-            <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-          ) : contacts.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">{t('externalContacts.empty')}</p>
-          ) : (
-            contacts.map((c) => (
+          <ListState compact testid="contacts" loading={loading} error={loadError} onRetry={load} empty={loading || contacts.length === 0}
+            emptyState={<p className="text-sm text-muted-foreground text-center py-4">{t('externalContacts.empty')}</p>}>
+            {contacts.map((c) => (
               <div key={c.id} className="rounded-lg border border-border px-3 py-2">
                 {editId === c.id ? (
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })}
                         onKeyDown={(e) => e.key === 'Enter' && saveEdit()} autoFocus />
-                      <Button size="icon" variant="ghost" className="shrink-0" onClick={saveEdit} title={t('common:actions.save')}>
-                        <Check className="w-4 h-4" />
+                      <Button size="icon" variant="ghost" className="shrink-0" onClick={saveEdit} disabled={!!rowBusy} title={t('common:actions.save')}>
+                        <BusyIcon busy={rowBusy === 'save'} icon={Check} />
                       </Button>
                       <Button size="icon" variant="ghost" className="shrink-0" onClick={() => setEditId(null)} title={t('common:actions.cancel')}>
                         <XIcon className="w-4 h-4" />
@@ -184,16 +183,16 @@ export default function ExternalContactDialog({ open, onClose, onCreated }) {
                           <Pencil className="w-3.5 h-3.5" />
                         </Button>
                         <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0 hover:text-destructive"
-                          onClick={() => remove(c)} title={t('common:actions.delete')}>
-                          <Trash2 className="w-3.5 h-3.5" />
+                          onClick={() => remove(c)} disabled={!!rowBusy} title={t('common:actions.delete')}>
+                          <BusyIcon busy={rowBusy === c.id} icon={Trash2} className="w-3.5 h-3.5" />
                         </Button>
                       </>
                     )}
                   </div>
                 )}
               </div>
-            ))
-          )}
+            ))}
+          </ListState>
         </div>
       </DialogContent>
     </Dialog>

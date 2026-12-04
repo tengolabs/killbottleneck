@@ -16,6 +16,9 @@ import ProcessHealthCard from '@/components/goal-map/proces/ProcessHealthCard';
 import { notifyFailure } from '@/lib/notifyFailure';
 import { todayKey } from '@/lib/day';
 import { taskPlacement } from '@/lib/placement';
+import { useBusy } from '@/hooks/useBusy';
+import { usePersonLabel } from '@/lib/people';
+import { isExternalOwner } from '@/lib/externalContacts';
 
 // interní klíč pro skupinu „bez vlastníka" (nesmí kolidovat s e-mailem);
 // zobrazuje se přeložený přes t('dashboard.unassigned')
@@ -49,6 +52,7 @@ function StatusDot({ status }) {
 // 17. 8. 2026 prázdná legacy; dashboard ji četl a u projektu s osmi úkoly hlásil
 // „Zatím žádné úkoly" (nález P2-01, analýza 20. 8. 2026).
 export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId = '', projectNumber = 0, processMap = false, processHealth = null }) {
+  const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t } = useTranslation('home');
   // Číslo projektu (#12) — Richard 3. 10. 2026: NE u názvu na kartě ani v hlavičce mapy („není
   // dominanta“), ale schované tady, ať ho člověk najde; v PDF se pak hodí příjemci.
@@ -56,28 +60,22 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
   const ai = useAiModes();
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
-  const [summarizing, setSummarizing] = useState(false);
+  const [summarizing, runSummary] = useBusy();
   const sheetRef = useRef(null);
-  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfBusy, runPdf] = useBusy();
 
-  const handlePdf = async () => {
-    if (pdfBusy) return;
-    setPdfBusy(true);
+  const handlePdf = () => runPdf(async () => {
     try {
       // React musí stihnout dokreslit hlavičku pro PDF, než se dělá snímek
       await new Promise((r) => setTimeout(r, 80));
       await saveDashboardPdf(sheetRef.current, mapTitle);
     } catch (e) {
       notifyFailure(t('dashboard.pdfFailed'), e);
-    } finally {
-      setPdfBusy(false);
     }
-  };
+  });
 
   // AI souhrn stavu projektu — jde přes mód chat (žádná změna AI kontraktu)
-  const handleAiSummary = async () => {
-    if (summarizing) return;
-    setSummarizing(true);
+  const handleAiSummary = () => runSummary(async () => {
     try {
       const parentMap = {};
       for (const e of edges) parentMap[e.target] = e.source;
@@ -106,10 +104,8 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
       }
     } catch (err) {
       setSummary(`⚠️ ${err.response?.error || err.message || t('editor:toasts.aiConnectionError')}`);
-    } finally {
-      setSummarizing(false);
     }
-  };
+  });
 
   const stats = useMemo(() => {
     const childrenMap = {};
@@ -319,8 +315,8 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
                       </p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         {item.owner && <span className="flex items-center gap-1">
-                          <span className="w-4 h-4 rounded-full bg-primary/20 text-primary text-[8px] font-bold flex items-center justify-center">{getInitials(item.owner)}</span>
-                          {item.owner}
+                          <span className="w-4 h-4 rounded-full bg-primary/20 text-primary text-[8px] font-bold flex items-center justify-center">{getInitials(nameOf(item.owner))}</span>
+                          {nameOf(item.owner)}
                         </span>}
                         <span className="text-red-600 dark:text-red-400 font-medium">{formatDeadline(item.deadline)}</span>
                       </div>
@@ -347,8 +343,8 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
                       </p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         {item.owner && <span className="flex items-center gap-1">
-                          <span className="w-4 h-4 rounded-full bg-primary/20 text-primary text-[8px] font-bold flex items-center justify-center">{getInitials(item.owner)}</span>
-                          {item.owner}
+                          <span className="w-4 h-4 rounded-full bg-primary/20 text-primary text-[8px] font-bold flex items-center justify-center">{getInitials(nameOf(item.owner))}</span>
+                          {nameOf(item.owner)}
                         </span>}
                         <span className="text-orange-600 font-medium">{formatDeadline(item.deadline)}</span>
                       </div>
@@ -445,12 +441,12 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
                 <div key={o.email} className="flex items-center gap-3 p-2 rounded-lg bg-secondary/50">
                   <span
                     className="w-8 h-8 rounded-full bg-primary/20 text-primary text-xs font-bold flex items-center justify-center shrink-0"
-                    title={o.email}
+                    title={o.email === UNASSIGNED || isExternalOwner(o.email) ? undefined : o.email}
                   >
-                    {getInitials(o.email === UNASSIGNED ? '' : o.email) || '—'}
+                    {getInitials(o.email === UNASSIGNED ? '' : nameOf(o.email)) || '—'}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{o.email === UNASSIGNED ? t('dashboard.unassigned') : o.email}</p>
+                    <p className="text-sm font-medium truncate">{o.email === UNASSIGNED ? t('dashboard.unassigned') : nameOf(o.email)}</p>
                     <p className="text-xs text-muted-foreground">{t('dashboard.nodesCount', { count: o.total })}</p>
                   </div>
                   <div className="flex items-center gap-3 text-xs shrink-0">

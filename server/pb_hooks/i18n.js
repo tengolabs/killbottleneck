@@ -235,8 +235,8 @@ const STRINGS = {
   },
   "sharemail.heading": { cs: "Někdo s vámi sdílí projekt", en: "A project was shared with you" },
   "sharemail.body": {
-    cs: "{actor} s vámi v killBottlenecku sdílí projekt „{project}“ — mapu cílů, kroků a toho, kdo na čem pracuje.",
-    en: "{actor} shared the project “{project}” with you in killBottleneck — a map of goals, steps and who is working on what.",
+    cs: "{actor} s vámi v killBottlenecku sdílí projekt „{project}“ — mapu úkolů a toho, kdo na čem pracuje.",
+    en: "{actor} shared the project “{project}” with you in killBottleneck — a map of tasks and who is working on what.",
   },
   "sharemail.howOpen": {
     cs: "Abyste projekt viděli, zaregistrujte se tlačítkem z tohoto e-mailu, adresou {email}. Odkaz je jen pro vás a platí 30 dní — přístup dostane jen ten, kdo přijde přes něj. Účet už máte? Otevřete odkaz a přihlaste se.",
@@ -858,51 +858,51 @@ const STRINGS = {
   // sdílení map (share routa) + veřejné mapy
   // history of rule runs (helpers.js ruleText) — written in the language of the project's owner
   "ruleRun.skipped": { cs: "přeskočeno", en: "skipped" },
-  "ruleRun.noOwnerForDeputy": { cs: "uzel nemá zodpovědnou osobu, jejíhož zástupce by šlo najít", en: "the step has no responsible person whose deputy could be found" },
+  "ruleRun.noOwnerForDeputy": { cs: "úkol nemá zodpovědnou osobu, jejíhož zástupce by šlo najít", en: "the task has no responsible person whose deputy could be found" },
   "ruleRun.noDeputy": { cs: "„{owner}“ nemá zástupce (žádná držená pozice se zástupcem ani osobní zástupce)", en: "\"{owner}\" has no deputy (no held position with a deputy and no personal deputy)" },
   "ruleRun.noOrg": { cs: "organizační struktura neexistuje", en: "the organisation structure does not exist" },
   "ruleRun.positionGone": { cs: "pozice už v organizační struktuře není", en: "the position is no longer in the organisation structure" },
   "ruleRun.positionNoDeputy": { cs: "pozice „{title}“ nemá zástupce", en: "the position \"{title}\" has no deputy" },
   "ruleRun.positionVacant": { cs: "pozice „{title}“ je neobsazená", en: "the position \"{title}\" is vacant" },
-  "ruleRun.noParent": { cs: "uzel nemá nadřazený uzel", en: "the step has no parent step" },
-  "ruleRun.targetGone": { cs: "cílový uzel už v mapě není", en: "the target step is no longer in the map" },
+  "ruleRun.noParent": { cs: "úkol nemá nadřazený úkol", en: "the task has no parent task" },
+  "ruleRun.targetGone": { cs: "cílový úkol už v mapě není", en: "the target task is no longer in the map" },
   "ruleRun.ambiguousDeputy": { cs: "zodpovědná osoba drží více pozic s různými zástupci ({emails}) — nastavte v pravidle zástupce konkrétní pozice", en: "the responsible person holds several positions with different deputies ({emails}) — set the deputy of a specific position in the rule" },
-  "ruleRun.tasksNotRestored": { cs: "úkoly kroku se nepodařilo obnovit", en: "the tasks of the step could not be restored" },
+  "ruleRun.tasksNotRestored": { cs: "podúkoly se nepodařilo obnovit", en: "the subtasks could not be restored" },
   "ruleRun.orgNoRestructure": { cs: "organizační strukturu přeskládává jen správce přímo, ne pravidla", en: "the organisation structure is rearranged only by an administrator directly, not by rules" },
   "ruleRun.apexNoMove": { cs: "vrchol mapy nejde přesunout", en: "the top of the map cannot be moved" },
-  "ruleRun.selfMove": { cs: "uzel nejde přesunout sám pod sebe", en: "a step cannot be moved under itself" },
-  "ruleRun.cycleMove": { cs: "cílový uzel leží pod přesouvaným uzlem (vznikl by cyklus)", en: "the target step lies under the moved step (it would create a cycle)" },
+  "ruleRun.selfMove": { cs: "úkol nejde přesunout sám pod sebe", en: "a task cannot be moved under itself" },
+  "ruleRun.cycleMove": { cs: "cílový úkol leží pod přesouvaným úkolem (vznikl by cyklus)", en: "the target task lies under the moved task (it would create a cycle)" },
   "ruleRun.orgNoChange": { cs: "organizační strukturu mění jen správce přímo, ne pravidla", en: "the organisation structure is changed only by an administrator directly, not by rules" },
-  "ruleRun.unknownAssignee": { cs: "neznámý řešitel ({who}) — podkrok vznikl bez řešitele", en: "unknown assignee ({who}) — the sub-step was created without an assignee" },
-  "ruleRun.nodeGone": { cs: "uzel už v mapě není (mapa se změnila za běhu pravidla)", en: "the node is no longer in the map (it changed while the rule was running)" },
+  "ruleRun.unknownAssignee": { cs: "neznámý řešitel ({who}) — podúkol vznikl bez řešitele", en: "unknown assignee ({who}) — the subtask was created without an assignee" },
+  "ruleRun.nodeGone": { cs: "úkol už v mapě není (mapa se změnila za běhu pravidla)", en: "the task is no longer in the map (it changed while the rule was running)" },
   "ruleRun.conditionsGone": { cs: "podmínky už neplatí (mapa se změnila za běhu pravidla)", en: "the conditions no longer hold (the map changed while the rule was running)" },
   "ruleRun.chainCut": { cs: "řetěz pravidel přerušen (pojistka proti smyčce, hloubka {depth})", en: "rule chain interrupted (loop guard, depth {depth})" },
   "ruleRun.saveCap": { cs: "strop spuštění na jedno uložení ({n}, vč. řetězu)", en: "cap of rule runs per save ({n}, including the chain)" },
-  "ruleRun.passCap": { cs: "strop {n} běhů na průchod — zbylých {left} uzlů dožene další hodina", en: "cap of {n} runs per pass — the remaining {left} steps follow in the next hour" },
+  "ruleRun.passCap": { cs: "strop {n} běhů na průchod — zbylých {left} úkolů dožene další hodina", en: "cap of {n} runs per pass — the remaining {left} tasks follow in the next hour" },
   "err.mapNotFound": { cs: "Mapa nebyla nalezena.", en: "Map not found." },
   // project archiving and ownership (feature analysis 5 Nov 2026: silent 200 for non-owners, cascade on account deletion)
   "err.archiveOwnerOnly": { cs: "Archivovat nebo obnovit projekt smí jen jeho vlastník.", en: "Only the project owner can archive or restore it." },
   "err.transferOwnerOnly": { cs: "Vlastnictví projektu smí předat jen jeho vlastník nebo administrátor.", en: "Only the project owner or an administrator can transfer ownership." },
   "err.transferTargetNotMember": { cs: "Nový vlastník musí být člen instance s vlastním účtem.", en: "The new owner must be a member of this instance with an account." },
-  "err.reassignTargetNotMember": { cs: "Kroky jde přeřadit jen na jiného člena s vlastním účtem.", en: "Steps can be reassigned only to another member with an account." },
+  "err.reassignTargetNotMember": { cs: "Úkoly jde přeřadit jen na jiného člena s vlastním účtem.", en: "Tasks can be reassigned only to another member with an account." },
   "err.transferSameOwner": { cs: "Tento účet už je vlastníkem projektu.", en: "This account already owns the project." },
   "err.nothingToUpdate": { cs: "Není co změnit — pošlete title nebo description.", en: "Nothing to update — send title or description." },
   "err.badMapKind": { cs: "Neplatný styl mapy — povolené hodnoty jsou project (dokončit) a process (nepřetržitý běh).", en: "Invalid map kind — allowed values are project (to finish) and process (keeps running)." },
   "err.taskCreateDisabled": {
-    cs: "Samostatné položky úkolů už nejde zakládat — úkol je cíl v mapě s řešitelem nebo termínem. Založte nový uzel.",
-    en: "Standalone task items can no longer be created — a task is a map goal with an assignee or deadline. Create a new node instead.",
+    cs: "Samostatné položky už nejde zakládat — práce se zapisuje jako úkol v mapě. Založte nový úkol.",
+    en: "Standalone task items can no longer be created — work is written as a task on the map. Create a new task instead.",
   },
   "err.tasksApiRemoved": {
     cs: "Rozhraní /v1/tasks bylo odstraněno — úkol je uzel s řešitelem nebo termínem. Používejte /v1/maps/{id}/nodes (MCP: add_nodes, update_node).",
     en: "The /v1/tasks endpoints were removed — a task is a node with an assignee or deadline. Use /v1/maps/{id}/nodes (MCP: add_nodes, update_node).",
   },
   "err.taskNeedsNode": {
-    cs: "Úkol musí patřit ke konkrétnímu cíli v mapě. Vyberte cíl, nebo pro tu práci nejdřív cíl založte.",
-    en: "A task must belong to a specific goal in the map. Pick a goal, or create one for this work first.",
+    cs: "Položka musí patřit ke konkrétnímu úkolu v mapě. Vyberte úkol, nebo ho pro tu práci nejdřív založte.",
+    en: "An item must belong to a specific task in the map. Pick a task, or create one for this work first.",
   },
   "err.taskNotOnApex": {
-    cs: "Na vrchol projektu se úkoly věšet nedají — vrchol se plní splněním jeho cílů. Vyberte konkrétní cíl.",
-    en: "Tasks can't be attached to the project apex — it completes through its goals. Pick a specific goal.",
+    cs: "Na cíl projektu se položky věšet nedají — plní se splněním svých úkolů. Vyberte konkrétní úkol.",
+    en: "Items can't be attached to the project goal — it completes through its tasks. Pick a specific task.",
   },
   "err.taskDeadlineOwnerOnly": {
     cs: "Termín úkolu „{title}\" smí změnit jen zadavatel nebo vlastník projektu.",
@@ -917,8 +917,8 @@ const STRINGS = {
     en: "Only the map owner can change team access or public visibility.",
   },
   "err.deadlineRequestOwnWorkOnly": {
-    cs: "O jiný termín můžete požádat jen u kroku, kde máte svou práci.",
-    en: "You can only request a different due date on a step with your own work.",
+    cs: "O jiný termín můžete požádat jen u úkolu, kde máte svou práci.",
+    en: "You can only request a different due date on a task with your own work.",
   },
   "err.cannotShareWithOwner": {
     cs: "Vlastník mapy má plný přístup — nasdílet mu ji nejde.",
@@ -1051,15 +1051,15 @@ const STRINGS = {
     en: "Your own model is not responding: {msg} Check the machine running it and the tunnel, or turn the own model off in administration.",
   },
   "err.apexRequired": {
-    cs: "Hlavní uzel mapy nejde odstranit — smazat lze jen celý projekt.",
-    en: "The main node of a map cannot be removed — only the whole project can be deleted.",
+    cs: "Cíl projektu nejde odstranit — smazat lze jen celý projekt.",
+    en: "The project goal cannot be removed — only the whole project can be deleted.",
   },
   "err.deadlineOwnerOnly": {
-    cs: "Termín cíle „{title}\" smí změnit jen zadavatel úkolu nebo vlastník projektu.",
+    cs: "Termín úkolu „{title}\" smí změnit jen zadavatel nebo vlastník projektu.",
     en: "Only the task assigner or project owner can change the due date of \"{title}\".",
   },
   "err.nodeDeleteAssignerOnly": {
-    cs: "Cíl „{title}\" má zadaný úkol s termínem — odstranit ho smí jen zadavatel nebo vlastník projektu.",
+    cs: "Úkol „{title}\" má zadání s termínem — odstranit ho smí jen zadavatel nebo vlastník projektu.",
     en: "\"{title}\" carries an assigned task with a due date — only the assigner or project owner can remove it.",
   },
 
@@ -1430,7 +1430,7 @@ const STRINGS = {
     en: "Invalid deadline on node {id} — use YYYY-MM-DD format.",
   },
   "err.bodyTooLarge": { cs: "Tělo požadavku je příliš velké.", en: "Request body is too large." },
-  "err.nodeNotFound": { cs: "Uzel nebyl nalezen.", en: "Node not found." },
+  "err.nodeNotFound": { cs: "Úkol nebyl nalezen.", en: "Task not found." },
   // ── události a připomínky (events-api.js) ──
   "err.eventNotFound": { cs: "Událost nebyla nalezena.", en: "Event not found." },
   "err.eventOwnerCannotLeave": {
@@ -1530,8 +1530,8 @@ const STRINGS = {
     en: "External contact \"{email}\" cannot be invited — invitations go to instance members only.",
   },
   "err.reminderNeedsDeadline": {
-    cs: "Uzel nemá termín — připomínka se váže k termínu. Nejdřív termín nastavte (update_node deadline).",
-    en: "The node has no deadline — a reminder is tied to the deadline. Set the deadline first (update_node deadline).",
+    cs: "Úkol nemá termín — připomínka se váže k termínu. Nejdřív termín nastavte (update_node deadline).",
+    en: "The task has no deadline — a reminder is tied to the deadline. Set the deadline first (update_node deadline).",
   },
   "err.reminderInPast": {
     cs: "Připomínka by připadla na {at}, což už je pryč.",
@@ -1539,8 +1539,8 @@ const STRINGS = {
   },
   "err.reminderNotFound": { cs: "Připomínka nebyla nalezena.", en: "Reminder not found." },
   "err.reminderNodeDone": {
-    cs: "Uzel je hotový nebo je projekt archivovaný — připomínka by už nepřišla.",
-    en: "The node is done or the project is archived — the reminder would never arrive.",
+    cs: "Úkol je hotový nebo je projekt archivovaný — připomínka by už nepřišla.",
+    en: "The task is done or the project is archived — the reminder would never arrive.",
   },
   "err.calendarLimit": { cs: "Příliš mnoho sdílených kalendářů (strop {max}). Archivujte nebo smažte staré.", en: "Too many shared calendars (limit {max}). Archive or delete old ones." },
   "err.eventNotParticipant": { cs: "Na tuto událost nejste pozváni, není co opustit.", en: "You are not invited to this event, nothing to leave." },
@@ -1551,32 +1551,32 @@ const STRINGS = {
     en: "You do not have write access to this map.",
   },
   "err.deadlineRequestNeedsDeadline": {
-    cs: "Cíl nemá termín — bez dohody není o co žádat, termín si můžete nastavit sami.",
-    en: "This goal has no due date — there is nothing to renegotiate, you can set one yourself.",
+    cs: "Úkol nemá termín — bez dohody není o co žádat, termín si můžete nastavit sami.",
+    en: "This task has no due date — there is nothing to renegotiate, you can set one yourself.",
   },
   "err.deadlineRequestAssignerOnly": {
     cs: "Žádost smí zamítnout jen zadavatel úkolu nebo vlastník projektu.",
     en: "Only the task assigner or the project owner can decline the request.",
   },
   "err.deadlineRequestPending": {
-    cs: "Na tomhle cíli už čeká žádost jiného žadatele — počkejte na její vyřízení.",
-    en: "Another request is already pending on this goal — wait until it is resolved.",
+    cs: "Na tomhle úkolu už čeká žádost jiného žadatele — počkejte na její vyřízení.",
+    en: "Another request is already pending on this task — wait until it is resolved.",
   },
   "err.deadlineRequestNone": {
-    cs: "Na tomhle cíli žádná žádost o změnu termínu nečeká.",
-    en: "There is no pending due date change request on this goal.",
+    cs: "Na tomhle úkolu žádná žádost o změnu termínu nečeká.",
+    en: "There is no pending due date change request on this task.",
   },
   "err.deadlineRequestRequesterOnly": {
     cs: "Žádost může stáhnout jen ten, kdo ji podal.",
     en: "Only the requester can withdraw the request.",
   },
   "err.nodeStatusOwnOnly": {
-    cs: "Stav uzlu smí měnit jen ten, kdo na něm má svou práci (zodpovědná osoba nebo řešitel).",
-    en: "Only someone with their own work on this node (responsible person or assignee) can change its status.",
+    cs: "Stav úkolu smí měnit jen ten, kdo na něm má svou práci (zodpovědná osoba nebo řešitel).",
+    en: "Only someone with their own work on this task (responsible person or assignee) can change its status.",
   },
   "err.apiWorkStatusOnly": {
-    cs: "Bez práva upravovat mapu lze přes API měnit jen stav (status) vlastního uzlu; ostatní pole mění vlastník nebo editor.",
-    en: "Without edit rights the API lets you change only the status of your own node; other fields are for the map owner or an editor.",
+    cs: "Bez práva upravovat mapu lze přes API měnit jen stav (status) vlastního úkolu; ostatní pole mění vlastník nebo editor.",
+    en: "Without edit rights the API lets you change only the status of your own task; other fields are for the map owner or an editor.",
   },
   "err.statusRequired": {
     cs: "Chybí pole status (todo, in_progress, done).",
@@ -1586,10 +1586,10 @@ const STRINGS = {
     cs: "Řešitel „{owner}“ je nejednoznačný — v instanci je víc účtů lišících se jen velikostí písmen: {list}. Zadejte e-mail přesně.",
     en: "Assignee \"{owner}\" is ambiguous - several accounts differ only in letter case: {list}. Use the exact e-mail.",
   },
-  "err.parentNotFound": { cs: "Rodičovský uzel nebyl nalezen.", en: "Parent node not found." },
+  "err.parentNotFound": { cs: "Nadřazený úkol nebyl nalezen.", en: "Parent task not found." },
   "err.apexDeleteForbidden": {
-    cs: "Vrcholový uzel mapy nelze smazat.",
-    en: "The apex node of a map cannot be deleted.",
+    cs: "Cíl projektu nelze smazat.",
+    en: "The project goal cannot be deleted.",
   },
   "err.tooManyItems": {
     cs: "Příliš mnoho položek najednou (max {max}).",
@@ -1861,8 +1861,8 @@ const STRINGS = {
     en: "The file is too large (max 5 MB).",
   },
   "err.importNoNodes": {
-    cs: "Export neobsahuje žádné uzly.",
-    en: "The export contains no nodes.",
+    cs: "Export neobsahuje žádné úkoly.",
+    en: "The export contains no tasks.",
   },
 
   // konec zkušební doby — instance jede dál, ale jen pro čtení

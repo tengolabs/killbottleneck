@@ -270,7 +270,7 @@ H.beh(async () => {
   expect((await textPanelu()).includes('Koupit novou pilu') && (await textPanelu()).includes('Truhlářství'), 'karta popisuje akci lidsky');
   // cesta odkud → kam (15. 10. 2026): zásobník s nápadem nahoře, projekt a zvýrazněný nový řádek dole
   const cesta = await page.evaluate(() => { const c = document.querySelector('[data-testid="chat-akce-cesta"]'); return c ? { odkud: c.querySelector('[data-testid="chat-akce-cesta-odkud"]')?.innerText || '', mapa: c.querySelector('[data-testid="chat-akce-cesta-mapa"]')?.innerText || '', novy: c.querySelector('[data-testid="chat-akce-cesta-novy"]')?.innerText || '', rodicu: c.querySelectorAll('[data-testid="chat-akce-cesta-rodic"]').length } : null; });
-  expect(!!cesta && /Zásobník/.test(cesta.odkud) && /Truhlářství/.test(cesta.mapa) && /Koupit novou pilu/.test(cesta.novy) && /nový podkrok/.test(cesta.novy) && cesta.rodicu === 0, `karta kreslí cestu zásobník → projekt → nový řádek (${JSON.stringify(cesta)})`);
+  expect(!!cesta && /Zásobník/.test(cesta.odkud) && /Truhlářství/.test(cesta.mapa) && /Koupit novou pilu/.test(cesta.novy) && /nový podúkol/.test(cesta.novy) && cesta.rodicu === 0, `karta kreslí cestu zásobník → projekt → nový řádek (${JSON.stringify(cesta)})`);
   fronta.push(text('VLOZENO.'));
   await page.click('[data-testid="chat-akce-ano"]');
   expect(await cekej('[data-testid="chat-akce"][data-stav="hotovo"]', 15000), 'po Ano je karta hotovo');

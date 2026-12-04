@@ -1,4 +1,5 @@
-import { useCallback, useRef } from 'react';
+import { useCallback } from 'react';
+import { useBusy } from '@/hooks/useBusy';
 import { askConfirm, askDelete } from '@/lib/appDialogs';
 import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { base44 } from '@/api/base44Client';
@@ -7,6 +8,7 @@ import { cycleStatus } from '@/lib/statusMeta';
 import { patchNodeData } from '@/lib/taskActions';
 import { addNodeToMap as addNodeToMapShared, ulozDoMapy } from '@/lib/mapNodes';
 import { notifyFailure, failureText } from '@/lib/notifyFailure';
+import { labelForEmail } from '@/lib/memberLabel';
 import { stashFailureKeepsStep } from '@/lib/stashOutcome';
 
 // Akce nad uzly map ze stránky Úkoly (zápis do uzlu, odstranění, sdílení,
@@ -15,7 +17,7 @@ import { stashFailureKeepsStep } from '@/lib/stashOutcome';
 // useCallback obaly se skutečnými závislostmi (memoizace, součást nálezu).
 // `editNodeItem`/`setEditNodeItem` je stav dialogu stránky — handlery „FromTable"
 // nad ním drží closure, proto přichází jako vstup a stav zůstává v Tasks.jsx.
-export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editNodeItem, setEditNodeItem }) {
+export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editNodeItem, setEditNodeItem, members }) {
   // Zápis do uzlu mapy ze stránky Úkoly. Vlastní zápis dělá sdílený primitiv
   // lib/taskActions.js:patchNodeData (čerstvé načtení mapy těsně před zápisem
   // zmenšuje okno pro kolizi s auto-save otevřeného editoru) — tady zůstává jen
@@ -49,7 +51,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
     try {
       vysl = await ulozDoMapy(mapId, (fresh) => {
         const blocked = nodeRemovalBlockedBy(fresh, (fresh.nodes || []).find((n) => n.id === nodeId));
-        if (blocked) throw new Error(t('tasksPage.nodeRemoveAssignerOnly', { email: blocked }));
+        if (blocked) throw new Error(t('tasksPage.nodeRemoveAssignerOnly', { email: labelForEmail(members, blocked) }));
         return {
           nodes: (fresh.nodes || []).filter((n) => n.id !== nodeId),
           edges: (fresh.edges || []).filter((e) => e.source !== nodeId && e.target !== nodeId),
@@ -93,27 +95,16 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
         toast({ title: t('tasksPage.shareFailed'), description: res.error, variant: 'destructive' });
         return false;
       }
-      setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, shared_with: [...(m.shared_with || []), email] } : m)));
-      toast({ title: t('tasksPage.mapShared'), description: t('tasksPage.mapSharedDesc', { email }) });
+      // a raised reader gets no second row; the work level is what the next choice looks at
+      const withOne = (list) => ((list || []).includes(email) ? list : [...(list || []), email]);
+      setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, shared_with: withOne(m.shared_with), shared_with_work: withOne(m.shared_with_work) } : m)));
+      toast({ title: t('tasksPage.mapShared'), description: t('tasksPage.mapSharedDesc', { name: labelForEmail(members, email) }) });
       return true;
     } catch (e) {
       toast({ title: t('tasksPage.shareFailed'), description: e.response?.error || t('tasksPage.shareOwnerOnly'), variant: 'destructive' });
       return false;
     }
-  }, [setMaps, t, toast]);
-
-  // „Vidí mapu" NESTAČÍ — rozhoduje PRACOVNÍ úroveň (Richard 20. 8. 2026: kdo
-  // dostane úkol, musí ho umět vyřešit, a nebo se zadavateli musí nabídnout, ať
-  // mu dá jiná práva). Čtenář svůj krok odškrtne i tak (server ho pustí), ale
-  // zadavatel by netušil, že ten člověk má mapu jen ke čtení.
-  const nodeHasWorkAccess = useCallback((map, email) => {
-    if (!email || !map) return true;
-    if (map.team_access === 'edit') return true;
-    return map.created_by === email
-      || (map.shared_with_work || []).includes(email)
-      || (map.shared_with_edit || []).includes(email);
-  }, []);
-  const nodeIsShared = useCallback((map, email) => !!map && ((map.shared_with || []).includes(email) || !!map.team_access), []);
+  }, [members, setMaps, t, toast]);
 
   // Úprava vzhledu projektu z hlavičky v tabulce (barva / emoji v názvu).
   // Zapisuje jen skalární pole (color/title) bez base_updated → hook 409 přeskočí.
@@ -151,7 +142,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
       // kontrola PŘED zápisem do zásobníku — jinak by se nápad zduplikoval
       const blocked = nodeRemovalBlockedBy(fresh, raw);
       if (blocked) {
-        toast({ title: t('tasksPage.stashFailed'), description: t('tasksPage.nodeRemoveAssignerOnly', { email: blocked }), variant: 'destructive' });
+        toast({ title: t('tasksPage.stashFailed'), description: t('tasksPage.nodeRemoveAssignerOnly', { email: labelForEmail(members, blocked) }), variant: 'destructive' });
         return;
       }
       await stashNode(item.map_id, item.node_id, {
@@ -173,37 +164,23 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
     updateMapNode(item, { status: cycleStatus(item.status) }).catch(() => {});
   }, [t, updateMapNode]);
 
-  const handleAssignNodeItem = useCallback(async (item, email) => {
-    const map = maps.find((m) => m.id === item.map_id);
-    if (email && !nodeHasWorkAccess(map, email)) {
-      const jenCte = nodeIsShared(map, email);
-      const otazka = jenCte ? 'tasksPage.confirmUpgradeAssign' : 'tasksPage.confirmShareAssign';
-      if (!(await askConfirm(t(otazka, { email, title: map?.title })))) {
-        // odmítnutí povýšení přiřazení NERUŠÍ — práci na svém kroku dokončí i čtenář
-        if (!jenCte) return;
-      } else {
-        const ok = await shareMapWith(item.map_id, email);
-        if (!ok && !jenCte) return;
-      }
-    }
-    updateMapNode(item, { owner: email }).catch(() => {});
-  }, [maps, nodeHasWorkAccess, nodeIsShared, shareMapWith, t, updateMapNode]);
+  // The question "share the project and assign?" is asked by the person picker itself, the same from
+  // every place (lib/people.js confirmAssign) — here only the write.
+  const handleAssignNodeItem = useCallback((item, email) => updateMapNode(item, { owner: email }).catch(() => {}), [updateMapNode]);
 
-  const stashing = useRef(false);
-  const handleStashNodeFromTable = useCallback(async (nodeId, override) => {
+  // one stash at a time: a double click used to put the same idea into the buffer twice
+  const [, runStash] = useBusy();
+  const handleStashNodeFromTable = useCallback((nodeId, override) => runStash(async () => {
     const item = editNodeItem;
     const nodeTitle = (override?.title || item?.title || '').trim();
     if (!nodeTitle) return;
-    // one stash at a time: a double click used to put the same idea into the buffer twice
-    if (stashing.current) return;
-    stashing.current = true;
     try {
       // the same question as the stash icon of the row (the button in the step window used to ask nothing)
       if (!(await askIrreversible('ask.taskStash', { name: nodeTitle }, { label: 'label.stash' }))) return;
       const freshMap = (await base44.entities.GoalMap.filter({ id: item.map_id }))[0];
       const blocked = nodeRemovalBlockedBy(freshMap, (freshMap?.nodes || []).find((n) => n.id === nodeId));
       if (blocked) {
-        toast({ title: t('tasksPage.stashFailed'), description: t('tasksPage.nodeRemoveAssignerOnly', { email: blocked }), variant: 'destructive' });
+        toast({ title: t('tasksPage.stashFailed'), description: t('tasksPage.nodeRemoveAssignerOnly', { email: labelForEmail(members, blocked) }), variant: 'destructive' });
         return;
       }
       await stashNode(item.map_id, nodeId, {
@@ -216,10 +193,8 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
       sayDone('done.taskStashed', { name: nodeTitle });
     } catch (e) {
       notifyFailure(t(e?.ideaKept ? 'tasksPage.saveToMapFailed' : 'tasksPage.stashFailed'), e);
-    } finally {
-      stashing.current = false;
     }
-  }, [editNodeItem, nodeRemovalBlockedBy, stashNode, setEditNodeItem, t, toast]);
+  }), [editNodeItem, nodeRemovalBlockedBy, stashNode, setEditNodeItem, t, toast, runStash]);
 
   const handleDeleteNodeFromTable = useCallback(async (nodeId) => {
     const item = editNodeItem;
@@ -244,7 +219,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
 
   return {
     updateMapNode, nodeRemovalBlockedBy, removeMapNode, shareMapWith,
-    nodeHasWorkAccess, nodeIsShared, handleEditAppearance, handleSetNodeIcon,
+    handleEditAppearance, handleSetNodeIcon,
     handleSetProjectIcon, handleStashNodeItem, handleCycleNodeItem,
     handleAssignNodeItem, handleStashNodeFromTable, handleDeleteNodeFromTable,
     addNodeToMap,

@@ -63,7 +63,10 @@ import { PAGE_CONTAINER } from '@/lib/layout';
 import { chipFilters } from '@/lib/myDayChips';
 import { useTodayKey } from '@/hooks/useTodayKey';
 import { notifyFailure, notifyFailureRetry } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 import { projectLevel, stepPermissions, deniedReasonKey } from '@/lib/permissions';
+import { accessOfMap } from '@/lib/people';
+import PersonPicker from '@/components/shared/PersonPicker';
 import { myWorkNodesByMap } from '@/lib/myWorkNodes';
 import { useWriteLock } from '@/hooks/useWriteLock';
 
@@ -202,6 +205,8 @@ export default function Tasks({ kalendar = false }) {
     mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, t, todayKey,
   });
 
+  const assigneeSpecials = useMemo(() => [{ value: ALL, label: t('tasksPage.filterAnyone') }, { value: NONE, label: t('tasksPage.filterUnassigned') }], [t]);
+
   // where I have work of my own, project by project — one rule with the map editor and the server
   // (assignee of the step OR of a task hung on it); the table and the step window both ask this
   const myWorkNodes = useMemo(() => myWorkNodesByMap(maps, items, user?.email), [maps, items, user?.email]);
@@ -233,7 +238,7 @@ export default function Tasks({ kalendar = false }) {
     handleSetProjectIcon, handleStashNodeItem, handleCycleNodeItem,
     handleAssignNodeItem, handleStashNodeFromTable, handleDeleteNodeFromTable,
     addNodeToMap,
-  } = useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editNodeItem, setEditNodeItem });
+  } = useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editNodeItem, setEditNodeItem, members });
 
   // Tužka na hlavičce projektu → plná editace hlavního cíle (vrcholového uzlu).
   const handleEditProject = (map) => {
@@ -284,10 +289,8 @@ export default function Tasks({ kalendar = false }) {
   };
 
   // One "+" at a time: a double click used to add two sub-goals (the row has no dialog that would swallow the second click).
-  const addingChild = useRef(false);
-  const handleAddChildNode = async (item) => {
-    if (addingChild.current) return;
-    addingChild.current = true;
+  const [, runAddChild] = useBusy();
+  const handleAddChildNode = (item) => runAddChild(async () => {
     try {
       const newId = await addNodeToMap(item.map_id, item.node_id, t('tasksPage.newSubgoal'));
       setEditNodeItem({
@@ -302,10 +305,8 @@ export default function Tasks({ kalendar = false }) {
       });
     } catch (e) {
       notifyFailure(t('tasksPage.addSubgoalFailed'), e);
-    } finally {
-      addingChild.current = false;
     }
-  };
+  });
 
   // Nápad opouští zásobník JAKO UZEL pod hlavním cílem vybraného projektu —
   // model 27. 7.: „uzel je úkol; když nemáš kam dát, čeká v zásobníku."
@@ -314,7 +315,9 @@ export default function Tasks({ kalendar = false }) {
   // a musí být vždy v projektu").
   const [placeIdea, setPlaceIdea] = useState(null);
   const handleConvertBuffer = (item) => setPlaceIdea(item);
-  const handlePlaceIntoMap = async (mapMeta) => {
+  // one project at a time: a double click in the list used to put the idea into the project twice (x2-1)
+  const [placing, runPlace] = useBusy();
+  const handlePlaceIntoMap = (mapMeta) => runPlace(async () => {
     const item = placeIdea;
     if (!item) return;
     try {
@@ -343,7 +346,7 @@ export default function Tasks({ kalendar = false }) {
     } catch {
       toast({ title: t('tasksPage.ideaPlaceFailed'), variant: 'destructive' });
     }
-  };
+  }, { key: mapMeta.id });
 
   const handleDeleteBuffer = async (item) => {
     if (!(await askDelete(t('tasksPage.confirmDeleteIdea', { title: item.title })))) return;
@@ -597,22 +600,17 @@ export default function Tasks({ kalendar = false }) {
             </SelectContent>
           </Select>
 
-          <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-            <SelectTrigger className="h-9 w-[150px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>{t('tasksPage.filterAnyone')}</SelectItem>
-              <SelectItem value={NONE}>{t('tasksPage.filterUnassigned')}</SelectItem>
-              {emailOptions.map((em) => (
-                <SelectItem key={em} value={em}>{em === user?.email ? t('tasksPage.myTasks') : em}</SelectItem>
-              ))}
-              {/* externí kontakty — filtr „co má u mě účetní/dodavatel" (jménem, ne pseudo-e-mailem) */}
-              {members.filter((m) => m.external).map((m) => (
-                <SelectItem key={m.email} value={m.email}>{m.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* the same list of people as everywhere (names, search); the addresses that only live in the data are offered too */}
+          <PersonPicker
+            value={assigneeFilter}
+            onChange={setAssigneeFilter}
+            members={members}
+            externals
+            extra={emailOptions}
+            specials={assigneeSpecials}
+            testId="tasks-filter-assignee"
+            className="h-9 w-[150px]"
+          />
 
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="h-9 w-[130px]">
@@ -793,6 +791,8 @@ export default function Tasks({ kalendar = false }) {
             onEditNodeItem={setEditNodeItem}
             onCycleNodeItem={handleCycleNodeItem}
             onAssignNodeItem={handleAssignNodeItem}
+            onShareMap={shareMapWith}
+            onContactsChanged={reloadMembers}
             onAddChildNode={handleAddChildNode}
             onQuickAddNode={handleQuickAddNode}
             onEditBuffer={setEditBufferItem}
@@ -862,8 +862,9 @@ export default function Tasks({ kalendar = false }) {
         open={dialogOpen}
         task={editTask}
         maps={activeMaps}
-        emailOptions={emailOptions}
         members={members}
+        onShareMap={shareMapWith}
+        onContactsChanged={reloadMembers}
         onSave={handleSave}
         onStash={handleStashTask}
         onClose={() => setDialogOpen(false)}
@@ -884,7 +885,8 @@ export default function Tasks({ kalendar = false }) {
               <button
                 key={m.id}
                 onClick={() => handlePlaceIntoMap(m)}
-                className="w-full text-left px-3 py-2 rounded-lg border hover:bg-secondary text-sm"
+                disabled={!!placing}
+                className="w-full text-left px-3 py-2 rounded-lg border hover:bg-secondary text-sm disabled:opacity-50"
                 style={m.color ? { borderLeftWidth: 4, borderLeftColor: m.color } : undefined}
               >
                 {m.title || '—'}
@@ -911,7 +913,7 @@ export default function Tasks({ kalendar = false }) {
             onWorkStatusSaved={(nodeId, next) => handleDeadlineRequestChanged(nodeId, { status: next })}
             node={rawNode}
             mapId={editNodeItem.map_id}
-            mapAccess={{ ownerEmail: map.created_by, sharedWith: map.shared_with || [], teamAccess: map.team_access || '' }}
+            mapAccess={accessOfMap(map)}
             members={members}
             onShareAdd={(email) => shareMapWith(editNodeItem.map_id, email)}
             onContactsChanged={reloadMembers}

@@ -49,37 +49,66 @@ export const listExternalContacts = async () => {
   }
 };
 
-// Členové instance + externí kontakty v JEDNOM seznamu (kontakty s external:true).
-// Náhrada za holé getMembers() na stránkách, kde se vybírá nebo
-// zobrazuje řešitel. reload() volat po změně adresáře (onContactsChanged).
+// Members of the instance + external contacts in ONE list (contacts carry external:true) —
+// THE directory of people for the whole client (analysis 5, x5-4). It is one shared store: every
+// page and every picker reads the same rows, a reload (after the contact directory changed, or
+// when another screen mounts) reaches all of them at once. Pickers and names go through
+// lib/people.js (usePeople / personRows), which is built on this.
+const dir = { userId: '', members: [], key: '[]', loadedAt: 0, loading: null, retries: 0, timer: null, subs: new Set() };
+const emitDir = () => { for (const f of dir.subs) f(dir.members); };
+function loadDirectory() {
+  if (dir.loading) return dir.loading;
+  const forUser = dir.userId;
+  let teamFailed = false;
+  dir.loading = Promise.all([
+    getMembers().catch(() => { teamFailed = true; return null; }),
+    listExternalContacts(),
+  ]).then(([team, contacts]) => {
+    dir.loading = null;
+    if (forUser !== dir.userId) return; // signed out / another account in the meantime
+    // A failed read of the members used to leave an empty list until a manual reload: an empty assignee
+    // picker and e-mails instead of names (code analysis 4, F5-08). Keep what is already shown and ask
+    // again — 5 s, 20 s, then once a minute, six times at most.
+    const next = [...(team || dir.members.filter((m) => !m.external)), ...contactsToMemberRows(contacts)];
+    const key = JSON.stringify(next);
+    dir.loadedAt = Date.now();
+    // the same rows keep the same array: forms that reset on a new `members` must not lose typed text
+    if (key !== dir.key) { dir.key = key; dir.members = next; emitDir(); }
+    clearTimeout(dir.timer);
+    if (teamFailed && dir.retries < 6) {
+      dir.retries += 1;
+      dir.timer = setTimeout(loadDirectory, dir.retries === 1 ? 5000 : dir.retries === 2 ? 20000 : 60000);
+    } else if (!teamFailed) dir.retries = 0;
+  });
+  return dir.loading;
+}
+
+// reload() — call after the contact directory changed (onContactsChanged).
 export function useMembersWithContacts(user) {
-  const [members, setMembers] = useState([]);
   const userId = user?.id || '';
-  const retries = useRef(0);
-  const retryTimer = useRef(null);
-  const reloadRef = useRef(null);
-  const reload = useCallback(() => {
-    if (!userId) return;
-    let teamFailed = false;
-    Promise.all([
-      getMembers().catch(() => { teamFailed = true; return null; }),
-      listExternalContacts(),
-    ]).then(([team, contacts]) => {
-      // A failed read of the members used to leave an empty list until a manual reload: an empty assignee
-      // picker and e-mails instead of names (code analysis 4, F5-08). Keep what is already shown and ask
-      // again — 5 s, 20 s, then once a minute, six times at most.
-      setMembers((prev) => [...(team || prev.filter((m) => !m.external)), ...contactsToMemberRows(contacts)]);
-      clearTimeout(retryTimer.current);
-      if (teamFailed && retries.current < 6) {
-        retries.current += 1;
-        retryTimer.current = setTimeout(() => reloadRef.current?.(), retries.current === 1 ? 5000 : retries.current === 2 ? 20000 : 60000);
-      } else if (!teamFailed) retries.current = 0;
-    });
-    // the ID, not the identity of the `user` object (patchUser makes a new one — F3-04); the name
-    // is there so that a rename in the account dialog shows in the member list
-  }, [userId, user?.full_name, user?.name]);
-  reloadRef.current = reload;
-  useEffect(() => { reload(); }, [reload]);
-  useEffect(() => () => clearTimeout(retryTimer.current), []);
+  const [members, setMembers] = useState(() => (userId && dir.userId === userId ? dir.members : []));
+  useEffect(() => {
+    if (!userId) return undefined;
+    if (dir.userId !== userId) {
+      clearTimeout(dir.timer);
+      Object.assign(dir, { userId, members: [], key: '[]', loadedAt: 0, loading: null, retries: 0 });
+      emitDir();
+    }
+    dir.subs.add(setMembers);
+    setMembers(dir.members);
+    // every screen that mounts asks again (as each page did before); screens mounting together share one request
+    if (Date.now() - dir.loadedAt > 2000) loadDirectory();
+    return () => { dir.subs.delete(setMembers); };
+    // the ID, not the identity of the `user` object (patchUser makes a new one — F3-04)
+  }, [userId]);
+  // a rename in the account dialog shows in the member list
+  const name = `${user?.full_name || ''}|${user?.name || ''}`;
+  const lastName = useRef(name);
+  useEffect(() => {
+    if (lastName.current === name) return;
+    lastName.current = name;
+    if (userId) loadDirectory();
+  }, [name, userId]);
+  const reload = useCallback(() => { if (userId && dir.userId === userId) loadDirectory(); }, [userId]);
   return [members, reload];
 }

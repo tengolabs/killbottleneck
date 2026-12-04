@@ -166,11 +166,11 @@ const cizihoPuvodu = (m) => /fonts\.g|favicon|ERR_NETWORK_CHANGED/.test(m.text()
     sit.on = true;
     expect(await page.evaluate(() => {
       const karta = document.querySelector('.react-flow__node[data-id="n1"]');
-      const b = karta && [...karta.querySelectorAll('button')].find((x) => (x.getAttribute('title') || '') === 'Přidat podcíl');
+      const b = karta && [...karta.querySelectorAll('button')].find((x) => (x.getAttribute('title') || '') === 'Přidat podúkol');
       if (!b) return false; b.click(); return true;
-    }), 'klik na + (Přidat podcíl) na kartě Alfa');
+    }), 'klik na + (Přidat podúkol) na kartě Alfa');
     await sleep(800);
-    expect(await dblclickNa('Nový podcíl'), 'dialog nového uzlu otevřen dvojklikem');
+    expect(await dblclickNa('Nový podúkol'), 'dialog nového uzlu otevřen dvojklikem');
     await page.waitForSelector('[role="dialog"] #title', { timeout: 8000 });
     await page.click('[role="dialog"] #title', { clickCount: 3 });
     await page.keyboard.type('Delta ze site');

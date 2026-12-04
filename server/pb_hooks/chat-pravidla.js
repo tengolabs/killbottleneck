@@ -163,10 +163,10 @@ function vetaPravidla(app, auth, a, cs) {
   const pod = conds.filter((c) => c.field === "parent" && c.op === "eq" && c.value).map((c) => krok(c.value))[0] || "";
   const dalsi = conds.filter((c) => !(c.field === "parent" && c.op === "eq")).length;
   // "u kroku …" (where) and "krok …" (subject)
-  const u = a.node_id ? (cs ? `u kroku ${q(krok(a.node_id))}` : `on the step ${q(krok(a.node_id))}`)
-    : pod ? (cs ? `u kroku pod ${q(pod)}` : `on a step under ${q(pod)}`) : (cs ? "u kteréhokoli kroku" : "on any step");
-  const co = a.node_id ? (cs ? `krok ${q(krok(a.node_id))}` : `the step ${q(krok(a.node_id))}`)
-    : pod ? (cs ? `krok pod ${q(pod)}` : `a step under ${q(pod)}`) : (cs ? "kterýkoli krok" : "any step");
+  const u = a.node_id ? (cs ? `u úkolu ${q(krok(a.node_id))}` : `on the task ${q(krok(a.node_id))}`)
+    : pod ? (cs ? `u úkolu pod ${q(pod)}` : `on a task under ${q(pod)}`) : (cs ? "u kteréhokoli úkolu" : "on any task");
+  const co = a.node_id ? (cs ? `úkol ${q(krok(a.node_id))}` : `the task ${q(krok(a.node_id))}`)
+    : pod ? (cs ? `úkol pod ${q(pod)}` : `a task under ${q(pod)}`) : (cs ? "kterýkoli úkol" : "any task");
   const hod = Number.isInteger(t.hour) ? `${t.hour}:00` : "";
   let kdy;
   switch (t.type) {
@@ -175,7 +175,7 @@ function vetaPravidla(app, auth, a, cs) {
     case "deadline_approaching": kdy = t.when === "overdue"
       ? (cs ? `Když je ${co} ${t.days || 1} d po termínu` : `When ${co} is ${t.days || 1} d overdue`)
       : (!t.days ? (cs ? `V den termínu (${co})` : `On the deadline day (${co})`) : (cs ? `${t.days} d před termínem (${co})` : `${t.days} d before the deadline (${co})`)); break;
-    case "node_created": kdy = cs ? `Když přibude nový krok${pod ? ` pod ${q(pod)}` : ""}` : `When a new step is added${pod ? ` under ${q(pod)}` : ""}`; break;
+    case "node_created": kdy = cs ? `Když přibude nový úkol${pod ? ` pod ${q(pod)}` : ""}` : `When a new task is added${pod ? ` under ${q(pod)}` : ""}`; break;
     case "file_uploaded": kdy = cs ? `Když se ${u} nahraje soubor` : `When a file is uploaded ${u}`; break;
     case "schedule": kdy = t.freq === "weekly"
       ? (cs ? `${(DNY_CS[t.weekday] || "každý týden").replace(/^./, (c) => c.toUpperCase())}${hod ? ` v ${hod}` : ""}` : `${(DNY_EN[t.weekday] || "every week").replace(/^./, (c) => c.toUpperCase())}${hod ? ` at ${hod}` : ""}`)
@@ -186,12 +186,12 @@ function vetaPravidla(app, auth, a, cs) {
   const cil = (x) => {
     const tg = x.target;
     if (!tg || tg === "trigger_node") return null;
-    if (tg === "parent") return cs ? "nadřazený krok" : "the parent step";
+    if (tg === "parent") return cs ? "nadřazený úkol" : "the parent task";
     return q(krok(tg));
   };
   const komu = (to) => {
     const s = String(to || "");
-    if (s === "node_owner") return cs ? "řešiteli kroku" : "the step owner";
+    if (s === "node_owner") return cs ? "řešiteli úkolu" : "the task owner";
     if (s === "map_owner") return cs ? "vlastníkovi projektu" : "the project owner";
     if (s === "deputy_of_node_owner") return cs ? "zástupci řešitele" : "the owner's deputy";
     if (/^deputy_of_position:/.test(s)) return cs ? "zástupci na pozici" : "the deputy of a position";
@@ -201,7 +201,7 @@ function vetaPravidla(app, auth, a, cs) {
   // nominative for "dostane řešitele: …" (komu() is the dative of "upozornění komu")
   const kdo = (to) => {
     const s = String(to || "");
-    if (s === "node_owner") return "řešitel kroku";
+    if (s === "node_owner") return "řešitel úkolu";
     if (s === "map_owner") return "vlastník projektu";
     if (s === "deputy_of_node_owner") return "zástupce řešitele";
     if (/^deputy_of_position:/.test(s)) return "zástupce na pozici";
@@ -216,13 +216,13 @@ function vetaPravidla(app, auth, a, cs) {
         case "move_node": return cs ? `přesune se pod ${q(krok(x.to))}` : `it moves under ${q(krok(x.to))}`;
         case "set_status": return c ? (cs ? `${c} dostane ${st(x.status)}` : `${c} gets ${st(x.status)}`)
           : (cs ? (x.status === "todo" ? `vrátí se na ${st(x.status)}` : `přepne se na ${st(x.status)}`) : `it is set to ${st(x.status)}`);
-        case "set_owner": return cs ? `${c || "krok"} dostane řešitele: ${kdo(x.owner)}` : `${c || "the step"} gets the owner ${komu(x.owner)}`;
+        case "set_owner": return cs ? `${c || "úkol"} dostane řešitele: ${kdo(x.owner)}` : `${c || "the task"} gets the owner ${komu(x.owner)}`;
         case "set_deadline": return cs ? `${c ? c + ": " : ""}posune se termín` : `${c ? c + ": " : ""}the deadline moves`;
-        case "create_subnodes": return cs ? `přibudou podkroky (${(x.items || []).length})` : `sub-steps are added (${(x.items || []).length})`;
+        case "create_subnodes": return cs ? `přibudou podúkoly (${(x.items || []).length})` : `subtasks are added (${(x.items || []).length})`;
         case "notify": return cs ? `přijde upozornění ${komu(x.to)}` : `${komu(x.to)} gets a notification`;
         case "run_agent": return cs ? `spustí se agent ${q(SPOL().ocisti(x.agent_name, 60))}` : `the agent ${q(SPOL().ocisti(x.agent_name, 60))} runs`;
         case "offer_assistant": return cs ? `přijde nabídka asistenta ${komu(x.to || "node_owner")}` : `${komu(x.to || "node_owner")} gets an assistant offer`;
-        case "reset_subtree": return cs ? `jeho podkroky se vrátí na ${st("todo")}` : `its sub-steps go back to ${st("todo")}`;
+        case "reset_subtree": return cs ? `jeho podúkoly se vrátí na ${st("todo")}` : `its subtasks go back to ${st("todo")}`;
         default: return "";
       }
     }).filter(Boolean);

@@ -1952,7 +1952,7 @@ function treeItemsToNodes(items, idPrefix, lang) {
         type: "goalNode",
         position: { x: idx * 10, y: depth * 10 }, // jen pořadí pro crossOf, layout přepíše
         data: {
-          title: String(item.title || "").slice(0, 200) || "Nový cíl",
+          title: String(item.title || "").slice(0, 200) || "Nový úkol",
           status: NODE_STATUSES[item.status] ? item.status : "todo",
           description: String(item.description || ""),
           collapsed: false,
@@ -4734,7 +4734,7 @@ function templateToMapServer(tplObj, startDate, layoutOpts) {
           })
         : Object.assign({}, common, {
             nodeType: "normal",
-            title: n.title || "Nový cíl",
+            title: n.title || "Nový úkol",
             goalType: "",
             apexText: "",
           }),
@@ -8132,7 +8132,7 @@ const DG = {
     // uživatel vědomě odložil (nález Richarda z ostrého provozu 8. 8. 2026).
     plannedWord: "chci řešit",
     projectWord: "projekt",
-    blocksAnnot: (node) => " ⚠ BLOKUJE — dokončením PRÁVĚ TÉTO položky se odblokuje cizí uzel „" + node + "“ (ten NENÍ úkol uživatele)",
+    blocksAnnot: (node) => " ⚠ BLOKUJE — dokončením PRÁVĚ TÉTO položky se odblokuje cizí úkol „" + node + "“ (ten NENÍ úkol uživatele)",
     andMore: (n) => "… a " + n + " dalších",
     secBlocking: "BLOKUJE OSTATNÍ (drží práci někoho jiného!)",
     secOverdue: "PO TERMÍNU",
@@ -8155,7 +8155,7 @@ const DG = {
       "Když má položka „chci řešit“, uživatel se pro ten den rozhodl sám: neoznačuj ji za dnešní " +
       "ani za propadlou podle jejího termínu a do dneška ji netlač. " +
       "Doporučuj VŽDY položku " +
-      "ze začátku řádku (název před hranatou závorkou) — uzel uvedený až za ⚠ je práce někoho jiného, " +
+      "ze začátku řádku (název před hranatou závorkou) — úkol uvedený až za ⚠ je práce někoho jiného, " +
       "která na uživatele čeká; tu mu neukládej. Oblíbenou práci bez termínu nedoporučuj přednostně — " +
       "nanejvýš jako odměnu, až bude priorita hotová. " +
       "Občas (ne pokaždé) můžeš navrch přidat JEDNO krátké pořekadlo, přísloví nebo princip, " +
@@ -8170,7 +8170,7 @@ const DG = {
     deadlineWord: "due",
     plannedWord: "plan to work on",
     projectWord: "project",
-    blocksAnnot: (node) => " ⚠ BLOCKS — finishing THIS VERY item unblocks someone else's node \"" + node + "\" (which is NOT the user's task)",
+    blocksAnnot: (node) => " ⚠ BLOCKS — finishing THIS VERY item unblocks someone else's task \"" + node + "\" (which is NOT the user's task)",
     andMore: (n) => "… and " + n + " more",
     secBlocking: "BLOCKING OTHERS (holding up someone else's work!)",
     secOverdue: "OVERDUE",
@@ -8189,7 +8189,7 @@ const DG = {
       "When an item says \"plan to work on\", the user picked that day themselves: do not call it today's " +
       "or overdue based on its due date, and do not push it into today. " +
       "ALWAYS recommend the item " +
-      "at the START of the line (the title before the square bracket) — a node listed after ⚠ is someone else's work " +
+      "at the START of the line (the title before the square bracket) — a task listed after ⚠ is someone else's work " +
       "waiting on the user; do not assign that to them. Do not prioritise favourite work without a due date — " +
       "at most as a reward once the priority is done. " +
       "Occasionally (not every time) you may add ONE short saying, proverb or principle that fits the situation " +

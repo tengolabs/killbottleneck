@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { rulesApi } from '@/components/rules/rulesApi';
@@ -6,7 +5,7 @@ import { recurrenceOf, buildRecurrenceRule, RECURRENCE_FREQS } from '@/lib/recur
 import { nextDue, firstOccurrence, weekday, addDays, rhythmLabel, formatDay } from '@/lib/rhythm';
 import { todayKey } from '@/lib/day';
 import { useTranslation } from 'react-i18next';
-import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 // Přepínač „Opakování" v detailu cíle (jen plné okno editoru — pravidla jsou
 // mapová). Pod kapotou spravuje obyčejné pravidlo (viz lib/recurrenceRule.js);
@@ -103,13 +102,10 @@ export function terminProDen(md) {
 
 export default function RecurrenceSwitch({ mapId, nodeId, nodeTitle, rules, onRulesChanged, processMap = false, deadline = '', childCount = 0, onDeadline }) {
   const { t, i18n } = useTranslation('editor');
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
   const stav = recurrenceOf(rules, nodeId);
 
-  const uloz = async (rytmus, novyTermin) => {
-    if (saving) return;
-    setSaving(true);
-    try {
+  const uloz = (rytmus, novyTermin) => run(async () => {
       if (!rytmus) {
         if (stav?.rule) await rulesApi.remove(stav.rule.id);
       } else {
@@ -121,12 +117,7 @@ export default function RecurrenceSwitch({ mapId, nodeId, nodeTitle, rules, onRu
         await rulesApi.save(payload);
       }
       onRulesChanged?.(await rulesApi.list(mapId));
-    } catch (e) {
-      notifyFailure(t('recurrence.saveFailed'), e);
-    } finally {
-      setSaving(false);
-    }
-  };
+  }, { failed: t('recurrence.saveFailed') });
 
   const handleChange = (zmena) => {
     if (zmena === null) return uloz(null);

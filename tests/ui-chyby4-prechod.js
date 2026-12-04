@@ -27,7 +27,7 @@ H.beh(async () => {
   console.log('== cesta 1: mapa → Uživatelské menu → Organizační struktura ==');
   const A = await E.zalozMapu(inst, S.token, 'Projekt A');
   await S.otevriMapu(A.id);
-  expect(await S.akceUzlu('k1', 'Přidat podcíl'), 'A: klik „Přidat podcíl“ u kroku k1');
+  expect(await S.akceUzlu('k1', 'Přidat podúkol'), 'A: klik „Přidat podúkol“ u kroku k1');
   expect(await E.cekej(async () => (await S.zpetAktivni()) === true, 5000, 'Zpět aktivní'), 'A: krok je v historii — „Vrátit zpět“ je aktivní');
   await sleep(300); // the autosave timer (1.2 s) is still pending → the leave must flush it INTO MAP A
   await (await S.page.$('[data-user-menu]')).click();
@@ -53,10 +53,10 @@ H.beh(async () => {
   const KM = await E.zalozMapu(inst, K.token, 'Mapa kolegy');
   expect((await share(K.token, { action: 'share', mapId: KM.id, email: 'sef@example.com', permission: 'edit' })).status === 200, 'kolega nasdílel svou mapu šéfovi (→ notifikace ve zvonku)');
   await S.otevriMapu(D.id);
-  expect(await S.akceUzlu('k2', 'Přidat podcíl'), 'D: šéf přidal podcíl (krok v historii)');
+  expect(await S.akceUzlu('k2', 'Přidat podúkol'), 'D: šéf přidal podcíl (krok v historii)');
   await sleep(2500);
   await K.otevriMapu(D.id, 'k2');
-  expect(await K.akceUzlu('k1', 'Přidat podcíl'), 'D: kolega ve svém okně přidal podcíl pod k1');
+  expect(await K.akceUzlu('k1', 'Přidat podúkol'), 'D: kolega ve svém okně přidal podcíl pod k1');
   expect(await E.cekej(async () => ((await db(D.id)).nodes || []).length === 5, 10000, 'kolegův podcíl v DB'), 'D: kolegova změna je v databázi');
   expect(await E.cekej(pruhCizi, 70000, 'pruh cizí změny'), 'D: šéfovi po tiku hlídače svítí pruh „Mapu mezitím změnil někdo jiný“');
   expect(await S.klikTitulek('Notifikace'), 'D: šéf otevřel zvonek');

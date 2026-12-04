@@ -19,6 +19,9 @@ import { Timer, Square, Play, X as XIcon, Trash2 } from 'lucide-react';
 import FixEndDialog from '@/components/time/FixEndDialog';
 import { isAutoStopped, noteForDisplay } from '@/lib/timeFix';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
+import ListState from '@/components/shared/ListState';
+import BusyIcon from '@/components/shared/BusyIcon';
 
 const NONE = '__none__';
 const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
@@ -43,13 +46,15 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
   const [entries, setEntries] = useState([]);
   const [maps, setMaps] = useState([]);
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy();
+  const [removing, runRemove] = useBusy();
+  const [loadError, setLoadError] = useState(null);
   const [fixEntry, setFixEntry] = useState(null); // entry closed by the 12 h auto-stop whose end is being corrected
 
   const load = () => {
     base44.entities.TimeEntry.list('-started', 20)
-      .then((list) => setEntries((list || []).filter((e) => e.ended)))
-      .catch(() => {});
+      .then((list) => { setEntries((list || []).filter((e) => e.ended)); setLoadError(null); })
+      .catch((e) => setLoadError(e || true)); // entries that did not load are not "nothing tracked yet" (x2-3)
     listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived != true', fields: 'id,title,archived' })
       .then((list) => setMaps((list || []).filter((m) => !m.archived)))
       .catch(() => {});
@@ -68,21 +73,9 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
   // Start i z panelu — uživatel z bety ho tu hledal (24. 8. 2026): panel při
   // běžícím měření nabízí Stop, tak musí umět i protějšek. Volné měření bez
   // cíle (vzor hodin v hlavičce); k uzlu/projektu se přiřadí zpětně u záznamu.
-  const handleStart = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await start();
-    } catch (e) {
-      notifyFailure(t('timeLog.startFailed'), e);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const handleStart = () => run(() => start(), { failed: t('timeLog.startFailed') });
 
-  const handleStop = async () => {
-    if (busy) return;
-    setBusy(true);
+  const handleStop = () => run(async () => {
     try {
       const rec = await stop({ note: note.trim() });
       setNote('');
@@ -95,10 +88,8 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
       });
     } catch (e) {
       notifyFailure(t('timeLog.stopFailed'), e);
-    } finally {
-      setBusy(false);
     }
-  };
+  });
 
   const patchEntry = async (id, patch) => {
     try {
@@ -114,13 +105,11 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
     if (!(await askDelete(noteText
       ? t('timeLog.confirmDeleteEntryNote', { time: formatMinutes(entry.duration_min), note: noteText })
       : t('timeLog.confirmDeleteEntry', { time: formatMinutes(entry.duration_min) })))) return;
-    try {
+    await runRemove(async () => {
       await base44.entities.TimeEntry.delete(entry.id);
       setEntries((prev) => prev.filter((e) => e.id !== entry.id));
       sayDone('done.timeEntryDeleted', { time: formatMinutes(entry.duration_min) });
-    } catch (e) {
-      notifyFailure(t('tasksPage.deleteFailed'), e);
-    }
+    }, { failed: t('tasksPage.deleteFailed'), key: entry.id });
   };
 
   if (!open) {
@@ -179,10 +168,9 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
       )}
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-        {entries.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-6">{t('timeLog.empty')}</p>
-        ) : (
-          entries.map((e) => {
+        <ListState compact testid="timelog" error={loadError} onRetry={load} empty={entries.length === 0}
+          emptyState={<p className="text-xs text-muted-foreground text-center py-6">{t('timeLog.empty')}</p>}>
+          {entries.map((e) => {
             const unassigned = !e.map_id && !e.task_id && !e.node_id;
             return (
               // karta MUSÍ mít vlastní pozadí — bez něj splývá s panelem a název
@@ -200,8 +188,8 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
                       {t('timeLog.unassignedBadge')}
                     </span>
                   )}
-                  <Button variant="ghost" size="icon" className="h-6 w-6 ml-auto shrink-0 hover:text-destructive" title={t('timeLog.deleteEntryTitle')} onClick={() => removeEntry(e)}>
-                    <Trash2 className="w-3 h-3" />
+                  <Button variant="ghost" size="icon" className="h-6 w-6 ml-auto shrink-0 hover:text-destructive" title={t('timeLog.deleteEntryTitle')} onClick={() => removeEntry(e)} disabled={!!removing}>
+                    <BusyIcon busy={removing === e.id} icon={Trash2} className="w-3 h-3" />
                   </Button>
                 </div>
                 {(e.note || e.label) && <p className="text-xs truncate" data-testid="time-entry-note">{noteForDisplay(e.note, t) || e.label}</p>}
@@ -245,8 +233,8 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
                 )}
               </div>
             );
-          })
-        )}
+          })}
+        </ListState>
       </div>
       <FixEndDialog entry={fixEntry} onClose={() => setFixEntry(null)}
         onSaved={(rec) => setEntries((prev) => prev.map((x) => (x.id === rec.id ? rec : x)))} />

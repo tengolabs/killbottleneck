@@ -4,10 +4,11 @@ import { useLazyNs } from '@/i18n/lazyNs';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Columns3, ArrowRight, Loader2 } from 'lucide-react';
-import OwnerSelect from '@/components/OwnerSelect';
+import { AssigneeField } from '@/components/shared/PersonPicker';
 import { useToast } from '@/components/ui/use-toast';
 import { rulesApi } from './rulesApi';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useBusy } from '@/hooks/useBusy';
 
 const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
@@ -23,7 +24,7 @@ export default function KanbanWizard({ mapId, nodes = [], edges = [], members, m
   const { toast } = useToast();
   const [seed, setSeed] = useState(defaultNodeId || '');
   const [owners, setOwners] = useState({}); // id cílového sloupce → e-mail (volitelné)
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
 
   const titleOf = (n) => n?.data?.title || n?.id;
   const nodeOptions = nodes.filter((n) => n.type !== 'note' && n.type !== 'apexNode');
@@ -51,9 +52,8 @@ export default function KanbanWizard({ mapId, nodes = [], edges = [], members, m
     && (r.actions || []).some((a) => a.type === 'move_node')
     && (r.conditions || []).some((c) => c.field === 'parent' && rowIds.has(c.value)));
 
-  const handleCreate = async () => {
-    if (saving || rulesNeeded < 1 || overLimit) return;
-    setSaving(true);
+  const handleCreate = () => run(async () => {
+    if (rulesNeeded < 1 || overLimit) return;
     const made = [];
     try {
       for (let i = 0; i < row.length - 1; i++) {
@@ -77,8 +77,7 @@ export default function KanbanWizard({ mapId, nodes = [], edges = [], members, m
       notifyFailure(t('rules.saveFailed'), e);
       if (made.length) onDone?.(made);
     }
-    setSaving(false);
-  };
+  });
 
   if (!nsReady) return null;
   return (
@@ -105,7 +104,7 @@ export default function KanbanWizard({ mapId, nodes = [], edges = [], members, m
                 <span className="truncate max-w-40 font-medium">{titleOf(to)}</span>
               </span>
               <div className="w-64 ml-auto">
-                <OwnerSelect id={`kanban-owner-${to.id}`} value={owners[to.id] || ''}
+                <AssigneeField id={`kanban-owner-${to.id}`} value={owners[to.id] || ''}
                   onChange={(v) => setOwners((p) => ({ ...p, [to.id]: v }))}
                   mapAccess={mapAccess} members={members} onShareAdd={onShareAdd} onContactsChanged={onContactsChanged} />
               </div>

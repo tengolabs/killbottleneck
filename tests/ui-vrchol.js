@@ -53,7 +53,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(800);
     let txt = await page.evaluate(() => document.body.innerText);
     expect(txt.includes('VRCHOL-PROJEKT'), 'vrchol po Delete stále v mapě');
-    expect(txt.includes('Hlavní uzel nejde smazat'), 'uživatel dostal vysvětlující hlášku');
+    expect(txt.includes('Cíl projektu nejde smazat'), 'uživatel dostal vysvětlující hlášku');
     // regrese z checkupu 2. 8.: dřívější filtr remove-změn nechal xyflow tiše
     // smazat HRANY vrcholu (deleteElements je posílá zvlášť) → děti osiřely
     const hranyPoDelete = await page.evaluate(() => document.querySelectorAll('.react-flow__edge').length);
@@ -84,11 +84,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(400);
     await page.keyboard.press('Delete');
     await sleep(800);
-    // the canvas, not the whole page: the notice names the deleted step ("Krok „Podřízený“ smazán")
+    // the canvas, not the whole page: the notice names the deleted step ("Úkol „Podřízený“ smazán")
     txt = await page.evaluate(() => (document.querySelector('.react-flow') || document.body).innerText);
     expect(!txt.includes('Podřízený'), 'běžný uzel jde smazat jako dřív');
     const hlaskaSmazani = await page.evaluate(() => { const n = document.querySelector('[data-testid="action-notice"]'); return n ? { text: (n.innerText || '').replace(/\s+/g, ' ').trim(), vratit: !!n.querySelector('[data-testid="undo-action"]') } : null; });
-    expect(!!hlaskaSmazani && /Krok „Podřízený“ smazán/.test(hlaskaSmazani.text) && hlaskaSmazani.vratit, `klávesa Delete řekne, co smazala, a nabídne „Vrátit“ (${JSON.stringify(hlaskaSmazani)})`);
+    expect(!!hlaskaSmazani && /Úkol „Podřízený“ smazán/.test(hlaskaSmazani.text) && hlaskaSmazani.vratit, `klávesa Delete řekne, co smazala, a nabídne „Vrátit“ (${JSON.stringify(hlaskaSmazani)})`);
     const zpet = await page.evaluate(() => {
       const b = [...document.querySelectorAll('header button')].find((x) => (x.getAttribute('title') || '').startsWith('Vrátit zpět'));
       if (!b || b.disabled) return { nasel: !!b, disabled: b?.disabled };

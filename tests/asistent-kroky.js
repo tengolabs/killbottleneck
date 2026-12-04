@@ -130,7 +130,7 @@ H.beh(async () => {
 
   console.log('== the rule card says what the rule does in plain words ==');
   const kartaPravidla = karty.find((x) => x.name === 'create_rule');
-  expect(!!kartaPravidla && kartaPravidla.popis.includes('Když u kroku pod „Potenciální“ dáte Hotovo, přesune se pod „Programujeme web“ a vrátí se na Založeno.')
+  expect(!!kartaPravidla && kartaPravidla.popis.includes('Když u úkolu pod „Potenciální“ dáte Hotovo, přesune se pod „Programujeme web“ a vrátí se na Založeno.')
     && !/node_status_changed|move_node|set_status/.test(kartaPravidla.popis), `plain sentence, no tool words (${kartaPravidla && kartaPravidla.popis})`);
 
   console.log('== a rule the map already has is not offered again ==');

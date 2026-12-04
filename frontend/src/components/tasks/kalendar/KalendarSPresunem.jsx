@@ -9,6 +9,7 @@ import { dnesKlic, vlastnikMapy } from '@/lib/kalendar';
 import { useKalendarZapis, fmtDen } from '@/hooks/useKalendarZapis';
 import TaskCalendar from '../TaskCalendar';
 import DialogTermin from './DialogTermin';
+import { useBusy } from '@/hooks/useBusy';
 
 // Kalendář v2 (externí dodávka schválená 7.–10. 9. 2026) + přesun termínu tažením
 // (mechanika z feat/kalendar, Richard: „fungovalo dobře přetažení a potvrzení“).
@@ -36,7 +37,7 @@ export default function KalendarSPresunem({ items = [], maps = [], members = [],
   }, [mapaOf, members]);
 
   const [dialog, setDialog] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy();
   const kontextPro = useCallback((stitek) => ({ dnes: dnesKlic(), userEmail: user?.email, map: mapaOf(stitek.item) }), [user, mapaOf]);
   const onAkce = useCallback((r, stitek, den) => {
     const item = stitek.item;
@@ -70,17 +71,15 @@ export default function KalendarSPresunem({ items = [], maps = [], members = [],
     });
   }, [mapaOf, toast, t, members, zadavatelOf]);
 
-  const potvrdit = useCallback(async (note) => {
+  const potvrdit = useCallback((note) => run(async () => {
     if (!dialog) return;
-    setBusy(true);
     try {
       if (dialog.rezim === 'zmena') await zapis.zmenTermin(dialog.stitek.item, dialog.nova, dialog.puvodni);
       else if (dialog.rezim === 'presun') await zapis.presunUdalost(dialog.stitek.item, dialog.nova, dialog.puvodni);
       else if (dialog.rezim === 'zadost') await zapis.posliZadost(dialog.stitek.item, dialog.nova, note);
       setDialog(null);
     } catch { /* hlášku dal useKalendarZapis */ setDialog(null); }
-    finally { setBusy(false); }
-  }, [dialog, zapis]);
+  }), [dialog, zapis, run]);
 
   if (!nsReady) {
     return (
