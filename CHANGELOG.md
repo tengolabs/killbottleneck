@@ -7,6 +7,39 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.13.0 — 2026-12-08
+
+**Phone and speed: controls a finger can hit, a map that rests, a Tasks page that draws only what is near the screen**
+
+**Upgrade notes:** no schema migration, no new setting. Three things look different. (1) On a touch screen
+(phone, tablet) controls are at least 44 px: the row actions of My day and of the phone view, the buttons under
+every window, the colours and fields of the task window, the filters of Tasks. In the full version on a phone the
+three actions of a My day row sit under the title, so a row is taller. With a mouse nothing changes. (2) The
+lines to overdue tasks run for six seconds after the map opens and then stop;
+they stay red and dashed, and run again when selected or pointed at. Until now they ran all the time. (3) The
+Tasks table draws in full only the rows near the screen; the browser's own "find on page" finds every task by
+its title, but an assignee, a deadline or a status only in rows that have already been near the screen — the
+search and the filters of the app work as before.
+
+- **Finger-sized targets.** The phone view (Today, I assigned, Calendar, Messages, quick add) has no control
+  under 44 px, and neither has the task window. The rest of the full version on a phone is only partly there:
+  the top bar, the toolbar of the map, the rows of the Tasks table, the filters of the project list, the
+  calendar and the assistant's bar keep their size for now.
+- **Nothing is reachable by hover only.** Restore in the Archive, the actions of an idea in the
+  Buffer and the cross of a notice were invisible on a touch screen (and a blind tap could trigger them); they
+  are shown there now.
+- **Icons have names.** An icon button with a hint carries the same text as its accessible name (added at build
+  time), so a screen reader reads it; the arrows of the date picker and the zoom buttons of the map speak the
+  language of the app.
+- **The keyboard focus comes back.** After a window closes, the focus returns to the button that opened it;
+  after a task is ticked off in My day it moves to the next row.
+- **Lines in a map come to rest.** One running line kept the browser repainting the canvas 60 times a second; in
+  an open map of 60 tasks with a few overdue ones the page's main thread was busy about a fifth of the time and
+  now about one hundredth. Pulsing cards and bottleneck labels still move.
+- **Tasks opens faster.** With about 180 tasks the table is usable in roughly half the time on a computer and
+  a quarter sooner on a slow phone; switching a filter is two to three times faster and the page holds less
+  than half the memory. Sorting, search, collapsing, the keyboard, printing and the exports are unchanged.
+
 ## v1.12.0 — 2026-12-04
 
 **One thing, one way: one word for a piece of work, one behaviour of a button that is saving, one list for choosing a person**

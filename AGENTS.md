@@ -80,6 +80,13 @@ full regression automatically.
   or it stops taking clicks for the length of the change. A Tailwind `shadow-<colour>` no longer colours a
   shadow (the shadow scale maps to the look's `--elev-*` tokens) — write a coloured shadow out.
 
+- **Touch and keyboard.** Where the main pointer is a finger a control on the main path takes at least 44 × 44 px:
+  `kb-tap` grows the control, `kb-tap-area` grows only the area that takes the press (`styles/components.css`;
+  with a mouse neither changes anything). Never hide an action behind hover alone — hide it only under
+  `[@media(hover:hover)]:` and show it on focus too. An icon-only button needs just a `title`: the build
+  (`frontend/babel-icon-label.js`) gives it the same text as `aria-label`. `hooks/useLayer.js` returns the focus to
+  what opened a layer. `tests/ui-dotyk-fokus.js` measures all of it.
+
 ## Contributions and license
 
 The code is MIT (`LICENSE`); the name and logo are not (`TRADEMARKS.md`). We do **not** merge

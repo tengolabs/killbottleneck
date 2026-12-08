@@ -22,12 +22,16 @@ import TaskRow from './table/TaskRow';
 import BufferRow from './table/BufferRow';
 import AppearancePopover from './table/AppearancePopover';
 import { SortHead } from './table/RowBits';
+import { RowWindow, WindowedRow } from './table/RowWindow';
 import { useProcessRhythms } from '@/hooks/useProcessHealth';
 import { projectLevel, stepPermissions, deniedReasonKey, DENIED_CLASS } from '@/lib/permissions';
 import { useWriteLock } from '@/hooks/useWriteLock';
 import { useBusy } from '@/hooks/useBusy';
 
 const STATUS_ORDER = { todo: 0, in_progress: 1, done: 2 };
+// The first rows of the table are full from the first render; the rest start light and turn full near the screen
+// (table/RowWindow.jsx). About one tall screen of rows.
+const EAGER_ROWS = 30;
 
 // Průběžná osnova: řádek pro rychlé psaní cílů projektu (Enter = uložit a psát dál)
 // denied = why I may not add here (the row stays in its place, greyed, and says why)
@@ -119,15 +123,22 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
     return sec.tasks.filter((task) => !(task.node_id && shown.has(task.node_id))).length + countNodes(sec.nodeRoots);
   };
 
+  // counts down over ONE render of the table, top to bottom (the sections are rendered in order)
+  let eagerLeft = EAGER_ROWS;
   const renderNodeRows = (items, depth) => items.flatMap((n) => [
-    <NodeItemRow
-      key={n.id}
-      item={n}
-      depth={depth}
-      hasChildren={(n.children || []).length > 0}
-      collapsed={collapsedNodes.has(n.id)}
-      onToggleCollapse={toggleNodeCollapse}
-    />,
+    <WindowedRow key={n.id} eager={eagerLeft-- > 0}>
+      {(light, ref) => (
+        <NodeItemRow
+          light={light}
+          rowRef={ref}
+          item={n}
+          depth={depth}
+          hasChildren={(n.children || []).length > 0}
+          collapsed={collapsedNodes.has(n.id)}
+          onToggleCollapse={toggleNodeCollapse}
+        />
+      )}
+    </WindowedRow>,
     ...(!collapsedNodes.has(n.id) ? renderNodeRows(n.children || [], depth + 1) : []),
   ]);
 
@@ -256,7 +267,7 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
 
   return (
     <TaskTableContext.Provider value={tableCtx}>
-    <div className="rounded-xl border kb-card overflow-x-auto">
+    <RowWindow className="rounded-xl border kb-card overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -383,7 +394,7 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
           )}
         </TableBody>
       </Table>
-    </div>
+    </RowWindow>
     </TaskTableContext.Provider>
   );
 }

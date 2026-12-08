@@ -65,7 +65,7 @@ export default function LiteKalendar() {
                 const I = IKONA[ev.kind] || CalendarClock;
                 const cas = ev.day === d && ev.time ? `${ev.time}${ev.end_time && !ev.end_day ? '–' + ev.end_time : ''}` : t('today.allDay');
                 return (
-                  <button key={ev.id} type="button" onClick={() => otevri(ev)} className="w-full flex items-center gap-3 px-4 py-2 text-sm text-left border-b last:border-b-0 active:bg-secondary" data-testid={`lite-kal-udalost-${ev.id}`}>
+                  <button key={ev.id} type="button" onClick={() => otevri(ev)} className="kb-tap w-full flex items-center gap-3 px-4 py-2 text-sm text-left border-b last:border-b-0 active:bg-secondary" data-testid={`lite-kal-udalost-${ev.id}`}>
                     <span className="w-16 shrink-0 tabular-nums text-xs font-semibold text-sky-700 dark:text-sky-300">{cas}</span>
                     <I className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{ev.title}{ev.place ? <span className="text-muted-foreground"> · {ev.place}</span> : null}</span>

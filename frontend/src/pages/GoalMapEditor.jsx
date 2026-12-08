@@ -93,6 +93,15 @@ import { useWriteLock } from '@/hooks/useWriteLock';
 const nodeTypes = { goalNode: GoalNode, apexNode: ApexGoalNode, note: StickyNoteNode, personalRoot: PersonalRootNode };
 const edgeTypes = { deletable: DeletableEdge };
 
+// What the edges to OVERDUE tasks do while nobody touches them (whole-app analysis 5, wave 5 "speed"). The look
+// is the owner's call, so it is one constant: the class `kb-late-edges-<value>` on the canvas, the rules in index.css.
+//   'burst' — they run for 6 s after they appear (the map opens, a task becomes overdue), then rest
+//   'run'   — they run all the time (v1.12.0; measured: one running edge keeps the browser painting 60 frames
+//             a second, 8 overdue edges of 60 cost the same ~20 % of the main thread as all 26 unfinished ones)
+//   'rest'  — they never run on their own
+// An edge that is selected or under the pointer runs in every variant.
+const LATE_EDGES = 'burst';
+
 const defaultEdgeOptions = {
   type: 'deletable',
   animated: true,
@@ -106,6 +115,8 @@ function EditorContent({ mapId, personalMap = false }) {
   const writeLock = useWriteLock();
   const { user, patchUser } = useAuth();
   const { t } = useTranslation('editor');
+  // the library's own buttons (zoom, fit) speak the app's language
+  const flowLabels = useMemo(() => ({ 'controls.zoomIn.ariaLabel': t('controls.zoomIn'), 'controls.zoomOut.ariaLabel': t('controls.zoomOut'), 'controls.fitView.ariaLabel': t('toolbar.fitViewTitle') }), [t]);
   const [title, setTitle] = useState('');
   const [color, setColor] = useState('');
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -1774,6 +1785,7 @@ function EditorContent({ mapId, personalMap = false }) {
             jména místo e-mailu (Richard 8. 8. 2026) */}
         <MembersContext.Provider value={members}>
           <ReactFlow
+            ariaLabelConfig={flowLabels}
             nodes={visibleNodes}
             edges={visibleEdges}
             onNodesChange={handleNodesChange}
@@ -1814,7 +1826,7 @@ function EditorContent({ mapId, personalMap = false }) {
             deleteKeyCode={canEdit ? ['Backspace', 'Delete'] : []}
             // whoever may not change the map cannot even start drawing a connection (the library let them try
             // and the editor answered with messages about a connection that could never be made)
-            className={`bg-transparent ${canEdit ? '' : 'kb-canvas-readonly'}`}
+            className={`bg-transparent kb-late-edges-${LATE_EDGES} ${canEdit ? '' : 'kb-canvas-readonly'}`}
           >
             {!exporting && <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="hsl(var(--canvas-dots))" />}
             {/* na mobilu vyzdvihnout ovládání (+/−/fit) nad systémovou lištu, ať jde zmáčknout */}

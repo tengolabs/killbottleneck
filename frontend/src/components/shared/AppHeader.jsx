@@ -78,7 +78,7 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
       <div className="min-h-14 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-0">
         <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
           {backTo && (
-            <Button variant="ghost" size="icon" onClick={() => navigate(backTo)} className="shrink-0">
+            <Button variant="ghost" size="icon" onClick={() => navigate(backTo)} className="shrink-0" aria-label={t('editor:toolbar.back')}>
               <ArrowLeft className="w-4 h-4" />
             </Button>
           )}

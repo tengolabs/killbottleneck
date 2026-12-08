@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Toast,
@@ -24,7 +25,7 @@ const one = ({ id, title, description, action, duration: _d, slot, open: _o, onO
       {description && <ToastDescription>{description}</ToastDescription>}
     </div>
     {action}
-    <ToastClose onClick={() => onOpenChange(false)} />
+    <ToastClose aria-label={i18next.t("common:actions.close")} onClick={() => onOpenChange(false)} />
   </Toast>
 );
 

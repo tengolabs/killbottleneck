@@ -536,14 +536,14 @@ export default function Tasks({ kalendar = false }) {
             {/* na telefonu se čtyři pohledy zalomí — jinak lišta (441 px) roztáhne
                 stránku a vše „fixed“ (dialogy, detail dne v kalendáři) se centruje mimo displej */}
             <TabsList className="h-auto flex-wrap">
-              <TabsTrigger value="table" className="gap-1.5">
+              <TabsTrigger value="table" className="kb-tap gap-1.5">
                 <LayoutList className="w-3.5 h-3.5" /> {t('tasksPage.viewTable')}
               </TabsTrigger>
               {/* Kalendář má od 14. 10. 2026 vlastní stránku /kalendar (položka v hlavní nabídce) */}
-              <TabsTrigger value="timeline" className="gap-1.5">
+              <TabsTrigger value="timeline" className="kb-tap gap-1.5">
                 <CalendarRange className="w-3.5 h-3.5" /> {t('tasksPage.viewTimeline')}
               </TabsTrigger>
-              <TabsTrigger value="board" className="gap-1.5">
+              <TabsTrigger value="board" className="kb-tap gap-1.5">
                 <Columns3 className="w-3.5 h-3.5" /> {t('tasksPage.viewBoard')}
               </TabsTrigger>
             </TabsList>
@@ -553,7 +553,7 @@ export default function Tasks({ kalendar = false }) {
           <Button
             variant={assigneeFilter === user?.email ? 'default' : 'outline'}
             size="sm"
-            className="h-9"
+            className="kb-tap h-9"
             onClick={() => {
               const on = assigneeFilter === user?.email;
               setAssigneeFilter(on ? ALL : user?.email);
@@ -567,7 +567,7 @@ export default function Tasks({ kalendar = false }) {
           <Button
             variant={ownerFilter === 'delegated' ? 'default' : 'outline'}
             size="sm"
-            className="h-9"
+            className="kb-tap h-9"
             onClick={() => {
               const on = ownerFilter === 'delegated';
               setOwnerFilter(on ? ALL : 'delegated');
@@ -584,12 +584,12 @@ export default function Tasks({ kalendar = false }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('tasksPage.searchPlaceholder')}
-              className="h-9 w-44 pl-8"
+              className="kb-tap h-9 w-44 pl-8"
             />
           </div>
 
           <Select value={mapFilter} onValueChange={(v) => { setMapFilter(v); if (v !== mapFilter) clearNodeFilter(); }}>
-            <SelectTrigger className="h-9 w-[160px]">
+            <SelectTrigger className="kb-tap h-9 w-[160px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -609,11 +609,11 @@ export default function Tasks({ kalendar = false }) {
             extra={emailOptions}
             specials={assigneeSpecials}
             testId="tasks-filter-assignee"
-            className="h-9 w-[150px]"
+            className="kb-tap h-9 w-[150px]"
           />
 
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-9 w-[130px]">
+            <SelectTrigger className="kb-tap h-9 w-[130px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -625,7 +625,7 @@ export default function Tasks({ kalendar = false }) {
           </Select>
 
           <Select value={deadlineFilter} onValueChange={setDeadlineFilter}>
-            <SelectTrigger className="h-9 w-[130px]">
+            <SelectTrigger className="kb-tap h-9 w-[130px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -638,7 +638,7 @@ export default function Tasks({ kalendar = false }) {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9" title={t('tasksPage.exportTitle')}>
+              <Button variant="outline" size="sm" className="kb-tap h-9" title={t('tasksPage.exportTitle')}>
                 <Download className="w-4 h-4" /> <span className="hidden lg:inline">{t('tasksPage.exportButton')}</span>
               </Button>
             </DropdownMenuTrigger>
@@ -663,7 +663,7 @@ export default function Tasks({ kalendar = false }) {
             </button>
           )}
 
-          <Button onClick={openCreate} className="ml-auto">
+          <Button onClick={openCreate} className="kb-tap ml-auto">
             <Plus className="w-4 h-4" /> <span className="hidden sm:inline">{t('tasksPage.newTask')}</span>
           </Button>
         </div>

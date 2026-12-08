@@ -214,8 +214,9 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
         onClick={toggle}
         data-testid="buffer-toggle"
         title={t('tasks:taskTable.bufferSection')}
+        aria-label={t('tasks:taskTable.bufferSection')}
         style={{ left: leftOffset + levo, marginTop: asistent.railOffset || 0, ...(fixed ? { top: spodek + 8 } : {}) }}
-        className={`${pos} ${fixed ? '' : 'top-16'} z-30 flex items-center gap-1.5 rounded-r-lg border bg-card px-2 py-2.5 shadow-md hover:bg-secondary transition-all ${leftOffset || levo ? '' : 'border-l-0'}`}
+        className={`${pos} ${fixed ? '' : 'top-16'} z-30 kb-tap flex items-center justify-center gap-1.5 rounded-r-lg border bg-card px-2 py-2.5 shadow-md hover:bg-secondary transition-all ${leftOffset || levo ? '' : 'border-l-0'}`}
       >
         <Inbox className="w-4 h-4 text-primary" />
         {items.length > 0 && (
@@ -238,7 +239,7 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
             <span className="text-xs text-muted-foreground">({items.length})</span>
           )}
         </button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={toggle}>
+        <Button variant="ghost" size="icon" className="kb-tap-area h-7 w-7" onClick={toggle} aria-label={t('common:actions.close')}>
           <X className="w-4 h-4" />
         </Button>
       </div>
@@ -295,7 +296,7 @@ export default function BufferPanel({ buffer, canEdit, onInsert, onConvert, open
                 </span>
               )}
             </div>
-            <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <div className="flex flex-col gap-1 shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
               {canEdit && (
                 <Button
                   variant="ghost"

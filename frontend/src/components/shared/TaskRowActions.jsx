@@ -20,7 +20,8 @@ import { focusStateOf, setFocus, clearFocusOf, restoreFocus } from '@/lib/focus'
 import { useAuth } from '@/lib/AuthContext';
 import { useLayer } from '@/hooks/useLayer';
 
-const BTN = 'inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground ' +
+// kb-tap: on a phone each action is a 44 px target (styles/components.css); with a mouse it stays 28 px
+const BTN = 'kb-tap inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground ' +
   'hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:pointer-events-none transition-colors';
 
 const WHEN = ['today', 'tomorrow', 'nextWeek'];
@@ -31,6 +32,7 @@ const WHEN = ['today', 'tomorrow', 'nextWeek'];
 // left the list the taps on "done" are ignored. 700 ms is longer than a repeated tap and shorter than reading the
 // next title; the layout stays as it is (keeping the ticked row in place would be the other fix).
 export const DONE_SETTLE_MS = 700;
+const DONE_FOCUS_MS = 8000; // the ticked row leaves within this (a slow reload included), or the focus stays where it is
 const doneGuard = { inFlight: false, until: 0 };
 const doneGuarded = () => doneGuard.inFlight || Date.now() < doneGuard.until;
 
@@ -54,7 +56,22 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
 
   // the settle time counts from the moment the ticked row really leaves the list (the reload may be slow)
   const doneSent = useRef(false);
-  useEffect(() => () => { if (doneSent.current) doneGuard.until = Date.now() + DONE_SETTLE_MS; }, []);
+  // … and the focus moves on to the row that took its place (the last row: to the one before) — it used to be
+  // nowhere and the next Tab started from the top of the page (analysis 5, x9-3)
+  // The neighbours are remembered as elements at the press (not looked up by position later) and only for a
+  // while: a row that stays after "done" and is unmounted much later for another reason moves no focus.
+  const doneNear = useRef(null); // { next, prev, at }
+  useEffect(() => () => {
+    if (!doneSent.current) return;
+    doneGuard.until = Date.now() + DONE_SETTLE_MS;
+    const near = doneNear.current;
+    if (!near || Date.now() - near.at > DONE_FOCUS_MS) return;
+    setTimeout(() => {
+      const a = document.activeElement;
+      const to = [near.next, near.prev].find((el) => el && el.isConnected);
+      if (to && (!a || a === document.body)) to.focus({ preventScroll: true });
+    }, 50);
+  }, []);
 
   // stopPropagation: řádek pod lištou otevírá detail — akce ho otevřít nesmí
   const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
@@ -111,9 +128,17 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
           className={`${BTN} ${denied.done ? DENIED : ''}`}
           disabled={!!busy}
           {...label('done', t('rowActions.done'))}
+          data-row-done=""
+          // a held Enter must not tick off the next row once the focus has moved to it
+          onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}
           onClick={(e) => {
             if (denied.done) { sayWhy(e); return; }
             stop(e);
+            if (document.activeElement === e.currentTarget) {
+              const all = [...document.querySelectorAll('[data-row-done]')];
+              const i = all.indexOf(e.currentTarget);
+              doneNear.current = { next: all[i + 1], prev: all[i - 1], at: Date.now() };
+            } else doneNear.current = null;
             const back = item.status || 'todo'; // stav PŘED odbavením, ať se vrátí přesně
             run('done', () => markDone(target), t('rowActions.doneNote'), () => setStatus(target, back));
           }}
@@ -139,7 +164,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
             <Star className="w-4 h-4" fill={focusStateOf(user, item) ? 'currentColor' : 'none'} />
           </button>
           {focusOpen && (
-            <span className="absolute right-0 top-8 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
+            <span className="absolute right-0 top-full mt-1 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
               <span className="px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('rowActions.focusHeading')}
               </span>
@@ -148,7 +173,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
                   key={w}
                   type="button"
                   data-focus-when={w}
-                  className={`px-3 py-1.5 text-left text-sm hover:bg-secondary ${focusStateOf(user, item) === w ? 'text-amber-600 font-medium' : ''}`}
+                  className={`kb-tap px-3 py-1.5 text-left text-sm hover:bg-secondary ${focusStateOf(user, item) === w ? 'text-amber-600 font-medium' : ''}`}
                   onClick={(e) => {
                     stop(e);
                     setFocusOpen(false);
@@ -165,7 +190,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
                 <button
                   type="button"
                   data-focus-clear
-                  className="px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary border-t mt-1 pt-2"
+                  className="kb-tap px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary border-t mt-1 pt-2"
                   onClick={(e) => {
                     stop(e);
                     setFocusOpen(false);
@@ -196,7 +221,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
             {state ? <CalendarCheck className="w-4 h-4" /> : <CalendarClock className="w-4 h-4" />}
           </button>
           {open && (
-            <span className="absolute right-0 top-8 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
+            <span className="absolute right-0 top-full mt-1 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
               {/* Nadpis a patička jsou tu schválně: bez nich si člověk myslí,
                   že mění termín — přesně to nedorozumění tuhle změnu vyvolalo. */}
               <span className="px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -206,7 +231,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
                 <button
                   key={w}
                   type="button"
-                  className="px-3 py-1.5 text-left text-sm hover:bg-secondary"
+                  className="kb-tap px-3 py-1.5 text-left text-sm hover:bg-secondary"
                   onClick={(e) => { stop(e); run('plan', () => plan(target, w), t(`rowActions.plannedNote.${w}`), planBack); }}
                 >
                   {t(`rowActions.when.${w}`)}
@@ -215,7 +240,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
               {state && (
                 <button
                   type="button"
-                  className="px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary border-t mt-1 pt-2"
+                  className="kb-tap px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary border-t mt-1 pt-2"
                   onClick={(e) => { stop(e); run('plan', () => unplan(target), t('rowActions.unplannedNote'), planBack); }}
                 >
                   {t('rowActions.unplan')}

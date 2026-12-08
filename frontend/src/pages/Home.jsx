@@ -285,7 +285,7 @@ export default function Home() {
               )}
               {myMaps.length > 0 && (
                 <div>
-                  <button onClick={() => toggleSection('my')} className="w-full flex items-center justify-between mb-4 group">
+                  <button onClick={() => toggleSection('my')} className="kb-tap-area w-full flex items-center justify-between mb-4 group">
                     <h2 className="font-heading text-sm font-semibold text-muted-foreground uppercase tracking-wide group-hover:text-foreground">
                       {sekce('myProjects')} <span className="normal-case font-normal">({myMaps.length})</span>
                     </h2>
@@ -336,14 +336,14 @@ export default function Home() {
                             {/* nejčastější akce vlevo: „v jaké fázi to je" na jeden klik */}
                             <button
                               onClick={(e) => { e.stopPropagation(); navigate(`/map/${m.id}?view=dashboard`); }}
-                              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                              className="kb-tap inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
                               title={t('mapCard.dashboardTitle')}
                             >
                               <BarChart3 className="w-4 h-4" /> {t('mapCard.dashboard')}
                             </button>
                             <button
                               onClick={(e) => { e.stopPropagation(); setShareMapId(m.id); }}
-                              className="inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                              className="kb-tap inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
                               data-testid="home-share"
                               title={t('editor:toolbar.share')}
                               aria-label={t('editor:toolbar.share')}
@@ -352,7 +352,7 @@ export default function Home() {
                             </button>
                             <button
                               onClick={(e) => { e.stopPropagation(); handleArchive(m.id); }}
-                              className="inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                              className="kb-tap inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
                               title={t('editor:toasts.archiveAction')}
                               aria-label={t('editor:toasts.archiveAction')}
                               aria-busy={cardBusy === `archive-${m.id}`}
@@ -363,7 +363,7 @@ export default function Home() {
                             {/* koš úplně stranou (ml-auto) — co nejdál od Dashboardu */}
                             <button
                               onClick={(e) => { e.stopPropagation(); handleDelete(m.id); }}
-                              className="ml-auto inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
+                              className="kb-tap ml-auto inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive transition-colors"
                               title={t('common:actions.delete')}
                               aria-label={t('common:actions.delete')}
                               aria-busy={cardBusy === `delete-${m.id}`}
@@ -381,7 +381,7 @@ export default function Home() {
 
               {participatingMaps.length > 0 && (
                 <div>
-                  <button onClick={() => toggleSection('participating')} className="w-full flex items-center justify-between mb-4 group">
+                  <button onClick={() => toggleSection('participating')} className="kb-tap-area w-full flex items-center justify-between mb-4 group">
                     <h2 className="font-heading text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2 group-hover:text-foreground">
                       <Users className="w-4 h-4" />
                       {t('sections.participating')} <span className="normal-case font-normal">({participatingMaps.length})</span>
@@ -417,7 +417,7 @@ export default function Home() {
 
               {orgMaps.length > 0 && (
                 <div>
-                  <button onClick={() => toggleSection('org')} className="w-full flex items-center justify-between mb-4 group">
+                  <button onClick={() => toggleSection('org')} className="kb-tap-area w-full flex items-center justify-between mb-4 group">
                     <h2 className="font-heading text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2 group-hover:text-foreground">
                       <Building2 className="w-4 h-4" />
                       {sekce('orgProjects')} <span className="normal-case font-normal">({orgMaps.length})</span>
@@ -445,7 +445,7 @@ export default function Home() {
               {archivedCount > 0 && (
                 <Button
                   variant="link"
-                  className="justify-start px-0 h-auto text-sm text-muted-foreground"
+                  className="kb-tap justify-start px-0 h-auto text-sm text-muted-foreground"
                   onClick={() => navigate('/archive')}
                 >
                   <Archive className="w-4 h-4" /> {t('sections.archiveLink', { count: archivedCount })}

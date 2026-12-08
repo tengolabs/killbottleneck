@@ -12,10 +12,13 @@ import { labelForEmail } from '@/lib/memberLabel';
 import { RowTimerButton, StatusBadge, NodeIconPopover, deadlineClass } from './RowBits';
 import { toast } from '@/components/ui/use-toast';
 import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
+import { LIGHT_ROW, LightNodeCells } from './RowWindow';
 
 // Řádek uzlu mapy — osnova projektu. Data žijí v mapě (mapa je nadřazená),
 // ale jdou upravit i odsud — stav klikem, osoba pickerem, zbytek dialogem.
-export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, onToggleCollapse }) {
+// light = the row is far from the screen: the same <tr> with only the title in it (table/RowWindow.jsx);
+// rowRef goes on the <tr> in both forms.
+export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, onToggleCollapse, light = false, rowRef }) {
   const { t } = useTranslation('tasks');
   const {
     members,
@@ -27,6 +30,13 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
     isMyWork,
     node: { onEdit, onCycle, onAssign, onAddChild, onOpen: onOpenNode, onSetIcon: onSetNodeIcon, onStash: onStashNodeItem },
   } = useTaskTable();
+  if (light) {
+    return (
+      <TableRow ref={rowRef} {...LIGHT_ROW} className="bg-secondary/20 hover:bg-secondary/20">
+        <LightNodeCells item={item} depth={depth} />
+      </TableRow>
+    );
+  }
   const isDone = item.status === 'done';
   // what I may do with THIS step (project level + is it my work + instance lock); a denied
   // control stays in its place, greyed, with the reason — the server would refuse it (x7-1)
@@ -44,7 +54,7 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
   const planned = planState(item.plannedOn);
   const rytmus = item.inProcess ? rhythms?.[item.map_id]?.[item.node_id] : null;
   return (
-    <TableRow className="group cursor-pointer bg-secondary/20 hover:bg-secondary/40" onClick={() => onOpenNode(item)}>
+    <TableRow ref={rowRef} data-row-full="" className="group cursor-pointer bg-secondary/20 hover:bg-secondary/40" onClick={() => onOpenNode(item)}>
       <TableCell className="w-[110px]">
         <StatusBadge task={item} onCycle={onCycle} denied={p.status ? '' : p.why} />
       </TableCell>

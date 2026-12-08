@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import path from 'path'
+import iconLabel from './babel-icon-label.js'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -8,7 +9,8 @@ export default defineConfig({
   // i varování o pořadí vyhodnocení kruhových modulů). Zbývající známé varování:
   // kruh api/kb.js ↔ api/myDay.js a i18n/index.js ↔ lang.js — řeší vlna E.
   plugins: [
-    react(),
+    // babel-icon-label.js: an icon-only button with a `title` gets the same text as its `aria-label`
+    react({ babel: { plugins: [iconLabel] } }),
   ],
   resolve: {
     alias: {

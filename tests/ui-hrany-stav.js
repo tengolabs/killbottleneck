@@ -4,6 +4,8 @@
 //   • všechno ostatní = --canvas-edge, beze změny.
 // A calm canvas (Richard 2 Dec 2026): an unfinished edge keeps its dashes but RESTS; it runs only when its target
 // is overdue, when it is selected, or under the pointer (index.css). Until then every unfinished edge ran.
+// Since wave 5 (4 Dec 2026) an overdue edge runs for a few seconds only — this suite reads the computed style
+// (`running` stays there after a finite run has ended); the run itself is checked by ui-hrany-klid.js.
 //
 // Barvy jsou TOKENY SKINU, ne pevné hodnoty: v Lese je neutrální čára zelená
 // a v Rubínu červená, takže natvrdo zapsaná zelená/červená by v půlce vzhledů

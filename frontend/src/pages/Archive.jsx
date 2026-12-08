@@ -96,7 +96,7 @@ export default function Archive() {
       {m.created_by_id === user?.id && (
         <button
           onClick={(e) => { e.stopPropagation(); handleRestore(m); }}
-          className="text-muted-foreground hover:text-primary p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+          className="kb-tap-area text-muted-foreground hover:text-primary p-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
           title={t('editor:toolbar.restoreFromArchive')}
           aria-busy={restoring === m.id}
         >

@@ -68,7 +68,7 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
 
   return (
     <Dialog open={!!node} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md flex flex-col max-h-[90dvh]">
+      <DialogContent className="kb-touch-form sm:max-w-md flex flex-col max-h-[90dvh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {s.icon && <span className="leading-none">{s.icon}</span>}

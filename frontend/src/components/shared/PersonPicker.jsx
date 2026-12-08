@@ -179,7 +179,7 @@ export default function PersonPicker({
       title={title}
       disabled={disabled || !!busy}
       className={cn(
-        'flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border bg-transparent px-3 py-2 text-sm kb-field focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+        'kb-tap flex h-9 w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border bg-transparent px-3 py-2 text-sm kb-field focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
         isEmpty && placeholder !== undefined && none === undefined && 'text-muted-foreground',
         className,
       )}

@@ -117,8 +117,9 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
       <button
         onClick={onToggle}
         style={{ left: leftOffset + levo, marginTop: asistent.railOffset || 0, ...(fixed ? { top: spodek + 56 } : {}) }}
-        className={`${pos} ${fixed ? '' : 'top-28'} z-30 flex items-center gap-1.5 rounded-r-lg border bg-card px-2 py-2 text-xs font-medium text-muted-foreground hover:text-primary shadow-md transition-all ${leftOffset || levo ? '' : 'border-l-0'}`}
+        className={`${pos} ${fixed ? '' : 'top-28'} z-30 kb-tap flex items-center justify-center gap-1.5 rounded-r-lg border bg-card px-2 py-2 text-xs font-medium text-muted-foreground hover:text-primary shadow-md transition-all ${leftOffset || levo ? '' : 'border-l-0'}`}
         title={t('timeLog.openTitle')}
+        aria-label={t('timeLog.openTitle')}
       >
         <Timer className={`w-4 h-4 ${running ? 'text-red-500 animate-spin' : ''}`} />
         {running && <span className="font-mono tabular-nums text-red-500">{formatElapsed(elapsed)}</span>}

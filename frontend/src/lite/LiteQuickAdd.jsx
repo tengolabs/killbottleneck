@@ -106,7 +106,7 @@ export default function LiteQuickAdd({ onClose, onAdded }) {
       >
         <div className="flex items-center gap-2">
           <h2 className="font-heading text-lg font-bold flex-1">{t('add.title')}</h2>
-          <button type="button" onClick={onClose} aria-label={t('common:actions.close')} className="p-1 text-muted-foreground">
+          <button type="button" onClick={onClose} aria-label={t('common:actions.close')} className="kb-tap-area p-1 text-muted-foreground">
             <X className="w-5 h-5" />
           </button>
         </div>

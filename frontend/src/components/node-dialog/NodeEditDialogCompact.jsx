@@ -36,7 +36,7 @@ export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, ma
 
   return (
     <Dialog open={!!node} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md flex flex-col max-h-[90dvh]">
+      <DialogContent className="kb-touch-form sm:max-w-md flex flex-col max-h-[90dvh]">
         <DialogHeader>
           <DialogTitle>{t('nodeDialog.title')}</DialogTitle>
         </DialogHeader>

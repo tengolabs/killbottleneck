@@ -73,7 +73,7 @@ export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAc
 
   return (
     <Dialog open={!!node} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="full" className="flex flex-col">
+      <DialogContent size="full" className="kb-touch-form flex flex-col">
         <div className="flex items-center gap-2 px-6 py-4 border-b shrink-0">
           {s.icon && <span className="text-xl leading-none">{s.icon}</span>}
           <DialogTitle className="truncate">

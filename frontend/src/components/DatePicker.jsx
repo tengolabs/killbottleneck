@@ -36,7 +36,7 @@ export default function DatePicker({ value, onChange, placeholder, className, id
           type="button"
           variant="outline"
           disabled={disabled}
-          className={cn('w-full justify-start font-normal', !value && 'text-muted-foreground', className)}
+          className={cn('kb-tap w-full justify-start font-normal', !value && 'text-muted-foreground', className)}
         >
           <CalendarIcon className="w-4 h-4" />
           {selected ? formatDay(value) : (placeholder ?? t('datePicker.placeholder'))}

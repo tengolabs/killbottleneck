@@ -27,7 +27,7 @@ export default function ColorPicker({ color, setColor, labelKey }) {
             key={c.labelKey}
             onClick={() => setColor(c.value)}
             title={t(`nodeDialog.colors.${c.labelKey}`)}
-            className={`w-8 h-8 rounded-lg transition-all ${
+            className={`kb-tap w-8 h-8 rounded-lg transition-all ${
               color === c.value
                 ? 'ring-2 ring-offset-2 ring-offset-background ring-primary'
                 : 'hover:scale-110'
@@ -38,7 +38,7 @@ export default function ColorPicker({ color, setColor, labelKey }) {
           </button>
         ))}
         <label
-          className={`w-8 h-8 rounded-lg cursor-pointer flex items-center justify-center border-2 border-dashed border-border hover:border-primary transition-colors ${
+          className={`kb-tap w-8 h-8 rounded-lg cursor-pointer flex items-center justify-center border-2 border-dashed border-border hover:border-primary transition-colors ${
             color && !colorPresets.some((c) => c.value === color) ? 'ring-2 ring-offset-2 ring-offset-background ring-primary' : ''
           }`}
           title={t('nodeDialog.customColor')}

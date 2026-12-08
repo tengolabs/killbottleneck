@@ -689,8 +689,14 @@
   transition: all 0.15s ease;
 }
 
-.gcal-month-cell:hover .gcal-cell-quick-add {
+.gcal-month-cell:hover .gcal-cell-quick-add,
+.gcal-cell-quick-add:focus-visible {
   opacity: 1;
+}
+
+/* a finger has no hover: the "+" is simply there (a tablet; on a phone the cell is too small and it is not drawn) */
+@media (hover: none) {
+  .gcal-cell-quick-add { opacity: 1; }
 }
 
 .gcal-cell-quick-add:hover {

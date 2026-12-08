@@ -9,6 +9,6 @@ export function useMenuLayer({ open: given, defaultOpen, onOpenChange }) {
   const [own, setOwn] = useState(!!defaultOpen);
   const isOpen = given !== undefined ? given : own;
   const change = useCallback((v) => { setOwn(v); if (onOpenChange) onOpenChange(v); }, [onOpenChange]);
-  useLayer(isOpen, () => change(false), { level: 9, esc: false });
+  useLayer(isOpen, () => change(false), { level: 9, esc: false, focus: false }); // the library returns the focus of its menus itself
   return { open: isOpen, onOpenChange: change };
 }

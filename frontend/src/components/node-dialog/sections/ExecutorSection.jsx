@@ -108,7 +108,7 @@ export default function ExecutorSection({ s }) {
             <Label className="cursor-pointer">{t('nodeDialog.automationWantedLabel')}</Label>
             <p className="text-xs text-muted-foreground mt-0.5">{t('nodeDialog.automationWantedHint')}</p>
           </div>
-          <Switch checked={s.automationWanted} onCheckedChange={s.setAutomationWanted} />
+          <Switch aria-label={t('nodeDialog.automationWantedLabel')} checked={s.automationWanted} onCheckedChange={s.setAutomationWanted} />
         </div>
         {s.automationWanted && (
           <Textarea

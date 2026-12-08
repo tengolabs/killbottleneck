@@ -137,6 +137,22 @@
   animation-play-state: paused;
 }
 
+/* An OVERDUE edge runs only for a while (wave 5 "speed", 4 Dec 2026). Running all the time, the few overdue edges
+   kept the whole canvas repainting 60 times a second — the calm canvas above saved almost nothing while a single
+   edge still ran (61 tasks, 8 overdue edges: 20 % of the main thread; with them at rest 1 %). The variant is
+   chosen by ONE class on the canvas (LATE_EDGES in GoalMapEditor.jsx):
+     kb-late-edges-burst — 30 rounds of 0.2 s = 6 s after the edge appears, then it stops where a round ends
+                           (dash offset 0, so nothing jumps); selected or under the pointer it runs on
+     kb-late-edges-rest  — at rest like any other unfinished edge
+     kb-late-edges-run   — no rule: runs all the time, as in v1.12.0
+   Eight classes (0,8,0), for the reason given above. */
+.kb-late-edges-burst .react-flow__edge.animated.kb-hrana-late:not(.selected):not(:hover):not(:focus-visible) .react-flow__edge-path {
+  animation-iteration-count: 30;
+}
+.kb-late-edges-rest .react-flow__edge.animated.kb-hrana-late:not(.selected):not(:hover):not(:focus-visible) .react-flow__edge-path {
+  animation-play-state: paused;
+}
+
 /* Kdo si vypnul pohyb v systému, ať ho nedostane ani na plátně — rychle
    blikající čára je přesně ten podnět, kvůli kterému si lidi tuhle volbu
    zapínají. Barva stavu zůstává, mizí jen pohyb. Cílíme třídou (0,3,0), ne

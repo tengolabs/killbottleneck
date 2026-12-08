@@ -250,7 +250,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
   return (
     <div className="rounded-xl border kb-card mb-6">
       <div className="flex items-center gap-2 px-4 py-3">
-        <button onClick={toggle} className="flex items-center gap-2 min-w-0 group text-left" title={collapsed ? t('panel.expand') : t('panel.collapse')}>
+        <button onClick={toggle} className="kb-tap-area flex items-center gap-2 min-w-0 group text-left" title={collapsed ? t('panel.expand') : t('panel.collapse')}>
           <Sun className="w-4 h-4 text-primary shrink-0" />
           <h2 className="font-heading text-sm font-semibold group-hover:text-foreground">{t('panel.title')}</h2>
           <span className="text-xs text-muted-foreground hidden sm:inline truncate">
@@ -261,7 +261,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
         <div className="ml-auto flex items-center gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-8" disabled={!!exporting} title={t('export.buttonTitle')}>
+              <Button variant="ghost" size="sm" className="kb-tap h-8" disabled={!!exporting} title={t('export.buttonTitle')} aria-label={t('export.buttonTitle')}>
                 {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageDown className="w-4 h-4" />}
                 <span className="hidden lg:inline">{t('export.button')}</span>
               </Button>
@@ -285,7 +285,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={toggle} title={collapsed ? t('panel.expand') : t('panel.collapse')}>
+          <Button variant="ghost" size="sm" className="kb-tap h-8 w-8 p-0" onClick={toggle} title={collapsed ? t('panel.expand') : t('panel.collapse')}>
             {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
           </Button>
         </div>
@@ -364,7 +364,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
               <ul className="space-y-0.5">
                 {day.sections.events.map((ev) => (
                   <li key={ev.id}>
-                    <button type="button" className="w-full flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-secondary text-left" onClick={() => navigate(`/kalendar?udalost=${encodeURIComponent(ev.id)}`)} data-testid={`myday-udalost-${ev.id}`}>
+                    <button type="button" className="kb-tap w-full flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-secondary text-left" onClick={() => navigate(`/kalendar?udalost=${encodeURIComponent(ev.id)}`)} data-testid={`myday-udalost-${ev.id}`}>
                       <span className="w-12 shrink-0 tabular-nums text-xs font-semibold text-sky-700 dark:text-sky-300">{ev.time || t('sections.allDay')}</span>
                       <span className="truncate">{ev.title}</span>
                       {ev.place && <span className="text-xs text-muted-foreground truncate max-w-[9rem]" data-testid="myday-udalost-misto">· {ev.place}</span>}
@@ -397,11 +397,11 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                   // je neplatné HTML a klik by propadl do otevření položky).
                   <div
                     key={`${item.kind}-${item.id}`}
-                    className="group flex items-center hover:bg-secondary/50 transition-colors"
+                    className="kb-row-stack group flex items-center hover:bg-secondary/50 transition-colors"
                   >
                   <button
                     onClick={() => openItem(item)}
-                    className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2 text-left"
+                    className="kb-tap flex-1 min-w-0 flex items-center gap-3 px-3 py-2 text-left"
                   >
                     {item.kind === 'node'
                       ? (item.icon
@@ -509,7 +509,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                 {s.items.length > PER_SECTION && (
                   <button
                     onClick={() => onChipClick?.(s.key === 'blocking' ? 'open' : s.key)}
-                    className="w-full px-3 py-1.5 text-xs text-muted-foreground hover:text-primary text-center"
+                    className="kb-tap w-full px-3 py-1.5 text-xs text-muted-foreground hover:text-primary text-center"
                   >
                     {t('panel.more', { count: s.items.length - PER_SECTION })}
                   </button>
@@ -530,10 +530,10 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
           )}
 
           <div className="flex items-center gap-4">
-            <button onClick={() => onChipClick?.('open')} className="text-xs font-medium text-primary hover:underline">
+            <button onClick={() => onChipClick?.('open')} className="kb-tap-area text-xs font-medium text-primary hover:underline">
               {t('panel.allMyTasks')}
             </button>
-            <button onClick={() => navigate('/my-map')} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+            <button onClick={() => navigate('/my-map')} className="kb-tap-area inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
               <MapIcon className="w-3.5 h-3.5" /> {t('myMap.link')} →
             </button>
           </div>

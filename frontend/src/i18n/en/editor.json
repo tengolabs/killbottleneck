@@ -128,6 +128,8 @@
     "workBadge": "Collaborator — working on your tasks"
   },
   "controls": {
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
     "lockLockedTitle": "Layout locked — tap to unlock dragging",
     "lockUnlockedTitle": "Layout unlocked — tap to lock",
     "themeToLight": "Switch to light mode",

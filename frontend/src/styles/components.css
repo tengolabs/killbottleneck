@@ -75,6 +75,40 @@
   .kb-btn:where(:active)::after { content: ''; position: absolute; inset: -2%; }
   .kb-btn:where(:focus-visible) { outline: none; box-shadow: var(--focus-ring); }
 
+  /* ---------- touch: a finger gets 44 × 44 px ----------
+     Only where the main pointer is a finger (phone, tablet); with a mouse nothing changes.
+     .kb-tap      — the control itself grows (controls packed side by side: a row's actions, a form's buttons)
+     .kb-tap-area — only the area that takes the press grows, the picture stays (a small control with free space
+                    around it: the cross of a window, a link under a list). Not for neighbours closer than 44 px —
+                    their areas would lie over each other. */
+  @media (pointer: coarse) {
+    .kb-tap { min-width: 2.75rem; min-height: 2.75rem; }
+    /* the buttons under every window (Save, Cancel, …) — components/ui/dialog.jsx */
+    .kb-window-foot .kb-btn { min-width: 2.75rem; min-height: 2.75rem; }
+    /* not inside a table cell: the Tasks table is a dense desktop table (seven 28 px actions a row) and one grown
+       control among them only made its rows taller — its phone form is a decision of its own */
+    td .kb-tap { min-width: auto; min-height: auto; }
+    /* a whole form at once (the task window: status, executor, attachments, the text switch - some thirty
+       controls in a dozen sections): every button, field and select in it is a finger target */
+    .kb-touch-form :is(button:not([role="switch"]):not(.kb-tap-area), input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.sr-only):not([aria-hidden="true"]), select:not([aria-hidden="true"])) { min-height: 2.75rem; }
+    .kb-touch-form button:not([role="switch"]):not(.kb-tap-area) { min-width: 2.75rem; }
+    .kb-tap-area { position: relative; }
+    .kb-tap-area::before {
+      content: '';
+      position: absolute;
+      /* centred and at least 44 px: grows evenly to each side of a smaller control, 0 for a bigger one */
+      inset: min(0px, calc((100% - 2.75rem) / 2));
+    }
+  }
+
+  /* A row "title + actions" on a phone: three 44 px actions leave the title no room (My day in the full version,
+     320 px: the title was gone) — the actions go under the title, to the right. */
+  @media (pointer: coarse) and (max-width: 639px) {
+    .kb-row-stack { flex-wrap: wrap; }
+    .kb-row-stack > :first-child { flex-basis: 100%; }
+    .kb-row-stack > :last-child { margin-left: auto; }
+  }
+
   /* ---------- text field, select trigger ---------- */
   /* The border colour lives here, not in a `border-input` utility on the component: a utility comes later in
      the stylesheet and, at the same specificity, beat the focus colour below — a focused field kept its grey

@@ -56,6 +56,7 @@ export default function AssigneePicker({ value, members, onAssign, denied = '', 
         data-value={value || ''}
         onClick={(e) => e.stopPropagation()}
         title={value ? (ext || former ? bublina : t('taskTable.assigneeChangeTitle', { email: label })) : t('taskTable.assignPerson')}
+        aria-label={value ? (ext || former ? bublina : t('taskTable.assigneeChangeTitle', { email: label })) : t('taskTable.assignPerson')}
         className="inline-flex items-center justify-center hover:opacity-80"
       >
         {value ? (former ? <FormerMemberBadge email={value} /> : (

@@ -33,7 +33,7 @@ function Dlazdice({ e, vybrana, onVyber, onZapomen, popisOdebrat }) {
           type="button"
           onClick={(ev) => { ev.stopPropagation(); onZapomen(e); }}
           title={popisOdebrat}
-          className="absolute -top-1 -right-1 hidden group-hover:flex items-center justify-center w-3.5 h-3.5 rounded-full bg-muted text-muted-foreground hover:bg-destructive hover:text-destructive-foreground text-4xs leading-none border"
+          className="absolute -top-1 -right-1 flex [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:flex [@media(hover:hover)]:group-focus-within:flex items-center justify-center w-3.5 h-3.5 rounded-full bg-muted text-muted-foreground hover:bg-destructive hover:text-destructive-foreground text-4xs leading-none border"
         >
           ×
         </button>
@@ -214,8 +214,9 @@ export default function EmojiPicker({ value, onChange, className = '' }) {
         <button
           type="button"
           title={popisek || undefined}
+          aria-label={popisek || undefined}
           data-emoji-picker
-          className={`w-10 h-10 shrink-0 rounded-md border flex items-center justify-center text-xl leading-none hover:bg-secondary transition-colors ${className}`}
+          className={`kb-tap w-10 h-10 shrink-0 rounded-md border flex items-center justify-center text-xl leading-none hover:bg-secondary transition-colors ${className}`}
         >
           {value || <Smile className="w-4 h-4 text-muted-foreground" />}
         </button>

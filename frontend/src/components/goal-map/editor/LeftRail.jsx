@@ -106,7 +106,8 @@ export default function LeftRail({
                   style={{ left: railLeft, marginTop: posun }}
                   title={`${t('toolbar.rules')}${mapRules.length > 0 ? ` (${mapRules.length})` : ''}`}
                   data-testid="toolbar-rules"
-                  className={`absolute top-52 z-30 flex items-center rounded-r-lg border ${railCls} bg-card px-2 py-2.5 shadow-md text-muted-foreground hover:bg-secondary transition-all`}
+                  aria-label={t('toolbar.rules')}
+                  className={`absolute top-52 z-30 kb-tap flex items-center justify-center rounded-r-lg border ${railCls} bg-card px-2 py-2.5 shadow-md text-muted-foreground hover:bg-secondary transition-all`}
                 >
                   <Zap className="w-4 h-4" />
                   {mapRules.length > 0 && (

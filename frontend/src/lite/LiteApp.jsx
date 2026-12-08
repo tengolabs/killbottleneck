@@ -189,7 +189,7 @@ export default function LiteApp() {
           onClick={() => navigate('/lite')}
           title={t('homeLink')}
           aria-label={t('homeLink')}
-          className="mr-auto flex items-center rounded-md outline-none hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-ring"
+          className="kb-tap-area mr-auto flex items-center rounded-md outline-none hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-center" aria-hidden="true">
             <img src="/znak-tmavy.webp" alt="" width="525" height="320"
@@ -206,7 +206,7 @@ export default function LiteApp() {
             aria-label={popisAs}
             data-testid="lite-asistent"
             data-stav={stavAs}
-            className="relative inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+            className="kb-tap-area relative inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
           >
             {stavAs === 'vypadek' && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-background" data-testid="lite-asistent-vypadek" aria-hidden="true" />}
             <Bot className="w-4 h-4" /> {tNav('nav.aiChat')}
@@ -217,7 +217,7 @@ export default function LiteApp() {
           onClick={toFull}
           title={t('switch.hint')}
           data-testid="lite-to-full-top"
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-secondary"
+          className="kb-tap-area inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-secondary"
         >
           <ExternalLink className="w-4 h-4" /> {t('switch.toFullShort')}
         </button>
@@ -264,7 +264,7 @@ export default function LiteApp() {
               onClick={() => { try { localStorage.setItem('kb-lite-skin-hint', '1'); } catch (e) { /* soukromý režim */ } setNapovedaSkryta(true); }}
               title={t('skins.hintClose')}
               aria-label={t('skins.hintClose')}
-              className="shrink-0 -mt-0.5 p-1 rounded hover:text-foreground"
+              className="kb-tap-area shrink-0 -mt-0.5 p-1 rounded hover:text-foreground"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -284,7 +284,7 @@ export default function LiteApp() {
             onClick={toggleTheme}
             title={themeNow === 'dark' ? t('skins.toLight') : t('skins.toDark')}
             aria-label={themeNow === 'dark' ? t('skins.toLight') : t('skins.toDark')}
-            className="border rounded-md bg-card text-foreground px-2 py-1.5"
+            className="kb-tap border rounded-md bg-card text-foreground px-2 py-1.5"
           >
             {themeNow === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
@@ -294,7 +294,7 @@ export default function LiteApp() {
               data-skin-select
               value={user?.skin_rotace ? ROTACE_ID : (user?.skin_id || DEFAULT_SKIN_ID)}
               onChange={changeSkin}
-              className="border rounded-md bg-card text-foreground text-xs px-2 py-1.5"
+              className="kb-tap border rounded-md bg-card text-foreground text-xs px-2 py-1.5"
             >
               <option value={ROTACE_ID}>{t('skins.rotace')}</option>
               {BUILTIN_SKINS.map((s) => (

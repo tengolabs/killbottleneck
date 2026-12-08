@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.13.0": {
+    cs: [
+      "V telefonním zobrazení se dá všechno trefit prstem a plná verze na telefonu a tabletu se k tomu přiblížila: akce v řádku úkolu v Mém dni a v telefonním zobrazení, tlačítka pod okny i barvy a pole v okně úkolu jsou větší. Co bylo vidět jen po najetí myší (obnovení v Archivu, akce nápadu), je na dotykové obrazovce vidět pořád.",
+      "Čáry k úkolům po termínu se v mapě po šesti vteřinách zastaví — zůstávají červené a čárkované a rozběhnou se, když na ně najedete. Otevřená mapa, na kterou nikdo nesahá, tak zaměstnává počítač mnohem méně.",
+      "Stránka Úkoly se na počítači otevírá zhruba dvakrát rychleji, na telefonu asi o čtvrtinu, a filtry reagují svižněji, hlavně u většího počtu úkolů.",
+      "Po zavření okna se kurzor klávesnice vrátí na tlačítko, které okno otevřelo; ikony mají jména pro čtečky obrazovky.",
+    ],
+    en: [
+      "In the phone view everything can be hit with a finger and the full version on a phone or tablet got closer to it: the actions of a task row in My day and in the phone view, the buttons under windows and the colours and fields of the task window are bigger. What used to show only on hover (restore in the Archive, the actions of an idea) is always visible on a touch screen.",
+      "Lines to overdue tasks stop after six seconds in the map — they stay red and dashed and run again when you point at them. An open map that nobody touches keeps the computer far less busy.",
+      "The Tasks page opens about twice as fast on a computer, about a quarter faster on a phone, and the filters respond quicker, mostly with a larger number of tasks.",
+      "After a window closes, the keyboard focus returns to the button that opened it; icons have names for screen readers.",
+    ],
+  },
   "v1.12.0": {
     cs: [
       "Jedna věc, jedno slovo: položka mapy se všude jmenuje „úkol“, pod ní „podúkol“ a nahoře „cíl projektu“ — v mapě, v Úkolech, v oznámeních, v nápovědě i u asistenta.",

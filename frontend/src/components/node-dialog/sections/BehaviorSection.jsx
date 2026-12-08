@@ -16,7 +16,7 @@ export default function BehaviorSection({ s, extra }) {
             {t('nodeDialog.waitSwitchDesc')}
           </p>
         </div>
-        <Switch checked={s.waitForChildren} onCheckedChange={s.setWaitForChildren} />
+        <Switch aria-label={t('nodeDialog.waitSwitch')} checked={s.waitForChildren} onCheckedChange={s.setWaitForChildren} />
       </div>
       {extra}
     </>

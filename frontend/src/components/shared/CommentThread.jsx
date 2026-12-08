@@ -150,10 +150,10 @@ export default function CommentThread({ entity, filter, onCountChange }) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleAdd())}
           placeholder={t('comments.inputPlaceholder')}
-          className="flex-1 h-8 px-2 rounded-md border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-ring"
+          className="kb-tap flex-1 h-8 px-2 rounded-md border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-ring"
           disabled={submitting || !ready}
         />
-        <Button size="icon" onClick={handleAdd} disabled={submitting || !text.trim() || !ready} title={t('comments.addTitle')}>
+        <Button size="icon" className="kb-tap" onClick={handleAdd} disabled={submitting || !text.trim() || !ready} title={t('comments.addTitle')}>
           {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
         </Button>
       </div>
