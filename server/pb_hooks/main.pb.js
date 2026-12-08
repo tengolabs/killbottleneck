@@ -990,9 +990,15 @@ onRecordUpdateRequest((e) => {
   // s termínem odstraňuje jen zadavatel (data.assignedBy) nebo vlastník mapy.
   // UI zámek je opět jen půlka pravdy — autosave i REST posílají celé nodes.
   const actorEmail = e.auth ? e.auth.email() : "";
-  const zasazeny = deadlineChangeDenied(jsonVal(orig, "nodes", []), jsonVal(e.record, "nodes", []), actorEmail, isOwner);
+  // The guards read the nodes in the shape they will be STORED in, not as sent: a deadline sent as an array
+  // (["2026-12-13"]) reads the same as the stored string, so the guard let it through, and the normalization
+  // below then stored it as "" — an editor who is not the assigner cleared the deadline and its assignedBy
+  // stamp and with a second save set a deadline of their own (security review, 8 Dec 2026).
+  let guardNodes = jsonVal(e.record, "nodes", []);
+  try { guardNodes = normalizeNodeShapes(guardNodes); } catch (_) { /* a malformed list is refused by validateMapData below */ }
+  const zasazeny = deadlineChangeDenied(jsonVal(orig, "nodes", []), guardNodes, actorEmail, isOwner);
   if (zasazeny) throw new BadRequestError(t(L, "err.deadlineOwnerOnly", { title: zasazeny }));
-  const smazany = nodeDeleteDenied(jsonVal(orig, "nodes", []), jsonVal(e.record, "nodes", []), actorEmail, isOwner);
+  const smazany = nodeDeleteDenied(jsonVal(orig, "nodes", []), guardNodes, actorEmail, isOwner);
   if (smazany) throw new BadRequestError(t(L, "err.nodeDeleteAssignerOnly", { title: smazany }));
   // archived_at nastavuje server při přechodu; formát drží PB DateField
   if (isOwner) {

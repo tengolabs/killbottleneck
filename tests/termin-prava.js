@@ -124,6 +124,14 @@ async function deadlineFieldState(page, mapId) {
       token: tokenE, body: { nodes: nodes({ n1deadline: '' }), edges: EDGES },
     });
     expect(smazani.status === 400, `PATCH editora se smazaným termínem odmítnut (${smazani.status})`);
+    // a deadline in a shape the guard used to read as "unchanged" and the normalization then stored as ""
+    // (security review, 8 Dec 2026): the array reads the same as the stored string, the object and the number do not
+    for (const [name, value] of [['an array with the same date', [TERMIN]], ['an object', { toString: 'x' }], ['a number', 20260808]]) {
+      const odd = await api('PATCH', `/api/collections/goalmaps/records/${mapId}`, {
+        token: tokenE, body: { nodes: nodes({ n1deadline: value }), edges: EDGES },
+      });
+      expect(odd.status === 400, `the editor's PATCH with the deadline as ${name} is refused (${odd.status})`);
+    }
     const stale = await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: tokenV });
     const n1 = (stale.json?.nodes || []).find((n) => n.id === 'n1');
     expect(n1?.data?.deadline === TERMIN, `termín v DB nedotčen (${n1?.data?.deadline})`);

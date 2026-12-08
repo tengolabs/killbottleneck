@@ -10,6 +10,16 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.13.1": {
+    cs: [
+      "Okna z nabídky účtu (Můj účet, Vzhled, Pozvat, O aplikaci…) se dají ovládat klávesnicí — první stisk Tab už okno nezavře.",
+      "Zadaný termín úkolu smí změnit jen zadavatel nebo vlastník projektu; server to teď hlídá i u požadavků poslaných mimo aplikaci.",
+    ],
+    en: [
+      "Windows of the account menu (My account, Appearance, Invite, About…) can be used from the keyboard — the first Tab no longer closes the window.",
+      "An assigned deadline can be changed only by its assigner or the owner of the project; the server now holds this for requests sent outside the app too.",
+    ],
+  },
   "v1.13.0": {
     cs: [
       "V telefonním zobrazení se dá všechno trefit prstem a plná verze na telefonu a tabletu se k tomu přiblížila: akce v řádku úkolu v Mém dni a v telefonním zobrazení, tlačítka pod okny i barvy a pole v okně úkolu jsou větší. Co bylo vidět jen po najetí myší (obnovení v Archivu, akce nápadu), je na dotykové obrazovce vidět pořád.",

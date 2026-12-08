@@ -89,6 +89,22 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
   const spodek = useSpodekHlavicky(podListou)
   const { t } = useTranslation("common")
   const zavojRef = React.useRef(null) // this window's own cover: a press on it still closes the window
+  // Under the bar the window does not trap focus, and a window opened from the account menu starts with the focus
+  // on the avatar in the bar: the first Tab went on into the page under the window, which the library reads as
+  // "focus left" and closed the window — it could not be used from the keyboard at all. A Tab that would land in
+  // the page is turned into the window instead (Shift+Tab to its last control); the bar stays reachable.
+  const contentRef = React.useRef(null)
+  const lastTab = React.useRef({ at: 0, back: false })
+  React.useEffect(() => {
+    if (!podListou) return undefined
+    const onKey = (e) => { if (e.key === "Tab") lastTab.current = { at: Date.now(), back: e.shiftKey } }
+    document.addEventListener("keydown", onKey, true)
+    return () => document.removeEventListener("keydown", onKey, true)
+  }, [podListou])
+  const setRefs = React.useCallback((el) => {
+    contentRef.current = el
+    if (typeof ref === "function") ref(el); else if (ref) ref.current = el
+  }, [ref])
   // v nemodálním režimu Radix závoj nekreslí → vlastní, od spodní hrany lišty; okno vystředěné v pásu pod lištou
   const stylPod = podListou ? { top: `calc(50% + ${spodek / 2}px)`, ...(size === "full" ? { height: `calc(100dvh - ${spodek}px - 2rem)` } : { maxHeight: `calc(100dvh - ${spodek}px - 2rem)` }) } : undefined
   const mimo = (e) => {
@@ -102,6 +118,17 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
     // window underneath still closes this one, as before.
     const APP_Q = '[data-testid="potvrzeni-dialog"], [data-testid="oznameni-dialog"]'
     if (cil && cil.closest && (cil.closest(APP_Q) || (cil !== zavojRef.current && cil.matches('[data-dialog-cover]') && document.querySelector(APP_Q)))) e.preventDefault()
+    if (podListou && !e.defaultPrevented && String(e.type).includes("focusOutside") && Date.now() - lastTab.current.at < 250
+      && !(cil && cil.closest && cil.closest('[data-app-header-obal], [data-app-header], [data-radix-popper-content-wrapper], [role="dialog"]'))) {
+      e.preventDefault()
+      const box = contentRef.current
+      if (box) {
+        const stops = [...box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+          .filter((el) => el.getClientRects().length > 0)
+        const to = (lastTab.current.back ? stops[stops.length - 1] : stops[0]) || box
+        to.focus()
+      }
+    }
     if (podListou) {
       // lišta (vč. proužku) a rozbalovací nabídky z ní (zvoneček, panáček — portály Radix) dialog nezavírají;
       // ani oznámení (toasty): leží přes okno a klik do nich („Klíč vytvořen“ přes tlačítko Kopírovat v API klíčích,
@@ -118,7 +145,7 @@ const DialogContent = React.forwardRef(({ className, children, size, overlayClas
       ? <div data-dialog-zavoj className={cn("fixed left-0 right-0 bottom-0 z-50 kb-veil", overlayClassName)} style={{ top: spodek }} />
       : <DialogOverlay ref={zavojRef} className={overlayClassName} />}
     <DialogPrimitive.Content
-      ref={ref}
+      ref={setRefs}
       data-pod-listou={podListou ? "1" : undefined}
       style={stylPod}
       onInteractOutside={mimo}

@@ -7,6 +7,22 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.13.1 — 2026-12-08
+
+**Fixes: windows of the account menu work from the keyboard; only the assigner or the owner changes an assigned deadline, whatever the request looks like**
+
+**Upgrade notes:** no schema migration, no new setting. Updating is recommended for every instance where
+projects are shared with edit rights.
+
+- **Windows of the account menu from the keyboard.** A window opened from the account menu (My account,
+  Appearance, Invite, About…) closed on the first Tab, so it could not be used without a mouse. Tab now goes
+  into the window, Shift+Tab to its last control; the top bar stays reachable and the mouse behaves as before.
+- **The deadline guard reads what will be stored.** An assigned deadline may be changed only by its assigner
+  or by the owner of the project. The server checked the deadline as it was sent, not as it is stored, so a
+  person with edit rights could get past the check with a direct request carrying the deadline in an unusual
+  shape (the app itself never sends one). The check, and the one that guards deleting an assigned task, now
+  read the tasks in the shape they are stored in. Readers and people without access were never affected.
+
 ## v1.13.0 — 2026-12-08
 
 **Phone and speed: controls a finger can hit, a map that rests, a Tasks page that draws only what is near the screen**
