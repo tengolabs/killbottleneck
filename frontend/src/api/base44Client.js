@@ -275,7 +275,8 @@ const entityApi = (name) => {
     // spočítat to z načtené stránky by dalo špatné číslo.
     async count({ query, rawFilter } = {}) {
       const filter = rawFilter || (query ? buildFilter(name, query) : undefined);
-      const res = await pb.collection(col).getList(1, 1, { ...(filter ? { filter } : {}) });
+      // only the total is read — without `fields` the one record came whole (a project with all its steps)
+      const res = await pb.collection(col).getList(1, 1, { fields: 'id', ...(filter ? { filter } : {}) });
       return res.totalItems;
     },
     async create(data) {

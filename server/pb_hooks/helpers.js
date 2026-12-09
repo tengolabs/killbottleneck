@@ -1786,7 +1786,7 @@ function canonicalNodeData(d) {
     title: d.title,
     status: d.status,
     description: d.description,
-    collapsed: d.collapsed || false,
+    collapsed: !!d.collapsed, // a yes/no — whatever was sent in its place (an object of any size) is not stored
     color: d.color || "",
     icon: d.icon || "",
     nodeType: d.nodeType || "normal",

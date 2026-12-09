@@ -27,6 +27,10 @@ import { listAllPages } from '@/lib/listAll';
 import { useBusy } from '@/hooks/useBusy';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useLiveReload } from '@/hooks/useLiveReload';
+import { heldOf, loadChangedOnly } from '@/lib/reloadChanged';
+
+const MAP_SORT = '-updated_date,id';
+const LIVE = 'archived != true';
 import { labelForEmail } from '@/lib/memberLabel';
 
 export default function Home() {
@@ -77,6 +81,9 @@ export default function Home() {
   const [mapsError, setMapsError] = useState(false);
   const loadedRef = useRef(false);
   const loadGen = useRef(0); // only the load started last may write (an older answer must not overwrite a newer one)
+  const held = useRef(new Map()); // id → version and object of the full record a load put on the screen
+  const shown = useRef(maps);
+  shown.current = maps;
   const loadMaps = async () => {
     const gen = ++loadGen.current;
     const mine = () => gen === loadGen.current;
@@ -84,13 +91,26 @@ export default function Home() {
       base44.entities.GoalMap.count({ rawFilter: 'archived = true' })
         .then((n) => { if (mine()) setArchivedCount(n); })
         .catch(() => { if (mine()) setArchivedCount((c) => (c === null ? 0 : c)); });
-      const all = await listAllPages(base44.entities.GoalMap, '-updated_date,id', 50, {
-        rawFilter: 'archived != true',
+      // A repeated load downloads in full only the projects that changed (lib/reloadChanged.js);
+      // all of them, steps included, used to be read again after every change of any.
+      const again = loadedRef.current
+        ? await loadChangedOnly(base44.entities.GoalMap, held.current, shown.current, { sort: MAP_SORT, rawFilter: LIVE })
+        : null;
+      if (!mine()) return;
+      if (again) {
+        held.current = again.held;
+        setMaps((prev) => again.over(prev));
+        setMapsError(false);
+        return;
+      }
+      const all = await listAllPages(base44.entities.GoalMap, MAP_SORT, 50, {
+        rawFilter: LIVE,
         // a later reload (row action in My day) must not shrink the shown list to the first page
         onPage: (soFar) => { if (mine() && !loadedRef.current) { setMaps(soFar); setLoading(false); } },
       });
       if (!mine()) return;
       loadedRef.current = true;
+      held.current = heldOf(all);
       setMaps(all);
       setMapsError(false);
     } catch (e) {

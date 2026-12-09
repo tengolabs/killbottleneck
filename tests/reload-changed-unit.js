@@ -159,6 +159,68 @@ const ids = (list) => list.map((m) => m.id).join(',');
   try { await fetchByIds({ listPage: async () => { throw new Error('503'); } }, ['a'], 'id'); } catch (e) { thrown = e; }
   expect(thrown && thrown.message === '503', 'a failed request reaches the caller');
 
+  console.log('== the screen dropped or put in a project while the load ran ==');
+  {
+    const b0 = [full('a', 'v1'), full('b', 'v1'), full('c', 'v1'), full('d', 'v1')];
+    const fresh = full('c', 'v2');
+    const lst = [b0[0], b0[1], fresh, b0[3]]; // what the load assembled from b0 (c was asked for)
+    const dropped = b0.filter((m) => m.id !== 'b');
+    expect(ids(overCurrent(lst, b0, dropped, ['c'])) === 'a,c,d', 'a project deleted on the screen meanwhile stays deleted');
+    expect(ids(overCurrent(lst, b0, b0.filter((m) => m.id !== 'c'), ['c'])) === 'a,b,d', 'even the one that was just downloaded');
+    const undone = full('z', 'v1');
+    const withUndo = [undone, ...b0];
+    const o2 = overCurrent(lst, b0, withUndo, ['c']);
+    expect(ids(o2) === 'z,a,b,c,d' && o2[0] === undone && o2[3] === fresh, `a project put in on the screen meanwhile stays, in front (${ids(o2)})`);
+    expect(overCurrent([...lst, undone], b0, withUndo, ['c']).filter((m) => m.id === 'z').length === 1, 'one the listing holds already is not doubled');
+    expect(overCurrent(lst, b0, b0, ['c']) === lst, 'an untouched screen gets the assembled list itself');
+  }
+
+  calls.length = 0;
+  await fetchByIds(entity, ['abc'], 'id', 30, 'archived != true');
+  expect(calls[0].filter === '(id="abc") && (archived != true)', `the listing's own filter rides along (${calls[0].filter})`);
+
+  console.log('== one repeated load of a screen (Home, the Archive, My map) ==');
+  // a store of full records; a listing with `fields` returns them cheap, an id filter picks
+  const db = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => [id, full(id, 'v1', { rank: i })]));
+  const seen = [];
+  const maps = {
+    listPage: async (sort, page, perPage, opts) => {
+      seen.push({ fields: opts.fields, filter: opts.rawFilter || '' });
+      let items = [...db.values()].sort((x, y) => x.rank - y.rank);
+      if (/archived != true/.test(opts.rawFilter || '')) items = items.filter((m) => !m.archived);
+      const idsIn = [...(opts.rawFilter || '').matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+      if (idsIn.length) items = items.filter((m) => idsIn.includes(m.id));
+      if (opts.fields) items = items.map((m) => cheap(m.id, m.updated_date, { title: m.title, shared_with: m.shared_with, color: m.color, archived: m.archived }));
+      return { items, page, perPage, totalItems: items.length, totalPages: 1 };
+    },
+  };
+  const { loadChangedOnly, MAP_META_FIELDS, MAP_META_KEYS } = R;
+  const LIVE = 'archived != true';
+  const first = [...db.values()];
+  expect(await loadChangedOnly(maps, new Map(), [], { sort: 'id', rawFilter: LIVE }) === null && seen.length === 0, 'nothing remembered → null without a request (the caller reads everything)');
+  let heldNow = heldOf(first);
+  let r = await loadChangedOnly(maps, heldNow, first, { sort: 'id', rawFilter: LIVE });
+  expect(r && r.list === first, 'nothing changed → the very list the screen holds');
+  expect(seen.length === 1 && seen[0].fields === MAP_META_FIELDS && seen[0].filter === LIVE, `with one cheap request under the listing's filter (${seen.length})`);
+  expect(MAP_META_KEYS.includes('shared_with') && MAP_META_FIELDS.split(',').includes('updated'), 'the cheap listing carries the version and the share columns');
+  seen.length = 0;
+  db.set('c', full('c', 'v2', { rank: 2, title: 'C renamed' }));
+  r = await loadChangedOnly(maps, heldNow, first, { sort: 'id', rawFilter: LIVE });
+  expect(r && ids(r.list) === 'a,b,c,d,e,f' && r.list[2].title === 'C renamed' && r.list[2].nodes.length === 1, 'one project changed → it arrives whole, in its place');
+  expect(r.list[0] === first[0] && r.list[5] === first[5], 'the others are the same objects');
+  expect(seen.length === 2 && seen[1].fields === undefined && seen[1].filter === '(id="c") && (archived != true)', `the second request asks for that one project only (${seen[1] && seen[1].filter})`);
+  expect(r.held.get('c').v === 'v2' && r.held.get('c').rec === r.list[2] && r.held.get('a').rec === first[0], 'what to remember: the new version of the changed one, the rest as before');
+  const afterC = r.list; heldNow = r.held;
+  db.set('e', { ...db.get('e'), archived: true, updated_date: 'v2' });
+  r = await loadChangedOnly(maps, heldNow, afterC, { sort: 'id', rawFilter: LIVE });
+  expect(r && ids(r.list) === 'a,b,c,d,f', 'a project that left the listing (archived) leaves the screen');
+  const local = afterC.map((m) => (m.id === 'b' ? { ...m, title: 'written locally' } : m));
+  r = await loadChangedOnly(maps, heldNow, afterC, { sort: 'id', rawFilter: LIVE });
+  expect(r.over(local).find((m) => m.id === 'b').title === 'written locally', 'a write that came while the load ran stays on the screen');
+  for (const id of ['a', 'b', 'd', 'f']) db.set(id, { ...db.get(id), updated_date: 'v9' });
+  r = await loadChangedOnly(maps, heldNow, afterC, { sort: 'id', rawFilter: LIVE });
+  expect(r === null, 'more than half changed → null (one plain listing is cheaper)');
+
   console.log(`${fail ? '🔴' : '🟢'} RELOAD-CHANGED-UNIT PASS ${pass} / FAIL ${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

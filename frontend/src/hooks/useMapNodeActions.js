@@ -5,9 +5,10 @@ import { askConfirm, askDelete } from '@/lib/appDialogs';
 import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { base44 } from '@/api/base44Client';
 import { shareMap } from '@/api/kb';
+import { nodeRemove } from '@/api/kbSend';
 import { cycleStatus } from '@/lib/statusMeta';
 import { patchNodeData, mergeSavedNode } from '@/lib/taskActions';
-import { addNodeToMap as addNodeToMapShared, ulozDoMapy } from '@/lib/mapNodes';
+import { addNodeToMap as addNodeToMapShared, mergeAddedNode, ulozDoMapy } from '@/lib/mapNodes';
 import { notifyFailure, failureText } from '@/lib/notifyFailure';
 import { labelForEmail } from '@/lib/memberLabel';
 import { stashFailureKeepsStep } from '@/lib/stashOutcome';
@@ -46,8 +47,8 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
     return assigner;
   }, [user]);
 
-  // odstranění uzlu z mapy (hrany na něj napojené padají s ním, potomci se odpojí)
-  const removeMapNode = useCallback(async (mapId, nodeId) => {
+  // the old path of removeMapNode (see there)
+  const removeMapNodeLegacy = useCallback(async (mapId, nodeId) => {
     // se zámkem base_updated (ulozDoMapy) — dřív bez něj a souběh s editorem přepsal cizí práci
     let vysl;
     try {
@@ -63,9 +64,35 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
       if (e?.message === 'mapNotFound') throw new Error(t('tasksPage.mapNotFound'));
       throw e;
     }
-    const { nodes, edges } = vysl;
-    setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, nodes, edges } : m)));
-  }, [nodeRemovalBlockedBy, setMaps, t]);
+    return vysl;
+  }, [nodeRemovalBlockedBy, t]);
+
+  // Taking a step out of its project (its links fall with it, its sub-steps are detached). The
+  // targeted route does it on the server under the project's lock — nothing of the project is
+  // downloaded or sent back; the server's guards decide (a step with a due date belongs to its
+  // assigner / the owner). A step that is gone already is simply gone here too. The old path
+  // (download, filter, send everything with base_updated) stays for a server without the route
+  // or without its `remove` (bare 404, "bad_request") and for a project it refuses to rewrite
+  // ("legacy_save").
+  const removeMapNode = useCallback(async (mapId, nodeId) => {
+    let nodes = null;
+    let edges = null;
+    try {
+      await nodeRemove(mapId, nodeId);
+    } catch (e) {
+      const code = e?.response?.code;
+      if (code === 'map_not_found') throw new Error(t('tasksPage.mapNotFound'));
+      const oldPath = (e?.status === 404 && !code) || code === 'bad_request' || code === 'legacy_save';
+      if (!oldPath && code !== 'node_not_found') throw e;
+      if (oldPath) ({ nodes, edges } = await removeMapNodeLegacy(mapId, nodeId));
+    }
+    setMaps((prev) => prev.map((m) => (m.id !== mapId ? m : {
+      ...m,
+      nodes: nodes || (m.nodes || []).filter((n) => n.id !== nodeId),
+      edges: edges || (m.edges || []).filter((e) => e.source !== nodeId && e.target !== nodeId),
+    })));
+    reloadAfterOwnChange(); // the rest of the project may be older than the server — re-read quietly
+  }, [setMaps, t, removeMapNodeLegacy]);
 
   // Step → buffer, so that a failure never loses the text (analysis 5, x7-2). The idea is created
   // first (the step's text must exist somewhere at every moment), then the step leaves the map.
@@ -214,9 +241,10 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
   // Založení uzlu drží sdílený primitiv lib/mapNodes.js — používá ho i rychlé
   // přidání v lite režimu, ať nevzniknou dvě různá chování téhož.
   const addNodeToMap = useCallback(async (mapId, parentNodeId, title, data = {}) => {
-    const { nodeId, nodes, edges } = await addNodeToMapShared(mapId, parentNodeId, title, data);
-    setMaps((prev) => prev.map((m) => (m.id === mapId ? { ...m, nodes, edges } : m)));
-    return nodeId;
+    const saved = await addNodeToMapShared(mapId, parentNodeId, title, data);
+    setMaps((prev) => prev.map((m) => (m.id === mapId ? mergeAddedNode(m, saved) : m)));
+    reloadAfterOwnChange(); // the positions and the rest of the project come with the quiet re-read
+    return saved.nodeId;
   }, [setMaps]);
 
   return {

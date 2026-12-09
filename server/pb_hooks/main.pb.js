@@ -4442,7 +4442,11 @@ kbRoute("POST", "/node-status", (e) => {
 // Targeted update of ONE step — what the row actions outside the map editor (My Day, the Tasks
 // page, the calendar, the phone view) used to do by downloading the whole map, changing one step
 // and sending all steps back. Body: { mapId, nodeId, data: { <field>: <value>, … }, type?,
-// expected?: { <field>: <value> } }. Adding and deleting a step is NOT here (the old path).
+// expected?: { <field>: <value> } }. With `remove: true` (and no data, no type) the step is taken
+// out of the project instead — the row's "delete" and "stash": its links fall with it, its
+// sub-steps are detached, exactly what the old path stored; the "edit" level only, and the
+// shared writer's guards decide (a step with a due date belongs to its assigner / the owner,
+// the apex stays). Adding a step is NOT here (the old path).
 //
 // The route may never allow more than the PATCH of the map record did (the update rule of
 // `goalmaps` + its update hook above):
@@ -4475,7 +4479,10 @@ kbRoute("POST", "/node-update", (e) => {
   const nodeType = info.type === undefined || info.type === null || info.type === "" ? "" : String(info.type);
   if (nodeType && nodeType !== "goalNode" && nodeType !== "apexNode") return badRequest();
   const keys = Object.keys(patch);
-  if (!keys.length && !nodeType) return badRequest();
+  // `remove: true` takes the step out of the project (its links fall with it, its sub-steps are
+  // detached — what the row's "delete" and "stash" did by sending the whole project back)
+  const remove = info.remove === true;
+  if (remove ? (keys.length > 0 || !!nodeType) : (!keys.length && !nodeType)) return badRequest();
   const hasStatus = Object.prototype.hasOwnProperty.call(patch, "status");
   const badStatus = () => e.json(400, { error: t(L, "err.badStatus"), code: "bad_request" });
   if (hasStatus && typeof patch.status !== "string") return badStatus();
@@ -4541,13 +4548,18 @@ kbRoute("POST", "/node-update", (e) => {
       }
     }
     const data = canEditMap ? patch : { status: patch.status };
-    let newNodes = origNodes.map((n) => (n.id === node.id
-      ? Object.assign({}, n, nodeType ? { type: nodeType } : {}, { data: Object.assign({}, n.data || {}, data) })
-      : n));
+    let newNodes = remove
+      ? origNodes.filter((n) => !n || n.id !== node.id)
+      : origNodes.map((n) => (n.id === node.id
+        ? Object.assign({}, n, nodeType ? { type: nodeType } : {}, { data: Object.assign({}, n.data || {}, data) })
+        : n));
+    const newEdges = remove
+      ? origEdges.filter((ed) => !ed || (ed.source !== node.id && ed.target !== node.id))
+      : origEdges;
     // mirror of the update hook BEFORE the write: the author of a new automation request is
     // stamped by the server and a request whose automation was just written is dropped
     let satisfied = [];
-    if (canEditMap) {
+    if (canEditMap && !remove) {
       try {
         // the canonical shape of the ONE changed step (the hook shapes all of them; the others are
         // what is stored, so there is nothing to stamp or drop on them that was not there before)
@@ -4557,7 +4569,7 @@ kbRoute("POST", "/node-update", (e) => {
         newNodes = res.nodes;
       } catch (err) { warn("aligning the automation requests", err); }
     }
-    const saved = H.v1SaveMapData($app, map, newNodes, origEdges, L, false, email, {
+    const saved = H.v1SaveMapData($app, map, newNodes, newEdges, L, false, email, {
       isOwner: canEditMap && isOwner,
       orgAllowed: canEditMap && isOrg ? true : undefined,
       // mirror of the update hook AFTER the write, in its order and on the state this save
@@ -4579,14 +4591,146 @@ kbRoute("POST", "/node-update", (e) => {
     // client is told to take the old path (code "legacy_save").
     if (saved.error) return e.json(saved.status, { error: saved.error, code: saved.strict ? "legacy_save" : "refused" });
     const stored = H.jsonVal(map, "nodes", []).find((n) => n && n.id === nodeId) || null;
-    return { ok: true, updated: map.getString("updated"), node: stored };
+    return { ok: true, updated: map.getString("updated"), node: stored, removed: remove };
   });
   if (out === H.MAP_RETRY) return e.json(409, { error: t(L, "err.mapConflict"), code: "map_conflict" });
   if (out && out.ok === true) {
     for (const run of queued) {
       try { H.dispatchAgentRun($app, run); } catch (err) { warn("sending an agent run", err); }
     }
-    return e.json(200, { success: true, updated: out.updated, node: out.node });
+    return e.json(200, Object.assign({ success: true, updated: out.updated, node: out.node }, out.removed ? { removed: true } : {}));
+  }
+  return out;
+}, $apis.requireAuth(), $apis.bodyLimit(1024 * 1024));
+
+// A new step into a project — what the lists outside the map editor (the Tasks page, the phone's
+// quick add) used to do by downloading the whole project, adding the step, laying the tree out
+// and sending all steps back (frontend/src/lib/mapNodes.js addNodeToMap). Body: { mapId, title,
+// parentId: <id of a step> | "auto" (under the main goal) | "" (no parent), data?: { <field>:
+// <value> }, style?: "classic" | "compact" | "bands" }.
+// The step is built the way the client built it (the same defaults, the parent's colour), the
+// tree is laid out by the server's twin of the client's layout (helpers.js layoutTreeServer, held
+// equal by tests/layout-parity.js) in the style the client would have used, and the save goes
+// through the shared writer with the update hook's follow-ups mirrored exactly as in
+// /node-update above. The "edit" level only — the PATCH of the record allowed nobody else.
+// Answers the stored step and its link; the client re-reads the project for the new positions.
+kbRoute("POST", "/node-add", (e) => {
+  const H = require(`${__hooks}/helpers.js`);
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const L = userLang(e.auth);
+  const info = e.requestInfo().body || {};
+  const mapId = String(info.mapId || "");
+  const extra = info.data === undefined || info.data === null ? {} : info.data;
+  const badRequest = () => e.json(400, { error: t(L, "err.nodeBadData"), code: "bad_request" });
+  if (typeof extra !== "object" || Array.isArray(extra)) return badRequest();
+  if (typeof info.title !== "string" || !info.title.trim()) return e.json(400, { error: t(L, "err.titleRequired"), code: "bad_request" });
+  if (info.parentId !== undefined && info.parentId !== null && typeof info.parentId !== "string") return badRequest();
+  const parentAsked = info.parentId || "";
+  if (Object.prototype.hasOwnProperty.call(extra, "status") && !["todo", "in_progress", "done"].includes(extra.status)) {
+    return e.json(400, { error: t(L, "err.badStatus"), code: "bad_request" });
+  }
+  // the client's styles of laying a tree out (frontend/src/lib/alignStyles.js ALIGN_OPTS);
+  // without a known one the style a new project gets
+  const STYLES = { classic: {}, compact: { stagger: 2 }, bands: { bands: 2 } };
+  const layoutOpts = Object.prototype.hasOwnProperty.call(STYLES, info.style) ? STYLES[info.style] : STYLES.compact;
+  const warn = (what, err) => { try { $app.logger().warn("node-add: " + what + " failed", "map", mapId, "error", String(err)); } catch (e2) { /* the log is a bonus */ } };
+  try {
+    const pre = $app.findRecordById("goalmaps", mapId);
+    // the lock only for somebody who may add (checked again inside, on the fresh load)
+    const preLevel = H.mapAccessLevel($app, pre, e.auth.id, e.auth.email());
+    if (preLevel === "" && !pre.getBool("is_public")) return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
+    if (preLevel !== "edit") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
+  } catch (err) {
+    return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
+  }
+  let queued = [];
+  const out = H.withMapWrite($app, mapId, () => {
+    queued = [];
+    let map;
+    try {
+      map = $app.findRecordById("goalmaps", mapId);
+    } catch (err) {
+      return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
+    }
+    const email = e.auth.email();
+    const isOwner = map.getString("owner") === e.auth.id;
+    if (H.mapAccessLevel($app, map, e.auth.id, email) !== "edit") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
+    const isOrg = map.getString("kind") === "org";
+    if (isOrg && !H.smiEditovatOrgStrukturu(e.auth)) return e.json(400, { error: t(L, "err.orgManagerOnly"), code: "org_manager_only" });
+    const origNodes = H.jsonVal(map, "nodes", []);
+    const origEdges = H.jsonVal(map, "edges", []);
+    let parentId = parentAsked;
+    if (parentId === "auto") {
+      const targets = Object.create(null); // a step may be called "constructor"
+      origEdges.forEach((ed) => { if (ed) targets[ed.target] = true; });
+      const roots = origNodes.filter((n) => n && n.type !== "note" && !targets[n.id]);
+      const top = roots.find((r) => r.type === "apexNode") || roots[0];
+      parentId = top ? top.id : "";
+    }
+    const parent = parentId ? origNodes.find((n) => n && n.id === parentId && n.type !== "note") : null;
+    if (parentId && !parent) return e.json(404, { error: t(L, "err.parentNotFound"), code: "parent_not_found" });
+    let ts = new Date().getTime();
+    while (origNodes.some((n) => n && n.id === "node-" + ts) || origEdges.some((ed) => ed && ed.id === "edge-" + ts)) ts++;
+    const newId = "node-" + ts;
+    const newNode = {
+      id: newId,
+      type: "goalNode",
+      position: { x: 0, y: 0 },
+      data: Object.assign({
+        title: info.title,
+        status: "todo",
+        description: "",
+        collapsed: false,
+        color: (parent && parent.data && parent.data.color) || "",
+        nodeType: "normal",
+        goalType: "",
+        apexText: "",
+        deadline: "",
+        owner: "",
+      }, extra, { title: info.title }), // the title is the checked one, whatever `data` carries
+    };
+    const newEdge = parentId ? { id: "edge-" + ts, source: parentId, target: newId, type: "deletable" } : null;
+    let nodes = origNodes.concat([newNode]);
+    const edges = newEdge ? origEdges.concat([newEdge]) : origEdges;
+    try {
+      const positions = H.layoutTreeServer(nodes, edges, layoutOpts);
+      nodes = nodes.map((n) => (n && positions[n.id] ? Object.assign({}, n, { position: positions[n.id] }) : n));
+    } catch (err) {
+      // nothing is stored without its place on the map: the old path lays the tree out itself
+      warn("laying the tree out", err);
+      return e.json(400, { error: t(L, "err.nodeBadData"), code: "legacy_save" });
+    }
+    // mirror of the update hook BEFORE the write (see /node-update)
+    let satisfied = [];
+    try {
+      const shaped = nodes.map((n) => (n.id === newId ? H.normalizeNodeShapes([n])[0] : n));
+      const res = H.satisfyAutomationRequests(origNodes, H.stampAutomationRequesters(origNodes, shaped, email));
+      satisfied = res.pending;
+      nodes = res.nodes;
+    } catch (err) { warn("aligning the automation requests", err); }
+    const saved = H.v1SaveMapData($app, map, nodes, edges, L, false, email, {
+      isOwner: isOwner,
+      orgAllowed: isOrg ? true : undefined,
+      afterLog: (rec) => {
+        try { H.notifyUnblockedTransitions($app, origNodes, origEdges, rec, email); } catch (err) { warn("unblock notifications", err); }
+        try { H.notifyOwnerChanges($app, origNodes, rec, email); } catch (err) { warn("assignment notifications", err); }
+        try { H.notifyAutomationRequests($app, origNodes, rec, email); } catch (err) { warn("automation request notifications", err); }
+        try { H.notifyAutomationReady($app, rec, satisfied, email); } catch (err) { warn("automation ready notifications", err); }
+        try { H.triggerReadyAgents($app, origNodes, origEdges, rec, email, { queued: queued }); } catch (err) { warn("queueing the agents", err); }
+      },
+    });
+    if (saved.conflict) return H.MAP_RETRY;
+    if (saved.error) return e.json(saved.status, { error: saved.error, code: saved.strict ? "legacy_save" : "refused" });
+    const stored = H.jsonVal(map, "nodes", []).find((n) => n && n.id === newId) || null;
+    const link = newEdge ? (H.jsonVal(map, "edges", []).find((ed) => ed && ed.id === newEdge.id) || null) : null;
+    return { ok: true, updated: map.getString("updated"), nodeId: newId, node: stored, edge: link };
+  });
+  if (out === H.MAP_RETRY) return e.json(409, { error: t(L, "err.mapConflict"), code: "map_conflict" });
+  if (out && out.ok === true) {
+    for (const run of queued) {
+      try { H.dispatchAgentRun($app, run); } catch (err) { warn("sending an agent run", err); }
+    }
+    return e.json(200, { success: true, updated: out.updated, nodeId: out.nodeId, node: out.node, edge: out.edge });
   }
   return out;
 }, $apis.requireAuth(), $apis.bodyLimit(1024 * 1024));

@@ -1,10 +1,11 @@
 import { sayDone } from '@/lib/confirmUndo';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { useLiveReload } from '@/hooks/useLiveReload';
+import { heldOf, loadChangedOnly } from '@/lib/reloadChanged';
 import { Button } from '@/components/ui/button';
 import { Archive as ArchiveIcon, ArchiveRestore, Target, Hash, FolderOpen, Search } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
@@ -30,6 +31,9 @@ function vyhovuje(m, q) {
   if (cislo) return (m.project_number || 0) === Number(cislo[1]);
   return norm(m.title).includes(qn) || norm(m.series_title).includes(qn);
 }
+const MAP_SORT = '-updated_date,id';
+const ARCHIVED = 'archived = true';
+
 export default function Archive() {
   const navigate = useNavigate();
   const { t } = useTranslation('home');
@@ -38,15 +42,34 @@ export default function Archive() {
   const [loadError, setLoadError] = useState(null);
   const [dotaz, setDotaz] = useState('');
 
-  const load = () => {
-    // the whole archive, page by page (a fixed limit of 200 hid older projects from the search too)
-    listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived = true' })
-      .then((list) => { setMaps(list); setLoadError(null); })
+  const loadGen = useRef(0); // only the load started last may write
+  const held = useRef(new Map()); // id → version and object of the full record a load put on the screen
+  const shown = useRef(maps);
+  shown.current = maps;
+  const load = async () => {
+    const gen = ++loadGen.current;
+    try {
+      // a repeated load downloads in full only the projects that changed (lib/reloadChanged.js)
+      const again = await loadChangedOnly(base44.entities.GoalMap, held.current, shown.current || [], { sort: MAP_SORT, rawFilter: ARCHIVED });
+      if (gen !== loadGen.current) return;
+      if (again) {
+        held.current = again.held;
+        setMaps((prev) => again.over(prev || []));
+      } else {
+        // the whole archive, page by page (a fixed limit of 200 hid older projects from the search too)
+        const list = await listAllPages(base44.entities.GoalMap, MAP_SORT, 200, { rawFilter: ARCHIVED });
+        if (gen !== loadGen.current) return;
+        held.current = heldOf(list);
+        setMaps(list);
+      }
+      setLoadError(null);
+    } catch (e) {
       // a failed reload in the background keeps the list that is on the screen; a failed first
       // load is not "the archive is empty" (x2-3)
-      .catch((e) => setLoadError(e || true));
+      if (gen === loadGen.current) setLoadError(e || true);
+    }
   };
-  useEffect(load, []);
+  useEffect(() => { load(); }, []);
   useLiveReload(load);
 
   const { series, other } = useMemo(() => {

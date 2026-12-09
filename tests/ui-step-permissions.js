@@ -288,10 +288,20 @@ H.beh(async () => {
   {
     // the forged answer carries MY text — the suite must not judge its own input as the app's
     let forge = null; const seen = []; // forge = null (real) | a status (0 = the connection is cut)
+    let routeOnly = false; // forge the targeted route alone (the whole-project PATCH goes to the server)
+    let coded = null; // the body of a refusal the route itself would send ({ error, code })
+    const patches = []; // whole-project writes that were attempted
     await bossPage.setRequestInterception(true);
     bossPage.on('request', (rq) => {
-      const isSave = rq.method() === 'PATCH' && /\/api\/collections\/goalmaps\/records\//.test(rq.url());
+      // the write of the map: the targeted route, and the whole-project PATCH the client falls
+      // back to when the route answers a bare 404 (an older server)
+      const isSave = (rq.method() === 'PATCH' && /\/api\/collections\/goalmaps\/records\//.test(rq.url()))
+        || (rq.method() === 'POST' && /\/api\/kb\/node-update$/.test(rq.url()));
+      const isRoute = rq.method() === 'POST';
+      if (isSave && !isRoute) patches.push(rq.url());
+      if (isSave && routeOnly && !isRoute) { seen.push('real'); rq.continue().catch(() => {}); return; }
       if (isSave) seen.push(forge === null ? 'real' : `forged ${forge}`);
+      if (isSave && forge !== null && coded) { rq.respond({ status: forge, contentType: 'application/json', body: JSON.stringify(coded) }).catch(() => {}); return; }
       if (isSave && forge === 0) { rq.abort('connectionfailed').catch(() => {}); return; }
       if (isSave && forge !== null) { rq.respond({ status: forge, contentType: 'application/json', body: JSON.stringify({ status: forge, message: forge === 404 ? 'The requested resource wasn\'t found.' : 'Something went wrong while processing your request.', data: {} }) }).catch(() => {}); return; }
       rq.continue().catch(() => {});
@@ -313,6 +323,20 @@ H.beh(async () => {
     expect(bw.some((w) => /^DELETE \/api\/collections\/buffer_nodes\/records\//.test(w)), 'the idea was created first and then taken back (the text existed at every moment)');
     expect(await stepInMap(), 'the step stays in the map');
     await sleep(5500); // let the failure message leave
+
+    // a2) the ROUTE itself refuses (its own answer with a code): the same — the idea is taken
+    //     back, and the refusal is NOT tried again through the whole-project path
+    for (const [status, code] of [[400, 'refused'], [409, 'map_conflict'], [403, 'no_write_access']]) {
+      forge = status; coded = { error: 'Tohle teď nejde.', code }; bw.length = 0; patches.length = 0; seen.length = 0;
+      expect(await stashClick(), `the same click, the route answers ${status} "${code}"`);
+      expect(await waitToast(bossPage, /Odložení se nepovedlo/, 10000), '…the failure is announced as a failed stash');
+      await sleep(1500);
+      expect(seen.includes(`forged ${status}`) && patches.length === 0, `…the refusal is final: no whole-project write follows (${patches.length})`);
+      expect((await ideas()).totalItems === ideasBefore && bw.some((w) => /^DELETE \/api\/collections\/buffer_nodes\/records\//.test(w)), '…and the idea just created is taken back');
+      expect(await stepInMap(), '…the step stays in the map');
+      await sleep(5500);
+    }
+    coded = null;
 
     // b) the server FAILED (5xx): nobody knows whether the write arrived → the idea is kept
     forge = 500; bw.length = 0;
@@ -340,14 +364,16 @@ H.beh(async () => {
     expect(await stepInMap(), 'the step is still in the map (the forged failures never reached the server)');
     await sleep(5500);
 
-    // d) and without the failure the stash works: one more idea, the step is gone
-    forge = null;
-    expect(await stashClick(), 'the same click without the failure');
+    // d) a server WITHOUT the route (a bare 404 on it alone): the old whole-project path does
+    //    the stash — one more idea, the step is gone (the route's own success: ui-row-action-fresh)
+    forge = 404; routeOnly = true; patches.length = 0; seen.length = 0;
+    expect(await stashClick(), 'the same click against a server without the route');
     expect(await waitToast(bossPage, /^Úkol „Odkladany krok“ odložen do zásobníku/, 10000), 'the stash is confirmed, by the name of the task');
     await sleep(800);
     now = await ideas();
     expect(now.totalItems === ideasBefore + 3, `exactly one more idea exists (${ideasBefore + 2} → ${now.totalItems})`);
     expect(!(await stepInMap()), 'and the step left the map');
+    expect(seen.includes('forged 404') && patches.length === 1, `through the old path: the route answered 404, one whole-project write followed (${patches.length})`);
     await bossPage.setRequestInterception(false);
   }
   await bossPage.close();

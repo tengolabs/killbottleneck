@@ -15,6 +15,11 @@
 //      the same rows as after the old path (the mirror of the goalmaps update hook)
 //   5) concurrency: 24 parallel changes of different fields in one project = 24 changes
 //   6) malformed requests, a project the strict writer refuses (code "legacy_save")
+//   7) `remove: true` — a step taken out (the row's delete and stash): level × step against the
+//      old path, what is stored, the guards, the follow-ups, concurrency
+//   8) POST /api/kb/node-add — a new step: the stored project (every step, its place on the map,
+//      every link) is the one the old path stores, in each of the three layout styles; who may
+//      add; the answer, the follow-ups, the refusals, ten steps at once
 //
 // Run: KB_TEST_IMAGE=<image> node product/tests/node-update.js
 const H = require('./_harness');
@@ -680,5 +685,298 @@ H.beh(async () => {
       const r4 = await legacy(boss, mid, 'MINE2', { status: 'done' });
       expect(r4.status === 200 && dataOf(await getMap(mid), 'MINE2').status === 'done', `…and the old path still saves it (${r4.status} ${JSON.stringify(r4.json || {}).slice(0, 120)})`);
     }
+  }
+
+  console.log('== 7) taking a step out (remove: true) — the route against the old path ==');
+  {
+    // the OLD path of the row's delete / stash (hooks/useMapNodeActions.js before the route):
+    // load the project, drop the step and its links, PATCH all steps and links with base_updated
+    const legacyRemove = async (who, mapId, nodeId) => {
+      const got = await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: who.token });
+      if (got.status !== 200) return got;
+      return api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: who.token, body: {
+        nodes: got.json.nodes.filter((n) => n.id !== nodeId),
+        edges: got.json.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
+        base_updated: got.json.updated } });
+    };
+    const routeRemove = (who, mapId, nodeId, more) => api('POST', '/api/kb/node-update', { token: who && who.token, body: Object.assign({ mapId, nodeId, remove: true }, more || {}) });
+    // a project with a sub-step under the step that goes: MINE2 → CHILD
+    const withChild = (title) => {
+      const b = baseline(title);
+      b.nodes.push(node('CHILD', 'a sub-step', { owner: other.email }));
+      b.edges.push({ id: 'e-CHILD', source: 'MINE2', target: 'CHILD' });
+      return b;
+    };
+    const setLevel = async (id, level) => {
+      if (level !== 'owner') await share(boss, id, { action: 'share', email: other.email, permission: 'work', quiet: true });
+      if (level === 'comanager') await share(boss, id, { action: 'share', email: me.email, permission: 'edit', quiet: true });
+      if (level === 'teamedit') await share(boss, id, { action: 'set_team_access', access: 'edit' });
+      if (level === 'work') await share(boss, id, { action: 'share', email: me.email, permission: 'work', quiet: true });
+      if (level === 'read') await share(boss, id, { action: 'share', email: me.email, permission: 'read', quiet: true });
+      if (level === 'teamread') await share(boss, id, { action: 'set_team_access', access: 'read' });
+    };
+    const shapeOf = (rec) => ({ nodes: sorted(rec.nodes.map((n) => n.id)).join(','), edges: sorted(rec.edges.map((e) => `${e.source}>${e.target}`)).join(',') });
+    // level × which step: both paths must agree on "allowed" and on what the project holds after
+    const STEPS = { MINE: 'my step with a due date from the owner', MINE2: 'my step without a due date (it has a sub-step)', OTHER2: "a colleague's step without a due date", R: 'the main goal' };
+    let agree = 0; let total = 0; const disagreed = [];
+    for (const level of LEVELS) {
+      for (const stepId of Object.keys(STEPS)) {
+        const who = level === 'owner' ? boss : level === 'none' || level === 'public' ? stranger : me;
+        const res = {};
+        for (const path of ['route', 'old']) {
+          const b = withChild(`Remove ${level} ${stepId} ${path}`);
+          const id = await createMap(boss, b.nodes[0].data.title, b.nodes, b.edges, level === 'public' ? { is_public: true } : {});
+          await setLevel(id, level);
+          const before = shapeOf(await getMap(id));
+          const r = path === 'route' ? await routeRemove(who, id, stepId) : await legacyRemove(who, id, stepId);
+          const after = shapeOf(await getMap(id));
+          res[path] = { ok: accepted(r), status: r.status, changed: before.nodes !== after.nodes, after };
+        }
+        total++;
+        const same2 = res.route.ok === res.old.ok && res.route.after.nodes === res.old.after.nodes && res.route.after.edges === res.old.after.edges && res.route.changed === res.route.ok;
+        if (same2) agree++; else disagreed.push(`${level}/${stepId}: route ${res.route.status} ${res.route.after.nodes} | old ${res.old.status} ${res.old.after.nodes}`);
+      }
+    }
+    expect(agree === total, `the route allows and stores exactly what the old path does: ${agree} of ${total} combinations of level × step${disagreed.length ? ' — ' + disagreed.join(' ; ') : ''}`);
+
+    // what exactly is stored
+    const b = withChild('Remove shape');
+    const id = await createMap(boss, 'Remove shape', b.nodes, b.edges);
+    let r = await routeRemove(boss, id, 'MINE2');
+    let rec = await getMap(id);
+    expect(r.status === 200 && r.json.removed === true && r.json.node === null && r.json.updated === rec.updated, `the answer: removed, no step, the new version (${r.status} ${JSON.stringify(r.json).slice(0, 120)})`);
+    expect(!nodeOf(rec, 'MINE2') && !!nodeOf(rec, 'CHILD') && !rec.edges.some((e) => e.source === 'MINE2' || e.target === 'MINE2'), 'the step and its links are gone, its sub-step stays (detached)');
+    expect(nodeOf(rec, 'MINE').position.y === 200 && nodeOf(rec, 'OTHER').data.deadline === inDays(6), 'nothing else of the project moved');
+    const logged = await rows('map_changes', `map = "${id}" && item_id = "MINE2"`);
+    expect(logged.length >= 1 && logged.every((c) => c.actor_email === boss.email), `the change log holds the removal under my name (${logged.map((c) => c.kind).join(',')})`);
+    r = await routeRemove(boss, id, 'MINE2');
+    expect(r.status === 404 && r.json.code === 'node_not_found' && (await getMap(id)).updated === rec.updated, `a step that is gone already → 404 node_not_found, nothing written (${r.status} ${r.json.code})`);
+    r = await routeRemove(boss, id, 'R');
+    expect(r.status === 400 && !!nodeOf(await getMap(id), 'R'), `the main goal cannot be removed (${r.status} ${r.json.code})`);
+    // a removal carries nothing else
+    r = await routeRemove(boss, id, 'OTHER2', { data: { status: 'done' } });
+    expect(r.status === 400 && r.json.code === 'bad_request', `remove with data → 400 bad_request (${r.status} ${r.json.code})`);
+    r = await routeRemove(boss, id, 'OTHER2', { type: 'goalNode' });
+    expect(r.status === 400 && r.json.code === 'bad_request' && !!nodeOf(await getMap(id), 'OTHER2'), `remove with a type → 400 bad_request, nothing removed (${r.status})`);
+    r = await api('POST', '/api/kb/node-update', { token: boss.token, body: { mapId: id, nodeId: 'OTHER2', remove: 'true', data: { title: 'kept' } } });
+    expect(r.status === 200 && dataOf(await getMap(id), 'OTHER2').title === 'kept', 'only the boolean true removes — "true" as text is an ordinary change');
+    r = await api('POST', '/api/kb/node-update', { body: { mapId: id, nodeId: 'OTHER2', remove: true } });
+    expect(r.status === 401 && !!nodeOf(await getMap(id), 'OTHER2'), `without a sign-in → 401 (${r.status})`);
+    // a step with a due date given by somebody else: a co-manager may not take it out, the assigner may
+    const g = baseline('Remove guard');
+    const gid = await createMap(boss, 'Remove guard', g.nodes, g.edges);
+    await share(boss, gid, { action: 'share', email: me.email, permission: 'edit', quiet: true });
+    r = await routeRemove(me, gid, 'OTHER');
+    expect(r.status === 400 && r.json.code === 'refused' && !!nodeOf(await getMap(gid), 'OTHER'), `a co-manager cannot remove a step whose due date the owner gave (${r.status} ${r.json.code}: ${String(r.json.error).slice(0, 80)})`);
+    r = await routeRemove(boss, gid, 'OTHER');
+    expect(r.status === 200 && !nodeOf(await getMap(gid), 'OTHER'), 'the owner can');
+    // removing the last unfinished sub-step unblocks its parent: the same notification as the old path
+    const unblock = async (path) => {
+      const u = baseline(`Unblock ${path}`);
+      u.nodes.push(node('PARENT', 'waits for its sub-step', { owner: other.email, waitForChildren: true }), node('LAST', 'the last open sub-step', { owner: me.email }));
+      u.edges.push({ id: 'e-P', source: 'R', target: 'PARENT' }, { id: 'e-L', source: 'PARENT', target: 'LAST' });
+      const uid = await createMap(boss, `Unblock ${path}`, u.nodes, u.edges);
+      await share(boss, uid, { action: 'share', email: other.email, permission: 'work', quiet: true });
+      const n0 = (await rows('notifications', `user = "${other.id}"`)).length;
+      const rr = path === 'route' ? await routeRemove(boss, uid, 'LAST') : await legacyRemove(boss, uid, 'LAST');
+      await sleep(1500);
+      return { ok: accepted(rr), added: (await rows('notifications', `user = "${other.id}"`)).length - n0 };
+    };
+    const uOld = await unblock('old');
+    const uNew = await unblock('route');
+    expect(uOld.ok && uNew.ok && uOld.added >= 1 && uOld.added === uNew.added, `removing the last open sub-step notifies the parent's assignee the same way (old ${uOld.added}, route ${uNew.added})`);
+    // a damaged project → the old path, as for a change
+    const d = baseline('Remove damaged');
+    const did = await createMap(boss, 'Remove damaged', d.nodes, d.edges);
+    inst.exec(`sqlite3 /app/pb_data/data.db "UPDATE goalmaps SET edges = json_insert(edges, '$[#]', json_object('id', 'e-second', 'source', 'OTHER', 'target', 'MINE')) WHERE id = '${did}'"`);
+    r = await routeRemove(boss, did, 'MINE2');
+    expect(r.status === 400 && r.json.code === 'legacy_save' && !!nodeOf(await getMap(did), 'MINE2'), `a damaged project → "take the old path", nothing removed (${r.status} ${r.json.code})`);
+    // two people remove two different steps at once: both are gone, nothing else is
+    const c = withChild('Remove both');
+    const cid = await createMap(boss, 'Remove both', c.nodes, c.edges);
+    await share(boss, cid, { action: 'share', email: me.email, permission: 'edit', quiet: true });
+    const both = await Promise.all([routeRemove(boss, cid, 'OTHER2'), routeRemove(me, cid, 'CHILD'), route(boss, cid, 'MINE', { status: 'in_progress' })]);
+    rec = await getMap(cid);
+    expect(both.every((x) => x.status === 200) && !nodeOf(rec, 'OTHER2') && !nodeOf(rec, 'CHILD') && dataOf(rec, 'MINE').status === 'in_progress' && rec.nodes.length === 4,
+      `two removals and a change at once: all three stored (${both.map((x) => x.status).join(',')}; ${rec.nodes.length} steps left)`);
+  }
+
+  console.log('== 8) a new step (/node-add) — the route against the old path ==');
+  {
+    const { layoutTree } = await import(require('url').pathToFileURL(require('path').join(__dirname, '../frontend/src/lib/treeLayout.js')).href);
+    const STYLES = { classic: {}, compact: { stagger: 2 }, bands: { bands: 2 } };
+    const routeAdd = (who, body) => api('POST', '/api/kb/node-add', { token: who && who.token, body });
+    // the OLD path, the way the client did it (lib/mapNodes.js addNodeToMap before the route)
+    const legacyAdd = async (who, mapId, parentNodeId, title, data, style) => {
+      const got = await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: who.token });
+      if (got.status !== 200) return got;
+      const fresh = got.json;
+      let parentId = parentNodeId;
+      if (parentId === 'auto') {
+        const targets = new Set(fresh.edges.map((e) => e.target));
+        const roots = fresh.nodes.filter((n) => n.type !== 'note' && !targets.has(n.id));
+        parentId = (roots.find((r) => r.type === 'apexNode') || roots[0] || {}).id || null;
+      }
+      const parent = parentId ? fresh.nodes.find((n) => n.id === parentId) : null;
+      const newNode = { id: 'node-legacy', type: 'goalNode', position: { x: 0, y: 0 }, data: Object.assign({ title, status: 'todo', description: '', collapsed: false, color: (parent && parent.data.color) || '', nodeType: 'normal', goalType: '', apexText: '', deadline: '', owner: '' }, data || {}) };
+      let nodes = fresh.nodes.concat([newNode]);
+      const edges = parentId ? fresh.edges.concat([{ id: 'edge-legacy', source: parentId, target: 'node-legacy', type: 'deletable' }]) : fresh.edges;
+      const positions = layoutTree(nodes, edges, 'vertical', STYLES[style] || STYLES.compact);
+      nodes = nodes.map((n) => (positions[n.id] ? Object.assign({}, n, { position: positions[n.id] }) : n));
+      return api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: who.token, body: { nodes, edges, base_updated: fresh.updated } });
+    };
+    // a wider project, so that the three styles really differ: the main goal → 3 groups → steps
+    const wide = (title) => {
+      const b = baseline(title);
+      for (const g of ['MINE', 'OTHER', 'MINE2']) for (let i = 1; i <= 3; i++) { b.nodes.push(node(`${g}-${i}`, `${g} part ${i}`, {})); b.edges.push({ id: `e-${g}-${i}`, source: g, target: `${g}-${i}` }); }
+      b.nodes.find((n) => n.id === 'MINE2').data.color = '#00aa00';
+      // a note in the shape the editor stores it (lib/cleanMap.js: the size also inside data)
+      b.nodes.push({ id: 'NOTE', type: 'note', position: { x: 900, y: 40 }, width: 200, height: 100, data: { text: 'a note', color: '', width: 200, height: 100 } });
+      return b;
+    };
+    // everything of the project except the ids the two paths name differently and the stamps of time
+    const picture = (rec, newId) => {
+      const name = (id) => (id === newId ? 'NEW' : id);
+      return JSON.stringify({
+        nodes: rec.nodes.map((n) => ({ id: name(n.id), type: n.type, x: Math.round(n.position.x), y: Math.round(n.position.y), data: Object.assign({}, n.data, { assignedAt: n.data.assignedAt ? 'set' : undefined }) })).sort((a, b) => (a.id < b.id ? -1 : 1)),
+        // a link is its two ends: the shared writer stores links as { id, source, target } (as the
+        // API, the assistant and the rules always did) — the old path kept the editor's `type`,
+        // which the editor sets itself on every load (pages/GoalMapEditor.jsx)
+        edges: rec.edges.map((e) => `${name(e.source)}>${name(e.target)}`).sort(),
+      });
+    };
+    const CASES = [
+      { label: 'under the main goal ("auto"), plain', parent: 'auto', data: {} },
+      { label: 'under a coloured step, with an assignee and a due date', parent: 'MINE2', data: { owner: other.email, deadline: inDays(4) } },
+      { label: 'under a leaf, planned for today (the phone quick add)', parent: 'OTHER-2', data: { owner: me.email, deadline: '', plannedOn: inDays(0) } },
+      { label: 'without a parent', parent: '', data: {} },
+    ];
+    let same8 = 0; let all8 = 0; const diff8 = [];
+    for (const style of Object.keys(STYLES)) {
+      for (const c of CASES) {
+        const pics = {};
+        for (const path of ['route', 'old']) {
+          const b = wide(`Add ${style}`); // the same project for both paths
+          const id = await createMap(boss, 'Add', b.nodes, b.edges);
+          await share(boss, id, { action: 'share', email: other.email, permission: 'work', quiet: true });
+          const r = path === 'route'
+            ? await routeAdd(boss, { mapId: id, parentId: c.parent, title: 'a new step', data: c.data, style })
+            : await legacyAdd(boss, id, c.parent || null, 'a new step', c.data, style);
+          const rec = await getMap(id);
+          const added = rec.nodes.find((n) => n.data && n.data.title === 'a new step');
+          pics[path] = accepted(r) && added ? picture(rec, added.id) : `refused ${r.status} ${JSON.stringify(r.json).slice(0, 80)}`;
+        }
+        all8++;
+        if (pics.route === pics.old && !pics.route.startsWith('refused')) same8++;
+        else {
+          // name what differs, not two long pictures
+          let what = `ROUTE ${pics.route.slice(0, 160)} OLD ${pics.old.slice(0, 160)}`;
+          try {
+            const a = JSON.parse(pics.route); const o = JSON.parse(pics.old);
+            const byId = (list) => Object.fromEntries(list.map((x) => [x.id, JSON.stringify(x)]));
+            const an = byId(a.nodes); const on = byId(o.nodes);
+            const ids = [...new Set([...Object.keys(an), ...Object.keys(on)])].filter((k) => an[k] !== on[k]);
+            what = `${ids.length} step(s) differ; ${ids[0]}: ROUTE ${String(an[ids[0]]).slice(0, 700)} OLD ${String(on[ids[0]]).slice(0, 700)}; links equal: ${JSON.stringify(a.edges) === JSON.stringify(o.edges)}`;
+          } catch (e) { /* a refusal is already text */ }
+          diff8.push(`${style} / ${c.label}: ${what}`);
+        }
+      }
+    }
+    expect(same8 === all8, `the stored project is the same as after the old path — every step with its data and its place on the map, the two ends of every link: ${same8} of ${all8} (3 styles × 4 places)${diff8.length ? ' — ' + diff8[0] : ''}`);
+    // the styles really differ (otherwise the comparison above would hold nothing)
+    const placeOf = async (style) => {
+      const b = wide(`Style ${style}`);
+      const id = await createMap(boss, 'Style', b.nodes, b.edges);
+      await routeAdd(boss, { mapId: id, parentId: 'auto', title: 'a new step', style });
+      return (await getMap(id)).nodes.filter((n) => n.type !== 'note').map((n) => `${Math.round(n.position.x)},${Math.round(n.position.y)}`).join(' ');
+    };
+    const pc = await placeOf('classic'); const pk = await placeOf('compact'); const pu = await placeOf('nonsense');
+    expect(pc !== pk, 'the classic and the compact style lay the same project out differently');
+    expect(pu === pk, 'an unknown style is the style of a new project (compact)');
+
+    // who may add: exactly who the old path lets
+    let agree = 0; let total = 0; const bad = [];
+    for (const level of LEVELS) {
+      const who = level === 'owner' ? boss : level === 'none' || level === 'public' ? stranger : me;
+      const res = {};
+      for (const path of ['route', 'old']) {
+        const b = baseline(`AddLevel ${level} ${path}`);
+        const id = await createMap(boss, 'AddLevel', b.nodes, b.edges, level === 'public' ? { is_public: true } : {});
+        if (level !== 'owner') await share(boss, id, { action: 'share', email: other.email, permission: 'work', quiet: true });
+        if (level === 'comanager') await share(boss, id, { action: 'share', email: me.email, permission: 'edit', quiet: true });
+        if (level === 'teamedit') await share(boss, id, { action: 'set_team_access', access: 'edit' });
+        if (level === 'work') await share(boss, id, { action: 'share', email: me.email, permission: 'work', quiet: true });
+        if (level === 'read') await share(boss, id, { action: 'share', email: me.email, permission: 'read', quiet: true });
+        if (level === 'teamread') await share(boss, id, { action: 'set_team_access', access: 'read' });
+        const r = path === 'route' ? await routeAdd(who, { mapId: id, parentId: 'auto', title: 'a new step' }) : await legacyAdd(who, id, 'auto', 'a new step', {}, 'compact');
+        res[path] = { ok: accepted(r), status: r.status, count: (await getMap(id)).nodes.length };
+      }
+      total++;
+      if (res.route.ok === res.old.ok && res.route.count === res.old.count && (res.route.count === 6) === res.route.ok) agree++; else bad.push(`${level}: route ${res.route.status}/${res.route.count} old ${res.old.status}/${res.old.count}`);
+    }
+    expect(agree === total, `the route lets add exactly who the old path does: ${agree} of ${total} levels${bad.length ? ' — ' + bad.join(' ; ') : ''}`);
+
+    // the answer, the follow-ups and the refusals
+    const b = wide('Add answer');
+    const id = await createMap(boss, 'Add answer', b.nodes, b.edges);
+    await share(boss, id, { action: 'share', email: other.email, permission: 'work', quiet: true });
+    const n0 = (await rows('notifications', `user = "${other.id}"`)).length;
+    let r = await routeAdd(boss, { mapId: id, parentId: 'MINE2', title: '  a step for a colleague  ', data: { owner: other.email, deadline: inDays(3), hacked: 'x' } });
+    let rec = await getMap(id);
+    const st = nodeOf(rec, (r.json || {}).nodeId);
+    expect(r.status === 200 && st && r.json.updated === rec.updated && r.json.node.id === st.id && r.json.edge.source === 'MINE2' && r.json.edge.target === st.id,
+      `the answer carries the stored step, its link and the new version (${r.status} ${JSON.stringify(r.json).slice(0, 140)})`);
+    expect(st && st.data.color === '#00aa00' && st.data.status === 'todo' && st.data.owner === other.email && st.data.assignedBy === boss.email && st.data.hacked === undefined,
+      `the step takes its parent's colour, is stamped with its assigner and unknown fields are dropped (${st && JSON.stringify(st.data).slice(0, 200)})`);
+    await sleep(1500);
+    expect((await rows('notifications', `user = "${other.id}"`)).length === n0 + 1, 'the assignee is told once');
+    const log8 = await rows('map_changes', `map = "${id}" && item_id = "${st && st.id}"`);
+    expect(log8.length >= 1 && log8.every((c) => c.actor_email === boss.email), `the change log holds the new step under my name (${log8.map((c) => c.kind + ':' + c.field).join(',')})`);
+    const v8 = rec.updated;
+    const refuse = async (body, label, status, code) => {
+      const rr = await routeAdd(boss, Object.assign({ mapId: id, parentId: 'auto', title: 'x' }, body));
+      expect(rr.status === status && (rr.json || {}).code === code, `${label} → ${status} ${code} (${rr.status} ${(rr.json || {}).code})`);
+    };
+    await refuse({ title: '   ' }, 'an empty title', 400, 'bad_request');
+    await refuse({ title: 7 }, 'a title that is a number', 400, 'bad_request');
+    await refuse({ data: [1] }, 'data as a list', 400, 'bad_request');
+    await refuse({ data: { status: 'finished' } }, 'a status that does not exist', 400, 'bad_request');
+    await refuse({ parentId: { evil: 1 } }, 'a parent that is an object', 400, 'bad_request');
+    await refuse({ parentId: 'NOPE' }, 'an unknown parent', 404, 'parent_not_found');
+    await refuse({ parentId: 'NOTE' }, 'a note as a parent', 404, 'parent_not_found');
+    await refuse({ mapId: 'aaaaaaaaaaaaaaa' }, 'an unknown project', 404, 'map_not_found');
+    expect((await getMap(id)).updated === v8, 'none of the refused requests wrote into the project');
+    r = await api('POST', '/api/kb/node-add', { body: { mapId: id, parentId: 'auto', title: 'x' } });
+    expect(r.status === 401, `without a sign-in → 401 (${r.status})`);
+    r = await routeAdd(boss, { mapId: id, parentId: 'auto', title: 'T'.repeat(900), data: { description: 'D'.repeat(20000) } });
+    const long = nodeOf(await getMap(id), (r.json || {}).nodeId);
+    expect(r.status === 200 && long.data.title.length === 500 && long.data.description.length === 10000, `lengths are cut as on every other path (${long && long.data.title.length}, ${long && long.data.description.length})`);
+    // the title is the checked one: `data` cannot put another (or an empty one) over it
+    r = await routeAdd(boss, { mapId: id, parentId: 'auto', title: 'the real title', data: { title: '' } });
+    expect(r.status === 200 && nodeOf(await getMap(id), r.json.nodeId).data.title === 'the real title', 'a title inside data does not override the title of the request');
+    r = await routeAdd(boss, { mapId: id, parentId: 'auto', title: 'folded', data: { collapsed: { big: 'x'.repeat(5000) } } });
+    expect(r.status === 200 && nodeOf(await getMap(id), r.json.nodeId).data.collapsed === true, '"collapsed" is stored as yes/no, not as whatever was sent');
+    // "auto" in a project whose main goal carries the name of a built-in property
+    const odd = { nodes: [Object.assign(apex('Odd'), { id: 'constructor' }), node('A', 'a step', {})], edges: [{ id: 'e-A', source: 'constructor', target: 'A' }] };
+    const oid = await createMap(boss, 'Odd', odd.nodes, odd.edges);
+    r = await routeAdd(boss, { mapId: oid, parentId: 'auto', title: 'under the main goal' });
+    expect(r.status === 200 && (r.json.edge || {}).source === 'constructor', `"auto" finds a main goal whose id is "constructor" (${r.status} ${JSON.stringify((r.json || {}).edge || r.json).slice(0, 100)})`);
+    // ten steps added at once by two people: ten steps, ten different ids, every one linked
+    const c = baseline('Add at once');
+    const cid = await createMap(boss, 'Add at once', c.nodes, c.edges);
+    await share(boss, cid, { action: 'share', email: me.email, permission: 'edit', quiet: true });
+    const many = await Promise.all(Array.from({ length: 10 }, (_, i) => routeAdd(i % 2 ? me : boss, { mapId: cid, parentId: 'auto', title: `at once ${i}` })));
+    rec = await getMap(cid);
+    const addedNow = rec.nodes.filter((n) => /^at once /.test(n.data.title || ''));
+    expect(many.every((x) => x.status === 200) && addedNow.length === 10 && new Set(rec.nodes.map((n) => n.id)).size === rec.nodes.length && addedNow.every((n) => rec.edges.filter((e) => e.target === n.id && e.source === 'R').length === 1),
+      `ten steps added at once: all stored, ids unique, each linked once (${many.map((x) => x.status).join(',')}; ${addedNow.length})`);
+    const spots = new Set(rec.nodes.map((n) => `${Math.round(n.position.x)},${Math.round(n.position.y)}`));
+    expect(spots.size === rec.nodes.length, 'and no two steps lie on the same spot');
+    // a damaged project → the old path
+    const d = baseline('Add damaged');
+    const did = await createMap(boss, 'Add damaged', d.nodes, d.edges);
+    inst.exec(`sqlite3 /app/pb_data/data.db "UPDATE goalmaps SET edges = json_insert(edges, '$[#]', json_object('id', 'e-second', 'source', 'OTHER', 'target', 'MINE')) WHERE id = '${did}'"`);
+    r = await routeAdd(boss, { mapId: did, parentId: 'auto', title: 'x' });
+    expect(r.status === 400 && r.json.code === 'legacy_save' && (await getMap(did)).nodes.length === 5, `a damaged project → "take the old path", nothing added (${r.status} ${r.json.code})`);
   }
 });

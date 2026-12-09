@@ -103,5 +103,60 @@ H.beh(async () => {
     expect(seen, 'the list behind the window is re-read');
     expect(!!(await page.$('[role="dialog"]')), 'and the window stays open');
   }
+  console.log('== a sub-step added from a row: one small request, nothing of the project sent back ==');
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  sent.length = 0;
+  const parentRow = (await rowOf(page, 'My other step')).asElement();
+  await parentRow.hover();
+  const plus = await parentRow.evaluateHandle((r) => [...r.querySelectorAll('button')].find((b) => /podúkol/i.test(b.getAttribute('title') || b.getAttribute('aria-label') || '')) || null);
+  expect(!!plus.asElement(), 'the row has its "+" for a sub-step');
+  if (plus.asElement()) {
+    await plus.asElement().click();
+    let opened = null;
+    try { opened = await page.waitForSelector('[role="dialog"]', { timeout: 8000 }); } catch (e) { /* asserted below */ }
+    expect(!!opened, 'the window of the new sub-step opens');
+    await sleep(1500);
+    const now = (await api('GET', `/api/collections/goalmaps/records/${map.id}`, { token: T })).json;
+    const child = now.nodes.find((n) => n.data && n.data.title === 'Nový podúkol');
+    expect(!!child && now.edges.some((e) => e.source === 'M' && e.target === child.id), 'the sub-step is in the project on the server, under my step');
+    expect(!!child && !now.nodes.some((n) => n.id !== child.id && n.type !== 'note' && Math.round(n.position.x) === Math.round(child.position.x) && Math.round(n.position.y) === Math.round(child.position.y)), 'and lies on a spot of its own on the map');
+    const writes = sent.filter((x) => x.method !== 'GET');
+    const adds = writes.filter((x) => /\/api\/kb\/node-add$/.test(x.url));
+    const wholeProject = writes.filter((x) => /\/api\/collections\/goalmaps\/records/.test(x.url));
+    expect(adds.length === 1 && adds[0].bytes < 300 && wholeProject.length === 0, `the addition is one small request, the project is not sent back (${writes.map((x) => `${x.method} ${x.url.split('?')[0]} ${x.bytes} B`).join(', ')})`);
+    await page.keyboard.press('Escape');
+    await sleep(800);
+    expect(await hasRow(page, 'Nový podúkol'), 'the new sub-step is a row of the table');
+  }
+
+  console.log('== stashing a step from its row: one small request, nothing of the project sent back ==');
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  sent.length = 0;
+  const victim = (await rowOf(page, 'My other step')).asElement();
+  await victim.hover();
+  const stashBtn = await victim.evaluateHandle((r) => [...r.querySelectorAll('button')].find((b) => /Odložit/.test(b.getAttribute('title') || b.getAttribute('aria-label') || '')) || null);
+  expect(!!stashBtn.asElement(), 'the row has its stash icon');
+  if (stashBtn.asElement()) {
+    await stashBtn.asElement().click();
+    const yes = await page.waitForSelector('[data-testid="potvrzeni-dialog"][data-state="open"] [data-testid="potvrzeni-ano"]', { timeout: 5000 }).catch(() => null);
+    expect(!!yes, 'the app asks first (it cannot be taken back here)');
+    if (yes) await yes.click();
+    let gone = false;
+    // the stashed idea may show under the same title; a row of a project's step is the one with the "+" for a sub-step
+    const stepRows = () => page.evaluate((sel) => [...document.querySelectorAll(`${sel} > tr`)].filter((r) => ((r.querySelector('td:nth-child(2) span.text-sm') || {}).textContent || '') === 'My other step' && [...r.querySelectorAll('button')].some((b) => /podúkol/i.test(b.getAttribute('title') || ''))).length, TABLE);
+    for (let i = 0; i < 80 && !gone; i++) { gone = (await stepRows()) === 0; if (!gone) await sleep(100); }
+    expect(gone, 'the row of the step leaves the table');
+    await sleep(1500);
+    expect(!(await stored('M')), 'the step is out of the project on the server');
+    const ideas = (await api('GET', '/api/collections/buffer_nodes/records?perPage=50', { token: T })).json.items || [];
+    expect(ideas.filter((i) => i.title === 'My other step').length === 1, `and is in the buffer once (${ideas.map((i) => i.title).join(', ')})`);
+    const writes = sent.filter((x) => x.method !== 'GET');
+    const removal = writes.filter((x) => /\/api\/kb\/node-update$/.test(x.url));
+    const wholeProject = writes.filter((x) => /\/api\/collections\/goalmaps\/records/.test(x.url));
+    expect(removal.length === 1 && removal[0].bytes < 200 && wholeProject.length === 0, `the removal is one small request, the project is not sent back (${writes.map((x) => `${x.method} ${x.url.split('?')[0]} ${x.bytes} B`).join(', ')})`);
+    expect(await hasRow(page, 'Part of the colleague — second change'), "the colleague's steps stay in the table");
+  }
   expect(errors.filter((e) => !/realtime|ERR_BLOCKED_BY_CLIENT|Failed to load resource/i.test(e)).length === 0, `the console is clean apart from the blocked live channel (${errors.length}${errors.length ? ': ' + errors[0].slice(0, 140) : ''})`);
 }, { nazev: 'UI-ROW-ACTION-FRESH' });

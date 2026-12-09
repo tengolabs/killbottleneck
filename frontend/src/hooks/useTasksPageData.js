@@ -3,12 +3,9 @@ import { base44 } from '@/api/base44Client';
 import { isExternalOwner, useMembersWithContacts } from '@/lib/externalContacts';
 import { listAllPages } from '@/lib/listAll';
 import { useLiveReload } from '@/hooks/useLiveReload';
-import { heldOf, changedIds, readAllInstead, assembleReload, heldAfter, overCurrent, fetchByIds } from '@/lib/reloadChanged';
+import { heldOf, changedIds, readAllInstead, assembleReload, heldAfter, overCurrent, fetchByIds, MAP_META_FIELDS as META_FIELDS, MAP_META_KEYS as META_KEYS } from '@/lib/reloadChanged';
 
 const MAP_SORT = '-updated_date,id';
-// what the cheap listing of phase 1 asks for (PocketBase names) and the same as fields of the DTO
-const META_FIELDS = 'id,title,owner,owner_email,shared_with,shared_with_edit,shared_with_work,is_public,team_access,color,archived,kind,created,updated';
-const META_KEYS = ['title', 'created_by_id', 'created_by', 'shared_with', 'shared_with_edit', 'shared_with_work', 'is_public', 'team_access', 'color', 'archived', 'kind'];
 
 // Načítání dat stránky Úkoly: mapy (dvoufázově), organizace, členové,
 // počty komentářů a e-maily pro našeptávače. Vytaženo z pages/Tasks.jsx

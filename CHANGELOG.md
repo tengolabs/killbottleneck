@@ -7,6 +7,33 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.16.0 — 2026-12-09
+
+**Speed, step 2: adding, deleting and stashing a task from a row sends one small request, and Home, the Archive and My map re-read only the projects that changed**
+
+**Upgrade notes:** no schema migration, no new setting. Nothing looks different; four things behave differently.
+(1) A new task added from a row or from the quick entry (the "+" of a row on the Tasks page, the quick entry of
+the phone view) is saved through the new route `POST /api/kb/node-add`; deleting a task or stashing it into the
+buffer from a row goes through `POST /api/kb/node-update` with `remove: true`. Both write one task and the server
+orders what arrives at the same moment. The editor of the map, the public API and MCP save as before; older
+clients and the Windows and Android apps keep the old path, and a new client talking to an older server falls
+back to it by itself. (2) When you may not delete a task (its deadline was set by somebody else), the message now
+comes from the server and names the task instead of the person. (3) Whatever is sent as a task's `collapsed` is
+stored as yes/no on every write path. (4) A correction of the v1.14.0 notes: the faster row actions of v1.14.0
+apply to the phone view as well — it uses the same row component.
+
+- **Adding a task: one small request.** Measured in a browser slowed down to a phone (4× slower processor,
+  750 kbit/s up): a new sub-task from a row was saved after 0.9 s in a project of 24 tasks and 4.2 s in one of
+  250 tasks, now 0.25 s and 0.4 s; the request shrank from 22 and 181 kB to 0.1 kB.
+- **Stashing or deleting a task from a row.** Saved after 1.1 s and 5.1 s before, 0.6 s and 1.4 s now; the
+  request shrank from 17 and 176 kB to 0.3 kB. (The stash still reads the project first, to copy the task into
+  the buffer.)
+- **Home, the Archive and My map re-read only what changed.** After a change they downloaded every project
+  again. Home with one changed project: 159 kB → 5 kB on a small account; on a large one 12.3 MB and 89 s on
+  the slow line → 155 kB and 2.7 s. The counter of archived projects no longer downloads a whole project.
+- **A project you deleted, archived or restored while a re-read was running stays that way** instead of
+  flickering back for a moment.
+
 ## v1.15.0 — 2026-12-09
 
 **Colourful e-mails: the morning summary and the daily digest in colour, and a new weekly overview every Monday**

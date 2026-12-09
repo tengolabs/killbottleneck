@@ -169,6 +169,10 @@ const api = async (method, path, { token, body } = {}) => {
     // dostane tuhle změnu bez vlastní úpravy — ale na 390 px se lišta láme do
     // dvou řádků a proužek s názvem sedí jinde než na počítači. Richard 18. 8.
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    // The open page reacts to the new width first (it re-checks the sign-in). Leaving it in the
+    // middle of that check cut the answer short and the browser forgot the sign-in — the reload
+    // then showed "map not found" (about one run in six, 9 Dec 2026). Let it settle.
+    await sleep(3000);
     await page.goto(`${BASE}/map/${map.id}`, { waitUntil: 'networkidle2' });
     await page.waitForSelector('.react-flow__node', { timeout: 45000 });
     await sleep(2500);

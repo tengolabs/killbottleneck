@@ -10,6 +10,18 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.16.0": {
+    cs: [
+      "Přidání úkolu z řádku nebo rychlým zápisem na telefonu se ukládá mnohem rychleji — na pomalém telefonu do půl vteřiny místo jedné až čtyř, i u velkého projektu.",
+      "Smazání a odložení úkolu z řádku je rychlejší zhruba dvakrát až čtyřikrát.",
+      "Domů, Archiv a Moje mapa po změně znovu stahují jen projekty, které se změnily, ne všechny — u velkého účtu vteřiny místo více než minuty.",
+    ],
+    en: [
+      "Adding a task from a row or through the quick entry on the phone saves much faster — on a slow phone within half a second instead of one to four, even in a large project.",
+      "Deleting or stashing a task from a row is about two to four times faster.",
+      "After a change Home, the Archive and My map download only the projects that changed, not all of them — on a large account seconds instead of more than a minute.",
+    ],
+  },
   "v1.15.0": {
     cs: [
       "Ranní sumář e-mailem je barevný: pozdrav podle toho, jaký vás čeká den, ilustrace, dlaždice s počty, série dní 🔥, graf týdne, odznaky a úkoly s odkazem přímo na ně.",

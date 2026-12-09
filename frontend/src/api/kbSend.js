@@ -28,3 +28,9 @@ export async function kbSend(path, { method = 'POST', body, timeoutMs } = {}) {
 export const nodeUpdate = (mapId, nodeId, data, type, expected) => kbSend('/api/kb/node-update', {
   body: { mapId, nodeId, data, ...(type ? { type } : {}), ...(expected ? { expected } : {}) },
 });
+// a new step into a project, laid out by the server in the given style (lib/alignStyles.js)
+export const nodeAdd = (mapId, parentId, title, data, style) => kbSend('/api/kb/node-add', {
+  body: { mapId, parentId: parentId || '', title, data: data || {}, style },
+});
+// takes one step out of its project (the same route; an older server answers 400 "bad_request")
+export const nodeRemove = (mapId, nodeId) => kbSend('/api/kb/node-update', { body: { mapId, nodeId, remove: true } });

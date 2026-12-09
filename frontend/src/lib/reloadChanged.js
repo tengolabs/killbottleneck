@@ -95,16 +95,20 @@ export function heldAfter(list, held, fetched) {
 // The assembled list was computed from `base` (the screen when the load decided); the screen
 // may hold something else by now. A kept project somebody wrote into meanwhile keeps that
 // write — its object then differs from the remembered one, so the next load downloads it. A
-// downloaded project always wins.
+// downloaded project wins over such a write. A project the screen dropped meanwhile (deleted,
+// archived, restored from the archive here) stays dropped, and one it put in meanwhile (an
+// "Undo") stays in, in front — the listing was read before either; the next load settles both.
 export function overCurrent(list, base, current, wanted) {
   if (current === base) return list;
   const was = new Map((base || []).map((m) => [m.id, m]));
   const now = new Map((current || []).map((m) => [m.id, m]));
   const asked = new Set(wanted || []);
-  const out = list.map((m) => {
+  const inList = new Set(list.map((m) => m.id));
+  const putIn = current.filter((m) => !was.has(m.id) && !inList.has(m.id));
+  const out = putIn.concat(list.filter((m) => !(was.has(m.id) && !now.has(m.id))).map((m) => {
     const c = now.get(m.id);
     return !asked.has(m.id) && c && was.has(m.id) && c !== was.get(m.id) ? c : m;
-  });
+  }));
   return out.length === current.length && out.every((m, i) => m === current[i]) ? current : out;
 }
 
@@ -117,11 +121,37 @@ export function idBatches(ids, size = ID_BATCH) {
 // PocketBase filter for a set of ids; the ids come from the server's own listing, quoted anyway
 export const idFilter = (ids) => ids.map((id) => `id="${String(id).replace(/[\\"]/g, '\\$&')}"`).join('||');
 
-// Downloads the full records of `ids`, a batch per request, one after another.
-export async function fetchByIds(entity, ids, sort, size = ID_BATCH) {
+// Downloads the full records of `ids`, a batch per request, one after another. `alsoFilter`
+// (the filter of the listing itself, e.g. `archived != true`) keeps out a record that left the
+// listing between the two requests.
+export async function fetchByIds(entity, ids, sort, size = ID_BATCH, alsoFilter = '') {
   let out = [];
   for (const batch of idBatches(ids, size)) {
-    out = out.concat(await listAllPages(entity, sort, size, { rawFilter: idFilter(batch) }));
+    const rawFilter = alsoFilter ? `(${idFilter(batch)}) && (${alsoFilter})` : idFilter(batch);
+    out = out.concat(await listAllPages(entity, sort, size, { rawFilter }));
   }
   return out;
+}
+
+// What the cheap listing of projects asks for (PocketBase names) and the same as fields of the
+// DTO — the only fields the server may change WITHOUT moving the version are among them.
+export const MAP_META_FIELDS = 'id,title,owner,owner_email,shared_with,shared_with_edit,shared_with_work,is_public,team_access,color,archived,kind,created,updated';
+export const MAP_META_KEYS = ['title', 'created_by_id', 'created_by', 'shared_with', 'shared_with_edit', 'shared_with_work', 'is_public', 'team_access', 'color', 'archived', 'kind'];
+
+// One repeated load of a list of projects for a screen that keeps whole records (Home, the
+// Archive, My map): the cheap listing, then only the changed ones in full.
+//   held   what the last load remembered (heldOf / the `held` of the last answer); empty → null
+//   base   the list the screen holds now
+//   opts   sort, rawFilter (the listing's own filter), pageSize
+// Answers null when everything should be read with one plain listing (nothing remembered, or
+// too many changed); otherwise { list, held, over(current) } — `list` is what to show, `held`
+// what to remember, `over` lays the list over a screen that changed while the load ran.
+export async function loadChangedOnly(entity, held, base, { sort, rawFilter = '', pageSize = 200 } = {}) {
+  if (!held || !held.size) return null;
+  const meta = await listAllPages(entity, sort, pageSize, { fields: MAP_META_FIELDS, ...(rawFilter ? { rawFilter } : {}) });
+  const wanted = changedIds(meta, held, base);
+  if (readAllInstead(wanted.length, meta.length)) return null;
+  const fetched = await fetchByIds(entity, wanted, sort, ID_BATCH, rawFilter);
+  const list = assembleReload(meta, base, wanted, fetched, MAP_META_KEYS);
+  return { list, held: heldAfter(list, held, fetched), over: (current) => overCurrent(list, base, current, wanted) };
 }

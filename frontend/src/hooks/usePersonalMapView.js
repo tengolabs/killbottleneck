@@ -2,9 +2,12 @@ import { useState, useCallback, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { useLiveReload } from '@/hooks/useLiveReload';
+import { heldOf, loadChangedOnly } from '@/lib/reloadChanged';
 import { layoutTree } from '@/lib/treeLayout';
 import { nactiKlic } from '@/lib/storageKeys';
 import { PERSONAL_LAYOUT, buildPersonalMap, buildDelegatedMap } from '@/lib/personalMap';
+
+const MAP_SORT = '-updated_date,id';
 
 // „Moje mapa" v editoru (F1-07, krok 11): záložka Mám udělat/Zadal jsem
 // (personalView), seskupení záložky Zadal jsem (delegatedGrouping), cíle uzlů
@@ -29,12 +32,26 @@ export function usePersonalMapView({
 
   // „Moje mapa": (pře)načte agregaci mých uzlů + volných úkolů. Voláno při vstupu
   // i při změně zásobníku (nápad+termín→volný úkol se objeví bez ruční aktualizace).
+  // All maps, archived too (the builders need them to leave out tasks of archived projects); a
+  // fixed limit of 200 silently dropped the steps of every project beyond it (F5-06). A repeated
+  // read downloads in full only the projects that changed (lib/reloadChanged.js). Nothing writes
+  // into this list, so what the last read returned is both "remembered" and "shown"; a read
+  // that an older one overtakes leaves the newer result in place.
+  const mapsRead = useRef({ gen: 0, list: [], held: new Map() });
+  const readMaps = useCallback(async () => {
+    const st = mapsRead.current;
+    const gen = ++st.gen;
+    const again = await loadChangedOnly(base44.entities.GoalMap, st.held, st.list, { sort: MAP_SORT });
+    const list = again ? again.list : await listAllPages(base44.entities.GoalMap, MAP_SORT, 200);
+    if (gen !== st.gen) return list;
+    st.list = list;
+    st.held = again ? again.held : heldOf(list);
+    return list;
+  }, []);
   const loadPersonalMap = useCallback(async () => {
     try {
       const [allMaps, allTasks] = await Promise.all([
-        // all maps, archived too (the builders need them to leave out tasks of archived projects);
-        // a fixed limit of 200 silently dropped the steps of every project beyond it (F5-06)
-        listAllPages(base44.entities.GoalMap, '-updated_date,id', 200),
+        readMaps(),
         user ? base44.entities.Task.list('-created_date', 1000) : Promise.resolve([]),
       ]);
       const rootLabel = user?.full_name || t('myday:myMap.rootLabel');
@@ -56,7 +73,7 @@ export function usePersonalMapView({
       setNodes(pn);
       setEdges(pe);
     } catch (e) { console.error(e); }
-  }, [user, t, setNodes, setEdges, personalView, delegatedGrouping, members]);
+  }, [user, t, setNodes, setEdges, personalView, delegatedGrouping, members, readMaps]);
   useLiveReload(loadPersonalMap, 'goalmaps', !!personalMap);
 
   const onNodeClick = personalMap ? (e, node) => {

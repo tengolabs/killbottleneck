@@ -10,7 +10,8 @@
 // nepřistane přes jiný.
 import { base44 } from '@/api/base44Client';
 import { layoutTree } from '@/lib/treeLayout';
-import { optsNoveMapy } from '@/lib/alignStyles';
+import { optsNoveMapy, stylNoveMapy } from '@/lib/alignStyles';
+import { nodeAdd } from '@/api/kbSend';
 
 // JEDEN predikát vrcholu pro celou aplikaci (editor ho potřebuje na třech
 // místech — dva vlastní tvary by se rozešly, viz historie tohohle souboru).
@@ -45,7 +46,37 @@ export async function ulozDoMapy(mapId, mutace) {
   throw new Error('mapConflict');
 }
 
+// The targeted route /api/kb/node-add builds the step, lays the tree out (the server's twin of
+// layoutTree, in the same style) and stores it under the project's lock — nothing of the
+// project is downloaded or sent back. It answers the stored step and its link:
+//   { nodeId, added: { node, edge } }   — the caller puts them into the steps it holds
+// The old path below ({ nodeId, nodes, edges }: download, add, lay out, send everything with
+// base_updated) stays for a server without the route (bare 404) and for a project the route
+// refuses to rewrite (code "legacy_save").
 export async function addNodeToMap(mapId, parentNodeId, title, data = {}) {
+  try {
+    const res = await nodeAdd(mapId, parentNodeId, title, data, stylNoveMapy());
+    return { nodeId: res.nodeId, added: { node: res.node || null, edge: res.edge || null } };
+  } catch (e) {
+    const code = e?.response?.code;
+    if (code === 'map_not_found') throw new Error('mapNotFound');
+    if (!(e?.status === 404 && !code) && code !== 'legacy_save') throw e;
+  }
+  return addNodeToMapLegacy(mapId, parentNodeId, title, data);
+}
+
+// What addNodeToMap answered, laid into the steps and links a caller holds.
+export function mergeAddedNode(map, saved) {
+  if (saved.nodes) return { ...map, nodes: saved.nodes, edges: saved.edges };
+  const { node, edge } = saved.added || {};
+  return {
+    ...map,
+    nodes: node ? [...(map.nodes || []).filter((n) => n.id !== node.id), node] : (map.nodes || []),
+    edges: edge ? [...(map.edges || []).filter((x) => x.id !== edge.id), edge] : (map.edges || []),
+  };
+}
+
+async function addNodeToMapLegacy(mapId, parentNodeId, title, data = {}) {
   let newId = null;
   const vysl = await ulozDoMapy(mapId, (fresh) => {
 
