@@ -69,7 +69,9 @@
     "navratDesc": "After 3, 7, 14 and 30 days without signing in you get an overview of your open work and the smallest steps to get going again. Signing in resets the count.",
     "emailModeOverridden": "Controlled by the e-mail mode above",
     "sumarTitle": "Morning summary by e-mail",
-    "sumarDesc": "Every morning a short summary of your day — what is burning, what is due today and this week — with a picture of the day. Only on days when you have open work."
+    "sumarDesc": "Every morning a short summary of your day — what is burning, what is due today and this week — with a picture of the day. Only on days when you have open work.",
+    "weeklyTitle": "Weekly overview by e-mail",
+    "weeklyDesc": "Every Monday morning: what you finished last week, badges, your streak and what is coming up this week. Only after a week with some activity."
   },
   "native": {
     "newUnread_one": "{{count}} new notification",

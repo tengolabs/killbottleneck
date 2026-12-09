@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.15.0": {
+    cs: [
+      "Ranní sumář e-mailem je barevný: pozdrav podle toho, jaký vás čeká den, ilustrace, dlaždice s počty, série dní 🔥, graf týdne, odznaky a úkoly s odkazem přímo na ně.",
+      "Denní souhrn upozornění má dlaždice s počty a upozornění seskupená na komentáře, přiřazení, termíny a hotovo.",
+      "Nově každé pondělí ráno týdenní přehled: co jste minulý týden dokončili, graf po dnech, odznaky a co vás čeká. Vypnete ho v Nastavení → Notifikace.",
+      "Přepínač „Ranní sumář e-mailem“ v Nastavení už ukazuje, co máte nastavené, a sumář jde vypnout.",
+    ],
+    en: [
+      "The morning summary by e-mail is colourful: a greeting that matches your day, a picture, tiles with counts, your streak of days 🔥, a chart of the week, badges and tasks that link straight to themselves.",
+      "The daily notification digest has tiles with counts and the notifications grouped into comments, assignments, deadlines and done.",
+      "New every Monday morning: a weekly overview of what you finished last week, a chart by day, badges and what is coming up. Turn it off in Settings → Notifications.",
+      "The \"Morning summary by e-mail\" switch in Settings now shows what you have set, and the summary can be turned off.",
+    ],
+  },
   "v1.14.0": {
     cs: [
       "Odškrtnutí úkolu, změna termínu nebo řešitele z řádku (Můj den, Úkoly, kalendář) se ukládá mnohem rychleji — na pomalém telefonu zhruba za pětinu vteřiny místo jedné až čtyř, i u velkého projektu.",

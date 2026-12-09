@@ -7,6 +7,35 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.15.0 — 2026-12-09
+
+**Colourful e-mails: the morning summary and the daily digest in colour, and a new weekly overview every Monday**
+
+**Upgrade notes:** a migration adds `weekly_email_off` to users (default `false` = the weekly overview is sent;
+only the account owner can change it, a new account always starts with it on). Two new optional variables:
+`KB_WEEKLY_EMAIL_MAX` (weekly overviews per instance and week, default 100) and `KB_WEEKLY_HOUR` (the hour of the
+Monday run; default half an hour after the morning summary). The picture of the day: with the killBottleneck AI
+service (`KB_AI_PROVIDER=api`) it arrives ready and is shared; with your own image service (`KB_IMAGE_*`) the
+instance draws it itself once per day and mood, at no credit cost to anybody; without either the mail goes
+without a picture. Every other e-mail (welcome, invitations, passwords, return e-mails…) is byte-identical.
+
+- **The morning summary in a new look.** A greeting by name that matches the day — celebrate (a record
+  yesterday or a new streak badge), catch up (three or more overdue), new week (Monday), busy (five or more
+  for today), calm — with a picture of the day, colour tiles (overdue, today, this week, done yesterday), the
+  streak of days with finished work (a weekend without work does not break it), a chart of the last seven days,
+  badges computed on the fly, and the tasks grouped into blocking / overdue / today with a direct link. The AI
+  text of the summary is unchanged. A week with nothing done shows no chart.
+- **The daily notification digest grouped.** Tiles with counts and sections for comments, assignments,
+  deadlines, done and other, at most ten rows, every row linking to where it happened.
+- **New: the weekly overview.** Every Monday morning: what you finished last week against the week before,
+  the streak, on-time share, a chart by day, the week's badges, the top three projects with their progress and
+  what is coming up this week. On for everybody with e-mails enabled; turned off in Settings → Notifications;
+  the e-mail mode "Nothing" silences it; an empty week sends nothing; never twice in one week.
+- **Light only.** The colourful mails ask mail apps for light mode; colours sit on table cells (`bgcolor`), so
+  the Gmail app on Android keeps them.
+- **Fix: the "Morning summary by e-mail" switch.** The user record in the app did not carry `sumar_email`, so
+  the switch always showed "off" and a summary once turned on could not be turned off in Settings.
+
 ## v1.14.0 — 2026-12-09
 
 **Speed of everyday actions: ticking a task or changing its deadline sends one task instead of the whole project, and the Tasks page re-reads only the projects that changed**

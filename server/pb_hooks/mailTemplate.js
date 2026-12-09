@@ -91,6 +91,155 @@ function karticka(k) {
   </table>`;
 }
 
+// ---------- Colourful blocks (morning summary, digest, weekly overview — approved look of 9 Dec 2026) ----------
+// The design was approved on mock-ups (kb-barevne-maily/faze0) and is built 1:1 from them.
+// ⚠️ Every coloured background sits on a TABLE CELL with `bgcolor` + `background-color`: the Gmail app on
+// Android dropped backgrounds on <div> blocks (tiles, chart bars and badges were invisible; checked on a
+// real phone on 9 Dec 2026). A <div> here is only for layout (inline-block wrapping 4 → 2×2 on a phone).
+// A gradient is only an extra `background-image` on the cell — Gmail/Outlook ignore it and keep the colour.
+const TONES = {
+  done: { bg: "#dcfce7", fg: "#14532d", bar: "#16a34a" },
+  today: { bg: "#ffedd5", fg: "#7c2d12", bar: "#ea580c" },
+  overdue: { bg: "#fee2e2", fg: "#7f1d1d", bar: "#dc2626" },
+  week: { bg: "#dbeafe", fg: "#1e3a8a", bar: "#2563eb" },
+  streak: { bg: "#f3e8ff", fg: "#581c87", bar: "#9333ea" },
+  badge: { bg: "#fef9c3", fg: "#713f12", bar: "#ca8a04" },
+};
+const MOOD_COLOURS = {
+  celebrate: ["#be185d", "#7c3aed"], calm: ["#0369a1", "#4f46e5"], busy: ["#c2410c", "#be185d"],
+  catchup: ["#047857", "#0369a1"], monday: ["#4f46e5", "#9333ea"], weekly: ["#7c3aed", "#db2777"], digest: ["#0f766e", "#4f46e5"],
+};
+const QUOTE_BG = "#eef2ff";
+const tone = (k) => TONES[k] || TONES.week;
+
+function blockHero(b) {
+  const [a, c] = MOOD_COLOURS[b.mood] || MOOD_COLOURS.calm;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${a}" style="margin:0 0 20px;border-radius:12px;background-color:${a};">
+    <tr><td bgcolor="${a}" style="padding:20px 22px;border-radius:12px;background-color:${a};background-image:linear-gradient(135deg,${a} 0%,${c} 100%);">
+      <div style="font-size:38px;line-height:1;margin:0 0 8px;">${esc(b.emoji)}</div>
+      <div style="font-size:23px;line-height:1.25;font-weight:800;color:#ffffff;">${esc(b.title)}</div>
+      ${b.sub ? `<div style="margin:6px 0 0;font-size:14px;line-height:1.5;color:#ffffff;opacity:.92;">${esc(b.sub)}</div>` : ""}
+    </td></tr></table>`;
+}
+function blockStats(b) {
+  const tile = (s) => {
+    const t = tone(s.tone);
+    return `<div style="display:inline-block;vertical-align:top;width:116px;margin:0 6px 10px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${t.bg}" style="background-color:${t.bg};border-radius:10px;"><tr>
+      <td align="center" bgcolor="${t.bg}" style="padding:12px 10px;text-align:center;background-color:${t.bg};border-radius:10px;">
+        <div style="font-size:20px;line-height:1;">${esc(s.emoji)}</div>
+        <div style="margin:6px 0 2px;font-size:26px;line-height:1;font-weight:800;color:${t.fg};">${esc(s.value)}</div>
+        <div style="font-size:12px;line-height:1.3;font-weight:600;color:${t.fg};">${esc(s.label)}</div>
+      </td></tr></table></div>`;
+  };
+  return `<div style="margin:0 0 12px;font-size:0;">${(b.items || []).map(tile).join("")}</div>`;
+}
+function blockHeading(text) {
+  return `<p style="margin:6px 0 10px;font-size:16px;font-weight:800;color:${BARVA_TEXT};">${esc(text)}</p>`;
+}
+function blockChart(b) {
+  const bars = b.bars || [];
+  const max = Math.max(1, ...bars.map((x) => Number(x.value) || 0));
+  const best = bars.reduce((m, x, i) => ((Number(x.value) || 0) > (Number(bars[m].value) || 0) ? i : m), 0);
+  const H = 84;
+  const col = (x, i) => {
+    const v = Number(x.value) || 0;
+    const isBest = i === best && v > 0;
+    const t = isBest ? TONES.badge : tone(b.tone || "done");
+    const h = v ? Math.max(6, Math.round((v / max) * H)) : 3;
+    const colour = v ? t.bar : "#e5e7eb";
+    return `<td valign="bottom" align="center" style="padding:0 3px;">
+      <div style="font-size:12px;font-weight:700;color:${BARVA_TEXT};margin:0 0 4px;">${isBest ? "🏆 " : ""}${v}</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td height="${h}" bgcolor="${colour}" style="height:${h}px;font-size:1px;line-height:1px;background-color:${colour};border-radius:6px 6px 0 0;">&nbsp;</td></tr></table>
+      <div style="font-size:12px;color:${x.highlight ? BARVA_TEXT : BARVA_SEDA};font-weight:${x.highlight ? 800 : 600};margin:6px 0 0;">${esc(x.label)}</div>
+    </td>`;
+  };
+  return `${b.title ? blockHeading(b.title) : ""}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f9fafb" style="margin:0 0 6px;background-color:#f9fafb;border-radius:10px;">
+    <tr><td bgcolor="#f9fafb" style="padding:14px 12px 10px;background-color:#f9fafb;border-radius:10px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${bars.map(col).join("")}</tr></table>
+    </td></tr></table>
+  ${b.note ? `<p style="margin:0 0 18px;font-size:13px;color:${BARVA_SEDA};">${esc(b.note)}</p>` : ""}`;
+}
+// emoji bar 🔥🔥🔥⚪⚪ — one cell per unit up to 12, otherwise ten cells
+function progressCells(value, max) {
+  const cells = max <= 12 ? max : 10;
+  const full = Math.max(0, Math.min(cells, Math.round((value / Math.max(1, max)) * cells)));
+  return { cells: cells, full: full, pct: Math.round((value / Math.max(1, max)) * 100) };
+}
+function blockProgress(b) {
+  const p = progressCells(Number(b.value) || 0, Number(b.max) || 1);
+  const t = tone(b.tone || "streak");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${t.bg}" style="margin:0 0 18px;background-color:${t.bg};border-radius:10px;">
+    <tr><td bgcolor="${t.bg}" style="padding:12px 16px;background-color:${t.bg};border-radius:10px;">
+      <div style="font-size:14px;font-weight:700;color:${t.fg};margin:0 0 6px;">${esc(b.label)}</div>
+      <div style="font-size:18px;letter-spacing:1px;line-height:1.2;">${esc(b.on).repeat(p.full)}${esc(b.off).repeat(p.cells - p.full)} <span style="font-size:14px;font-weight:800;color:${t.fg};letter-spacing:0;">${p.pct} %</span></div>
+      ${b.note ? `<div style="font-size:13px;color:${t.fg};margin:6px 0 0;">${esc(b.note)}</div>` : ""}
+    </td></tr></table>`;
+}
+function blockBadges(b) {
+  const t = TONES.badge;
+  const one = (x) => {
+    const bg = x.isNew ? t.bg : "#f3f4f6";
+    return `<div style="display:inline-block;vertical-align:top;margin:0 6px 8px 0;"><table role="presentation" cellpadding="0" cellspacing="0" bgcolor="${bg}" style="background-color:${bg};border:1px solid ${x.isNew ? "#fde047" : "#e5e7eb"};border-radius:999px;"><tr><td bgcolor="${bg}" style="padding:7px 12px;background-color:${bg};border-radius:999px;font-size:13px;font-weight:700;color:${x.isNew ? t.fg : BARVA_SEDA};white-space:nowrap;">${esc(x.emoji)} ${esc(x.label)}${x.isNew ? " ✨" : ""}</td></tr></table></div>`;
+  };
+  return `${b.title ? blockHeading(b.title) : ""}<div style="margin:0 0 14px;font-size:0;">${(b.items || []).map(one).join("")}</div>`;
+}
+function blockQuote(b) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${QUOTE_BG}" style="margin:0 0 20px;background-color:${QUOTE_BG};border-left:5px solid ${BARVA_HLAVNI};border-radius:8px;">
+    <tr><td bgcolor="${QUOTE_BG}" style="padding:14px 16px;background-color:${QUOTE_BG};">
+      ${b.title ? `<div style="font-size:13px;font-weight:800;color:${BARVA_HLAVNI};margin:0 0 6px;">${esc(b.title)}</div>` : ""}
+      ${(b.paragraphs || []).map((p) => `<p style="margin:0 0 8px;font-size:15px;line-height:1.6;color:${BARVA_TEXT};">${odkazuj(esc(p))}</p>`).join("")}
+    </td></tr></table>`;
+}
+function blockSections(b) {
+  return (b.items || []).map((s) => {
+    const t = tone(s.tone);
+    const rows = (s.items || []).map((i) => `<tr><td style="padding:7px 0;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.45;color:${BARVA_TEXT};">
+        ${esc(i.text)}${i.meta ? ` <span style="color:${BARVA_SEDA};font-size:13px;">· ${esc(i.meta)}</span>` : ""}${i.bar ? `<div style="margin:3px 0 0;font-size:11px;letter-spacing:0;line-height:1.2;">${esc(i.bar)}</div>` : ""}${i.url ? ` <a href="${esc(i.url)}" style="color:${BARVA_HLAVNI};font-size:13px;font-weight:600;white-space:nowrap;text-decoration:none;">${esc(i.urlText || "→")}</a>` : ""}
+      </td></tr>`).join("");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="margin:0 0 14px;border-left:5px solid ${t.bar};background-color:#ffffff;border-radius:6px;">
+      <tr><td style="padding:2px 0 2px 14px;">
+        ${s.title ? `<div style="font-size:14px;font-weight:800;color:${t.fg};margin:6px 0 4px;">${esc(s.title)} <span style="display:inline-block;background-color:${t.bg};color:${t.fg};border-radius:999px;padding:1px 8px;font-size:12px;">${esc(s.count != null ? s.count : (s.items || []).length)}</span></div>` : ""}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+      </td></tr></table>`;
+  }).join("");
+}
+function blockButton(b) {
+  if (!b.url) return "";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 20px;">
+    <tr><td bgcolor="${BARVA_HLAVNI}" style="border-radius:10px;background-color:${BARVA_HLAVNI};">
+      <a href="${esc(b.url)}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">${esc(b.text)}</a>
+    </td></tr></table>`;
+}
+const BLOCKS = { hero: blockHero, stats: blockStats, heading: (b) => blockHeading(b.text), chart: blockChart,
+  progress: blockProgress, badges: blockBadges, quote: blockQuote, sections: blockSections, button: blockButton };
+function renderBlocks(list) {
+  return (list || []).map((b) => (b && BLOCKS[b.type] ? BLOCKS[b.type](b) : "")).join("\n");
+}
+// plain-text twin of the blocks (the same order, no colours)
+function blocksText(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (!b) continue;
+    if (b.type === "hero") out.push(`${b.emoji ? b.emoji + " " : ""}${b.title}`, b.sub || "", "");
+    else if (b.type === "quote") { if (b.title) out.push(b.title); out.push(...(b.paragraphs || []), ""); }
+    else if (b.type === "stats") out.push((b.items || []).map((s) => `${s.emoji} ${s.label}: ${s.value}`).join(" · "), "");
+    else if (b.type === "progress") { const p = progressCells(Number(b.value) || 0, Number(b.max) || 1); out.push(b.label, String(b.on).repeat(p.full) + String(b.off).repeat(p.cells - p.full) + ` ${p.pct} %`, b.note || "", ""); }
+    else if (b.type === "chart") { if (b.title) out.push(b.title); out.push((b.bars || []).map((x) => `${x.label} ${Number(x.value) || 0}`).join(" · "), b.note || "", ""); }
+    else if (b.type === "badges") { if (b.title) out.push(b.title); out.push((b.items || []).map((x) => `${x.emoji} ${x.label}`).join(" · "), ""); }
+    else if (b.type === "heading") out.push(b.text);
+    else if (b.type === "sections") {
+      for (const s of b.items || []) {
+        if (s.title) out.push(`${s.title} (${s.count != null ? s.count : (s.items || []).length})`);
+        for (const i of s.items || []) out.push(`• ${i.text}${i.meta ? " · " + i.meta : ""}${i.url ? " — " + i.url : ""}`);
+        out.push("");
+      }
+    } else if (b.type === "button" && b.url) out.push(`${b.text}: ${b.url}`, "");
+  }
+  return out;
+}
+
 /**
  * Složí HTML mail v jednotném vzhledu.
  * @param {object} o
@@ -104,6 +253,10 @@ function karticka(k) {
  *   domov      – kam vede logo v hlavičce (adresa instance; default web)
  *   obrazek    – { url, alt, width, height } volitelně: banner NAD nadpisem (denní sumář, 29. 10. 2026);
  *                jen hostovaná absolutní adresa (Outlook ani Gmail data: URI neukážou), JPEG
+ *   blocks     – optional list of colourful blocks (renderBlocks); when present they replace the heading,
+ *                paragraphs, button and card, the mail asks to stay light (color-scheme) — the colourful
+ *                morning summary, digest and weekly overview. Without it the output is byte-identical
+ *                to the classic mail (tests/mail-bloky.js holds a snapshot).
  */
 function mailHtml(o) {
   const znacka = o.znacka || "killBottleneck";
@@ -146,9 +299,25 @@ function mailHtml(o) {
   const paticka = (o.paticka || []).map(
     (t) => `<p style="margin:0 0 6px;font-size:12px;line-height:1.5;color:${BARVA_SEDA};">${t}</p>`
   ).join("");
+  const sBloky = Array.isArray(o.blocks);
+  // the colourful mails are designed for light mode only (Richard 9 Dec 2026): ask the clients that listen
+  const hlava = sBloky
+    ? `<html style="color-scheme:light only;"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"></head><body style="margin:0;padding:0;background:${BARVA_POZADI};">`
+    : `<html><body style="margin:0;padding:0;background:${BARVA_POZADI};">`;
+  const telo = sBloky
+    ? `<tr><td style="padding:24px 28px 8px;">
+        ${renderBlocks(o.blocks)}
+      </td></tr>`
+    : `<tr><td style="padding:28px;">
+        <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:${BARVA_TEXT};">${esc(o.nadpis || "")}</h1>
+        ${odstavce}
+        ${tlacitko}
+        ${karta}
+        ${odstavcePo}
+      </td></tr>`;
 
   return `<!doctype html>
-<html><body style="margin:0;padding:0;background:${BARVA_POZADI};">
+${hlava}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BARVA_POZADI};padding:24px 12px;">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
@@ -161,13 +330,7 @@ function mailHtml(o) {
       ${o.obrazek && o.obrazek.url ? `<tr><td style="padding:0;line-height:0;">
         <img src="${esc(o.obrazek.url)}" width="560" alt="${esc(o.obrazek.alt || "")}" style="display:block;width:100%;max-width:560px;height:auto;border:0;">
       </td></tr>` : ""}
-      <tr><td style="padding:28px;">
-        <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:${BARVA_TEXT};">${esc(o.nadpis || "")}</h1>
-        ${odstavce}
-        ${tlacitko}
-        ${karta}
-        ${odstavcePo}
-      </td></tr>
+      ${telo}
       <tr><td style="padding:18px 28px;background:#fafafa;border-top:1px solid #e5e7eb;">
         ${paticka}
       </td></tr>
@@ -182,6 +345,11 @@ function mailText(o) {
   const org = String(o.org || "").trim();
   const casti = [];
   if (org) casti.push(org + " · " + (o.znacka || "killBottleneck"), ""); // organizace nahoře jako v HTML
+  if (Array.isArray(o.blocks)) {
+    casti.push(...blocksText(o.blocks));
+    for (const t of (o.paticka || [])) casti.push(String(t).replace(/<[^>]+>/g, ""));
+    return casti.join("\n");
+  }
   casti.push(o.nadpis || "", "");
   for (const t of (o.odstavce || [])) casti.push(t && typeof t === "object" ? t.text + (t.url ? " — " + t.url : "") : t, "");
   if (o.tlacitko && o.tlacitko.url) casti.push(o.tlacitko.text + ": " + o.tlacitko.url, "");
@@ -421,4 +589,4 @@ function prepisSystemovyMail(e, klice) {
   }
 }
 
-module.exports = { mailHtml, mailText, patickaRadky, prepisSystemovyMail, instanceInfo, predmetOrg, orgProPredmet, nazevOrganizace, WEB, esc };
+module.exports = { mailHtml, mailText, renderBlocks, blocksText, progressCells, TONES, MOOD_COLOURS, patickaRadky, prepisSystemovyMail, instanceInfo, predmetOrg, orgProPredmet, nazevOrganizace, WEB, esc };

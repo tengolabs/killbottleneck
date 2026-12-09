@@ -196,6 +196,17 @@ const predmetZ = (raw) => {
       zachyceno.push({ soubor: `navrat-${dnu}.html`, popis: `Návratový mail — ${dnu} dní bez přihlášení (odesláno ${r.json && r.json.sent})`, raw: maily[0] || '' });
     }
 
+    // Weekly overview (Monday; 9 Dec 2026): the colleague finishes two steps; the run is moved a week ahead so that
+    // today's work is "last week" (the route's test-only `now`)
+    const kuchyn = (await api('GET', `/api/collections/goalmaps/records?filter=${encodeURIComponent('title="Zakázka Dvořák — kuchyň"')}`, { token: KT })).json.items[0];
+    if (kuchyn) {
+      const hotovo = kuchyn.nodes.map((n) => (n.id === 'n2' || n.id === 'n4' ? { ...n, data: { ...n.data, status: 'done' } } : n));
+      await api('PATCH', `/api/collections/goalmaps/records/${kuchyn.id}`, { token: KT, body: { nodes: hotovo, edges: kuchyn.edges } });
+    }
+    maily.length = 0;
+    await api('POST', '/api/kb/run-weekly-emails', { token: ST, body: { now: new Date(Date.now() + 7 * 86400000).toISOString() } });
+    zachyceno.push({ soubor: 'tydenni-prehled.html', popis: 'Týdenní přehled (pondělí ráno)', raw: await mailPro('kolega@firma.cz') });
+
     fs.mkdirSync(VEN, { recursive: true });
     const karty = [];
     for (const z of zachyceno) {

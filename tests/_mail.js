@@ -30,6 +30,20 @@ const dekoduj = (s) => {
 };
 const proKoho = (adresa) => (m) => new RegExp('^(To|RCPT TO):.*' + adresa.replace('.', '\\.'), 'mi').test(m) || m.includes(adresa);
 
+// the HTML part of a mail exactly as it went out (for preview galleries); "" when there is none
+const htmlZ = (raw) => {
+  const t = dekoduj(raw);
+  const i = t.indexOf('<!doctype html>');
+  if (i < 0) return '';
+  const j = t.indexOf('</html>', i);
+  return t.slice(i, j >= 0 ? j + 7 : undefined);
+};
+// KB_MAIL_PREVIEW_DIR set → keep the HTML of a sent mail there (the gallery compares it with the approved mock-ups)
+const nahled = (jmeno, raw) => {
+  const dir = process.env.KB_MAIL_PREVIEW_DIR;
+  if (!dir || !raw) return;
+  require('fs').mkdirSync(dir, { recursive: true });
+  require('fs').writeFileSync(require('path').join(dir, jmeno), htmlZ(raw));
+};
 
-
-module.exports = { qp, qBajty, dekoduj, proKoho };
+module.exports = { qp, qBajty, dekoduj, proKoho, htmlZ, nahled };

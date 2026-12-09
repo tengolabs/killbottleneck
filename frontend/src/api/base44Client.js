@@ -100,6 +100,10 @@ const toDto = (name, r) => {
         // návratové e-maily: bez tohoto řádku by přepínač v Nastavení notifikací
         // četl undefined → vždy „zapnuto“ a po vypnutí by se vracel (klik-test 24. 10. 2026)
         navrat: r.navrat || null,
+        // the same trap for the morning summary and the weekly overview (staging 9 Dec 2026): without these
+        // lines both switches showed a constant state and the summary could not be turned off in Settings
+        sumar_email: !!r.sumar_email,
+        weekly_email_off: !!r.weekly_email_off,
       };
     case 'LoginLog':
       return { ...base, user_id: r.user, email: r.email };

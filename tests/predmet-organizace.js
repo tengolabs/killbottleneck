@@ -37,7 +37,9 @@ const qp = (s) => Buffer.from(s.replace(/=\r?\n/g, '').replace(/=([0-9A-Fa-f]{2}
 // hlavička těla: organizace velká NAD značkou i nad nadpisem zprávy, v textu první řádek „Org · killBottleneck"
 const hlavickaMa = (raw, org) => {
   const t = qp(raw);
-  const i = t.indexOf(`>${org}</div>`), z = t.indexOf('>killBottleneck</div>', i), h = t.indexOf('<h1');
+  // the colourful mails (summary, digest, weekly — 9 Dec 2026) open with a hero block instead of the <h1>
+  const i = t.indexOf(`>${org}</div>`), z = t.indexOf('>killBottleneck</div>', i);
+  const h = t.indexOf('<h1') >= 0 ? t.indexOf('<h1') : t.indexOf('font-weight:800;color:#ffffff', z);
   return i >= 0 && z > i && h > z && t.includes(`${org} · killBottleneck`);
 };
 // bez organizace: hlavička jen se značkou (žádný velký řádek nad ní)
@@ -123,7 +125,7 @@ H.beh(async () => {
   r = await T.inst.api('POST', '/api/kb/run-email-digests', { token: T.ST });
   expect(r.status === 200 && r.json.sent >= 1, `souhrn odešel (${r.status}, ${r.json && r.json.sent})`);
   m = await cekej('clen@predmet-tengo.cz', od);
-  expect(m.predmet === 'Tengo: Denní souhrn notifikací', `denní souhrn: „${m.predmet}"`);
+  expect(/^Tengo: 📬 Denní souhrn – \d+ novink[ya]?$|^Tengo: 📬 Denní souhrn – \d+ novinek$/.test(m.predmet), `denní souhrn: „${m.predmet}"`);
   expect(hlavickaMa(m.raw, 'Tengo'), 'denní souhrn: organizace v hlavičce těla');
 
   // pozvánka ke sdílení pro adresu bez účtu

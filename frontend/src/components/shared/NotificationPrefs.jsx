@@ -23,6 +23,8 @@ export default function NotificationPrefs({ emailEnabled = false }) {
   const [navratOn, setNavratOn] = useState(true);
   // ranní sumář e-mailem (29. 10. 2026): opt-in, mění ho jen vlastník účtu (users update hook)
   const [sumarOn, setSumarOn] = useState(false);
+  // weekly overview on Monday morning (9 Dec 2026): on for everybody, the account stores only "turned off"
+  const [weeklyOn, setWeeklyOn] = useState(true);
   const [saving, run] = useBusy();
 
   useEffect(() => {
@@ -30,7 +32,23 @@ export default function NotificationPrefs({ emailEnabled = false }) {
     setEmailMode(user?.notify_email_mode || '');
     setNavratOn(!(user?.navrat && user.navrat.odhlaseno === true));
     setSumarOn(!!user?.sumar_email);
+    setWeeklyOn(!user?.weekly_email_off);
   }, [user]);
+
+  const changeWeekly = (on) => run(async () => {
+    const prev = weeklyOn;
+    setWeeklyOn(on); // optimistic, the same pattern as changeSumar
+    try {
+      const saved = await base44.entities.User.update(user.id, { weekly_email_off: !on });
+      setWeeklyOn(!saved.weekly_email_off);
+      patchUser?.({ weekly_email_off: !!saved.weekly_email_off });
+      toast({ title: t('prefs.saved') });
+    } catch (err) {
+      console.error(err);
+      setWeeklyOn(prev);
+      toast({ title: t('prefs.saveFailed'), variant: 'destructive' });
+    }
+  });
 
   const changeSumar = (on) => run(async () => {
     const prev = sumarOn;
@@ -187,6 +205,22 @@ export default function NotificationPrefs({ emailEnabled = false }) {
             onCheckedChange={changeSumar}
             aria-label={t('prefs.sumarTitle')}
             data-testid="sumar-email-switch"
+          />
+        </div>
+      )}
+
+      {emailEnabled && emailMode !== 'none' && (
+        <div className="flex items-start justify-between gap-4 px-4 py-3 border-b" data-weekly-email>
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">{t('prefs.weeklyTitle')}</span>
+            <span className="block text-xs text-muted-foreground mt-0.5">{t('prefs.weeklyDesc')}</span>
+          </span>
+          <Switch
+            checked={weeklyOn}
+            disabled={saving}
+            onCheckedChange={changeWeekly}
+            aria-label={t('prefs.weeklyTitle')}
+            data-testid="weekly-email-switch"
           />
         </div>
       )}

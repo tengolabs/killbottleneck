@@ -69,7 +69,9 @@
     "navratDesc": "Po 3, 7, 14 a 30 dnech bez přihlášení přijde přehled rozdělané práce a nejmenší kroky, jak zase naskočit. Přihlášením se počítání vrací na začátek.",
     "emailModeOverridden": "Řídí se režimem e-mailů výše",
     "sumarTitle": "Ranní sumář e-mailem",
-    "sumarDesc": "Každé ráno krátké shrnutí vašeho dne — co hoří, co je dnes a do týdne — s ilustrací dne. Přijde jen ve dnech, kdy máte otevřenou práci."
+    "sumarDesc": "Každé ráno krátké shrnutí vašeho dne — co hoří, co je dnes a do týdne — s ilustrací dne. Přijde jen ve dnech, kdy máte otevřenou práci.",
+    "weeklyTitle": "Týdenní přehled e-mailem",
+    "weeklyDesc": "Každé pondělí ráno: kolik jste minulý týden dotáhli, odznaky, série a co vás čeká tento týden. Přijde jen po týdnu, kdy se něco dělo."
   },
   "native": {
     "newUnread_one": "{{count}} nové upozornění",

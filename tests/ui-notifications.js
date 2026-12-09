@@ -205,6 +205,25 @@ const api = async (method, p, { token, body } = {}) => {
     await sleep(1200);
     expect((await navratStav()) === 'unchecked', `odhlášení z odkazu v mailu je po načtení vidět jako vypnuté (${await navratStav()})`);
 
+    console.log('== ranní sumář a týdenní přehled: přepínače čtou a zapisují účet ==');
+    // Zkušebka barevných mailů 9. 12. 2026: DTO uživatele nepřenášelo sumar_email ani weekly_email_off → sumář
+    // se ukazoval vždy vypnutý (a vypnout nešel), týdenní přehled vždy zapnutý (a zapnout zpět nešel).
+    const stav = (id) => page.evaluate((id) => { const s = document.querySelector(`[data-testid="${id}"]`); return s ? s.getAttribute('data-state') : null; }, id);
+    const ucet = async () => (await api('GET', `/api/collections/users/records/${prijemceId}`, { token: ST })).json || {};
+    const klik = async (id) => { await page.evaluate((id) => document.querySelector(`[data-testid="${id}"]`).click(), id); await sleep(1200); };
+    expect((await stav('sumar-email-switch')) === 'unchecked' && (await stav('weekly-email-switch')) === 'checked', `výchozí stav: sumář vypnutý, týdenní zapnutý (${await stav('sumar-email-switch')}, ${await stav('weekly-email-switch')})`);
+    await klik('sumar-email-switch');
+    expect((await stav('sumar-email-switch')) === 'checked' && (await ucet()).sumar_email === true, `sumář zapnutý: přepínač i účet (${await stav('sumar-email-switch')})`);
+    await klik('weekly-email-switch');
+    expect((await stav('weekly-email-switch')) === 'unchecked' && (await ucet()).weekly_email_off === true, `týdenní vypnutý: přepínač zůstal vypnutý, účet weekly_email_off (${await stav('weekly-email-switch')})`);
+    await page.reload({ waitUntil: 'networkidle2' });
+    await sleep(1200);
+    expect((await stav('sumar-email-switch')) === 'checked' && (await stav('weekly-email-switch')) === 'unchecked', `obojí přežilo reload (${await stav('sumar-email-switch')}, ${await stav('weekly-email-switch')})`);
+    await klik('sumar-email-switch');
+    await klik('weekly-email-switch');
+    const u2 = await ucet();
+    expect(u2.sumar_email === false && u2.weekly_email_off === false && (await stav('weekly-email-switch')) === 'checked', `a zase zpět: sumář vypnutý, týdenní zapnutý (${u2.sumar_email}, ${u2.weekly_email_off})`);
+
     console.log('== označit vše přečtené ==');
     await page.evaluate(() => {
       const b = [...document.querySelectorAll('button')].find((x) => /Označit vše|Mark all/.test(x.innerText || ''));

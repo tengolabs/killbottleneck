@@ -1,0 +1,95 @@
+[
+ {
+  "input": {
+   "nadpis": "Hello",
+   "odstavce": [
+    "One https://x.cz/a.",
+    "Two"
+   ],
+   "tlacitko": {
+    "text": "Go",
+    "url": "https://x.cz/go"
+   },
+   "tlacitkoNahrada": "Or copy:",
+   "paticka": [
+    "f1",
+    "<a href=\"#\">f2</a>"
+   ],
+   "org": "tengo"
+  },
+  "html": "<!doctype html>\n<html><body style=\"margin:0;padding:0;background:#f3f4f6;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f3f4f6;padding:24px 12px;\">\n  <tr><td align=\"center\">\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;\">\n      <tr><td style=\"padding:18px 28px;border-bottom:1px solid #e5e7eb;\">\n        <a href=\"https://killbottleneck.com\" style=\"text-decoration:none;color:#1f2937;\">\n          <img src=\"https://killbottleneck.com/znacka/mail-znak.jpg\" width=\"120\" height=\"78\" alt=\"tengo\" style=\"display:block;border:0;font-size:17px;font-weight:700;color:#4f46e5;\">\n          <div style=\"margin:6px 0 0;font-size:19px;font-weight:700;letter-spacing:-0.01em;color:#1f2937;\">tengo</div>\n          <div style=\"margin:2px 0 0;font-size:13px;font-weight:600;color:#6b7280;\">killBottleneck</div>\n        </a>\n      </td></tr>\n      \n      <tr><td style=\"padding:28px;\">\n        <h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.3;color:#1f2937;\">Hello</h1>\n        <p style=\"margin:0 0 16px;font-size:15px;line-height:1.6;color:#1f2937;\">One <a href=\"https://x.cz/a\" style=\"color:#4f46e5;text-decoration:underline;\">x.cz/a</a>.</p><p style=\"margin:0 0 16px;font-size:15px;line-height:1.6;color:#1f2937;\">Two</p>\n        <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:8px 0 20px;\">\n        <tr><td style=\"border-radius:8px;background:#4f46e5;\">\n          <a href=\"https://x.cz/go\" style=\"display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;\">Go</a>\n        </td></tr>\n      </table>\n      <p style=\"margin:0 0 20px;font-size:13px;line-height:1.5;color:#6b7280;\">\n        Or copy:<br>\n        <a href=\"https://x.cz/go\" style=\"color:#4f46e5;word-break:break-all;\">https://x.cz/go</a>\n      </p>\n        \n        \n      </td></tr>\n      <tr><td style=\"padding:18px 28px;background:#fafafa;border-top:1px solid #e5e7eb;\">\n        <p style=\"margin:0 0 6px;font-size:12px;line-height:1.5;color:#6b7280;\">f1</p><p style=\"margin:0 0 6px;font-size:12px;line-height:1.5;color:#6b7280;\"><a href=\"#\">f2</a></p>\n      </td></tr>\n    </table>\n  </td></tr>\n</table>\n</body></html>",
+  "text": "tengo · killBottleneck\n\nHello\n\nOne https://x.cz/a.\n\nTwo\n\nGo: https://x.cz/go\n\nf1\nf2"
+ },
+ {
+  "input": {
+   "nadpis": "Bez org",
+   "odstavce": [
+    {
+     "text": "• line",
+     "url": "https://x.cz/n",
+     "urlText": "Open"
+    },
+    "plain"
+   ],
+   "paticka": [
+    "x"
+   ]
+  },
+  "html": "<!doctype html>\n<html><body style=\"margin:0;padding:0;background:#f3f4f6;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f3f4f6;padding:24px 12px;\">\n  <tr><td align=\"center\">\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;\">\n      <tr><td style=\"padding:18px 28px;border-bottom:1px solid #e5e7eb;\">\n        <a href=\"https://killbottleneck.com\" style=\"text-decoration:none;color:#1f2937;\">\n          <img src=\"https://killbottleneck.com/znacka/mail-znak.jpg\" width=\"120\" height=\"78\" alt=\"killBottleneck\" style=\"display:block;border:0;font-size:17px;font-weight:700;color:#4f46e5;\">\n          <div style=\"margin:6px 0 0;font-size:17px;font-weight:700;letter-spacing:-0.01em;color:#1f2937;\">killBottleneck</div>\n        </a>\n      </td></tr>\n      \n      <tr><td style=\"padding:28px;\">\n        <h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.3;color:#1f2937;\">Bez org</h1>\n        <p style=\"margin:0 0 16px;font-size:15px;line-height:1.6;color:#1f2937;\">• line <a href=\"https://x.cz/n\" style=\"color:#4f46e5;text-decoration:underline;white-space:nowrap;\">Open</a></p><p style=\"margin:0 0 16px;font-size:15px;line-height:1.6;color:#1f2937;\">plain</p>\n        \n        \n        \n      </td></tr>\n      <tr><td style=\"padding:18px 28px;background:#fafafa;border-top:1px solid #e5e7eb;\">\n        <p style=\"margin:0 0 6px;font-size:12px;line-height:1.5;color:#6b7280;\">x</p>\n      </td></tr>\n    </table>\n  </td></tr>\n</table>\n</body></html>",
+  "text": "Bez org\n\n• line — https://x.cz/n\n\nplain\n\nx"
+ },
+ {
+  "input": {
+   "nadpis": "Banner",
+   "obrazek": {
+    "url": "https://x.cz/b.jpg",
+    "alt": "alt"
+   },
+   "odstavce": [
+    "p"
+   ],
+   "tlacitko": {
+    "text": "B",
+    "url": "https://x.cz/b"
+   },
+   "odstavcePo": [
+    "after"
+   ],
+   "paticka": [],
+   "org": "o",
+   "domov": "https://o.cz"
+  },
+  "html": "<!doctype html>\n<html><body style=\"margin:0;padding:0;background:#f3f4f6;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f3f4f6;padding:24px 12px;\">\n  <tr><td align=\"center\">\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;\">\n      <tr><td style=\"padding:18px 28px;border-bottom:1px solid #e5e7eb;\">\n        <a href=\"https://o.cz\" style=\"text-decoration:none;color:#1f2937;\">\n          <img src=\"https://killbottleneck.com/znacka/mail-znak.jpg\" width=\"120\" height=\"78\" alt=\"o\" style=\"display:block;border:0;font-size:17px;font-weight:700;color:#4f46e5;\">\n          <div style=\"margin:6px 0 0;font-size:19px;font-weight:700;letter-spacing:-0.01em;color:#1f2937;\">o</div>\n          <div style=\"margin:2px 0 0;font-size:13px;font-weight:600;color:#6b7280;\">killBottleneck</div>\n        </a>\n      </td></tr>\n      <tr><td style=\"padding:0;line-height:0;\">\n        <img src=\"https://x.cz/b.jpg\" width=\"560\" alt=\"alt\" style=\"display:block;width:100%;max-width:560px;height:auto;border:0;\">\n      </td></tr>\n      <tr><td style=\"padding:28px;\">\n        <h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.3;color:#1f2937;\">Banner</h1>\n        <p style=\"margin:0 0 16px;font-size:15px;line-height:1.6;color:#1f2937;\">p</p>\n        <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:8px 0 20px;\">\n        <tr><td style=\"border-radius:8px;background:#4f46e5;\">\n          <a href=\"https://x.cz/b\" style=\"display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;\">B</a>\n        </td></tr>\n      </table>\n      <p style=\"margin:0 0 20px;font-size:13px;line-height:1.5;color:#6b7280;\">\n        <br>\n        <a href=\"https://x.cz/b\" style=\"color:#4f46e5;word-break:break-all;\">https://x.cz/b</a>\n      </p>\n        \n        <p style=\"margin:0 0 16px;font-size:15px;line-height:1.6;color:#1f2937;\">after</p>\n      </td></tr>\n      <tr><td style=\"padding:18px 28px;background:#fafafa;border-top:1px solid #e5e7eb;\">\n        \n      </td></tr>\n    </table>\n  </td></tr>\n</table>\n</body></html>",
+  "text": "o · killBottleneck\n\nBanner\n\np\n\nB: https://x.cz/b\n\nafter\n"
+ },
+ {
+  "input": {
+   "nadpis": "Karta",
+   "odstavce": [
+    "p"
+   ],
+   "karta": {
+    "ikona": "🔑",
+    "nadpis": "Card",
+    "radky": [
+     {
+      "label": "L",
+      "hodnota": "V https://x.cz"
+     }
+    ],
+    "poznamka": "note"
+   },
+   "paticka": [
+    "f"
+   ],
+   "znacka": "KB"
+  },
+  "html": "<!doctype html>\n<html><body style=\"margin:0;padding:0;background:#f3f4f6;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f3f4f6;padding:24px 12px;\">\n  <tr><td align=\"center\">\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;\">\n      <tr><td style=\"padding:18px 28px;border-bottom:1px solid #e5e7eb;\">\n        <a href=\"https://killbottleneck.com\" style=\"text-decoration:none;color:#1f2937;\">\n          <img src=\"https://killbottleneck.com/znacka/mail-znak.jpg\" width=\"120\" height=\"78\" alt=\"KB\" style=\"display:block;border:0;font-size:17px;font-weight:700;color:#4f46e5;\">\n          <div style=\"margin:6px 0 0;font-size:17px;font-weight:700;letter-spacing:-0.01em;color:#1f2937;\">KB</div>\n        </a>\n      </td></tr>\n      \n      <tr><td style=\"padding:28px;\">\n        <h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.3;color:#1f2937;\">Karta</h1>\n        <p style=\"margin:0 0 16px;font-size:15px;line-height:1.6;color:#1f2937;\">p</p>\n        \n        <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:4px 0 18px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;\">\n    <tr><td style=\"padding:16px 18px;\">\n      <p style=\"margin:0 0 12px;font-size:14px;font-weight:700;color:#1f2937;\">🔑 Card</p>\n      <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n      <td style=\"padding:0 12px 6px 0;font-size:13px;line-height:1.5;color:#6b7280;white-space:nowrap;vertical-align:top;\">L</td>\n      <td style=\"padding:0 0 6px;font-size:14px;line-height:1.5;color:#1f2937;font-weight:600;word-break:break-word;\">V <a href=\"https://x.cz\" style=\"color:#4f46e5;text-decoration:underline;\">x.cz</a></td>\n    </tr></table>\n      <p style=\"margin:12px 0 0;font-size:13px;line-height:1.6;color:#6b7280;\">note</p>\n    </td></tr>\n  </table>\n        \n      </td></tr>\n      <tr><td style=\"padding:18px 28px;background:#fafafa;border-top:1px solid #e5e7eb;\">\n        <p style=\"margin:0 0 6px;font-size:12px;line-height:1.5;color:#6b7280;\">f</p>\n      </td></tr>\n    </table>\n  </td></tr>\n</table>\n</body></html>",
+  "text": "Karta\n\np\n\n🔑 Card\nL V https://x.cz\n\nnote\n\nf"
+ },
+ {
+  "input": {},
+  "html": "<!doctype html>\n<html><body style=\"margin:0;padding:0;background:#f3f4f6;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f3f4f6;padding:24px 12px;\">\n  <tr><td align=\"center\">\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;\">\n      <tr><td style=\"padding:18px 28px;border-bottom:1px solid #e5e7eb;\">\n        <a href=\"https://killbottleneck.com\" style=\"text-decoration:none;color:#1f2937;\">\n          <img src=\"https://killbottleneck.com/znacka/mail-znak.jpg\" width=\"120\" height=\"78\" alt=\"killBottleneck\" style=\"display:block;border:0;font-size:17px;font-weight:700;color:#4f46e5;\">\n          <div style=\"margin:6px 0 0;font-size:17px;font-weight:700;letter-spacing:-0.01em;color:#1f2937;\">killBottleneck</div>\n        </a>\n      </td></tr>\n      \n      <tr><td style=\"padding:28px;\">\n        <h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.3;color:#1f2937;\"></h1>\n        \n        \n        \n        \n      </td></tr>\n      <tr><td style=\"padding:18px 28px;background:#fafafa;border-top:1px solid #e5e7eb;\">\n        \n      </td></tr>\n    </table>\n  </td></tr>\n</table>\n</body></html>",
+  "text": "\n"
+ }
+]

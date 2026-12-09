@@ -165,6 +165,8 @@ onRecordCreateRequest((e) => {
   }
   // sumář e-mailem je opt-in VLASTNÍKA (jako update): při založení účtu ho nikdo jiný než superuživatel nezapne (checkup 5. 11.)
   if (!e.hasSuperuserAuth()) e.record.set("sumar_email", false);
+  // the weekly overview starts ON for every new account (Richard 9 Dec 2026); only the owner turns it off later
+  if (!e.hasSuperuserAuth()) e.record.set("weekly_email_off", false);
   // Server-only fields (finding S4-05, 11 Nov 2026): a client that set `invited_by` at
   // sign-up produced a fake "X invites you" e-mail and a fake "X accepted the invitation"
   // bell for anybody. The real invitation (/invite) goes through $app.save, not this hook.
@@ -499,6 +501,8 @@ onRecordUpdateRequest((e) => {
   // sumář e-mailem (29. 10. 2026) je opt-in VLASTNÍKA účtu: správce ho členovi nezapne (posílal by mu maily bez souhlasu)
   if (!e.hasSuperuserAuth() && !(e.auth && e.auth.id === e.record.id)) {
     e.record.set("sumar_email", e.record.original().getBool("sumar_email"));
+    // the weekly overview (9 Dec 2026) is the owner's choice too — an administrator neither stops nor restarts it
+    e.record.set("weekly_email_off", e.record.original().getBool("weekly_email_off"));
   }
   if (byAdmin) {
     // admin zapisuje zástupce: jen e-mail JINÉHO existujícího člena, nebo prázdno.
@@ -1951,6 +1955,19 @@ cronAdd("reminders", "* * * * *", () => {
   }
 });
 
+// Weekly overview e-mail (9 Dec 2026): ticks every minute, sends on Monday from the summary time + 30 min
+// (weeklyMail.due — the same rhythm as the summaries: every 5 min in that hour, then hourly).
+cronAdd("weekly_emails", "* * * * *", () => {
+  try {
+    const W = require(`${__hooks}/weeklyMail.js`);
+    if (!W.due($app, new Date())) return;
+    const n = W.send($app);
+    if (n > 0) $app.logger().info("weekly_emails: sent", "count", n);
+  } catch (err) {
+    try { $app.logger().warn("weekly_emails: the run failed", "error", String(err).slice(0, 300)); } catch (e2) { /* the log is a bonus */ }
+  }
+});
+
 // B1: denní e-mailový souhrn (notify_email_mode='digest'): cron HODINOVĚ
 // (offset 35 min za deadline_notices), helpers.runEmailDigests pošle od cílové
 // hodiny (NOTIFY_DIGEST_HOUR, default 8) jeden e-mail na osobu a den.
@@ -2168,6 +2185,17 @@ kbRoute("POST", "/run-daily-summaries", (e) => {
   const { runDailySummaries } = require(`${__hooks}/helpers.js`);
   const n = runDailySummaries($app, { force: true });
   return e.json(200, { generated: n });
+});
+
+// manual/test run of the weekly overview — superuser only; ignores the Monday time, not the once-a-week rule
+kbRoute("POST", "/run-weekly-emails", (e) => {
+  if (!e.hasSuperuserAuth()) {
+    return e.json(404, { error: "Not found." }); // do not reveal the route
+  }
+  // `now` (ISO time) moves the reported week — the only way a test can see "last week" with today's work in it
+  let now = null;
+  try { const b = e.requestInfo().body || {}; if (b.now) { const d = new Date(String(b.now)); if (!isNaN(d.getTime())) now = d; } } catch (err) { now = null; }
+  return e.json(200, { sent: require(`${__hooks}/weeklyMail.js`).send($app, now ? { now: now } : null) });
 });
 
 // ruční/testovací spuštění auto-stopu stopek — jen superuser (admin API)

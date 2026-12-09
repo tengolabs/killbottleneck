@@ -7904,12 +7904,12 @@ function runEmailDigests(app, opts) {
     } catch (err) { /* no marker = the 24-hour fallback below */ }
   }
   if (!sinceIso) sinceIso = new Date(now.getTime() - 24 * 3600 * 1000).toISOString().replace("T", " ");
-  const { t, plural, userLang } = require(`${__hooks}/i18n.js`);
+  const { userLang } = require(`${__hooks}/i18n.js`);
   let users = [];
   try {
     users = app.findRecordsByFilter("users", "notify_email_mode = 'digest'", "", 500, 0);
   } catch (err) { return 0; }
-  const MAX_LINES = 10; // víc řádků v e-mailu nikdo nečte; zbytek přizná emailMore
+  // at most 10 rows in the mail (mailContent MAX_DIGEST_ROWS) — the group counts say how many there are
   // The day marker is written BEFORE the batch (`sent` = -1 = running) and closed after it: a
   // restart in the middle of the batch used to leave no marker, and everybody who already had
   // the digest got it again after the start (S8-07). The field `user` is required — it carries
@@ -7926,6 +7926,7 @@ function runEmailDigests(app, opts) {
   }
   let sent = 0;
   let failed = 0;
+  const digestArt = {}; // the picture of the day is looked up once per run
   for (const u of users) {
     try {
       // overflow řádek se vynechává — souhrn vyjmenovává obsah, ne meta-hlášku;
@@ -7954,35 +7955,18 @@ function runEmailDigests(app, opts) {
         return true;
       });
       const L = userLang(u);
-      // stejná šablona jako u ostatních mailů (mailTemplate.js)
-      const { mailHtml, mailText, patickaRadky, predmetOrg, nazevOrganizace } = require(`${__hooks}/mailTemplate.js`);
-      const odstavce = [t(L, "digest.emailIntro", { n: rowsAktualni.length, itemWord: plural(L, rowsAktualni.length, "notification") })];
-      // every line links to the thing it talks about — the same place as the click in the bell
-      const base = String(app.settings().meta.appURL || "").replace(/\/+$/, "");
-      for (const r of rowsAktualni.slice(0, MAX_LINES)) {
-        const url = notifyTargetUrl(app, {
-          type: r.getString("type"), mapId: r.getString("map"), nodeId: r.getString("node_id"),
-          eventId: r.getString("event_id"), taskId: r.getString("task"), extra: jsonVal(r, "extra", {}) || {},
-        });
-        odstavce.push(url ? { text: "• " + r.getString("text"), url: url, urlText: t(L, "mail.openItem") } : "• " + r.getString("text"));
-      }
-      if (rowsAktualni.length > MAX_LINES) odstavce.push(t(L, "digest.emailMore", { n: rowsAktualni.length - MAX_LINES, itemWord: plural(L, rowsAktualni.length - MAX_LINES, "notification") }));
-      const podklad = {
-        nadpis: t(L, "digest.emailSubject"),
-        odstavce: odstavce,
-        // the button opens the list of those notifications, not the home page
-        tlacitko: { text: t(L, "mail.openButton"), url: base ? base + "/notifications" : "" },
-        tlacitkoNahrada: t(L, "mail.linkFallback"),
-        paticka: patickaRadky(t, L),
-        org: nazevOrganizace(app), // organizace v hlavičce (Richard 24. 10. 2026)
-      };
-      const html = mailHtml(podklad);
+      // the colourful digest (approved look of 9 Dec 2026): grouped by kind, every row links to its place, and the
+      // picture of the day only when it already exists (the digest never draws — mailContent.moodArt draw=false)
+      const { mailHtml, mailText } = require(`${__hooks}/mailTemplate.js`);
+      const C = require(`${__hooks}/mailContent.js`);
+      const art = C.moodArt(app, { day: today, mood: "calm", draw: false, cache: digestArt });
+      const m = C.digestMail(app, u, rowsAktualni, L, art);
       const message = new MailerMessage({
         from: { address: app.settings().meta.senderAddress, name: app.settings().meta.senderName },
         to: [{ address: u.email() }],
-        subject: predmetOrg(app, t(L, "digest.emailSubject")),
-        html: html,
-        text: mailText(podklad),
+        subject: m.subject,
+        html: mailHtml(m.content),
+        text: mailText(m.content),
       });
       app.newMailClient().send(message);
       sent++;

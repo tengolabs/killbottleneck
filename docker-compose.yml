@@ -19,7 +19,7 @@ services:
         # "dev" and the update check is not offered — exactly what we want for
         # work in progress. (Dev repo only: staging deploys go through
         # nasadit-staging.sh, which stamps the number — don't run compose by hand.)
-        KB_VERSION: ${KB_VERSION:-v1.14.0}
+        KB_VERSION: ${KB_VERSION:-v1.15.0}
     # Container name. Override with KB_NAME when running two instances side by
     # side on one host (a hard-coded name made the second stack collide).
     container_name: ${KB_NAME:-killbottleneck}
@@ -225,6 +225,9 @@ services:
       KB_AI_GEN_VAHA: ${KB_AI_GEN_VAHA:-}
       # Daily summary by e-mail (the user turns it on in Notifications): cap of mails per instance and day (default 100)
       KB_SUMAR_EMAIL_MAX: ${KB_SUMAR_EMAIL_MAX:-}
+      # Weekly overview by e-mail on Monday (on for everybody, switchable per user): cap per week (default 100) and hour
+      KB_WEEKLY_EMAIL_MAX: ${KB_WEEKLY_EMAIL_MAX:-}
+      KB_WEEKLY_HOUR: ${KB_WEEKLY_HOUR:-}
       # Where "Report a bug or idea" (under the person icon) sends to. EMPTY BY
       # DEFAULT — with no address the route returns 404 and the item is not even
       # shown, so a self-hosted instance never sends anything out on its own.

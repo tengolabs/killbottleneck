@@ -5,6 +5,9 @@
 // dne + tlačítko Můj den + banner 1200×400 s ABSOLUTNÍ adresou (Outlook/Gmail); jeden banner na den pro všechny
 // (brána jednou); druhý běh = žádný druhý mail (daily_summaries.odeslano); režim e-mailů „Nic“ přebíjí; bez služby
 // obrázků mail bez banneru; denní strop KB_SUMAR_EMAIL_MAX (Brevo 300/den na všechny instance).
+// Since 9 Dec 2026 the colourful look (approved mock-ups): greeting by mood, tiles, light-only mail, a 3D picture
+// of the day's MOOD — from our AI gateway (mode=mail_art, shared by all firms, the instance draws nothing), or on
+// a self-host with its own image service drawn by the instance once per day and mood.
 //
 // Spuštění: KB_TEST_IMAGE=<image> node product/tests/sumar-email.js
 const H = require('./_harness');
@@ -32,9 +35,16 @@ const modelHandler = (req, res) => {
   res.end(JSON.stringify({ message: { role: 'assistant', content: 'SUMAR-AI: Dobré ráno, dnes vás čeká hlavně schůzka.' }, response: 'SUMAR-AI: Dobré ráno, dnes vás čeká hlavně schůzka.', done: true, prompt_eval_count: 10, eval_count: 5 }));
 };
 const branaPozadavky = [];
+const artPozadavky = [];
 const branaHandler = (req, res, body) => {
   res.setHeader('Content-Type', 'application/json');
   const b = JSON.parse(body || '{}');
+  if (b.mode === 'mail_art') { // our gateway: the shared picture of the day's mood
+    artPozadavky.push(Object.assign({ token: req.headers['x-kb-token'] }, b));
+    res.end(JSON.stringify({ url: `https://gw.example.test/v1/mail-art/${b.day}/${b.mood}.jpg`, day: b.day, mood: b.mood }));
+    return;
+  }
+  if (!b.mode && !b.prompt) { res.end('{}'); return; } // GET /v1/status and the like
   branaPozadavky.push(b);
   res.end(JSON.stringify({ image_base64: JPEG, mime: 'image/jpeg', model: b.model, seed: 5, size: '1200x400', gen_s: 0.9, schema_version: 1 }));
 };
@@ -79,7 +89,7 @@ H.beh(async () => {
   expect(r.status === 200 && r.json.sumar_email === false, `založení účtu se sumar_email=true → vypnuto (${r.status}, ${r.json.sumar_email})`);
   // podvrh: obyčejný obrázek uživatele s názvem banneru dne (dřív by ho ranní mail poslal všem jako banner instance)
   const den = today; // = fmtDateLocal serveru (Europe/Prague)
-  const podvrh = (await inst.api('POST', '/api/collections/ai_images/records', { token: su, body: { user: jana.id, title: 'sumar:' + den, prompt: 'PODVRH', model: 'klein', preset: 'banner', stav: 'hotovo' } })).json;
+  const podvrh = (await inst.api('POST', '/api/collections/ai_images/records', { token: su, body: { user: jana.id, title: 'sumar:' + den + ':calm', prompt: 'PODVRH', model: 'klein', preset: 'banner', stav: 'hotovo' } })).json;
   r = await behni(inst, su);
   expect(r.status === 200 && r.json.generated >= 3, `ranní běh vygeneroval sumáře (${JSON.stringify(r.json)})`);
   await H.sleep(800);
@@ -88,13 +98,19 @@ H.beh(async () => {
   expect(mA.length === 1 && mJ.length === 1, `zapnutí dostali po jednom mailu (admin ${mA.length}, jana ${mJ.length})`);
 
   console.log('== obsah: AI text, počty, položka dne, tlačítko, banner s absolutní adresou ==');
+  M.nahled('sumar-klidny-den.html', mA[0]);
   const tA = dekoduj(mA[0] || '');
   // T1-07: the heading in the body is the same string as the subject, so the body must not satisfy this check —
   // only the decoded Subject header counts (shared decoder: encoded-words glued by bytes)
   const predmet = M.dekoduj(mA[0] || '').split('\n').find((l) => /^Subject:/i.test(l)) || '';
   expect(/^Subject:.*Váš den – \S.*\d{4}/i.test(predmet), `předmět (hlavička Subject) je „Váš den – datum“ (${predmet.slice(0, 80)})`);
   expect(/SUMAR-AI: Dobré ráno/.test(tA), 'v mailu je text sumáře od AI');
-  expect(/Dnes: 1/.test(tA) && /Schůzka s dodavatelem a/.test(tA), 'počty dne a dnešní úkol uživatele');
+  expect(/📌 na dnes: 1/.test(tA) && /⏰ po termínu: 0/.test(tA) && /Schůzka s dodavatelem a/.test(tA), 'dlaždice dne (na dnes 1, po termínu 0) a dnešní úkol uživatele');
+  expect(/<meta name="color-scheme" content="light only">/.test(tA), 'barevný mail žádá jen světlý režim');
+  expect(/Dobré ráno, Admine!/.test(tA) && /Dobré ráno, Jano!/.test(dekoduj(mJ[0] || '')), 'pozdrav jménem v 5. pádě (admin → Admine, jana → Jano)');
+  expect(/☀️/.test(tA) && /📌 Dnes/.test(tA) && /\/map\/[a-z0-9]+\?node=a1&amp;open=1|\/tasks\?task=/.test(tA), 'klidný den: ☀️, sekce 📌 Dnes a odkaz přímo na úkol');
+  expect(!/<div[^>]*background-color/.test(tA), 'žádné barevné pozadí na <div> (Gmail v Androidu ho zahodí)');
+  expect(!/📊/.test(tA), 'týden bez hotové práce = bez grafu (sedm nul jen odrazuje)');
   expect(!/Schůzka s dodavatelem j/.test(tA), 'cizí úkol (Jany) v adminově mailu není');
   expect(/Otevřít Můj den/.test(tA) && /\/my-day/.test(tA), 'tlačítko Otevřít Můj den');
   const imgA = (tA.match(/<img src="(https?:\/\/[^"]+\/api\/files\/ai_images\/[^"]+)"/) || [])[1];
@@ -102,9 +118,10 @@ H.beh(async () => {
   const fA = imgA ? await fetch(imgA.replace(/^https?:\/\/[^/]+/, inst.base)) : { status: 0 };
   expect(fA.status === 200, `banner jde stáhnout bez přihlášení (poštovní klient) (${fA.status})`);
   const imgJ = (dekoduj(mJ[0] || '').match(/<img src="(https?:\/\/[^"]+\/api\/files\/ai_images\/[^"]+)"/) || [])[1];
-  expect(imgJ === imgA && branaPozadavky.length === 1 && branaPozadavky[0].preset === 'banner' && branaPozadavky[0].model === 'klein' && /no text/.test(branaPozadavky[0].prompt) && /detailed painterly illustration/.test(branaPozadavky[0].prompt),
-    `jeden banner dne pro všechny: brána 1×, banner 1200×400 ve stylu Malba bez textu (${branaPozadavky.length}×)`);
-  expect(!!podvrh.id && !(imgA || '').includes(podvrh.id), `obrázek uživatele s názvem „sumar:${den}“ banner NENÍ — banner pozná server podle příznaku`);
+  expect(imgJ === imgA && branaPozadavky.length === 1 && branaPozadavky[0].preset === 'banner' && branaPozadavky[0].model === 'klein' && /no text/.test(branaPozadavky[0].prompt)
+    && /3D render, soft clay style/.test(branaPozadavky[0].prompt) && /a peaceful light day ahead/.test(branaPozadavky[0].prompt),
+    `stejná nálada = jeden obrázek pro všechny: kreslí se 1×, 1200×400, 3D, scéna klidného dne, bez textu (${branaPozadavky.length}×)`);
+  expect(!!podvrh.id && !(imgA || '').includes(podvrh.id), `obrázek uživatele s názvem „sumar:${den}:calm“ banner NENÍ — banner pozná server podle příznaku`);
   const bannery = ((await inst.api('GET', `/api/collections/ai_images/records?filter=${encodeURIComponent('banner=true')}`, { token: su })).json.items || []);
   const logBan = ((await inst.api('GET', `/api/collections/ai_chat_log/records?filter=${encodeURIComponent("tools='image_banner'")}`, { token: su })).json.items || []);
   expect(bannery.length === 1 && (imgA || '').includes(bannery[0].id) && logBan.length === 1 && logBan[0].kredity === 0,
@@ -125,6 +142,15 @@ H.beh(async () => {
   await behni(inst, su);
   await H.sleep(800);
   expect(mailyPro('petr@example.com').length === 1 && branaPozadavky.length === 1, `po změně režimu mail přijde a banner se nekreslí znovu (${mailyPro('petr@example.com').length}, brána ${branaPozadavky.length}×)`);
+
+  console.log('== denní souhrn upozornění převezme dnešní obrázek (sám nekreslí) ==');
+  await inst.api('PATCH', `/api/collections/users/records/${jana.id}`, { token: tok['jana@example.com'], body: { notify_email_mode: 'digest' } });
+  await inst.api('POST', '/api/collections/notifications/records', { token: su, body: { user: jana.id, type: 'node_comment', text: 'Petr: „Mouku máme až ve čtvrtek.“' } });
+  r = await inst.api('POST', '/api/kb/run-email-digests', { token: su });
+  await H.sleep(800);
+  const souhrn = dekoduj(mailyPro('jana@example.com').find((m) => /Denní souhrn/.test(dekoduj(m))) || '');
+  expect(r.json.sent === 1 && souhrn.includes(`/api/files/ai_images/${bannery[0] && bannery[0].id}/`) && branaPozadavky.length === 1,
+    `souhrn má dnešní obrázek klidného dne a nic nového se nekreslilo (${JSON.stringify(r.json)}, brána ${branaPozadavky.length}×)`);
   inst.stop();
 
   console.log('== bez služby obrázků: mail bez banneru; denní strop mailů ==');
@@ -138,4 +164,28 @@ H.beh(async () => {
   const mAB = sink.maily.filter((m) => ['a@example.com', 'b@example.com'].includes(komu(m)));
   expect(mAB.length === 1, `KB_SUMAR_EMAIL_MAX=1 → odešel jen jeden mail (${mAB.length})`);
   expect(mAB[0] && !/ai_images/.test(dekoduj(mAB[0])) && /SUMAR-AI/.test(dekoduj(mAB[0])), 'bez služby obrázků mail jde bez banneru, s textem');
+  b.inst.stop();
+
+  console.log('== obrázek nálady z naší brány (mode=mail_art): sdílený, instance nic nekreslí ==');
+  const g = await pripravInst('sumar-email-brana', { KB_AI_PROVIDER: 'api', KB_AI_URL: brana.base + '/v1/advisor', KB_AI_TOKEN: 'gw_tok' }, ['dana@example.com']);
+  const dana = (await g.inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent('email="dana@example.com"')}`, { token: g.su })).json.items[0];
+  await g.inst.api('PATCH', `/api/collections/users/records/${dana.id}`, { token: g.tok['dana@example.com'], body: { sumar_email: true, full_name: 'Dana Malá', name: '' } }); // the profile keeps the name in full_name
+  // three tasks past due → a catch-up day (mood catchup), whatever the weekday
+  const predTyden = new Date(Date.now() - 4 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Prague' });
+  const mapaD = (await g.inst.api('GET', '/api/collections/goalmaps/records', { token: g.tok['dana@example.com'] })).json.items[0];
+  for (const n of [1, 2, 3]) {
+    await g.inst.api('POST', '/api/collections/tasks/records', { token: g.su, body: { title: `Resty ${n}`, status: 'todo', deadline: predTyden, assignee_email: 'dana@example.com', map: mapaD.id, node_id: 'a1', owner: dana.id, owner_email: 'dana@example.com' } });
+  }
+  const predBrana = branaPozadavky.length;
+  await behni(g.inst, g.su);
+  await H.sleep(800);
+  M.nahled('sumar-dohanime.html', mailyPro('dana@example.com')[0]);
+  const mD = mailyPro('dana@example.com').map(dekoduj);
+  expect(mD.length === 1, `mail odešel (${mD.length})`);
+  expect(artPozadavky.length === 1 && artPozadavky[0].mood === 'catchup' && artPozadavky[0].day === today && artPozadavky[0].draw === true && artPozadavky[0].token === 'gw_tok',
+    `brána dostala žádost o obrázek nálady catchup na dnešek s tokenem instance (${JSON.stringify(artPozadavky)})`);
+  expect((mD[0] || '').includes(`<img src="https://gw.example.test/v1/mail-art/${today}/catchup.jpg"`), 'v mailu je sdílený obrázek z brány');
+  expect(branaPozadavky.length === predBrana, 'instance sama nic nekreslila (žádné mode=image)');
+  expect(/💪/.test(mD[0] || '') && /Pár věcí čeká po termínu/.test(mD[0] || '') && /⏰ Po termínu/.test(mD[0] || '') && /⏰ po termínu: 3/.test(mD[0] || ''), 'den doháníme: 💪, věta o restech, sekce a dlaždice po termínu 3');
+  expect(/Dobré ráno, Dano!/.test(mD[0] || ''), 'pozdrav bere jméno z profilu (full_name) — zkušebka 9. 12. ukázala „Dobré ráno!“ bez jména');
 }, { nazev: 'SUMAR-EMAIL' });
