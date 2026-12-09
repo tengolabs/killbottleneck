@@ -114,5 +114,76 @@ console.log('== nabídka akcí ==');
   ok(availableActions({ kind: 'node', id: 'n1' }).length === 0, 'nerozpoznaný cíl → žádné akce');
 }
 
-console.log(`\n${fail === 0 ? '🟢' : '🔴'} TASK ACTIONS PASS ${pass} / FAIL ${fail}`);
-process.exit(fail === 0 ? 0 : 1);
+// One step saved by the targeted route, the old whole-project path only as the fallback
+// (patchNodeData). The two network calls are replaced by stubs; the decision between them is the code under test.
+(async () => {
+  console.log('== one step: the route, and when the old path is taken ==');
+  const calls = [];
+  let routeAnswer = null; // a function: returns the answer or throws
+  /* eslint-disable no-eval, no-unused-vars */
+  const nodeUpdate = async (...args) => { calls.push(['route', ...args]); return routeAnswer(); };
+  const patchNodeDataLegacy = async (...args) => { calls.push(['legacy', ...args]); return [{ id: 'n1', data: { status: 'legacy' } }]; };
+  let freshNodes = null; // what a read of the project brings (the "step is gone" branch)
+  const base44 = { entities: { GoalMap: { filter: async (q) => { calls.push(['read', q.id]); return freshNodes ? [{ id: q.id, nodes: freshNodes }] : []; } } } };
+  const valueChangedMeanwhile = eval('(' + extractFn(src, 'valueChangedMeanwhile') + ')');
+  const patchNodeData = eval('(async ' + extractFn(src, 'patchNodeData') + ')'); // the declaration is async; extractFn starts at "function"
+  const mergeSavedNode = eval('(' + extractFn(src, 'mergeSavedNode') + ')');
+  /* eslint-enable no-eval, no-unused-vars */
+  const refusal = (status, body) => Object.assign(new Error('refused'), { status, response: body });
+  const run = async (answer, ...args) => {
+    calls.length = 0; routeAnswer = answer;
+    try { return { res: await patchNodeData('M1', 'n1', ...args) }; } catch (e) { return { err: e }; }
+  };
+  const list = [{ id: 'n0', data: { status: 'todo' } }, { id: 'n1', data: { status: 'todo', title: 'A' } }];
+
+  let r = await run(() => ({ success: true, node: { id: 'n1', data: { status: 'done', title: 'A' } } }), { status: 'done' });
+  ok(calls.length === 1 && calls[0][0] === 'route' && JSON.stringify(calls[0].slice(1, 4)) === JSON.stringify(['M1', 'n1', { status: 'done' }]),
+    'a change of one step is ONE request to the route (no download of the project)');
+  ok(JSON.stringify(mergeSavedNode(list, r.res)) === JSON.stringify([list[0], { id: 'n1', data: { status: 'done', title: 'A' } }]),
+    'the stored step replaces the one in the caller\'s list, the others stay');
+
+  r = await run(() => ({ success: true, node: { id: 'n1', data: {} } }), { deadline: '2026-12-20' }, { type: 'apexNode' }, { ocekavane: { deadline: '2026-12-10' } });
+  ok(calls[0][4] === 'apexNode' && JSON.stringify(calls[0][5]) === JSON.stringify({ deadline: '2026-12-10' }), 'the type of the step and the expected value travel with the request');
+
+  r = await run(() => { throw refusal(409, { code: 'expected_mismatch', field: 'deadline', current: '2026-12-15' }); }, { deadline: '2026-12-20' }, null, { ocekavane: { deadline: '2026-12-10' } });
+  ok(r.err && r.err.message === 'kalendarZmenaMezitim' && r.err.pole === 'deadline' && r.err.aktualni === '2026-12-15' && calls.length === 1,
+    'the value changed meanwhile → the same error the calendar always got (field + current value), no second attempt');
+
+  r = await run(() => { throw refusal(404, { status: 404, message: 'The requested resource wasn\'t found.', data: {} }); }, { status: 'done' });
+  ok(!r.err && calls.length === 2 && calls[1][0] === 'legacy' && Array.isArray(r.res.nodes), 'a server without the route (bare 404) → the old path');
+  ok(mergeSavedNode(list, r.res) === r.res.nodes, 'the old path brings the whole list of steps and the caller takes it');
+
+  r = await run(() => { throw refusal(400, { code: 'legacy_save', error: 'two parents' }); }, { status: 'done' });
+  ok(!r.err && calls.length === 2 && calls[1][0] === 'legacy', 'a project the route will not rewrite (legacy_save) → the old path');
+
+  const gone = () => { throw refusal(404, { code: 'node_not_found', error: 'x' }); };
+  freshNodes = [{ id: 'n0', data: { status: 'done' } }];
+  r = await run(gone, { status: 'done' });
+  ok(!r.err && calls.length === 2 && calls[1][0] === 'read' && r.res.nodes === freshNodes,
+    'a step that is gone → the project is READ and its fresh steps returned; nothing is written (no save of the unchanged project)');
+  ok(mergeSavedNode(list, r.res).length === 1, '…so the step leaves the caller\'s list');
+  r = await run(gone, { deadline: '2026-12-20' }, null, { ocekavane: { deadline: '2026-12-10' } });
+  ok(r.err && r.err.message === 'kalendarZmenaMezitim' && r.err.pole === 'deadline' && r.err.aktualni === '' && calls.length === 2,
+    'a step that is gone, with an expected value → "changed meanwhile" (current value empty), as before');
+  r = await run(gone, { deadline: '2026-12-20' }, null, { ocekavane: { deadline: '' } });
+  ok(!r.err && r.res.nodes === freshNodes, 'a step that is gone, expected empty → the fresh list, as before');
+  freshNodes = [{ id: 'n1', data: { status: 'todo' } }];
+  r = await run(gone, { status: 'done' });
+  ok(!r.err && calls.length === 3 && calls[2][0] === 'legacy', 'the step is back at the second look (put back in between) → the old path writes it');
+  freshNodes = null;
+  r = await run(gone, { status: 'done' });
+  ok(r.err && r.err.message === 'mapNotFound', 'the project itself is gone → the error the old path gave');
+
+  for (const [status, code] of [[403, 'status_only'], [403, 'own_work_only'], [404, 'map_not_found'], [400, 'refused'], [409, 'map_conflict'], [402, undefined], [500, undefined]]) {
+    r = await run(() => { throw refusal(status, code ? { code, error: 'x' } : { error: 'x' }); }, { title: 'B' });
+    ok(r.err && r.err.status === status && calls.length === 1, `a refusal ${status}${code ? ' ' + code : ''} is shown, never retried by the old path`);
+  }
+  r = await run(() => { throw Object.assign(new Error('offline'), { status: 0 }); }, { status: 'done' });
+  ok(r.err && calls.length === 1, 'no connection → the error, not a second attempt by the old path');
+
+  ok(JSON.stringify(mergeSavedNode(list, { node: null, nodeId: 'n1' })) === JSON.stringify([list[0]]),
+    'saved, but the answer carries no step (a rule took it away at once) → the step leaves the list');
+
+  console.log(`\n${fail === 0 ? '🟢' : '🔴'} TASK ACTIONS PASS ${pass} / FAIL ${fail}`);
+  process.exit(fail === 0 ? 0 : 1);
+})();

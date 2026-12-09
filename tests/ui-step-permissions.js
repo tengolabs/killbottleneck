@@ -126,11 +126,11 @@ H.beh(async () => {
     expect(writes.length === 0, `nothing was sent to the server (${writes.join(' | ') || 'no write'})`);
     const menu = await page.evaluate(() => [...document.querySelectorAll('span')].some((s) => /Kdy to chci řešit/.test(s.textContent || '')));
     expect(!menu, 'the „when do I want to do it“ menu did not open');
-    // what she MAY do still works: tick her own step (the server takes it through /node-status)
+    // what she MAY do still works: tick her own step (the server takes it through the targeted route /node-update)
     writes.length = 0;
     expect(await clickIn(page, 'Vyber poradce', 'button[aria-label="Hotovo"]'), 'click on „Hotovo“ of her own step');
     expect(await waitToast(page, /Označeno jako hotové/), 'ticked: „Označeno jako hotové“');
-    expect(writes.some((w) => /node-status/.test(w)), `the tick went through the status route (${writes.join(' | ')})`);
+    expect(writes.some((w) => /node-update/.test(w)), `the tick went through the targeted route (${writes.join(' | ')})`);
     const after = (await api('GET', `/api/collections/goalmaps/records/${iso.id}`, { token: boss.token })).json;
     expect(after.nodes.find((n) => n.id === 'L1').data.status === 'done', 'the step is done on the server');
     // back to "todo" for the next parts
@@ -179,7 +179,7 @@ H.beh(async () => {
     await badge.click();
     await sleep(1500);
     const after = (await api('GET', `/api/collections/goalmaps/records/${iso.id}`, { token: boss.token })).json;
-    expect(after.nodes.find((n) => n.id === 'L1').data.status === 'in_progress', `her own status changes from the row (${writes.filter((w) => /node-status/.test(w)).length} × status route)`);
+    expect(after.nodes.find((n) => n.id === 'L1').data.status === 'in_progress', `her own status changes from the row (${writes.filter((w) => /node-update/.test(w)).length} × targeted route)`);
   }
 
   console.log('== 3) Tasks › step window ==');
@@ -369,7 +369,7 @@ H.beh(async () => {
     const b = await page.$('.react-flow__node [data-denied="status"]');
     if (b) await b.click();
     await sleep(900);
-    expect(!writes.some((w) => /node-status/.test(w)), `a click on the greyed badge asks the server nothing (${writes.join(' | ') || 'no write'})`);
+    expect(!writes.some((w) => /node-(status|update)/.test(w)), `a click on the greyed badge asks the server nothing (${writes.join(' | ') || 'no write'})`);
   }
 
   console.log('== 7b) "my work" on Tasks = the rule of the map editor and the server ==');
@@ -400,7 +400,7 @@ H.beh(async () => {
     await (await row.asElement().$('td button')).click();
     await sleep(1500);
     const st = (await api('GET', `/api/collections/goalmaps/records/${iso.id}`, { token: boss.token })).json.nodes.find((n) => n.id === 'K1').data.status;
-    expect(st === 'in_progress' && writes.some((w) => /node-status/.test(w)), `her click changes the status of the step on the server (${st}; ${writes.join(' | ') || 'no write'})`);
+    expect(st === 'in_progress' && writes.some((w) => /node-update/.test(w)), `her click changes the status of the step on the server (${st}; ${writes.join(' | ') || 'no write'})`);
     expect(!(await toasts(page)).some((x) => /nepovedl|nepodařil/i.test(x)), 'no failure message');
     // the step window opened from the row says the same
     const row2 = await rowHandle(page, 'Krok s ukolem');

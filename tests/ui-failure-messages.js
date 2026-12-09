@@ -67,7 +67,10 @@ H.beh(async () => {
     });
     return state;
   };
-  const mapSave = (rq) => rq.method() === 'PATCH' && /\/api\/collections\/goalmaps\/records\//.test(rq.url());
+  // a step saved from a row: the targeted route — and the old whole-project PATCH, which the client
+  // falls back to when the route answers a bare 404 (a server that does not have it)
+  const mapSave = (rq) => (rq.method() === 'PATCH' && /\/api\/collections\/goalmaps\/records\//.test(rq.url()))
+    || (rq.method() === 'POST' && /\/api\/kb\/node-update$/.test(rq.url()));
   const signIn = async (page, who, url, lang = 'cs') => {
     await page.evaluateOnNewDocument((t, rec, l) => {
       localStorage.setItem('pocketbase_auth', JSON.stringify({ token: t, record: rec }));

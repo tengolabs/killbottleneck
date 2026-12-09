@@ -10,6 +10,18 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.14.0": {
+    cs: [
+      "Odškrtnutí úkolu, změna termínu nebo řešitele z řádku (Můj den, Úkoly, kalendář) se ukládá mnohem rychleji — na pomalém telefonu zhruba za pětinu vteřiny místo jedné až čtyř, i u velkého projektu.",
+      "Stránka Úkoly po každé změně znovu stahuje jen projekty, které se změnily, ne všechny — u velkého účtu je to rozdíl vteřin proti desítkám vteřin.",
+      "Když ve stejném projektu pracuje víc lidí najednou, akce z řádku si už nepřekážejí a po vlastní akci vidíte i čerstvé změny kolegů.",
+    ],
+    en: [
+      "Ticking a task, changing its deadline or assignee from a row (My day, Tasks, the calendar) saves much faster — on a slow phone in about a fifth of a second instead of one to four, even in a large project.",
+      "After every change the Tasks page downloads only the projects that changed, not all of them — on a large account that is seconds instead of tens of seconds.",
+      "When several people work in the same project at once, row actions no longer get in each other's way, and after your own action you see your colleagues' fresh changes too.",
+    ],
+  },
   "v1.13.1": {
     cs: [
       "Okna z nabídky účtu (Můj účet, Vzhled, Pozvat, O aplikaci…) se dají ovládat klávesnicí — první stisk Tab už okno nezavře.",

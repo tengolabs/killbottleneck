@@ -22,3 +22,9 @@ export async function kbSend(path, { method = 'POST', body, timeoutMs } = {}) {
   }
 }
 
+// One step of a project changed by the targeted route (no download of the whole project, no upload of all
+// its steps). Lives here, not in api/kb.js: the phone view imports it. Body and answers: the route
+// /api/kb/node-update on the server.
+export const nodeUpdate = (mapId, nodeId, data, type, expected) => kbSend('/api/kb/node-update', {
+  body: { mapId, nodeId, data, ...(type ? { type } : {}), ...(expected ? { expected } : {}) },
+});

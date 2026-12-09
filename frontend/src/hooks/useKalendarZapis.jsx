@@ -1,7 +1,8 @@
+import { reloadAfterOwnChange } from '@/hooks/useLiveReload';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pb } from '@/api/pb';
-import { patchNodeData } from '@/lib/taskActions';
+import { patchNodeData, mergeSavedNode } from '@/lib/taskActions';
 import { ulozUdalost } from '@/api/udalosti';
 import { fmtDate } from '@/lib/locale';
 import { notifyFailure } from '@/lib/notifyFailure';
@@ -31,9 +32,10 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
   // jeden zápis jednoho pole; uzel = mapa (zámek + volitelný compare-and-set), úkol = záznam
   const zapis = useCallback(async (item, pole, hodnota, ocekavane) => {
     if (item.kind === 'node') {
-      const nodes = await patchNodeData(item.map_id, item.node_id, { [pole]: hodnota }, null,
+      const saved = await patchNodeData(item.map_id, item.node_id, { [pole]: hodnota }, null,
         ocekavane ? { ocekavane } : undefined);
-      setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes } : m)));
+      setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes: mergeSavedNode(m.nodes, saved) } : m)));
+      reloadAfterOwnChange(); // the other steps may be older than the server — re-read quietly
       return;
     }
     await tasksApi.update(item.raw.id, { [pole]: hodnota });

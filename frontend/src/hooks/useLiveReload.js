@@ -70,3 +70,10 @@ export function useLiveReload(reload, collection = 'goalmaps', enabled = true) {
     };
   }, [collection, enabled]);
 }
+
+// A row action of THIS window changed one step and put only that step into the list it shows
+// (lib/taskActions.js mergeSavedNode). The rest of the list may be older than the server — a
+// colleague's change the live channel did not bring (asleep, reconnecting): ask the screen for a
+// quiet re-read. It is the person's own signal (the short gap) and the live event of the same save
+// falls into the same planned reload, so it is one download, not two.
+export const reloadAfterOwnChange = () => window.dispatchEvent(new Event('kb-map-changed'));

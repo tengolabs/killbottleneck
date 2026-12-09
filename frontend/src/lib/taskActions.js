@@ -14,6 +14,7 @@
 
 import { base44 } from '@/api/base44Client';
 import { nodeStatus } from '@/api/kb';
+import { nodeUpdate } from '@/api/kbSend';
 import { ulozDoMapy } from '@/lib/mapNodes';
 import { stepPermissions, deniedReasonKey } from '@/lib/permissions';
 import { dayKey, todayKey, shiftDay } from '@/lib/day';
@@ -68,6 +69,67 @@ export function toTarget(item) {
   return { kind: 'task', id: item.id, mapId, nodeId: item.node_id || '' };
 }
 
+// One step of a project is changed by the targeted route /api/kb/node-update: the server changes the
+// one step under the project's lock, so nothing of the project is downloaded or sent back.
+//   patch     = fields of the step's data; nodePatch = fields of the step itself (today only `type`)
+//   options.ocekavane = { field: value } — compare-and-set: written only while the step still holds
+//     the expected values (the calendar: the due date in the confirmation must be the one that is
+//     really being changed). A mismatch → Error('kalendarZmenaMezitim') with .pole and .aktualni.
+// Returns what mergeSavedNode() puts into the caller's list of steps:
+//   { nodeId, node }  the stored step (node = null: saved, and a rule took the step away at once)
+//   { nodes }         all steps of the project, freshly read (the cases below)
+// The old path (download the project, change the step, send all steps with base_updated) stays for:
+//   • a server that does not have the route yet (the Windows / Android app against an older instance),
+//   • a project the route refuses to rewrite (code "legacy_save": its stored data is already damaged).
+// A step that is no longer in the project (code "node_not_found") writes nothing: the project is
+// read and its fresh steps returned — the old path used to send the whole project back unchanged,
+// which raised its version for nothing and gave a colleague in the editor a conflict.
+export async function patchNodeData(mapId, nodeId, patch, nodePatch, options) {
+  const expected = options && options.ocekavane;
+  try {
+    const res = await nodeUpdate(mapId, nodeId, patch || {}, nodePatch && nodePatch.type, expected);
+    return { nodeId, node: res?.node || null };
+  } catch (e) {
+    const code = e?.response?.code;
+    if (code === 'expected_mismatch') throw valueChangedMeanwhile(e.response.field, e.response.current || '');
+    if (code === 'node_not_found') {
+      const fresh = (await base44.entities.GoalMap.filter({ id: mapId }))[0];
+      if (!fresh) throw new Error('mapNotFound');
+      const nodes = fresh.nodes || [];
+      // gone for good → the list without it; with an expectation the same answer as always: the
+      // value is not the expected one any more (an empty one now)
+      if (!nodes.some((n) => n.id === nodeId)) {
+        const field = Object.keys(expected || {}).find((k) => (expected[k] || '') !== '');
+        if (field) throw valueChangedMeanwhile(field, '');
+        return { nodes };
+      }
+      // it is there after all (put back between the two requests) → the old path writes it
+    } else {
+      const noRoute = e?.status === 404 && !code;
+      if (!noRoute && code !== 'legacy_save') throw e;
+    }
+  }
+  return { nodes: await patchNodeDataLegacy(mapId, nodeId, patch, nodePatch, options) };
+}
+
+function valueChangedMeanwhile(field, current) {
+  const err = new Error('kalendarZmenaMezitim');
+  err.pole = field;
+  err.aktualni = current;
+  return err;
+}
+
+// The result of patchNodeData in a list of steps: all steps freshly read, or the one stored step.
+export function mergeSavedNode(nodes, saved) {
+  if (saved && saved.nodes) return saved.nodes;
+  const list = nodes || [];
+  if (!saved) return list;
+  if (saved.node) return list.map((n) => (n.id === saved.node.id ? saved.node : n));
+  // saved, and the step is not in the project any more → not in the list either
+  return list.filter((n) => n.id !== saved.nodeId);
+}
+
+// The old path of patchNodeData (see above).
 // Zápis do uzlu mapy s optimistickým zámkem (ulozDoMapy: čerstvé načtení + base_updated,
 // při 409 jedno opakování nad čerstvým stavem). Do 27. 8. 2026 se base_updated ZÁMĚRNĚ
 // neposílal („řádková akce mění jediné pole"), jenže celé `nodes` bez zámku při souběhu
@@ -81,7 +143,7 @@ export function toTarget(item) {
 // v potvrzovacím dialogu musí být ten, který se doopravdy mění). Neshoda →
 // Error('kalendarZmenaMezitim') s .pole a .aktualni; zámek base_updated chrání
 // celou mapu, tohle chrání jedno pole před tichým přepsáním kolegovy změny.
-export async function patchNodeData(mapId, nodeId, patch, nodePatch, volby) {
+async function patchNodeDataLegacy(mapId, nodeId, patch, nodePatch, volby) {
   const ocekavane = volby && volby.ocekavane;
   let posledniZname = null; // uzly z posledního čtení mapy — záchrana pro fallback níž
   const mutace = (fresh) => {
@@ -123,16 +185,15 @@ export async function patchNodeData(mapId, nodeId, patch, nodePatch, volby) {
   }
 }
 
-// Každá akce vrací { target, patch, nodes? } — volající si podle toho posune
-// vlastní stav bez dalšího dotazu na server (nodes = nový obsah mapy).
+// Each action returns { target, patch } — the caller moves its own state by it without another request.
 const applyTask = async (target, patch) => {
   await base44.entities.Task.update(target.id, patch);
   return { target, patch };
 };
 
 const applyNode = async (target, patch) => {
-  const nodes = await patchNodeData(target.mapId, target.nodeId, patch);
-  return { target, patch, nodes };
+  await patchNodeData(target.mapId, target.nodeId, patch);
+  return { target, patch };
 };
 
 const applyIdea = async (target, patch) => {

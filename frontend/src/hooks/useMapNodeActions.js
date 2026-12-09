@@ -1,3 +1,4 @@
+import { reloadAfterOwnChange } from '@/hooks/useLiveReload';
 import { useCallback } from 'react';
 import { useBusy } from '@/hooks/useBusy';
 import { askConfirm, askDelete } from '@/lib/appDialogs';
@@ -5,7 +6,7 @@ import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { base44 } from '@/api/base44Client';
 import { shareMap } from '@/api/kb';
 import { cycleStatus } from '@/lib/statusMeta';
-import { patchNodeData } from '@/lib/taskActions';
+import { patchNodeData, mergeSavedNode } from '@/lib/taskActions';
 import { addNodeToMap as addNodeToMapShared, ulozDoMapy } from '@/lib/mapNodes';
 import { notifyFailure, failureText } from '@/lib/notifyFailure';
 import { labelForEmail } from '@/lib/memberLabel';
@@ -25,9 +26,10 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
   const updateMapNode = useCallback(async (item, patch, nodeType) => {
     try {
       // typ i data JEDNÍM uložením — dřív to byly dva zápisy za sebou
-      const nodes = await patchNodeData(item.map_id, item.node_id, patch,
+      const saved = await patchNodeData(item.map_id, item.node_id, patch,
         nodeType ? { type: nodeType } : null);
-      setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes } : m)));
+      setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes: mergeSavedNode(m.nodes, saved) } : m)));
+      reloadAfterOwnChange(); // the other steps may be older than the server — re-read quietly
     } catch (e) {
       notifyFailure(t('tasksPage.saveToMapFailed'), e);
       throw e;

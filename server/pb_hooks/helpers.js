@@ -3798,7 +3798,11 @@ function withMapWrite(app, mapId, fn) {
 
 function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts) {
   const norm = normalizeMapData(nodes, edges, lang);
-  if (norm.error) return { status: 400, error: norm.error };
+  // `strict` = refused by normalizeMapData: the strict check of the WHOLE map, stored steps
+  // included (a step without an id, the same id twice, a link without ends or to a missing
+  // step, a second parent, a cycle). The goalmaps update hook only refuses NEW damage, so the
+  // /node-update route, which itself changes none of this, sends the client to the old path.
+  if (norm.error) return { status: 400, error: norm.error, strict: true };
   // ⚠️ Ořez délek MUSÍ platit i tudy. Cestou v1 (REST API, MCP, agenti) se
   // record hook nespustí, takže se sem dřív dal uložit popis o 100 000 znacích
   // — a ten pak šel přes PUBLIC_NODE_DATA i anonymnímu návštěvníkovi veřejné
@@ -3880,6 +3884,14 @@ function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts)
     // jako pravidlo, ne jako jeho autor (viz executeRuleActions)
     logMapChanges(app, map.id, origNodes, finalNodes, actorEmail || "", origEdges, norm.edges, (opts && opts.via) || "");
   } catch (err) { /* historie je bonus, uložení mapy kvůli ní padnout nesmí */ }
+  // opts.afterLog(map): the caller's own follow-ups at the SAME point where the goalmaps update
+  // hook runs them — right after the change log, on the state THIS save stored and before the
+  // rules below write into the same record (the /node-update route mirrors the hook with it).
+  if (typeof o.afterLog === "function") {
+    try { o.afterLog(map); } catch (err) {
+      try { app.logger().warn("v1SaveMapData: the caller's follow-ups failed", "map", map.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
+  }
   // a changed / deleted / finished step → the solver or the assigner (the UI path calls it from the update hook)
   try {
     notifyWorkChanges(app, origNodes, map, actorEmail || "", { via: (opts && opts.via) || "" });
@@ -6065,7 +6077,10 @@ function dispatchQueuedAgentRuns(app) {
 //      jediná cesta, jak zopakovat selhaný běh — guard pustí další, protože
 //      předchozí už není pending/running)
 // Uzly s executorKind 'human' se neřeší vůbec.
-function triggerReadyAgents(app, origNodes, origEdges, record, actorEmail) {
+// opts.queued (an array): the runs are only QUEUED and pushed into it — the caller sends them
+// itself with dispatchAgentRun once it holds no lock (the /node-update route); what is over
+// MAX_INLINE is left to the cron, as without the option.
+function triggerReadyAgents(app, origNodes, origEdges, record, actorEmail, opts) {
   let origBlocked = {};
   try {
     origBlocked = nodesToWaitState(origNodes, origEdges);
@@ -6097,7 +6112,8 @@ function triggerReadyAgents(app, origNodes, origEdges, record, actorEmail) {
       started++;
       if (inline < MAX_INLINE) {
         inline++;
-        dispatchAgentRun(app, run);
+        if (opts && Array.isArray(opts.queued)) opts.queued.push(run);
+        else dispatchAgentRun(app, run);
       }
     } catch (err) {
       try { app.logger().warn("agent_run: spuštění selhalo", "node", n.id, "error", String(err)); } catch (e2) { /* log je bonus */ }

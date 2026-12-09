@@ -4411,6 +4411,158 @@ kbRoute("POST", "/node-status", (e) => {
   return out;
 }, $apis.requireAuth());
 
+// Targeted update of ONE step — what the row actions outside the map editor (My Day, the Tasks
+// page, the calendar, the phone view) used to do by downloading the whole map, changing one step
+// and sending all steps back. Body: { mapId, nodeId, data: { <field>: <value>, … }, type?,
+// expected?: { <field>: <value> } }. Adding and deleting a step is NOT here (the old path).
+//
+// The route may never allow more than the PATCH of the map record did (the update rule of
+// `goalmaps` + its update hook above):
+//  · the "edit" level (owner, a named edit share, team edit) changes any field of the step; the
+//    guards of the shared writer are the hook's guards (the due date of an assigned step and the
+//    step itself belong to the assigner / the owner, the apex stays, an org chart only by its manager);
+//  · everybody else who sees the map changes ONLY the status of their own work — exactly what
+//    /node-status allows (the old client fell back to it after the refused PATCH);
+//  · `expected` = compare-and-set of one step: a field that no longer holds the expected value
+//    answers 409 with code "expected_mismatch" and the current value (the calendar's due-date drag).
+// A NEW status is one of todo / in_progress / done for everybody (the PATCH of the record stores
+// whatever it is sent; this route does not).
+// What the update hook does after a save and the shared writer does not is mirrored here, at the
+// same point of the save (opts.afterLog): the notifications, and the agent runs are QUEUED there
+// (before the rules, as in the hook — a rule starting another agent on the same step finds the
+// run already open); their webhooks are sent after the lock of the map is released.
+// Every refusal carries a `code`: a client talking to an older server tells "no such route"
+// (PocketBase's bare 404) from an answer of this route.
+kbRoute("POST", "/node-update", (e) => {
+  const H = require(`${__hooks}/helpers.js`);
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const L = userLang(e.auth);
+  // (a body over 1 MB never gets here: the bodyLimit middleware at the end answers 413 first)
+  const info = e.requestInfo().body || {};
+  const mapId = String(info.mapId || "");
+  const nodeId = String(info.nodeId || "");
+  const patch = info.data === undefined || info.data === null ? {} : info.data;
+  const badRequest = () => e.json(400, { error: t(L, "err.nodeBadData"), code: "bad_request" });
+  if (typeof patch !== "object" || Array.isArray(patch)) return badRequest();
+  const nodeType = info.type === undefined || info.type === null || info.type === "" ? "" : String(info.type);
+  if (nodeType && nodeType !== "goalNode" && nodeType !== "apexNode") return badRequest();
+  const keys = Object.keys(patch);
+  if (!keys.length && !nodeType) return badRequest();
+  const hasStatus = Object.prototype.hasOwnProperty.call(patch, "status");
+  const badStatus = () => e.json(400, { error: t(L, "err.badStatus"), code: "bad_request" });
+  if (hasStatus && typeof patch.status !== "string") return badStatus();
+  // only fields of the canonical shape of a step can be expected (and only the request's own keys)
+  const CANONICAL = H.normalizeNodeShapes([{ id: "x", data: {} }])[0].data;
+  const expected = {};
+  if (info.expected && typeof info.expected === "object" && !Array.isArray(info.expected)) {
+    for (const k of Object.keys(info.expected)) {
+      if (Object.prototype.hasOwnProperty.call(CANONICAL, k)) expected[k] = info.expected[k];
+    }
+  }
+  const statusOnly = !nodeType && keys.length === 1 && keys[0] === "status";
+  const warn = (what, err) => { try { $app.logger().warn("node-update: " + what + " failed", "map", mapId, "error", String(err)); } catch (e2) { /* the log is a bonus */ } };
+  // the lock only for somebody who sees the map (checked again inside, on the fresh load)
+  try {
+    const pre = $app.findRecordById("goalmaps", mapId);
+    if (H.mapAccessLevel($app, pre, e.auth.id, e.auth.email()) === "") {
+      if (!pre.getBool("is_public")) return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
+      return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
+    }
+  } catch (err) {
+    return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
+  }
+  // agent runs queued by the save; their webhooks (up to seconds) go out AFTER the lock is released
+  let queued = [];
+  const out = H.withMapWrite($app, mapId, () => {
+    queued = [];
+    let map;
+    try {
+      map = $app.findRecordById("goalmaps", mapId);
+    } catch (err) {
+      return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
+    }
+    const email = e.auth.email();
+    const isOwner = map.getString("owner") === e.auth.id;
+    const level = H.mapAccessLevel($app, map, e.auth.id, email);
+    if (level === "") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
+    const canEditMap = level === "edit";
+    const origNodes = H.jsonVal(map, "nodes", []);
+    const origEdges = H.jsonVal(map, "edges", []);
+    const node = origNodes.find((n) => n && n.id === nodeId && n.type !== "note");
+    if (!node) return e.json(404, { error: t(L, "err.nodeNotFound"), code: "node_not_found" });
+    const isOrg = map.getString("kind") === "org";
+    if (!canEditMap) {
+      // no edit level = the scope of /node-status: the status of one's own work, nothing else
+      if (!statusOnly) return e.json(403, { error: t(L, "err.noWriteAccess"), code: "status_only" });
+      if (!H.nodeIsMine($app, map.id, node, email)) {
+        return e.json(403, { error: t(L, "err.nodeStatusOwnOnly"), code: "own_work_only" });
+      }
+    } else if (isOrg && !H.smiEditovatOrgStrukturu(e.auth)) {
+      // the org chart is edited by an admin or the manager of the structure only — the edit
+      // level of the map is not enough (the same refusal as the update hook)
+      return e.json(400, { error: t(L, "err.orgManagerOnly"), code: "org_manager_only" });
+    }
+    const d0 = node.data || {};
+    // a status is one of the three; the one exception is the value the step already holds (the
+    // step window sends all its fields back — older or imported data must stay editable)
+    if (hasStatus && !["todo", "in_progress", "done"].includes(patch.status) && (!canEditMap || patch.status !== d0.status)) return badStatus();
+    for (const k of Object.keys(expected)) {
+      const now = d0[k] || "";
+      if (now !== (expected[k] || "")) {
+        return e.json(409, { error: t(L, "err.mapConflict"), code: "expected_mismatch", field: k, current: now });
+      }
+    }
+    const data = canEditMap ? patch : { status: patch.status };
+    let newNodes = origNodes.map((n) => (n.id === node.id
+      ? Object.assign({}, n, nodeType ? { type: nodeType } : {}, { data: Object.assign({}, n.data || {}, data) })
+      : n));
+    // mirror of the update hook BEFORE the write: the author of a new automation request is
+    // stamped by the server and a request whose automation was just written is dropped
+    let satisfied = [];
+    if (canEditMap) {
+      try {
+        // the canonical shape of the ONE changed step (the hook shapes all of them; the others are
+        // what is stored, so there is nothing to stamp or drop on them that was not there before)
+        const shaped = newNodes.map((n) => (n.id === node.id ? H.normalizeNodeShapes([n])[0] : n));
+        const res = H.satisfyAutomationRequests(origNodes, H.stampAutomationRequesters(origNodes, shaped, email));
+        satisfied = res.pending;
+        newNodes = res.nodes;
+      } catch (err) { warn("aligning the automation requests", err); }
+    }
+    const saved = H.v1SaveMapData($app, map, newNodes, origEdges, L, false, email, {
+      isOwner: canEditMap && isOwner,
+      orgAllowed: canEditMap && isOrg ? true : undefined,
+      // mirror of the update hook AFTER the write, in its order and on the state this save
+      // stored (the rules that follow write into the same record)
+      afterLog: (rec) => {
+        try { H.notifyUnblockedTransitions($app, origNodes, origEdges, rec, email); } catch (err) { warn("unblock notifications", err); }
+        try { H.notifyOwnerChanges($app, origNodes, rec, email); } catch (err) { warn("assignment notifications", err); }
+        try { H.notifyAutomationRequests($app, origNodes, rec, email); } catch (err) { warn("automation request notifications", err); }
+        try { H.notifyAutomationReady($app, rec, satisfied, email); } catch (err) { warn("automation ready notifications", err); }
+        try { H.triggerReadyAgents($app, origNodes, origEdges, rec, email, { queued: queued }); } catch (err) { warn("queueing the agents", err); }
+      },
+    });
+    if (saved.conflict) {
+      // nothing was stored, so afterLog did not run; the next round starts clean anyway
+      return H.MAP_RETRY;
+    }
+    // The shared writer is strict about the WHOLE stored map (see `strict` there), the update hook
+    // only refuses new damage. A map already damaged must stay editable the way it was: the
+    // client is told to take the old path (code "legacy_save").
+    if (saved.error) return e.json(saved.status, { error: saved.error, code: saved.strict ? "legacy_save" : "refused" });
+    const stored = H.jsonVal(map, "nodes", []).find((n) => n && n.id === nodeId) || null;
+    return { ok: true, updated: map.getString("updated"), node: stored };
+  });
+  if (out === H.MAP_RETRY) return e.json(409, { error: t(L, "err.mapConflict"), code: "map_conflict" });
+  if (out && out.ok === true) {
+    for (const run of queued) {
+      try { H.dispatchAgentRun($app, run); } catch (err) { warn("sending an agent run", err); }
+    }
+    return e.json(200, { success: true, updated: out.updated, node: out.node });
+  }
+  return out;
+}, $apis.requireAuth(), $apis.bodyLimit(1024 * 1024));
+
 // Žádost o změnu termínu úkolu na uzlu (Richard 7. 8. 2026). Akce:
 // `request` — řešitel/spolupracovník/editor navrhne datum + důvod → notifikace
 //   zadavateli (razítko žadatele drží server, viz stampDeadlineRequesters);

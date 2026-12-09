@@ -7,6 +7,34 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.14.0 — 2026-12-09
+
+**Speed of everyday actions: ticking a task or changing its deadline sends one task instead of the whole project, and the Tasks page re-reads only the projects that changed**
+
+**Upgrade notes:** no schema migration, no new setting. Nothing looks different; three things behave differently.
+(1) An action on a task row (done, deadline, assignee — in My day, Tasks and the calendar of the full version) is
+saved through the new route `POST /api/kb/node-update`, which writes one task; the server orders actions that
+arrive at the same moment, so two people working in one project no longer get a conflict from a row action. The
+editor of the map, the public API and MCP save as before, and so do older clients and the Windows and Android apps.
+(2) The new route accepts only the statuses `todo`, `in_progress` and `done`. (3) A task that somebody deleted
+in the meantime quietly leaves your list after the action instead of raising an error.
+
+- **One task instead of the whole project.** A row action used to download the project and send all of it back.
+  Measured in a browser slowed down to a phone (4× slower processor, 750 kbit/s up): ticking a task in My day
+  took 1.2 s in a project of 61 tasks and 3.8 s in one of 250 tasks, now 0.2 s in both; the request shrank
+  from 39 and 153 kB to under 0.5 kB.
+- **The Tasks page re-reads only what changed.** After every change the page downloaded every project of the
+  account again. It now asks for the list of projects and downloads in full only those whose version moved.
+  Measured on a large account (changing a deadline, the same slowed-down browser): 10.2 MB and 50 s until the
+  page was at rest, now 0.36 MB and 3 s. Home, the Archive and My map still read everything; they load
+  differently and are left for a later step.
+- **A colleague's change shows after your own action.** After a row action in Tasks and in the calendar the
+  page quietly re-reads the projects, so the other tasks are not older than the server even when the live
+  channel was asleep.
+- **Same rights as before.** The new route allows nobody more than the old path did: status only for a person
+  with the work right on their own task, the deadline only for its assigner or the owner, the organisation map
+  only for a manager. The rules, agents, notifications and the change log run as they do after a save from the map.
+
 ## v1.13.1 — 2026-12-08
 
 **Fixes: windows of the account menu work from the keyboard; only the assigner or the owner changes an assigned deadline, whatever the request looks like**

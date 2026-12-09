@@ -70,19 +70,26 @@ H.beh(async () => {
   };
   const patchNode = (p, id, data) => saveNodes(p, (m) => ({ nodes: m.nodes.map((n) => (n.id === id ? Object.assign({}, n, { data: Object.assign({}, n.data, data) }) : n)) }));
 
+  const nodeUpdate = (p, id, data) => api('POST', '/api/kb/node-update', { token: me.token, body: { mapId: p.id, nodeId: id, data } });
   let shareSeq = 0; // a fresh address every time (the same one twice is refused as a duplicate)
   // every action = what the client really sends for it; returns the last status
+  // lib/taskActions.js patchNodeData changes one step two ways, and BOTH stay in service:
+  //   route  — the targeted route /api/kb/node-update (today's client)
+  //   legacy — save the whole map, a refused pure status change → /node-status (older clients, the
+  //            Windows / Android app, and the fallback of today's client)
+  // The whole table below runs once per way (tests/node-update.js compares them field by field).
+  let way = 'route';
+  const change = (p, id, data) => {
+    if (way === 'route') return nodeUpdate(p, id, data);
+    return patchNode(p, id, data).then((r) => (r.status >= 400 && Object.keys(data).join() === 'status'
+      ? api('POST', '/api/kb/node-status', { token: me.token, body: { mapId: p.id, nodeId: id, status: data.status } }) : r));
+  };
   const SEND = {
-    // lib/taskActions.js patchNodeData: save the map; refused with 403/404 → the /node-status route
-    status: async (p, id) => {
-      const r = await patchNode(p, id, { status: 'in_progress' });
-      if (r.status !== 403 && r.status !== 404) return r;
-      return api('POST', '/api/kb/node-status', { token: me.token, body: { mapId: p.id, nodeId: id, status: 'in_progress' } });
-    },
-    plan: (p, id) => patchNode(p, id, { plannedOn: tomorrow() }),
-    edit: (p, id) => patchNode(p, id, { title: 'renamed' }),
-    assign: (p, id) => patchNode(p, id, { owner: id.startsWith('MINE') ? other.email : me.email }),
-    icon: (p, id) => patchNode(p, id, { icon: '🚀' }),
+    status: (p, id) => change(p, id, { status: 'in_progress' }),
+    plan: (p, id) => change(p, id, { plannedOn: tomorrow() }),
+    edit: (p, id) => change(p, id, { title: 'renamed' }),
+    assign: (p, id) => change(p, id, { owner: id.startsWith('MINE') ? other.email : me.email }),
+    icon: (p, id) => change(p, id, { icon: '🚀' }),
     addChild: (p, id) => saveNodes(p, (m) => ({ nodes: m.nodes.concat([node('NEW', 'new sub-goal', {})]), edges: m.edges.concat([{ id: 'e-NEW', source: id, target: 'NEW' }]) })),
     // remove a step without a deadline (a step with a deadline has one more rule: only its assigner)
     delete: (p, id) => saveNodes(p, (m) => ({ nodes: m.nodes.filter((n) => n.id !== `${id.replace(/2$/, '')}2`), edges: m.edges.filter((e) => e.target !== `${id.replace(/2$/, '')}2`) })),
@@ -106,16 +113,19 @@ H.beh(async () => {
     for (const whose of ['mine', 'other']) {
       const id = whose === 'mine' ? 'MINE' : 'OTHER';
       const perms = P.stepPermissions({ level, mine: whose === 'mine' });
-      const line = [];
-      const wrong = [];
-      for (const action of P.STEP_ACTIONS) {
-        await reset(p);
-        const r = await SEND[action](p, id);
-        line.push(`${action}:${r.status}`);
-        if (accepted(r) !== !!perms[action]) wrong.push(`${action}: client ${perms[action] ? 'ALLOWS' : 'DENIES'}, server ${r.status} ${JSON.stringify(r.json || {}).slice(0, 120)}`);
+      for (way of ['route', 'legacy']) {
+        const line = [];
+        const wrong = [];
+        for (const action of P.STEP_ACTIONS) {
+          await reset(p);
+          const r = await SEND[action](p, id);
+          line.push(`${action}:${r.status}`);
+          if (accepted(r) !== !!perms[action]) wrong.push(`${action}: client ${perms[action] ? 'ALLOWS' : 'DENIES'}, server ${r.status} ${JSON.stringify(r.json || {}).slice(0, 120)}`);
+        }
+        const allowed = P.STEP_ACTIONS.filter((a) => perms[a]).length;
+        expect(wrong.length === 0, `${level}/${whose}, ${way}: ${allowed} allowed = accepted, ${P.STEP_ACTIONS.length - allowed} denied = refused (${line.join(' ')})${wrong.length ? ' — ' + wrong.join(' | ') : ''}`);
       }
-      const allowed = P.STEP_ACTIONS.filter((a) => perms[a]).length;
-      expect(wrong.length === 0, `${level}/${whose}: ${allowed} allowed = accepted, ${P.STEP_ACTIONS.length - allowed} denied = refused (${line.join(' ')})${wrong.length ? ' — ' + wrong.join(' | ') : ''}`);
+      way = 'route';
     }
   }
 

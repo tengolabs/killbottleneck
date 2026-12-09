@@ -3,6 +3,12 @@ import { base44 } from '@/api/base44Client';
 import { isExternalOwner, useMembersWithContacts } from '@/lib/externalContacts';
 import { listAllPages } from '@/lib/listAll';
 import { useLiveReload } from '@/hooks/useLiveReload';
+import { heldOf, changedIds, readAllInstead, assembleReload, heldAfter, overCurrent, fetchByIds } from '@/lib/reloadChanged';
+
+const MAP_SORT = '-updated_date,id';
+// what the cheap listing of phase 1 asks for (PocketBase names) and the same as fields of the DTO
+const META_FIELDS = 'id,title,owner,owner_email,shared_with,shared_with_edit,shared_with_work,is_public,team_access,color,archived,kind,created,updated';
+const META_KEYS = ['title', 'created_by_id', 'created_by', 'shared_with', 'shared_with_edit', 'shared_with_work', 'is_public', 'team_access', 'color', 'archived', 'kind'];
 
 // Načítání dat stránky Úkoly: mapy (dvoufázově), organizace, členové,
 // počty komentářů a e-maily pro našeptávače. Vytaženo z pages/Tasks.jsx
@@ -21,6 +27,12 @@ export function useTasksPageData({ user, items, dialogOpen }) {
   // Načtení map je i mimo první render: řádková akce v „Můj den" může sáhnout
   // na uzel mapy, a pak je potřeba znovu natáhnout stromy, ne jen úkoly.
   const loadGen = useRef(0); // only the load started last may write
+  // id → { version of the full record downloaded last, the object that load put into `maps` };
+  // empty until the first full load. Kept apart from `maps`: a row action changes `maps` without
+  // downloading the project — the object in `maps` then differs from the remembered one.
+  const held = useRef(new Map());
+  const shown = useRef(maps);
+  shown.current = maps;
   const loadMaps = useCallback(async () => {
     const gen = ++loadGen.current;
     try {
@@ -31,15 +43,28 @@ export function useTasksPageData({ user, items, dialogOpen }) {
       // fáze 1: metadata bez JSON blobů — okamžitý render hlaviček/filtrů
       // Both phases read ALL pages (code analysis 4, F5-06) — the former single page of 200
       // silently dropped the least recently changed projects of a larger organisation.
-      const meta = await listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, {
-        fields: 'id,title,owner,owner_email,shared_with,shared_with_edit,shared_with_work,is_public,team_access,color,archived,kind,created,updated',
-      });
+      const meta = bezOrg(await listAllPages(base44.entities.GoalMap, MAP_SORT, 200, { fields: META_FIELDS }));
       if (gen !== loadGen.current) return;
-      setMaps((prev) => (prev.length ? prev : bezOrg(meta)));
+      setMaps((prev) => (prev.length ? prev : meta));
       // fáze 2: plné mapy (stromy uzlů) na pozadí
-      const full = bezOrg(await listAllPages(base44.entities.GoalMap, '-updated_date,id', 200));
-      if (gen !== loadGen.current) return;
-      setMaps(full);
+      // A repeated load: only the projects that changed since the last one are downloaded in
+      // full (lib/reloadChanged.js) — all of them used to be, after every change of any. With
+      // many changed, or nothing remembered yet, everything is read with one listing.
+      const base = shown.current; // ONE picture of the screen for the decision and the assembly
+      const wanted = held.current.size ? changedIds(meta, held.current, base) : null;
+      if (wanted && !readAllInstead(wanted.length, meta.length)) {
+        const fetched = bezOrg(await fetchByIds(base44.entities.GoalMap, wanted, MAP_SORT));
+        if (gen !== loadGen.current) return;
+        const list = assembleReload(meta, base, wanted, fetched, META_KEYS);
+        held.current = heldAfter(list, held.current, fetched);
+        // a step a row action put into another project meanwhile stays (and is re-read next time)
+        setMaps((prev) => overCurrent(list, base, prev, wanted));
+      } else {
+        const full = bezOrg(await listAllPages(base44.entities.GoalMap, MAP_SORT, 200));
+        if (gen !== loadGen.current) return;
+        held.current = heldOf(full);
+        setMaps(full);
+      }
       setMapsError(false);
     } catch {
       // what is already shown stays; the page shows the failure with "Try again"
