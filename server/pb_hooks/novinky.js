@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.17.0": {
+    cs: [
+      "V Tréninku mozku je nová záložka Testy: osobnost (Velká pětice), logické uvažování, emoční inteligence a pracovní styl s týmovou rolí.",
+      "Výsledek je popis slovy a body po oblastech, žádné číslo IQ; u každého testu uvidíte předchozí pokusy a změnu od minula.",
+      "Výsledky vidíte jen vy. Pracovní styl můžete jedním tlačítkem ukázat týmu a uvidíte, jaké role v týmu chybí.",
+      "Křížek ve hře nebo testu vás vrátí na seznam, kde jste byli; zónu zavře až křížek na seznamu.",
+    ],
+    en: [
+      "Brain training has a new Tests tab: personality (Big Five), reasoning, emotional intelligence and work style with your team role.",
+      "The result is a description in words and points per area, no IQ number; every test shows your earlier attempts and the change since last time.",
+      "Only you see your results. Your work style can be shown to the team with one button, and you see which roles the team is missing.",
+      "The cross in a game or a test takes you back to the list you came from; only the cross on the list closes the zone.",
+    ],
+  },
   "v1.16.0": {
     cs: [
       "Přidání úkolu z řádku nebo rychlým zápisem na telefonu se ukládá mnohem rychleji — na pomalém telefonu do půl vteřiny místo jedné až čtyř, i u velkého projektu.",

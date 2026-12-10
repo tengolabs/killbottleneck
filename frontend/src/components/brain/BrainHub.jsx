@@ -48,7 +48,7 @@ function Chips({ bonus, streak, t, compact = false }) {
   );
 }
 
-export default function BrainHub({ summary, loading, levels, onLevel, onPlay, narrow = false }) {
+export default function BrainHub({ summary, loading, levels, onLevel, onPlay, narrow = false, tabs = null }) {
   const { t } = useTranslation('brain');
   const today = (summary && summary.today) || { done: [], bonus: 0 };
   // without a summary (still loading, offline) every game is one list, as before the game of the day existed
@@ -96,6 +96,7 @@ export default function BrainHub({ summary, loading, levels, onLevel, onPlay, na
   return (
     <div className="h-full overflow-y-auto px-3 py-3 sm:px-5" data-testid="brain-hub">
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
+        {tabs}
         {narrow ? (
           // Phone (Richard 16 Nov 2026: "the intro with the week takes the whole screen, you see no game"): the summary
           // and the game of the day are ONE card with the chips beside the title; the week strip moves under the other

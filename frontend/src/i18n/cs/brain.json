@@ -68,5 +68,171 @@
     "steps_few": " kroky",
     "steps_other": " kroků"
   },
+  "tests": {
+    "tabGames": "Hry",
+    "tabTests": "Testy",
+    "intro": "Testy nepočítají body ani sérii – popisují, jací jste. Výsledky vidíte jen vy.",
+    "name": {
+      "big5": "Osobnost (Velká pětice)",
+      "reason": "Logické uvažování",
+      "eq": "Emoční inteligence",
+      "work": "Pracovní styl a týmová role"
+    },
+    "what": {
+      "big5": "5 základních rysů osobnosti",
+      "reason": "obrázkové a číselné řady, slovní dvojice",
+      "eq": "emoce v tvářích, situace, jak se vidíte",
+      "work": "vaše nejsilnější role v týmu"
+    },
+    "meta": "{{questions}} otázek · asi {{minutes}} min",
+    "timed": "na čas",
+    "start": "Začít",
+    "again": "Znovu",
+    "showResult": "Výsledek",
+    "soon": "Připravujeme",
+    "last": "Naposledy {{date}}",
+    "saving": "Ukládám výsledek…",
+    "saveFailed": "Výsledek se nepodařilo uložit.",
+    "retry": "Zkusit znovu",
+    "resultOf": "Výsledek: {{name}}",
+    "taken": "{{date}} · {{minutes}} min",
+    "deltaUp": "+{{n}} od minula",
+    "deltaDown": "−{{n}} od minula",
+    "deltaSame": "stejně jako minule",
+    "demoNote": "V ukázce se výsledky testů neukládají – po zavření stránky zmizí a nikdo jiný je neuvidí.",
+    "notDiagnosis": "Nejde o diagnózu ani psychologické vyšetření a výsledky nejsou podkladem pro hodnocení ani výběr zaměstnanců.",
+    "indicative": "Výsledek je orientační – bez srovnání s ostatními lidmi. Při opakování se zlepšuje i nácvikem.",
+    "ownModel": "Pracovní styl je náš vlastní model, ne ověřený psychologický test.",
+    "ipip": "Otázky jsou ze sbírky IPIP (volné dílo), český překlad je náš.",
+    "retakeHint": "Test můžete zopakovat kdykoli; u osobnosti a pracovního stylu má smysl zhruba jednou za měsíc.",
+    "history": "Předchozí pokusy",
+    "backToTests": "Zpět na testy",
+    "retake": "Udělat znovu",
+    "outOf": "{{got}} z {{max}}",
+    "total": "Celkem {{got}} z {{max}}",
+    "band": {
+      "1": "Zatím slabší stránka",
+      "2": "Slušný základ",
+      "3": "Dobrá úroveň",
+      "4": "Velmi dobrá úroveň",
+      "5": "Výborná úroveň"
+    },
+    "big5": {
+      "E": {
+        "name": "Společenskost (extraverze)",
+        "left": "zdrženlivost",
+        "right": "společenskost",
+        "low": "Nabíjí vás spíš klid a menší společnost; mluvíte, když máte co říct.",
+        "mid": "Umíte být mezi lidmi i sami se sebou – podle situace.",
+        "high": "Nabíjejí vás lidé a dění kolem; snadno začnete rozhovor."
+      },
+      "A": {
+        "name": "Přívětivost",
+        "left": "odstup",
+        "right": "vstřícnost",
+        "low": "Jdete přímo k věci a nebojíte se nesouhlasit; druzí vás mohou brát jako tvrdší.",
+        "mid": "Jste vstřícní, ale umíte si stát za svým.",
+        "high": "Záleží vám na druzích, rádi pomáháte a hledáte shodu."
+      },
+      "C": {
+        "name": "Svědomitost",
+        "left": "spontánnost",
+        "right": "pečlivost",
+        "low": "Vyhovuje vám volnost a improvizace; plány a pořádek berete volněji.",
+        "mid": "Umíte plánovat, ale nejste otrokem plánu.",
+        "high": "Jste pečliví, spolehliví a máte rádi pořádek a plán."
+      },
+      "S": {
+        "name": "Emoční stabilita",
+        "left": "citlivost",
+        "right": "vyrovnanost",
+        "low": "Věci prožíváte silně; stres a starosti na vás doléhají snáz.",
+        "mid": "Většinou jste v klidu, rozhodí vás až silnější tlak.",
+        "high": "Jste vyrovnaní a stres vás jen tak nerozhodí."
+      },
+      "O": {
+        "name": "Otevřenost",
+        "left": "praktičnost",
+        "right": "zvídavost",
+        "low": "Dáváte přednost osvědčenému a praktickému před abstraktním.",
+        "mid": "Nové věci zkusíte, ale ceníte si i osvědčeného.",
+        "high": "Jste zvídaví, máte fantazii a baví vás myšlenky a nápady."
+      }
+    },
+    "reason": {
+      "matrix": "Obrázkové řady",
+      "series": "Číselné řady",
+      "analogy": "Slovní dvojice"
+    },
+    "eq": {
+      "faces": "Poznat emoci v tváři",
+      "situations": "Porozumět situaci a zvládnout ji",
+      "self": "Jak se vidíte"
+    },
+    "work": {
+      "topRoles": "Vaše nejsilnější role",
+      "allRoles": "Všechny role",
+      "style": "Váš pracovní styl",
+      "role": {
+        "planner": {
+          "name": "Plánovač",
+          "desc": "Dává práci strukturu: plán, kroky, kdo co a do kdy."
+        },
+        "driver": {
+          "name": "Hybatel",
+          "desc": "Popohání věci dopředu, rozhoduje a nebojí se překážek."
+        },
+        "finisher": {
+          "name": "Dotahovač",
+          "desc": "Dotahuje práci do konce, hlídá detaily a termíny."
+        },
+        "connector": {
+          "name": "Tmelič",
+          "desc": "Drží tým pohromadě, vnímá lidi a urovnává spory."
+        },
+        "explorer": {
+          "name": "Objevitel",
+          "desc": "Přináší nápady a nové cesty, rutina ho nebaví."
+        },
+        "critic": {
+          "name": "Kritik",
+          "desc": "Zvažuje pro a proti, upozorní na rizika a střízlivě posoudí výsledek."
+        }
+      },
+      "axis": {
+        "pace": {
+          "name": "Tempo",
+          "left": "rychle a hned",
+          "right": "pečlivě napoprvé"
+        },
+        "together": {
+          "name": "Spolupráce",
+          "left": "samostatně",
+          "right": "s ostatními"
+        },
+        "pressure": {
+          "name": "Pod tlakem",
+          "left": "tlak vás nabíjí",
+          "right": "potřebujete klid"
+        },
+        "motive": {
+          "name": "Co vás žene",
+          "left": "výsledek",
+          "right": "smysl a lidé"
+        }
+      },
+      "share": "Ukázat týmu",
+      "stopShare": "Přestat ukazovat",
+      "sharing": "Tým vidí vaše role",
+      "shareHint": "Uvidí to všichni s účtem v této aplikaci – jen vaše role a pracovní styl z posledního výsledku, ne odpovědi ani jiné testy. Můžete to kdykoli vypnout.",
+      "team": "Role v týmu",
+      "teamEmpty": "Zatím nikdo z týmu své role neukázal.",
+      "teamMissing": "Nikdo v týmu nemá jako hlavní roli: {{roles}}",
+      "teamCount_one": "{{count}} člověk ukazuje své role",
+      "teamCount_few": "{{count}} lidé ukazují své role",
+      "teamCount_other": "{{count}} lidí ukazuje své role",
+      "you": "vy"
+    }
+  },
   "resultNotSaved": "Výsledek tohoto kola se neuložil"
 }

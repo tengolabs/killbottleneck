@@ -69,6 +69,46 @@ Only `won` rounds count towards "best"; every finished round (won or lost) count
   `contextmenu` for it (mines: `touchFlagged` guard), `suppressClick` must reset on the next `pointerdown` (a long press
   that produced no click would otherwise swallow the next tap), `touch-action: manipulation` on tiles.
 
+## Tests (owner's plan 18 Nov 2026)
+
+The **Games | Tests** switch on top of the hub (remembered in `kb-brain:<uid>` → `{ levels, tab }`) shows four tests that
+measure instead of train: they never count towards the game of the day, the streak or the week.
+
+| id | test | items | scored by | stored `scores` |
+|---|---|---|---|---|
+| `big5` | Personality, IPIP 50-item Big-Five markers (public domain; our Czech wording) | 50 × 1–5 | **server** (`BIG5_KEY` in `server/pb_hooks/brain-tests.js`) | `{ E, A, C, S, O }` 0–100 (S = emotional stability) |
+| `reason` | Reasoning: 8 picture patterns (5 min) · 8 number series (4 min) · 8 word pairs (3 min) | generated per attempt | page, clamped by the server | `{ matrix, series, analogy }` 0–8 + `total` |
+| `eq` | Emotional intelligence: 18 of 21 AI faces · 10 situations · 16 statements | faces/situations shuffled | page, clamped | `{ faces 0–18, situations 0–10, self 0–100 }` |
+| `work` | Work style (our own model): 30 statements (6 roles) + 8 either/or (4 axes) | fixed | **server** | `{ roles: {id: 0–100}, axes: {id: 0–100}, top: [2 roles] }` |
+
+- **One page for all four:** `public/brain/tests.html?test=<id>&embed=1&lang=&theme=&u=<uid>&v=` (Deluxe kit byte-identical with
+  the games — the same suite checks it), texts in `public/brain/tests-items.js` (`window.BRAIN_TEST_ITEMS`, loaded like
+  `words.js`), face photos in `public/brain/faces/` (neutral file names; the emotion is in the item file).
+- **Messages:** `ready` as the games; at the end `{ type: 'kb-brain', event: 'test-result', test, answers, scores, durationMs }`.
+  The hub saves it (`POST /api/kb/brain/test/finish`; on a network error the zone offers "Try again" with the same payload)
+  and opens the result screen (`BrainTests.jsx`, its own lazy chunk). `?debug` → `window.brainTest = { state(), start(),
+  answer(v), finish({ likert, pair, right }), timeUp() }`; `?selftest` checks the item file, the generators (every picture
+  pattern has exactly one right option and its rules really hold, series options are distinct integers), the result shapes,
+  the layout fit and the strings.
+- **Progress:** an untimed test keeps its answers in `localStorage` `brain-test-<id>:<uid>` (`{ v, lang, seed, n, idx,
+  values, elapsed }`, per account) and offers "Continue" next time; the timed reasoning test starts over. The HUB removes
+  the key once the server confirmed the result (a failed save loses nothing) and sign-out removes every `brain-test-` key.
+- **Answers of reason/eq** carry the item: `"m3:1"` (matrix template 3, right), `"s5:0"` (series type 5, wrong), `"a17:-1"`
+  (analogy row 17, no answer), `"f05:2"` (face f05 read as emotion 2), `"q4:1"` (situation 4, original option 1); self
+  statements stay numbers. The server accepts only `[A-Za-z0-9_.:-]` (the stored JSON never grows by escaping).
+- **Server** (`brain-tests.pb.js`): `/test/start` (called by the hub only when a result is being saved; at most 5 unfinished
+  attempts per person), `/test/finish` (7-day window; answers validated; the page's active time kept up to a week; a second
+  finish returns the stored result, so "Try again" after a lost answer is safe), `/test/history` (20 newest per test), `/test/share` (work only: the LATEST result is shared, a new
+  result takes the switch over), `/test/team` (the shared work styles of the instance's members, guests excluded, no answers).
+  Collection `brain_tests` (migration `1796889777`) — RLS owner only, no direct writes, cascade delete, in the account export.
+- **Public demo (`KB_DEMO=1`):** one account for every visitor → nothing is stored: start returns `demo<test>`, finish
+  scores and returns the result, history is empty with `demo: true` (the hub keeps the visit's results in memory), share
+  is refused, the team is empty; `demo.js` refuses any `brain_tests` write as a backstop.
+- **No IQ number and no norms** (owner 18 Nov 2026): points, five bands in words and the change since last time. Bands are
+  our estimate (`band5` in `brainApi.js`), to be calibrated from collected data later.
+- **Licences:** IPIP is public domain; everything else is our own text; the faces are FLUX 3 output (see `faces/README.md`).
+  Never names or items of MBTI, 16Personalities, Belbin, MSCEIT, TEIQue or Raven. No health questionnaires.
+
 ## URL parameters
 
 `/brain/<id>.html?embed=1&lang=cs&level=2&theme=dark&v=1`

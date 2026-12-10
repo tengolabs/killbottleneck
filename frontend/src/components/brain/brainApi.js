@@ -1,4 +1,4 @@
-import { Bomb, Calculator, Clock, Copy, Eye, LayoutGrid, Palette, Repeat, Route, Shuffle, SpellCheck } from 'lucide-react';
+import { Bomb, Brain, Calculator, Clock, Copy, Eye, HeartHandshake, LayoutGrid, Palette, Puzzle, Repeat, Route, Shuffle, SpellCheck, UsersRound } from 'lucide-react';
 import { pb } from '@/api/pb';
 
 // Brain training zone — client side of the game contract (README.md in this folder) and of the server
@@ -50,3 +50,42 @@ export function formatScore(game, score) {
   if (m.unit === 'seconds') { const s = Math.max(0, Math.round(n)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   return String(Math.round(n));
 }
+
+// ---- Tests (owner's plan 18 Nov 2026): one static page public/brain/tests.html?test=<id>, results on the server
+// (server/pb_hooks/brain-tests.pb.js — big5/work scored there). Keep ids in sync with brain-tests.js (tests/brain-tests-api.js).
+// `ready: false` = the card says "coming soon" instead of a start button (for a test whose material is not ready yet).
+export const TESTS = [
+  { id: 'big5', Icon: Brain, minutes: 8, questions: 50 },
+  { id: 'reason', Icon: Puzzle, minutes: 12, questions: 24, timed: true },
+  { id: 'eq', Icon: HeartHandshake, minutes: 12, questions: 44 },
+  { id: 'work', Icon: UsersRound, minutes: 7, questions: 38 },
+];
+export const TEST_IDS = TESTS.map((x) => x.id);
+export const testMeta = (id) => TESTS.find((x) => x.id === id) || null;
+export const TESTS_VERSION = 1; // bump when tests.html / tests-items.js change
+export const BIG5_DIMS = ['E', 'A', 'C', 'S', 'O'];
+export const WORK_ROLES = ['planner', 'driver', 'finisher', 'connector', 'explorer', 'critic'];
+export const WORK_AXES = ['pace', 'together', 'pressure', 'motive'];
+// maximum points per part (the page and the server clamp to the same numbers)
+export const REASON_PARTS = { matrix: 8, series: 8, analogy: 8 };
+export const EQ_PARTS = { faces: 18, situations: 10, self: 100 };   // self = a share in %
+
+export async function startTest(test) {
+  return pb.send('/api/kb/brain/test/start', { method: 'POST', body: { test, tzOffset: tzOffset() } });
+}
+export async function finishTest(id, { answers, scores, durationMs }) {
+  return pb.send('/api/kb/brain/test/finish', { method: 'POST', body: { id, answers, scores: scores || undefined, durationMs, tzOffset: tzOffset() } });
+}
+export async function loadTestHistory() {
+  return pb.send('/api/kb/brain/test/history', { method: 'GET' });
+}
+export async function shareWork(shared) {
+  return pb.send('/api/kb/brain/test/share', { method: 'POST', body: { shared: !!shared } });
+}
+export async function loadTeam() {
+  return pb.send('/api/kb/brain/test/team', { method: 'GET' });
+}
+// a 0–100 value in words: three bands (personality poles, roles) — 'low' < 35 ≤ 'mid' ≤ 65 < 'high'
+export const band3 = (v) => (v < 35 ? 'low' : v > 65 ? 'high' : 'mid');
+// a share of the maximum in five bands (reasoning, emotional intelligence) — indicative, no norms (owner 18 Nov 2026)
+export const band5 = (got, max) => { const r = max > 0 ? got / max : 0; return r < 0.3 ? 1 : r < 0.5 ? 2 : r < 0.7 ? 3 : r < 0.88 ? 4 : 5; };

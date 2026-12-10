@@ -20,13 +20,13 @@ onRecordCreate((e) => {
   const D = require(`${__hooks}/demo.js`);
   if (D.isDemo() && D.blockedRecord(e.record, "create")) throw new ForbiddenError(D.demoLockedMessage($app));
   e.next();
-}, "users", "goalmaps", "ai_pages", "ai_agents", "api_keys", "oauth_clients", "oauth_codes", "ai_vlastni");
+}, "users", "goalmaps", "ai_pages", "ai_agents", "api_keys", "oauth_clients", "oauth_codes", "ai_vlastni", "brain_tests");
 
 onRecordUpdate((e) => {
   const D = require(`${__hooks}/demo.js`);
   if (D.isDemo() && D.blockedRecord(e.record, "update")) throw new ForbiddenError(D.demoLockedMessage($app));
   e.next();
-}, "users", "goalmaps", "ai_pages", "ai_agents", "api_keys", "oauth_clients", "oauth_codes", "ai_vlastni");
+}, "users", "goalmaps", "ai_pages", "ai_agents", "api_keys", "oauth_clients", "oauth_codes", "ai_vlastni", "brain_tests");
 
 onRecordDelete((e) => {
   const D = require(`${__hooks}/demo.js`);

@@ -68,5 +68,171 @@
     "steps_few": " steps",
     "steps_other": " steps"
   },
+  "tests": {
+    "tabGames": "Games",
+    "tabTests": "Tests",
+    "intro": "Tests keep no score and no streak: they describe what you are like. Only you see the results.",
+    "name": {
+      "big5": "Personality (Big Five)",
+      "reason": "Reasoning",
+      "eq": "Emotional intelligence",
+      "work": "Work style and team role"
+    },
+    "what": {
+      "big5": "5 basic personality traits",
+      "reason": "picture and number series, word pairs",
+      "eq": "emotions in faces, situations, how you see yourself",
+      "work": "your strongest roles in a team"
+    },
+    "meta": "{{questions}} questions · about {{minutes}} min",
+    "timed": "timed",
+    "start": "Start",
+    "again": "Again",
+    "showResult": "Result",
+    "soon": "Coming soon",
+    "last": "Last taken {{date}}",
+    "saving": "Saving the result…",
+    "saveFailed": "The result could not be saved.",
+    "retry": "Try again",
+    "resultOf": "Result: {{name}}",
+    "taken": "{{date}} · {{minutes}} min",
+    "deltaUp": "+{{n}} since last time",
+    "deltaDown": "−{{n}} since last time",
+    "deltaSame": "same as last time",
+    "demoNote": "In the demo the test results are not stored: they disappear when you close the page and nobody else sees them.",
+    "notDiagnosis": "This is not a diagnosis or a psychological assessment, and the results are not meant for evaluating or selecting employees.",
+    "indicative": "The result is indicative, without a comparison with other people. Repeating the test also improves it through practice.",
+    "ownModel": "The work style is our own model, not a validated psychological test.",
+    "ipip": "The statements come from the IPIP collection (public domain).",
+    "retakeHint": "You can repeat a test at any time; for personality and work style about once a month makes sense.",
+    "history": "Earlier attempts",
+    "backToTests": "Back to tests",
+    "retake": "Take it again",
+    "outOf": "{{got}} of {{max}}",
+    "total": "Total {{got}} of {{max}}",
+    "band": {
+      "1": "A weaker side for now",
+      "2": "A fair basis",
+      "3": "A good level",
+      "4": "A very good level",
+      "5": "An excellent level"
+    },
+    "big5": {
+      "E": {
+        "name": "Extraversion",
+        "left": "reserved",
+        "right": "sociable",
+        "low": "Calm and a small circle recharge you; you speak when you have something to say.",
+        "mid": "You can be among people and on your own, as the situation needs.",
+        "high": "People and activity recharge you; you easily start a conversation."
+      },
+      "A": {
+        "name": "Agreeableness",
+        "left": "detached",
+        "right": "accommodating",
+        "low": "You get straight to the point and are not afraid to disagree; others may see you as tough.",
+        "mid": "You are helpful but can stand your ground.",
+        "high": "You care about others, like to help and look for agreement."
+      },
+      "C": {
+        "name": "Conscientiousness",
+        "left": "spontaneous",
+        "right": "thorough",
+        "low": "You like freedom and improvising; plans and order matter less to you.",
+        "mid": "You can plan, but you are not a slave to the plan.",
+        "high": "You are thorough, reliable and like order and a plan."
+      },
+      "S": {
+        "name": "Emotional stability",
+        "left": "sensitive",
+        "right": "even-tempered",
+        "low": "You feel things strongly; stress and worries get to you more easily.",
+        "mid": "You are mostly calm; only stronger pressure throws you.",
+        "high": "You are even-tempered and stress does not throw you easily."
+      },
+      "O": {
+        "name": "Openness",
+        "left": "practical",
+        "right": "curious",
+        "low": "You prefer the proven and practical to the abstract.",
+        "mid": "You try new things but also value the proven.",
+        "high": "You are curious and imaginative and enjoy ideas."
+      }
+    },
+    "reason": {
+      "matrix": "Picture patterns",
+      "series": "Number series",
+      "analogy": "Word pairs"
+    },
+    "eq": {
+      "faces": "Recognising emotions in faces",
+      "situations": "Understanding and handling situations",
+      "self": "How you see yourself"
+    },
+    "work": {
+      "topRoles": "Your strongest roles",
+      "allRoles": "All roles",
+      "style": "Your work style",
+      "role": {
+        "planner": {
+          "name": "Planner",
+          "desc": "Gives work a structure: a plan, steps, who does what by when."
+        },
+        "driver": {
+          "name": "Driver",
+          "desc": "Pushes things forward, decides and is not afraid of obstacles."
+        },
+        "finisher": {
+          "name": "Finisher",
+          "desc": "Brings work to the end and watches details and deadlines."
+        },
+        "connector": {
+          "name": "Connector",
+          "desc": "Holds the team together, notices people and settles disputes."
+        },
+        "explorer": {
+          "name": "Explorer",
+          "desc": "Brings ideas and new ways; routine bores them."
+        },
+        "critic": {
+          "name": "Critic",
+          "desc": "Weighs pros and cons, points out risks and judges results soberly."
+        }
+      },
+      "axis": {
+        "pace": {
+          "name": "Pace",
+          "left": "fast, right away",
+          "right": "properly first time"
+        },
+        "together": {
+          "name": "Working with others",
+          "left": "on your own",
+          "right": "with others"
+        },
+        "pressure": {
+          "name": "Under pressure",
+          "left": "pressure fuels you",
+          "right": "you need calm"
+        },
+        "motive": {
+          "name": "What drives you",
+          "left": "the result",
+          "right": "purpose and people"
+        }
+      },
+      "share": "Show to the team",
+      "stopShare": "Stop showing",
+      "sharing": "The team sees your roles",
+      "shareHint": "Everyone with an account in this app sees it: only your roles and work style from the latest result, no answers, no other tests. You can switch it off at any time.",
+      "team": "Roles in the team",
+      "teamEmpty": "Nobody in the team has shown their roles yet.",
+      "teamMissing": "Nobody in the team has this as a main role: {{roles}}",
+      "teamCount_one": "{{count}} person shows their roles",
+      "teamCount_few": "{{count}} people show their roles",
+      "teamCount_other": "{{count}} people show their roles",
+      "you": "you"
+    }
+  },
   "resultNotSaved": "The result of this round was not saved"
 }

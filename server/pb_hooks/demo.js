@@ -101,6 +101,9 @@ function blockedRecord(rec, kind) {
     case "ai_agents":
       if (kind === "create") return "err.demoLocked";
       return kind === "update" && changed("webhook_url") ? "err.demoLocked" : "";
+    case "brain_tests":
+      // the tests' routes store nothing in the demo (one account for every visitor); this catches any other path
+      return kind === "delete" ? "" : "err.demoLocked";
     case "api_keys":
     case "oauth_clients":
     case "oauth_codes":
@@ -135,6 +138,6 @@ function demoEnter(e) {
   return $apis.recordAuthResponse(e, user, "demo", null);
 }
 
-const RECORD_COLLECTIONS = ["users", "goalmaps", "ai_pages", "ai_agents", "api_keys", "oauth_clients", "oauth_codes", "ai_vlastni"];
+const RECORD_COLLECTIONS = ["users", "goalmaps", "ai_pages", "ai_agents", "api_keys", "oauth_clients", "oauth_codes", "ai_vlastni", "brain_tests"];
 
 module.exports = { isDemo, demoEmail, demoEnter, demoLockedMessage, blockedRequest, blockedRecord, RECORD_COLLECTIONS, USER_FIELDS };

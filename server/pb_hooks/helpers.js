@@ -8734,6 +8734,13 @@ function buildExport(app, userId, email, opts) {
     won: b.getBool("won"), score: b.get("score"), duration_ms: b.get("duration_ms"), day: b.getString("day"),
   }));
   if (brainResults.length >= ROWS) truncated.brain_results = true;
+  // brain zone tests (18 Nov 2026) — personal results incl. the raw answers, so the export is complete
+  const brainTests = rowsOf("brain_tests", "user = {:u}", { u: userId }, ROWS, "-started").map((b) => {
+    const j = (f) => { try { const s = b.getString(f); return s && s !== "null" ? JSON.parse(s) : null; } catch (err) { return null; } };
+    return { test: b.getString("test"), version: b.get("version"), started: b.getString("started"), finished: b.getString("finished"),
+      duration_ms: b.get("duration_ms"), day: b.getString("day"), answers: j("answers"), scores: j("scores"), shared: b.getBool("shared") };
+  });
+  if (brainTests.length >= ROWS) truncated.brain_tests = true;
   let org = null;
   try {
     const rec = app.findFirstRecordByFilter("org_settings", "id != ''");
@@ -8766,6 +8773,7 @@ function buildExport(app, userId, email, opts) {
     notifications: notifications,
     rule_templates: ruleTemplates,
     brain_results: brainResults,
+    brain_tests: brainTests,
     counts: { maps: mapsOut.length, tasks: sum("tasks"), comments: sum("comments"), files: sum("files"), changes: sum("changes"), buffer_nodes: buffer.length, events: eventsOut.length, calendars: calendarsOut.length, node_reminders: nodeReminders.length, documents: documents.length, pages: pages.length, time_entries: timeEntries.length, external_contacts: contacts.length, notifications: notifications.length },
     truncated: Object.keys(truncated).length ? truncated : null,
     errors: errors.length ? errors : null,

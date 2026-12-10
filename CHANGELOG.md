@@ -7,6 +7,28 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.17.0 — 2026-12-10
+
+**Brain training: personality, reasoning, emotional intelligence and work-style tests**
+
+**Upgrade notes:** schema migration `1796889777_brain_tests` adds the collection `brain_tests` (nothing else changes).
+The account export ("Download all my data") gains `brain_tests`.
+
+- **Games | Tests.** The brain zone gets a second tab with four tests: **Personality (Big Five)** — 50 IPIP statements,
+  five traits on a 0–100 scale with a short description; **Reasoning** — timed picture patterns, number series and word
+  pairs, generated anew every time, shown as points per part and a description in words (no IQ number: without norms it
+  cannot be computed honestly); **Emotional intelligence** — emotions in AI-generated faces, situations and a self-view;
+  **Work style and team role** — your two strongest of six roles and four work-style axes.
+- **Private by default.** Only you see your results; the work style can be shown to the team with one switch (roles and
+  style of the latest result only) and the team view also names roles nobody in the team has.
+- **The assistant** opens the Tests tab for "test osobnosti", "IQ test", "emoční inteligence", "personality test" and
+  similar messages, without the model. Untimed tests can be continued later; earlier attempts and the change since last
+  time are kept.
+- **Public demo:** the tests run there too, but nothing is stored — every visitor is the same account, so nobody sees
+  anyone else's results.
+- **✕ goes back to the list.** The cross in a game, a test or a result now returns to the list of games or tests you
+  came from (the zone stays open); only the cross on the list closes the zone.
+
 ## v1.16.0 — 2026-12-09
 
 **Speed, step 2: adding, deleting and stashing a task from a row sends one small request, and Home, the Archive and My map re-read only the projects that changed**

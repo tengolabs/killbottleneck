@@ -57,6 +57,11 @@ const CHYBA_TEXTU = { textDlouhy: 'textTooLong', textPrazdny: 'textEmpty', textC
 const RX_RELAX = /^\s*(?:🐟\s*)?relax(?:\s+(\d{1,3}))?(?:\s*min(?:ut|uty|utes|s)?\.?)?\s*[.!]?\s*$/iu;
 // Brain training (9 Nov 2026): the Czech words for puzzle / brain training, "brain training" or "puzzle" open the zone in the browser, no model
 const RX_BRAIN = /^\s*(?:🧠\s*)?(?:hlavolamy?|tr[eé]nink(?:\s+mozku)?|brain(?:\s+training)?|puzzles?)\s*[.!]?\s*$/iu;
+// Brain zone tests (18 Nov 2026): a message that is ONLY the name of a test kind ("test osobnosti", "IQ test", "emoční
+// inteligence", "personality test"…) opens the zone on the tests tab — no model, like the words above. A question that merely
+// mentions a test still goes to the model (the whole message must match). An imperative in front is fine ("otevři mi test
+// pracovního stylu" — the assistant itself suggests such a chip, 18 Nov 2026 walk-through).
+const RX_BRAIN_TESTS = /^\s*(?:🧠\s*)?(?:(?:otev[řr]i|spus[ťt]|ud[ěe]lej|chci(?:\s+ud[ěe]lat)?|open|start|take|do)\s+(?:mi\s+|me\s+)?(?:(?:a|the)\s+)?)?(?:(?:psychologick[éeýá]|osobnostn[íi]|iq|eq)\s+testy?|testy?\s+(?:osobnosti|inteligence|iq|eq|emo[cč]n[íi]\s+inteligence|pracovn[íi]ho\s+stylu|t[yý]mov[ée]\s+role)|emo[cč]n[íi]\s+inteligence|t[yý]mov[áa]\s+role|(?:personality|iq|eq|intelligence|psychological)\s+tests?|emotional\s+intelligence(?:\s+test)?|team\s+roles?(?:\s+test)?|work\s+style(?:\s+test)?)\s*[.!]?\s*$/iu;
 // Hlídač pauzy: po ~50 minutách souvislé práce (psaní, kliky; mezera > 10 min = nový blok) nabídne relax,
 // nejvýš 1× za hodinu a ne do hodiny po pauze. Stav per účet v localStorage, ať reload nezačíná od nuly.
 const HLIDAC_BLOK_MS = 50 * 60000;
@@ -461,6 +466,7 @@ export default function AsistentPanel({ lite = false }) {
     const rel = !obr && !prilohaPdf && v.match(RX_RELAX);
     if (rel) { if (zPolicka) setText(''); spustRelax({ minut: rel[1] ? Number(rel[1]) : 0 }); return; }
     if (!obr && !prilohaPdf && RX_BRAIN.test(v)) { if (zPolicka) setText(''); panel.startBrain({ layout: 'vedle' }); return; }
+    if (!obr && !prilohaPdf && RX_BRAIN_TESTS.test(v)) { if (zPolicka) setText(''); panel.startBrain({ layout: 'vedle', tab: 'tests' }); return; }
     // bez AI zpráva neodejde: text zůstane v políčku a pruh stavu blikne
     // (z lišty na telefonu se panel rozbalí, ať je pruh vidět)
     if (!funkcni) { setBlik((n) => n + 1); if (!A.open) A.setOpen(true); return; }

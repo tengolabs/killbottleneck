@@ -113,7 +113,9 @@ H.beh(async () => {
   await hrat('sudoku');
   expect(await cekej('[data-testid="brain-vrstva"][data-hra="sudoku"]', 15000), 'a game over the list (two layers)');
   await klik('[data-testid="brain-konec"]');
-  expect(await zmizi('[data-testid="brain-vrstva"]'), '✕ closed the zone with the game');
+  expect(await cekej('[data-testid="brain-vrstva"][data-hra="hub"]', 5000), '✕ in the game: back to the list of games, the zone stays (Richard 10 Dec 2026)');
+  await klik('[data-testid="brain-konec"]');
+  expect(await zmizi('[data-testid="brain-vrstva"]'), '✕ on the list closes the zone');
   await sleep(1000);
   expect(!(await straz()), 'after ✕ the current entry is the page itself, not an extra one');
   expect((await cesta()) === '/', 'the page stayed after ✕');

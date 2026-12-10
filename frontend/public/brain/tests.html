@@ -1,0 +1,1058 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tests</title>
+<style>
+/* ===== Deluxe look — shared design kit for every brain game (inline this block; keep the names) =====
+   Source of the look: "Minesweeper Deluxe" (miny-modely/deluxe, 3. 11. 2026) chosen by Richard 14. 11. 2026.
+   Light = :root, dark = :root[data-theme="dark"]. No external URLs, no web fonts (system stack only). */
+:root {
+  --bg-gradient: radial-gradient(circle at 50% 0%, #f5f7fc 0%, #d3dae8 100%);
+  --panel: rgba(255,255,255,.78); --panel-solid:#ffffff; --line: rgba(30,41,59,.14);
+  --panel-shadow: 0 20px 40px rgba(30,41,59,.16), 0 0 0 1px rgba(30,41,59,.06);
+  --text:#0f172a; --muted:#5b6578;
+  --tile: linear-gradient(145deg,#ffffff,#dde4ef); --tile-border:#aab6ca; --tile-hover: linear-gradient(145deg,#ffffff,#eef2f8);
+  --tile-down:#cbd4e1; --tile-down-border:#b3bfd0; --tile-shine: rgba(255,255,255,.95);
+  --well: rgba(30,41,59,.07);                 /* darker inset area (board wrapper, status panel) */
+  --accent:#4f46e5; --accent-hover:#4338ca; --accent-text:#ffffff; --accent-glow: rgba(99,102,241,.35);
+  --ok:#10b981; --bad:#ef4444; --warn:#f59e0b; --info:#06b6d4; --pink:#ec4899; --violet:#8b5cf6;
+  --n1:#3b82f6; --n2:#10b981; --n3:#ef4444; --n4:#8b5cf6; --n5:#f59e0b; --n6:#06b6d4; --n7:#ec4899; --n8:#64748b;
+  --radius:18px; --radius-s:10px;
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg-gradient: radial-gradient(circle at 50% 0%, #1e1e38 0%, #0d0e1a 100%);
+  --panel: rgba(26,27,46,.75); --panel-solid:#1a1b2e; --line: rgba(255,255,255,.1);
+  --panel-shadow: 0 20px 50px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.05);
+  --text:#f0f3f8; --muted:#8c93a8;
+  --tile: linear-gradient(145deg,#2a2d48,#20233b); --tile-border:#3b3f63; --tile-hover: linear-gradient(145deg,#35395c,#272a47);
+  --tile-down:#141524; --tile-down-border:#1f2136; --tile-shine: rgba(255,255,255,.1);
+  --well: rgba(0,0,0,.25);
+  --accent:#6366f1; --accent-hover:#4f46e5; --accent-text:#ffffff;
+  color-scheme: dark;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; }
+body { background:var(--bg-gradient) fixed; color:var(--text); overflow:hidden; display:flex; flex-direction:column; -webkit-tap-highlight-color:transparent;
+       user-select:none; -webkit-user-select:none; }
+button { font:inherit; color:inherit; cursor:pointer; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+[hidden] { display:none !important; }
+
+/* glowing background blobs: <div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div> as the first child of body */
+.blobs { position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden; }
+.blobs i { position:absolute; border-radius:50%; filter:blur(70px); opacity:.34; animation: blobfloat 14s infinite alternate ease-in-out; }
+:root[data-theme="dark"] .blobs i { opacity:.22; }
+.blobs i:nth-child(1) { width:45vmax; height:45vmax; background:#6366f1; top:-15vmax; left:5%; }
+.blobs i:nth-child(2) { width:50vmax; height:50vmax; background:#ec4899; bottom:-20vmax; right:0; animation-duration:18s; }
+.blobs i:nth-child(3) { width:35vmax; height:35vmax; background:#06b6d4; top:40%; left:55%; animation-duration:12s; }
+@keyframes blobfloat { to { transform: translateY(30px) scale(1.08); } }
+
+/* glass card = the game panel; sits above the blobs */
+.glass { position:relative; z-index:1; background:var(--panel); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+         border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--panel-shadow); }
+#app { height:calc(100% - 16px); margin:8px; display:flex; flex-direction:column; gap:8px; padding:10px 12px; min-height:0; }
+@media (max-height:360px) { #app { height:calc(100% - 8px); margin:4px; padding:6px 8px; gap:6px; } }
+
+/* status panel (HUD) with digital displays */
+.status { display:flex; align-items:center; justify-content:space-between; gap:8px; flex:none;
+          background:var(--well); border:1px solid var(--line); border-radius:14px; padding:6px 12px; }
+.display { display:flex; flex-direction:column; align-items:center; min-width:56px; }
+.display .label { font-size:.62rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin-bottom:2px; }
+.digits { font-family:var(--mono); font-size:1.25rem; font-weight:700; color:#ef4444; text-shadow:0 0 10px rgba(239,68,68,.5);
+          background:#000; padding:1px 8px; border-radius:8px; letter-spacing:2px; border:1px solid rgba(239,68,68,.2);
+          font-variant-numeric:tabular-nums; line-height:1.3; }
+.digits.green { color:#10b981; text-shadow:0 0 10px rgba(16,185,129,.5); border-color:rgba(16,185,129,.25); }
+.digits.blue { color:#60a5fa; text-shadow:0 0 10px rgba(96,165,250,.5); border-color:rgba(96,165,250,.25); }
+.pill { background:var(--well); border:1px solid var(--line); border-radius:999px; padding:3px 12px; font-size:.78rem; color:var(--muted); white-space:nowrap; }
+.pill strong { color:var(--ok); }
+.badge { font-size:.62rem; font-weight:700; text-transform:uppercase; background:linear-gradient(135deg,#f59e0b,#ec4899); color:#fff;
+         padding:2px 8px; border-radius:999px; letter-spacing:.5px; }
+
+/* 3D tiles (cells, cards, keys) */
+.tile { background:var(--tile); border:1px solid var(--tile-border); border-radius:8px; color:var(--text);
+        box-shadow: inset 0 1px 0 var(--tile-shine), 0 2px 4px rgba(0,0,0,.2); transition: background .1s, transform .1s, box-shadow .1s; }
+.tile:hover { background:var(--tile-hover); transform:translateY(-1px); }
+.tile:active { transform:translateY(1px) scale(.97); }
+.tile.down { background:var(--tile-down); border-color:var(--tile-down-border); box-shadow: inset 0 2px 4px rgba(0,0,0,.4); transform:none; }
+.well { background:var(--well); border:1px solid var(--line); border-radius:14px; padding:8px; }
+
+/* buttons */
+.btn { background:var(--accent); color:var(--accent-text); border:0; border-radius:var(--radius-s); padding:9px 18px; font-weight:700;
+       box-shadow:0 4px 14px var(--accent-glow); transition: background .2s, transform .15s; }
+.btn:hover { background:var(--accent-hover); transform:translateY(-1px); }
+.btn:active { transform:translateY(1px); }
+.btn.ghost { background:var(--well); color:var(--text); box-shadow:none; border:1px solid var(--line); }
+.icon-btn { width:34px; height:34px; border-radius:10px; background:var(--well); border:1px solid var(--line); display:inline-flex;
+            align-items:center; justify-content:center; font-size:1rem; transition: background .2s, transform .2s; flex:none; }
+.icon-btn:hover { transform:translateY(-1px); background:rgba(127,127,127,.18); }
+.icon-btn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:transparent; }
+
+/* overlays (start / end / pause) — centred glass card */
+.overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:12px; z-index:20;
+           background:rgba(0,0,0,.45); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); border-radius:inherit; animation: fadeIn .2s ease; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:16px 20px; max-width:360px; width:100%;
+        text-align:center; box-shadow:var(--panel-shadow); color:var(--text); }
+.card h2 { margin:0 0 6px; font-size:1.15rem; font-weight:800; letter-spacing:-.3px; }
+.card p { margin:0 0 12px; color:var(--muted); font-size:.85rem; line-height:1.4; }
+.card .big { font-family:var(--mono); font-size:2rem; font-weight:800; color:var(--accent); margin:2px 0 8px; font-variant-numeric:tabular-nums; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(8px) scale(.98); } to { opacity:1; transform:none; } }
+@keyframes popIn { 0% { transform:scale(.85); opacity:.6; } 100% { transform:scale(1); opacity:1; } }
+@keyframes shake { 0%,100% { transform:translate(0,0); } 25% { transform:translate(-4px,2px); } 50% { transform:translate(4px,-2px); } 75% { transform:translate(-2px,-2px); } }
+#confetti { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:50; }
+#selftest { position:fixed; left:0; bottom:0; z-index:99; font:11px var(--mono); color:#fff; background:#000; padding:2px 6px; }
+@media (prefers-reduced-motion: reduce) { .blobs i, .overlay, .tile, .btn { animation:none !important; transition:none !important; } }
+/* in-game level choice (games with more than one level): <div class="levels" role="group" id="levels"></div> filled with
+   <button class="lvl" type="button" data-level="N" aria-pressed="true|false"><b>Name</b><small>info</small></button> */
+.levels { display:flex; gap:6px; flex:none; flex-wrap:wrap; }
+.lvl { flex:1 1 72px; min-width:0; background:var(--well); border:1px solid var(--line); border-radius:12px; padding:5px 8px; display:flex; flex-direction:column;
+       align-items:center; gap:1px; transition: background .2s; }
+.lvl b { font-weight:700; font-size:.85rem; white-space:nowrap; } .lvl small { font-size:.66rem; color:var(--muted); white-space:nowrap; }
+.lvl:hover { background:rgba(127,127,127,.14); }
+.lvl[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:transparent; box-shadow:0 4px 14px var(--accent-glow); }
+.lvl[aria-pressed="true"] small { color:rgba(255,255,255,.8); }
+@media (max-height:360px) { .lvl small { display:none; } .lvl { padding:3px 6px; } }
+/* "How to play" (added 15. 11. after Richard's klik-test — the word game had no explanation at all): a labelled button in the
+   .status HUD <button class="icon-btn help" id="helpBtn" type="button">❓<span id="helpLbl"></span></button> opens
+   <div class="overlay" id="helpOverlay" hidden><div class="card rules"><button class="close" id="helpClose" type="button"
+   aria-label="close">&times;</button><h2 id="rulesTitle"></h2><div class="modal-body"><ul id="rulesList"></ul></div></div></div>
+   filled by bindHelp(T) from STR keys `help`, `rulesTitle`, `rules` (array of short HTML items, <b>…</b> for the keyword). */
+.icon-btn.help { width:auto; padding:0 10px; gap:6px; font-size:.78rem; font-weight:700; color:var(--text); }
+.icon-btn.help span { white-space:nowrap; }
+@media (max-width:479px), (max-height:360px) { .icon-btn.help span { display:none; } .icon-btn.help { padding:0; width:34px; } }
+.card.rules { position:relative; max-width:440px; max-height:calc(100% - 8px); display:flex; flex-direction:column; }
+.card.rules .modal-body { overflow:auto; min-height:0; }
+.modal-body ul { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px; font-size:.86rem; line-height:1.4; text-align:left; }
+.modal-body li b { color:var(--text); }
+.card .close { position:absolute; right:10px; top:6px; background:none; border:0; font-size:1.4rem; color:var(--muted); cursor:pointer; }
+/* example tiles inside the rules (word game): <span class="ex"><i class="hit">S</i><i class="near">T</i><i class="miss">A</i></span> */
+.ex { display:inline-flex; gap:3px; vertical-align:middle; margin:0 2px; }
+.ex i { font-style:normal; font-weight:800; font-size:.8rem; width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center;
+        border-radius:5px; background:var(--tile); border:1px solid var(--tile-border); color:var(--text); text-transform:uppercase; }
+.ex i.hit { background:var(--ok); border-color:var(--ok); color:#fff; } .ex i.near { background:var(--warn); border-color:var(--warn); color:#fff; }
+.ex i.miss { background:var(--tile-down); border-color:var(--tile-down-border); color:var(--muted); }
+/* ===== Tests — page-specific styles (kit variables only) ===== */
+.status { gap:6px; }
+.status .grow { flex:1; }
+.nav-btn { width:auto; padding:0 10px; gap:6px; font-size:.78rem; font-weight:700; }
+.nav-btn span { white-space:nowrap; }
+.nav-btn:disabled { opacity:.35; cursor:default; transform:none; }
+@media (max-width:479px), (max-height:360px) { .nav-btn span { display:none; } .nav-btn { padding:0; width:34px; } }
+#bar { flex:none; height:6px; border-radius:99px; background:var(--well); border:1px solid var(--line); overflow:hidden; }
+#bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),#ec4899); transition: width .25s; box-shadow:0 0 8px var(--accent-glow); }
+#stage-wrap { position:relative; flex:1; min-height:0; overflow:auto; border-radius:14px; display:flex; }
+#stage { margin:auto; width:100%; max-width:680px; display:flex; flex-direction:column; align-items:center; gap:12px; padding:6px 4px; }
+#qhead { display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
+#section { font-size:.68rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--muted); }
+#question { font-size:1.1rem; font-weight:700; line-height:1.35; max-width:560px; }
+#body { display:flex; align-items:center; justify-content:center; gap:14px; width:100%; }
+#body.beside { flex-direction:row; } #body.below { flex-direction:column; }
+.likert { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; width:100%; }
+.likert button, .pair button, .opts button { position:relative; touch-action:manipulation; }
+.likert button { padding:8px 4px; min-height:54px; font-size:.78rem; font-weight:600; line-height:1.2; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
+.k { font:700 .62rem var(--mono); color:var(--muted); }
+.opts button .k, .pair button .k { position:absolute; left:6px; top:3px; }
+@media (max-width:519px) { .likert { grid-template-columns:1fr; gap:5px; } .likert button { flex-direction:row; min-height:40px; justify-content:flex-start; padding:6px 12px; gap:10px; } }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; }
+.pair button { padding:18px 14px 14px; min-height:84px; text-align:left; font-size:.92rem; line-height:1.35; }
+@media (max-width:479px) { .pair { grid-template-columns:1fr; } .pair button { min-height:56px; } }
+.opts { display:grid; grid-template-columns:repeat(var(--cols,2),minmax(0,1fr)); gap:8px; width:100%; }
+.opts button { padding:14px 10px 10px; min-height:46px; font-size:.95rem; font-weight:600; line-height:1.3; }
+.opts.text button { text-align:left; font-weight:500; font-size:.9rem; }
+.tile.sel { background:var(--accent); color:#fff; border-color:transparent; box-shadow:0 4px 14px var(--accent-glow); }
+.tile.sel .k { color:rgba(255,255,255,.8); }
+.matrix { display:grid; grid-template-columns:repeat(3,var(--m,84px)); gap:6px; padding:8px; flex:none; }
+.matrix .cell { width:var(--m,84px); height:var(--m,84px); display:flex; align-items:center; justify-content:center; border-radius:10px; }
+.matrix .cell.tile:hover { transform:none; background:var(--tile); }
+.matrix .cell.q { font-size:calc(var(--m,84px) * .42); font-weight:800; color:var(--accent); }
+svg.fig { width:90%; height:90%; color:var(--text); overflow:visible; }
+.opts.figs { grid-template-columns:repeat(var(--cols,3),var(--o,72px)); width:auto; gap:6px; flex:none; }
+.opts.figs button { width:var(--o,72px); height:var(--o,72px); min-height:0; padding:4px; display:flex; align-items:center; justify-content:center; }
+.series { font-family:var(--mono); font-size:1.35rem; font-weight:800; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+.series span { background:var(--well); border:1px solid var(--line); border-radius:10px; padding:4px 12px; font-variant-numeric:tabular-nums; }
+.series span.q { color:var(--accent); }
+.analogy { font-size:1.2rem; font-weight:700; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; justify-content:center; }
+.analogy b { background:var(--well); border:1px solid var(--line); border-radius:10px; padding:4px 12px; }
+.analogy .q { color:var(--accent); }
+.analogy i { font-style:normal; color:var(--muted); }
+#body.beside .opts { flex:1; min-width:0; }
+.face { width:var(--f,220px); height:var(--f,220px); border-radius:16px; object-fit:cover; box-shadow:var(--panel-shadow); flex:none; background:var(--well); }
+.card .meta { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:0 0 12px; }
+.card .note { font-size:.74rem; color:var(--muted); margin:10px 0 0; }
+.card .row { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+.card.intro { max-width:440px; }
+body.paused #stage-wrap { opacity:.35; pointer-events:none; }
+#pause-tag { display:none; cursor:pointer; background:rgba(0,0,0,.2); backdrop-filter:none; -webkit-backdrop-filter:none; }
+body.paused #pause-tag { display:flex; }
+#pause-tag .card { width:auto; padding:10px 24px; display:flex; flex-direction:column; gap:2px; }
+#pause-text { font-size:1.2rem; font-weight:800; }
+#pause-hint { font-size:.78rem; color:var(--muted); }
+@media (max-width:380px) { .status { padding:6px 8px; } .display { min-width:0; } .digits { font-size:1.05rem; letter-spacing:1px; padding:1px 6px; } }
+@media (max-height:420px) { #question { font-size:.95rem; } #stage { gap:8px; } .likert button { min-height:40px; } .pair button { min-height:56px; padding:14px 10px 8px; }
+  .opts { gap:6px; } .opts button { min-height:36px; padding:11px 6px 4px; font-size:.84rem; } }
+@media (max-height:360px) { .status { padding:4px 10px; } .digits { font-size:1.05rem; } .display .label { font-size:.56rem; } #section { display:none; }
+  .card { padding:10px 16px; } .card h2 { font-size:1rem; margin-bottom:4px; } .card p { margin-bottom:8px; font-size:.8rem; } .card .btn { padding:6px 16px; } }
+</style>
+</head>
+<body>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="app" class="glass">
+  <div id="hud" class="status" aria-live="polite">
+    <button class="icon-btn nav-btn" id="backBtn" type="button" disabled>◀<span id="backLbl"></span></button>
+    <span class="grow"></span>
+    <div class="display"><span class="label" id="l-q"></span><span class="digits blue" id="qnum">0/0</span></div>
+    <div class="display" id="timeBox" hidden><span class="label" id="l-time"></span><span class="digits green" id="time">0:00</span></div>
+    <span class="grow"></span>
+    <button class="icon-btn help" id="helpBtn" type="button">❓<span id="helpLbl"></span></button>
+    <button class="icon-btn" id="soundBtn" type="button"></button>
+    <button class="icon-btn nav-btn" id="skipBtn" type="button" hidden><span id="skipLbl"></span>▶</button>
+  </div>
+  <div id="bar" aria-hidden="true"><i></i></div>
+  <div id="stage-wrap">
+    <div id="stage">
+      <div id="qhead"><div id="section"></div><div id="question" aria-live="polite"></div></div>
+      <div id="body" class="below"></div>
+    </div>
+  </div>
+  <div id="introOv" class="overlay"><div class="card intro"><h2 id="in-title"></h2><div class="meta" id="in-meta"></div><p id="in-text"></p>
+    <div class="row"><button class="btn" id="startBtn" type="button"></button><button class="btn ghost" id="restartBtn" type="button" hidden></button></div><p class="note" id="in-note"></p></div></div>
+  <div id="sectionOv" class="overlay" hidden><div class="card"><h2 id="se-title"></h2><p id="se-text"></p><button class="btn" id="sectionBtn" type="button"></button></div></div>
+  <div id="doneOv" class="overlay" role="dialog" aria-modal="true" hidden><div class="card"><h2 id="dn-title"></h2><p id="dn-text"></p></div></div>
+  <div id="pause-tag" class="overlay" role="button" tabindex="0"><div class="card"><span id="pause-text"></span><small id="pause-hint"></small></div></div>
+  <div class="overlay" id="helpOverlay" hidden><div class="card rules"><button class="close" id="helpClose" type="button" aria-label="close">&times;</button><h2 id="rulesTitle"></h2><div class="modal-body"><ul id="rulesList"></ul></div></div></div>
+</div>
+<canvas id="confetti"></canvas>
+<div id="selftest" hidden></div>
+<script>(function () { var m = /[?&]v=(\d+)/.exec(location.search); document.write('<script src="tests-items.js' + (m ? '?v=' + m[1] : '') + '"><\/script>'); })();</script>
+<script>
+'use strict';
+// ===== Deluxe kit — shared sound + confetti for every brain game (inline this block; keep the names) =====
+// Sounds come from "NEON::MINES" (miny-modely/cyber), chosen by Richard 14. 11. 2026: short square-wave tones,
+// Web Audio only, no files. `sfx.enabled` is stored in localStorage (key: brain-sound); the word games also keep their deck there (words.js).
+const sfx = {
+  ctx: null,
+  enabled: (() => { try { return localStorage.getItem('brain-sound') !== '0'; } catch { return true; } })(),
+  ac() {
+    if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    return this.ctx;
+  },
+  set(on) { this.enabled = !!on; try { localStorage.setItem('brain-sound', on ? '1' : '0'); } catch { /* private mode */ } },
+  tone(f, d = 0.08, type = 'square', g = 0.04, delay = 0) {
+    if (!this.enabled) return;
+    const c = this.ac(); if (!c) return;
+    const o = c.createOscillator(), v = c.createGain();
+    o.type = type; o.frequency.value = f;
+    const t0 = c.currentTime + delay;
+    v.gain.setValueAtTime(0.0001, t0);
+    v.gain.linearRampToValueAtTime(g, t0 + 0.012);
+    v.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    o.connect(v).connect(c.destination);
+    o.start(t0); o.stop(t0 + d + 0.05);
+  },
+  noise(d = 0.4, g = 0.15) {
+    if (!this.enabled) return;
+    const c = this.ac(); if (!c) return;
+    const n = Math.floor(c.sampleRate * d), buf = c.createBuffer(1, n, c.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 800;
+    const v = c.createGain(); v.gain.value = g;
+    src.connect(fl).connect(v).connect(c.destination); src.start();
+  },
+  // vocabulary shared by all games
+  click() { this.tone(920, 0.05, 'square', 0.02); },          // reveal / flip / key press
+  flag()  { this.tone(430, 0.07, 'square', 0.03); },          // secondary action (flag, note)
+  ok()    { this.tone(660, 0.06, 'square', 0.03); this.tone(990, 0.08, 'square', 0.03, 0.06); }, // correct answer
+  bad()   { this.tone(180, 0.14, 'sawtooth', 0.05); },        // wrong answer
+  boom()  { this.noise(0.5, 0.2); this.tone(65, 0.45, 'sawtooth', 0.12); },                     // mine hit / game lost
+  win()   { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.13, 'square', 0.04, i * 0.11)); },
+};
+
+// Confetti burst on a won round (canvas#confetti, fixed, pointer-events:none). Honour reduced motion.
+function confetti() {
+  const canvas = document.getElementById('confetti');
+  if (!canvas || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  const ctx = canvas.getContext('2d');
+  canvas.width = innerWidth; canvas.height = innerHeight;
+  const colors = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6'];
+  const ps = Array.from({ length: 110 }, () => ({ x: canvas.width / 2, y: canvas.height / 2, vx: (Math.random() - .5) * 18, vy: (Math.random() - .7) * 20,
+    size: Math.random() * 8 + 4, color: colors[Math.floor(Math.random() * colors.length)], a: 1, rot: Math.random() * 360, rs: (Math.random() - .5) * 10 }));
+  (function step() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let alive = false;
+    for (const p of ps) {
+      p.x += p.vx; p.y += p.vy; p.vy += .4; p.rot += p.rs; p.a -= .012;
+      if (p.a <= 0) continue;
+      alive = true;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.globalAlpha = p.a; ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size); ctx.restore();
+    }
+    if (alive) requestAnimationFrame(step); else ctx.clearRect(0, 0, canvas.width, canvas.height);
+  })();
+}
+
+// Sound toggle button: <button class="icon-btn" id="soundBtn" type="button"></button>; the hub's `mute` action calls sfx.set(false) + syncSound().
+function syncSound() { const b = document.getElementById('soundBtn'); if (!b) return; b.textContent = sfx.enabled ? '🔊' : '🔇'; b.setAttribute('aria-pressed', String(!sfx.enabled)); }
+
+// Theme + level plumbing shared by all games (added 14. 11. evening, Richard's klik-test):
+// - the hub sends { action: 'theme', theme: 'light'|'dark' } when the app theme or skin changes → recolour WITHOUT restarting the game
+// - the player picks the level inside the game: when embedded, the game only reports it ({ event: 'level' }) and the hub reloads
+//   the game at that level (the hub is the source of truth for the round on the server); standalone, the game restarts itself.
+function applyTheme(theme) { if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; }
+// Builds the level buttons; `names` = STR.levels (array of display names), `infos` = optional array of short hints, `current` = 1-based.
+function buildLevels(names, infos, current, onPick) {
+  const box = document.getElementById('levels'); if (!box) return;
+  box.innerHTML = '';
+  names.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'lvl'; b.dataset.level = i + 1; b.setAttribute('aria-pressed', String(i + 1 === current));
+    b.innerHTML = `<b>${name}</b>${infos && infos[i] ? `<small>${infos[i]}</small>` : ''}`;
+    b.addEventListener('click', () => { if (i + 1 !== current) onPick(i + 1); });
+    box.appendChild(b);
+  });
+}
+// "How to play" modal (added 15. 11.): wires #helpBtn / #helpOverlay / #helpClose and fills the texts from STR
+// (`help` = button label, `rulesTitle`, `rules` = array of short HTML items). Escape closes it; a click on the backdrop too.
+function bindHelp(T) {
+  const btn = document.getElementById('helpBtn'), ov = document.getElementById('helpOverlay'); if (!btn || !ov) return;
+  const lbl = document.getElementById('helpLbl'); if (lbl) lbl.textContent = T.help; btn.title = T.help; btn.setAttribute('aria-label', T.help);
+  document.getElementById('rulesTitle').textContent = T.rulesTitle;
+  document.getElementById('rulesList').innerHTML = T.rules.map((r) => `<li>${r}</li>`).join('');
+  const open = () => { ov.hidden = false; btn.setAttribute('aria-expanded', 'true'); };
+  const close = () => { ov.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', () => (ov.hidden ? open() : close()));
+  document.getElementById('helpClose').addEventListener('click', close);
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !ov.hidden) { close(); ev.stopPropagation(); } }, true);
+}
+// ---------- i18n ----------
+const LIKERT_CS = ['Vůbec nesedí', 'Spíš nesedí', 'Napůl', 'Spíš sedí', 'Úplně sedí'];
+const LIKERT_EN = ['Not at all', 'Rather not', 'Half and half', 'Rather yes', 'Exactly me'];
+const STR = {
+  cs: { sound: 'Zvuk', help: 'Jak na to', rulesTitle: 'Jak na to', paused: 'Pauza', resumeHint: 'klepni pro pokračování',
+        back: 'Zpět', skip: 'Přeskočit', q: 'Otázka', time: 'Čas', start: 'Začít', cont: (i, n) => `Pokračovat (${i}/${n})`, restart: 'Začít znovu',
+        minutes: (n) => `asi ${n} min`, items: (n) => `${n} otázek`, timed: 'na čas',
+        note: 'Není to diagnóza ani psychologické vyšetření. Výsledek vidíš jen ty.',
+        noteNorms: 'Výsledek je orientační – bez srovnání s ostatními lidmi.',
+        noteTimed: 'Test na čas dokonči najednou. Když ho zavřeš, začneš příště znovu.',
+        sectionOf: (i, n) => `Část ${i} z ${n}`, sectionGo: 'Pokračovat', sectionMin: (n) => `Na tuhle část máš ${n} min.`,
+        timeUp: 'Čas vypršel', doneTitle: 'Hotovo!', doneText: 'Vyhodnocuji tvoje odpovědi…', doneStandalone: 'Výsledek se ukládá jen v aplikaci killBottleneck.',
+        likert: LIKERT_CS, choiceQ: 'Co platí víc pro tebe?', matrixQ: 'Který obrázek patří na místo otazníku?', seriesQ: 'Které číslo v řadě pokračuje?',
+        analogyQ: 'Doplň druhou dvojici, aby platila stejně jako první.', faceQ: 'Jakou emoci tahle tvář ukazuje?',
+        likertQ: 'Jak moc to na tebe sedí?',
+        sections: { likert: 'Výroky', choice: 'Spíš tohle, nebo tohle?', matrix: 'Obrázkové řady', series: 'Číselné řady', analogy: 'Slovní dvojice',
+                    faces: 'Emoce v tváři', situations: 'Situace', self: 'Jak se vidíš' },
+        sectionIntro: { choice: 'Ze dvou možností vyber tu, která platí víc. I když sedí obě, rozhodni se.',
+                        matrix: 'V každém řádku platí stejné pravidlo (tvar, počet, výplň, velikost nebo otočení). Najdi obrázek, který chybí vpravo dole.',
+                        series: 'Najdi pravidlo, podle kterého řada roste nebo klesá, a vyber další číslo.',
+                        analogy: 'Jak spolu souvisí první dvě slova? Stejně musí souviset i druhá dvojice.',
+                        faces: 'Podívej se na tvář a vyber emoci, kterou vidíš nejvíc.',
+                        situations: 'Přečti si situaci a vyber odpověď, která podle tebe nejlépe pomůže nebo nejlépe sedí.',
+                        self: 'Pár výroků o tom, jak to máš s emocemi. Odpovídej podle toho, jak to máš obvykle.' },
+        title: { big5: 'Osobnost (Velká pětice)', reason: 'Logické uvažování', eq: 'Emoční inteligence', work: 'Pracovní styl a týmová role' },
+        intro: { big5: 'U každého výroku vyber, jak moc na tebe sedí. Nejsou dobré ani špatné odpovědi – odpovídej podle toho, jak to máš obvykle, ne jak by to mělo být.',
+                 reason: 'Tři části na čas: obrázkové řady, číselné řady a slovní dvojice. Vyber vždy jednu odpověď; když nevíš, tipni si nebo otázku přeskoč.',
+                 eq: 'Tři části: poznáš emoci z tváře, vybereš, co je v dané situaci nejlepší, a ohodnotíš pár výroků o sobě.',
+                 work: '30 výroků o tom, jak pracuješ, a 8 voleb „spíš tohle, nebo tohle“. Zjistíš své nejsilnější týmové role.' },
+        rules: {
+          big5: ['<b>50 výroků.</b> U každého vyber jednu z pěti možností od „Vůbec nesedí“ po „Úplně sedí“.',
+                 '<b>Nepřemýšlej dlouho</b> – první dojem bývá nejpřesnější.', '<b>Zpět</b> vrátí předchozí otázku, odpověď můžeš změnit.',
+                 '<b>Přerušení:</b> když test zavřeš, příště pokračuješ tam, kde jsi skončil(a).', '<b>Klávesnice:</b> 1–5 vybere odpověď, Backspace = zpět.'],
+          work: ['<b>30 výroků</b> ohodnoť od „Vůbec nesedí“ po „Úplně sedí“.', '<b>8 voleb:</b> ze dvou možností vyber tu, která platí víc.',
+                 '<b>Výsledek:</b> tvoje dvě nejsilnější týmové role a tvůj pracovní styl. Týmu ho ukážeš, jen když sám/sama chceš.',
+                 '<b>Přerušení:</b> příště pokračuješ tam, kde jsi skončil(a).', '<b>Klávesnice:</b> 1–5 (nebo 1–2 u voleb), Backspace = zpět.'],
+          reason: ['<b>3 části na čas:</b> obrázkové řady (5 min), číselné řady (4 min), slovní dvojice (3 min).',
+                   '<b>Obrázkové řady:</b> v každém řádku platí stejné pravidlo – najdi obrázek, který chybí.',
+                   '<b>Přeskočit</b> můžeš a vrátit se tlačítkem Zpět, dokud běží čas části.',
+                   '<b>Výsledek</b> = počet správných odpovědí v každé části. Je orientační, bez srovnání s ostatními.',
+                   '<b>Klávesnice:</b> 1–6 vybere odpověď, → přeskočí, Backspace = zpět.'],
+          eq: ['<b>Emoce v tváři:</b> vyber emoci, kterou na fotce vidíš.', '<b>Situace:</b> vyber odpověď, která nejlépe pomůže nebo nejlépe sedí.',
+               '<b>Jak se vidíš:</b> ohodnoť výroky od „Vůbec nesedí“ po „Úplně sedí“.',
+               '<b>Fotky tváří</b> jsou vygenerované umělou inteligencí, nejde o skutečné lidi.', '<b>Klávesnice:</b> číslice vyberou odpověď, Backspace = zpět.'] } },
+  en: { sound: 'Sound', help: 'How it works', rulesTitle: 'How it works', paused: 'Paused', resumeHint: 'tap to continue',
+        back: 'Back', skip: 'Skip', q: 'Question', time: 'Time', start: 'Start', cont: (i, n) => `Continue (${i}/${n})`, restart: 'Start over',
+        minutes: (n) => `about ${n} min`, items: (n) => `${n} questions`, timed: 'timed',
+        note: 'This is not a diagnosis or a psychological assessment. Only you see the result.',
+        noteNorms: 'The result is indicative, without a comparison with other people.',
+        noteTimed: 'Finish a timed test in one go. If you close it, you start again next time.',
+        sectionOf: (i, n) => `Part ${i} of ${n}`, sectionGo: 'Continue', sectionMin: (n) => `You have ${n} min for this part.`,
+        timeUp: "Time's up", doneTitle: 'Done!', doneText: 'Evaluating your answers…', doneStandalone: 'Results are saved only inside the killBottleneck app.',
+        likert: LIKERT_EN, choiceQ: 'Which is more like you?', matrixQ: 'Which picture belongs where the question mark is?', seriesQ: 'Which number comes next?',
+        analogyQ: 'Complete the second pair so that it works like the first one.', faceQ: 'Which emotion does this face show?',
+        likertQ: 'How well does this describe you?',
+        sections: { likert: 'Statements', choice: 'This or that?', matrix: 'Picture patterns', series: 'Number series', analogy: 'Word pairs',
+                    faces: 'Emotions in faces', situations: 'Situations', self: 'How you see yourself' },
+        sectionIntro: { choice: 'Of the two options pick the one that fits you better. Even if both fit, decide.',
+                        matrix: 'The same rule holds in every row (shape, number, fill, size or rotation). Find the picture missing at the bottom right.',
+                        series: 'Find the rule by which the series grows or falls and pick the next number.',
+                        analogy: 'How are the first two words related? The second pair must be related the same way.',
+                        faces: 'Look at the face and pick the emotion you see most.',
+                        situations: 'Read the situation and pick the answer that you think helps most or fits best.',
+                        self: 'A few statements about you and emotions. Answer the way things usually are.' },
+        title: { big5: 'Personality (Big Five)', reason: 'Reasoning', eq: 'Emotional intelligence', work: 'Work style and team role' },
+        intro: { big5: 'For each statement choose how well it describes you. There are no right or wrong answers: answer the way you usually are, not the way you think you should be.',
+                 reason: 'Three timed parts: picture patterns, number series and word pairs. Always pick one answer; if you do not know, guess or skip the question.',
+                 eq: 'Three parts: recognise the emotion in a face, choose what is best in a situation and rate a few statements about yourself.',
+                 work: '30 statements about how you work and 8 choices "this or that". Find out your strongest team roles.' },
+        rules: {
+          big5: ['<b>50 statements.</b> For each pick one of five answers from "Not at all" to "Exactly me".',
+                 "<b>Don't think too long</b>: the first impression is usually the most accurate.", '<b>Back</b> returns to the previous question; you can change the answer.',
+                 '<b>Interrupting:</b> if you close the test, next time you continue where you stopped.', '<b>Keyboard:</b> 1–5 picks an answer, Backspace = back.'],
+          work: ['<b>30 statements</b>: rate each from "Not at all" to "Exactly me".', '<b>8 choices:</b> of two options pick the one that fits better.',
+                 '<b>Result:</b> your two strongest team roles and your work style. You show it to the team only if you want to.',
+                 '<b>Interrupting:</b> next time you continue where you stopped.', '<b>Keyboard:</b> 1–5 (or 1–2 for the choices), Backspace = back.'],
+          reason: ['<b>3 timed parts:</b> picture patterns (5 min), number series (4 min), word pairs (3 min).',
+                   '<b>Picture patterns:</b> the same rule holds in every row; find the missing picture.',
+                   '<b>Skip</b> a question and come back with Back while the part is still running.',
+                   '<b>Result</b> = correct answers in each part. It is indicative, without a comparison with others.',
+                   '<b>Keyboard:</b> 1–6 picks an answer, → skips, Backspace = back.'],
+          eq: ['<b>Emotions in faces:</b> pick the emotion you see in the photo.', '<b>Situations:</b> pick the answer that helps most or fits best.',
+               '<b>How you see yourself:</b> rate statements from "Not at all" to "Exactly me".',
+               '<b>The faces</b> are generated by AI; they are not real people.', '<b>Keyboard:</b> digits pick an answer, Backspace = back.'] } },
+};
+
+// ---------- test definitions ----------
+// Every test is a list of sections; a section is a list of questions. `timeMs` = timed section (reason only).
+// Stored progress (untimed tests only): localStorage `brain-test-<id>` = { v, idx, values, elapsed }.
+const TESTS = {
+  big5: { minutes: 8, timed: false },
+  work: { minutes: 7, timed: false },
+  reason: { minutes: 12, timed: true },
+  eq: { minutes: 12, timed: false },
+};
+const REASON_TIME = { matrix: 5 * 60000, series: 4 * 60000, analogy: 3 * 60000 };
+const PER_SECTION = 8;          // reason: items per part
+const FACES_MAX = 18;
+const SAVE_V = 1;
+
+// ---------- pure logic (no DOM; covered by the selftest) ----------
+function shuffle(arr, rnd = Math.random) {
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr;
+}
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const pick = (arr, rnd) => arr[Math.floor(rnd() * arr.length)];
+function fmtTime(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+
+// --- picture patterns (3×3 matrices) ---
+// A figure = { shape, count, fill, size, rot }. Each attribute follows one rule over the grid:
+//   row   = one value per row        prog = one value per column (the same order in every row)
+//   latin = every row holds each of three values once (rows are shifted copies)   const = the same everywhere
+//   rotp  = rotation grows by a fixed step along the row (start differs per row)
+// Templates go from easy to hard; the 8 items of an attempt use them in this order.
+const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'cross'];   // no hexagon: next to a circle it was a guess at phone size
+const ROT_SHAPES = ['triangle', 'arrow', 'halfmoon', 'tee'];   // no rotational symmetry at 45° steps
+const FILLS = ['empty', 'solid', 'grey'];   // outline · full · half-tone (a dot inside was lost at small sizes)
+const COUNTS = [1, 2, 3];
+const SIZES = [0.5, 0.72, 0.95];
+const TEMPLATES = [
+  { shape: 'row', count: 'prog' },
+  { shape: 'row', size: 'prog' },
+  { shape: 'latin', fill: 'row' },
+  { shape: 'row', rot: 'rotp', rotShapes: true },
+  { shape: 'latin', fill: 'latin' },
+  { shape: 'latin', count: 'prog', fill: 'row' },
+  { shape: 'latin', fill: 'latin', count: 'latin' },
+  { shape: 'row', rot: 'rotp', fill: 'latin', rotShapes: true },   // rotation is read along ONE shape per row (with mixed shapes it was a guess)
+];
+const figKey = (f) => `${f.shape}|${f.count}|${f.fill}|${f.size}|${((f.rot % 360) + 360) % 360}`;
+function makeMatrix(tpl, rnd) {
+  const shapes = shuffle((tpl.rotShapes ? ROT_SHAPES : SHAPES).slice(), rnd).slice(0, 3);
+  const vals = {
+    shape: shapes,
+    fill: shuffle(FILLS.slice(), rnd),
+    count: rnd() < 0.5 ? COUNTS.slice() : COUNTS.slice().reverse(),
+    size: rnd() < 0.5 ? SIZES.slice() : SIZES.slice().reverse(),
+  };
+  if (tpl.count === 'latin') vals.count = shuffle(COUNTS.slice(), rnd);
+  const constV = { shape: shapes[0], fill: pick(['empty', 'solid'], rnd), count: 1, size: tpl.count && tpl.count !== 'const' ? 0.72 : SIZES[1], rot: 0 };
+  // latin shift per attribute: shape always +1 per row, the others +2 (so two latin attributes are not glued together)
+  const shift = { shape: 1, fill: 2, count: 2, size: 2 };
+  const step = pick([45, 90], rnd);
+  const base = [0, 1, 2].map(() => pick([0, 45, 90, 135, 180, 225, 270, 315], rnd));
+  const at = (attr, r, c) => {
+    const rule = tpl[attr] || 'const';
+    if (attr === 'rot') return rule === 'rotp' ? (base[r] + c * step) % 360 : 0;
+    if (rule === 'row') return vals[attr][r];
+    if (rule === 'prog') return vals[attr][c];
+    if (rule === 'latin') return vals[attr][(c + r * shift[attr]) % 3];
+    return constV[attr];
+  };
+  const cells = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cells.push({ shape: at('shape', r, c), count: at('count', r, c), fill: at('fill', r, c), size: at('size', r, c), rot: at('rot', r, c) });
+  const answer = cells[8];
+  // distractors: the answer with ONE attribute changed (varying attributes first — the tempting ones), plus cells of the
+  // last row/column that are not the answer (a typical wrong guess)
+  const varying = ['shape', 'count', 'fill', 'size', 'rot'].filter((a) => tpl[a] && tpl[a] !== 'const');
+  const still = ['shape', 'fill', 'count'].filter((a) => !varying.includes(a));
+  const alt = (attr) => {
+    if (attr === 'shape') return shapes.concat((tpl.rotShapes ? ROT_SHAPES : SHAPES).filter((s) => !shapes.includes(s)).slice(0, 1));
+    if (attr === 'fill') return FILLS; if (attr === 'count') return COUNTS; if (attr === 'size') return SIZES;
+    return [answer.rot + step, answer.rot - step, answer.rot + 180].map((x) => ((x % 360) + 360) % 360);
+  };
+  const cand = [];
+  for (const a of shuffle(varying.slice(), rnd)) for (const v of shuffle(alt(a).slice(), rnd)) cand.push({ ...answer, [a]: v });
+  for (const i of shuffle([2, 5, 6, 7], rnd)) cand.push(cells[i]);
+  for (const a of shuffle(still, rnd)) for (const v of shuffle(alt(a).slice(), rnd)) cand.push({ ...answer, [a]: v });
+  const seen = new Set([figKey(answer)]);
+  const wrong = [];
+  for (const f of cand) { const k = figKey(f); if (!seen.has(k) && wrong.length < 5) { seen.add(k); wrong.push(f); } }
+  const options = shuffle([answer].concat(wrong), rnd);
+  return { cells, answer, options, correct: options.indexOf(answer), tpl };
+}
+// one figure → SVG (viewBox 100×100, currentColor)
+function shapePath(shape, R) {
+  const P = (pts) => `<polygon points="${pts.map(([x, y]) => `${(x * R).toFixed(1)},${(y * R).toFixed(1)}`).join(' ')}"/>`;
+  switch (shape) {
+    case 'circle': return `<circle r="${(R * 0.9).toFixed(1)}"/>`;
+    case 'square': return P([[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]);
+    case 'diamond': return P([[0, -1], [1, 0], [0, 1], [-1, 0]]);
+    case 'star': return P(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.45 : 1; return [r * Math.cos(a), r * Math.sin(a)]; }));
+    case 'cross': return P([[-0.32, -1], [0.32, -1], [0.32, -0.32], [1, -0.32], [1, 0.32], [0.32, 0.32], [0.32, 1], [-0.32, 1], [-0.32, 0.32], [-1, 0.32], [-1, -0.32], [-0.32, -0.32]]);
+    case 'triangle': return P([[0, -1], [0.87, 0.6], [-0.87, 0.6]]);
+    case 'arrow': return P([[0, -1], [0.75, -0.15], [0.28, -0.15], [0.28, 1], [-0.28, 1], [-0.28, -0.15], [-0.75, -0.15]]);
+    case 'halfmoon': return `<path d="M${(-R).toFixed(1)} ${(0.3 * R).toFixed(1)} A${R.toFixed(1)} ${R.toFixed(1)} 0 0 1 ${R.toFixed(1)} ${(0.3 * R).toFixed(1)} Z"/>`;
+    case 'tee': return P([[-1, -1], [1, -1], [1, -0.45], [0.27, -0.45], [0.27, 1], [-0.27, 1], [-0.27, -0.45], [-1, -0.45]]);
+  }
+  return '';
+}
+function figSvg(f) {
+  // three figures sit in a triangle (two up, one down), so each can be bigger than in a row
+  const n = f.count, R = (n === 1 ? 40 : n === 2 ? 22 : 19) * f.size / 0.95;
+  const at = n === 1 ? [[50, 50]] : n === 2 ? [[27, 50], [73, 50]] : [[28, 30], [72, 30], [50, 72]];
+  const fill = f.fill === 'empty' ? 'fill="none"' : `fill="currentColor"${f.fill === 'grey' ? ' fill-opacity=".32"' : ''}`;
+  const body = at.map(([x, y]) => `<g transform="translate(${x} ${y}) rotate(${f.rot})" ${fill} stroke="currentColor" stroke-width="${n === 1 ? 4.5 : 3.5}" stroke-linejoin="round">${shapePath(f.shape, R)}</g>`).join('');
+  return `<svg class="fig" viewBox="0 0 100 100" aria-hidden="true">${body}</svg>`;
+}
+
+// --- number series: 8 types from easy to hard; 6 numbers shown, the 7th is the answer ---
+function makeSeries(type, rnd) {
+  const R = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  let t = [];
+  switch (type) {
+    case 0: { const a = R(1, 20), d = R(2, 9); for (let i = 0; i < 7; i++) t.push(a + i * d); break; }
+    case 1: { const a = R(70, 99), d = R(3, 9); for (let i = 0; i < 7; i++) t.push(a - i * d); break; }
+    case 2: { const q = pick([2, 3], rnd), a = q === 2 ? R(1, 6) : R(1, 3); for (let i = 0; i < 7; i++) t.push(a * q ** i); break; }
+    case 3: { const p = R(4, 9), m = R(1, p - 1); let v = R(5, 20); for (let i = 0; i < 7; i++) { t.push(v); v += i % 2 ? -m : p; } break; }
+    case 4: { const d = R(1, 3); let v = R(1, 10); for (let i = 0; i < 7; i++) { t.push(v); v += d * (i + 1); } break; }
+    case 5: { const a = R(1, 9), d1 = R(2, 5), b = R(20, 40), d2 = -R(1, 3); for (let i = 0; i < 7; i++) t.push(i % 2 ? b + ((i - 1) / 2) * d2 : a + (i / 2) * d1); break; }
+    case 6: { const k = R(1, 3); let v = R(1, 4); for (let i = 0; i < 7; i++) { t.push(v); v = i % 2 ? v + k : v * 2; } break; }
+    default: { let a = R(1, 4), b = R(a + 1, a + 4); t = [a, b]; for (let i = 2; i < 7; i++) t.push(t[i - 1] + t[i - 2]); }
+  }
+  const answer = t[6], shown = t.slice(0, 6);
+  const d = shown[5] - shown[4], d2 = shown[4] - shown[3];
+  const cand = shuffle([answer + 1, answer - 1, shown[5] + d2, shown[5] + d, answer + d, answer - d, answer + 2, answer - 2, shown[5] * 2, answer + 10].filter((x) => Number.isInteger(x) && x >= 0), rnd);
+  const wrong = [];
+  for (const x of cand) if (x !== answer && !wrong.includes(x) && wrong.length < 4) wrong.push(x);
+  for (let k = 3; wrong.length < 4; k++) if (!wrong.includes(answer + k)) wrong.push(answer + k);
+  const options = shuffle([answer].concat(wrong), rnd);
+  return { shown, answer, options, correct: options.indexOf(answer) };
+}
+
+// --- analogies: [A, B, C, right, w1, w2, w3] ---
+function makeAnalogy(row, rnd) {
+  const options = shuffle(row.slice(3), rnd);
+  return { a: row[0], b: row[1], c: row[2], options, correct: options.indexOf(row[3]) };
+}
+
+// --- scoring done by the page (reason, eq); big5/work are scored by the server ---
+function eqSelfPct(values, key) {
+  let sum = 0;
+  key.forEach((k, i) => { const a = Number(values[i]) || 3; sum += k === '+' ? a : 6 - a; });
+  return Math.round(((sum - key.length) / (key.length * 4)) * 100);
+}
+
+// Builds the sections of one test. `rnd` decides generated items and the order of options (reason/eq).
+function buildTest(id, lang, rnd) {
+  const I = window.BRAIN_TEST_ITEMS || {};
+  const S = [];
+  if (id === 'big5') {
+    S.push({ id: 'likert', qs: I.big5[lang].map((text) => ({ kind: 'likert', text })) });
+  } else if (id === 'work') {
+    S.push({ id: 'likert', qs: I.work[lang].map((text) => ({ kind: 'likert', text })) });
+    S.push({ id: 'choice', qs: I.work[lang === 'cs' ? 'choicesCs' : 'choicesEn'].map(([a, b]) => ({ kind: 'pair', a, b })) });
+  } else if (id === 'reason') {
+    S.push({ id: 'matrix', timeMs: REASON_TIME.matrix, qs: TEMPLATES.map((tpl, k) => ({ kind: 'matrix', item: 'm' + k, ...makeMatrix(tpl, rnd) })) });
+    S.push({ id: 'series', timeMs: REASON_TIME.series, qs: Array.from({ length: PER_SECTION }, (_, i) => ({ kind: 'series', item: 's' + i, ...makeSeries(i, rnd) })) });
+    S.push({ id: 'analogy', timeMs: REASON_TIME.analogy, qs: shuffle(I.analogies[lang].map((row, k) => [row, k]), rnd).slice(0, PER_SECTION).map(([row, k]) => ({ kind: 'analogy', item: 'a' + k, ...makeAnalogy(row, rnd) })) });
+  } else if (id === 'eq') {
+    const E = I.eq;
+    const names = E[lang === 'cs' ? 'emotionCs' : 'emotionEn'];
+    const faces = shuffle((E.faces || []).slice(), rnd).slice(0, FACES_MAX);
+    if (faces.length) S.push({ id: 'faces', qs: faces.map((f) => ({ kind: 'face', item: f.file, file: f.file, options: E.emotions.map((e) => names[e]), correct: E.emotions.indexOf(f.emotion) })) });
+    S.push({ id: 'situations', qs: E.situations.map((s, n) => {
+      const [text, opts] = s[lang];
+      const order = shuffle([0, 1, 2, 3], rnd);
+      return { kind: 'mcq', item: 'q' + n, text, n, order, options: order.map((o) => opts[o]), correct: order.indexOf(s.best) };
+    }) });
+    S.push({ id: 'self', qs: E[lang === 'cs' ? 'selfCs' : 'selfEn'].map((text) => ({ kind: 'likert', text })) });
+  }
+  return S;
+}
+const flat = (sections) => sections.flatMap((s, si) => s.qs.map((q) => ({ ...q, sec: si })));
+// value semantics: likert 1–5 · pair 0/1 · mcq/matrix/series/analogy/face = index of the DISPLAYED option · null = no answer
+// reason/eq answers carry the item ("m3:1" = matrix template 3 right, "f05:2" = face f05 read as emotion 2, "q4:1" =
+// situation 4, original option 1): pooled data can later show which item or face is ambiguous (checkup 10 Dec 2026)
+const tag = (q, v) => `${q.item}:${v}`;
+const ansVal = (x) => (typeof x === 'number' ? x : Number(String(x).split(':')[1]));
+function resultOf(id, sections, values) {
+  const qs = flat(sections);
+  const I = window.BRAIN_TEST_ITEMS;
+  if (id === 'big5') return { answers: values.slice(0, qs.length).map((v) => v || 3) };
+  if (id === 'work') { const n = sections[0].qs.length; return { answers: { likert: values.slice(0, n).map((v) => v || 3), choice: values.slice(n, n + sections[1].qs.length).map((v) => (v == null ? 0 : v)) } }; }
+  if (id === 'reason') {
+    const scores = { matrix: 0, series: 0, analogy: 0 };
+    const answers = qs.map((q, i) => { const v = values[i]; if (v == null) return tag(q, -1); const ok = v === q.correct ? 1 : 0; scores[sections[q.sec].id] += ok; return tag(q, ok); });
+    return { answers, scores };
+  }
+  // eq: answers = chosen emotion index per face (-1 none), chosen ORIGINAL option per situation (-1 none), self 1–5
+  const scores = { faces: 0, situations: 0, self: 0 };
+  const answers = [];
+  const selfVals = [];
+  qs.forEach((q, i) => {
+    const v = values[i], sid = sections[q.sec].id;
+    if (sid === 'faces') { answers.push(tag(q, v == null ? -1 : v)); if (v === q.correct) scores.faces++; }
+    else if (sid === 'situations') { answers.push(tag(q, v == null ? -1 : q.order[v])); if (v === q.correct) scores.situations++; }
+    else { answers.push(v || 3); selfVals.push(v || 3); }
+  });
+  scores.self = eqSelfPct(selfVals, I.eq.selfKey);
+  return { answers, scores };
+}
+
+// Matrix + options layout: the biggest cell `m` for a W×H area; the six options (size m·0.85) go beside the matrix
+// (2×3 or 3×2) or below it (3×2 or 6×1) — whichever lets the cells grow most.
+const FIT = { g: 6, pad: 16, gap: 14, ratio: 0.85, cap: 100, min: 34 };
+function fitBox(L) {   // outer size of matrix + options for a layout
+  const { g, pad, gap } = FIT, mw = 3 * L.m + 2 * g + pad, ow = L.cols * L.o + (L.cols - 1) * g, oh = L.rows * L.o + (L.rows - 1) * g;
+  return L.dir === 'beside' ? [mw + gap + ow, Math.max(mw, oh)] : [Math.max(mw, ow), mw + gap + oh];
+}
+function fitMatrix(W, H) {
+  const { g, pad, gap, ratio, cap, min } = FIT;
+  let best = null;
+  for (const [dir, cols, rows] of [['beside', 2, 3], ['beside', 3, 2], ['below', 3, 2], ['below', 6, 1]]) {
+    const m = dir === 'beside'
+      ? Math.min((W - pad - 2 * g - gap - (cols - 1) * g) / (3 + cols * ratio), (H - pad - 2 * g) / 3, (H - (rows - 1) * g) / (rows * ratio))
+      : Math.min((W - pad - 2 * g) / 3, (W - (cols - 1) * g) / (cols * ratio), (H - pad - 2 * g - gap - (rows - 1) * g) / (3 + rows * ratio));
+    const mm = Math.max(min, Math.min(cap, Math.floor(m)));
+    // the options may grow up to the cell size into the room their arrangement leaves
+    const o = Math.floor(Math.max(mm * ratio, Math.min(mm, dir === 'beside'
+      ? Math.min((H - (rows - 1) * g) / rows, (W - 3 * mm - 2 * g - pad - gap - (cols - 1) * g) / cols)
+      : Math.min((W - (cols - 1) * g) / cols, (H - 3 * mm - 2 * g - pad - gap - (rows - 1) * g) / rows))));
+    if (!best || mm > best.m || (mm === best.m && o > best.o)) best = { dir, cols, rows, m: mm, o };
+  }
+  return best;
+}
+
+// ---------- params ----------
+const params = new URLSearchParams(location.search);
+const embed = params.get('embed') === '1';
+const lang = params.get('lang') === 'cs' ? 'cs' : 'en';
+const T = STR[lang];
+const TEST_ID = TESTS[params.get('test')] ? params.get('test') : 'big5';
+const theme = params.get('theme');
+document.documentElement.lang = lang;
+if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+else if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+document.title = T.title[TEST_ID];
+
+const HUB_ORIGIN = location.origin === 'null' ? '*' : location.origin;
+function post(msg) { if (embed) window.parent.postMessage(msg, HUB_ORIGIN); }
+// per account (checkup 10 Dec 2026: another person signing in on the same computer saw "Continue" with the previous
+// person's answers); the hub removes the key once the server has the result, and on sign-out (storageKeys.js)
+const UID = /^[a-z0-9]{1,32}$/i.test(params.get('u') || '') ? params.get('u') : 'anon';
+const SAVE_KEY = `brain-test-${TEST_ID}:${UID}`;
+function loadSaved() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === SAVE_V && s.lang === lang && Array.isArray(s.values) && s.n === flat(buildTest(TEST_ID, lang, seeded(s.seed))).length ? s : null; } catch { return null; } }
+function save() { if (TESTS[TEST_ID].timed || S.finished) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_V, lang, seed: S.seed, n: S.qs.length, idx: S.idx, values: S.values, elapsed: activeMs() })); } catch { /* private mode */ } }
+function clearSaved() { try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ } }
+
+// ---------- state ----------
+// phase: intro → section (card before a part) → q → … → done
+const S = { phase: 'intro', seed: 0, sections: [], qs: [], values: [], idx: 0, startAt: 0, pauseAt: 0, elapsed: 0, paused: false, finished: false, secEnd: 0, timer: 0, advanceT: 0 };
+const $ = (id) => document.getElementById(id);
+const activeMs = () => S.elapsed + (S.startAt ? ((S.paused && S.pauseAt) ? S.pauseAt : Date.now()) - S.startAt : 0);
+const curSec = () => (S.qs[S.idx] ? S.qs[S.idx].sec : 0);
+const secRange = (si) => { let a = -1, b = -1; S.qs.forEach((q, i) => { if (q.sec === si) { if (a < 0) a = i; b = i; } }); return [a, b]; };
+const timed = () => !!(S.sections[curSec()] && S.sections[curSec()].timeMs);
+
+function setup(seed, saved) {
+  S.seed = seed;
+  S.sections = buildTest(TEST_ID, lang, seeded(seed));
+  S.qs = flat(S.sections);
+  S.values = saved ? saved.values.slice(0, S.qs.length) : [];
+  while (S.values.length < S.qs.length) S.values.push(null);
+  S.idx = saved ? Math.min(saved.idx, S.qs.length - 1) : 0;
+  S.elapsed = saved ? Number(saved.elapsed) || 0 : 0;
+  S.startAt = 0; S.finished = false; S.secEnd = 0;
+}
+
+function showIntro() {
+  S.phase = 'intro';
+  const saved = TESTS[TEST_ID].timed ? null : loadSaved();
+  const n = flat(buildTest(TEST_ID, lang, seeded(1))).length;
+  $('in-title').textContent = T.title[TEST_ID];
+  $('in-meta').innerHTML = [T.items(n), T.minutes(TESTS[TEST_ID].minutes)].concat(TESTS[TEST_ID].timed ? [T.timed] : []).map((x) => `<span class="pill">${x}</span>`).join('');
+  $('in-text').textContent = T.intro[TEST_ID];
+  $('in-note').textContent = [T.note, TEST_ID === 'reason' || TEST_ID === 'eq' ? T.noteNorms : '', TESTS[TEST_ID].timed ? T.noteTimed : ''].filter(Boolean).join(' ');
+  const answered = saved ? saved.values.filter((v) => v != null).length : 0;
+  $('startBtn').textContent = answered ? T.cont(Math.min(saved.idx + 1, n), n) : T.start;
+  $('restartBtn').hidden = !answered; $('restartBtn').textContent = T.restart;
+  $('startBtn').onclick = () => begin(answered ? saved : null);
+  $('restartBtn').onclick = () => { clearSaved(); begin(null); };
+  $('introOv').hidden = false;
+  $('startBtn').focus();
+  updateHud();
+}
+
+function begin(saved) {
+  sfx.click();
+  setup(saved ? saved.seed : (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, saved);
+  $('introOv').hidden = true;
+  S.startAt = Date.now();
+  if (saved) { S.phase = 'q'; render(); } else enterSection(0);
+}
+
+function enterSection(si) {
+  const sec = S.sections[si];
+  const [a] = secRange(si);
+  S.idx = a;
+  // the first part of a one-part test needs no card; a later part (and every timed part) gets one
+  if (S.sections.length === 1 || (si === 0 && !sec.timeMs && !T.sectionIntro[sec.id])) { S.phase = 'q'; render(); return; }
+  S.phase = 'section';
+  $('se-title').textContent = `${T.sectionOf(si + 1, S.sections.length)} · ${T.sections[sec.id]}`;
+  $('se-text').textContent = [T.sectionIntro[sec.id] || '', sec.timeMs ? T.sectionMin(Math.round(sec.timeMs / 60000)) : ''].filter(Boolean).join(' ');
+  $('sectionBtn').textContent = si === 0 ? T.start : T.sectionGo;
+  $('sectionOv').hidden = false;
+  $('sectionBtn').focus();
+  updateHud();
+}
+function startSection() {
+  if (S.phase !== 'section') return;
+  sfx.click();
+  $('sectionOv').hidden = true;
+  const sec = S.sections[curSec()];
+  S.secEnd = sec.timeMs ? Date.now() + sec.timeMs : 0;
+  S.phase = 'q';
+  render();
+}
+
+function updateHud() {
+  const n = S.qs.length || 0;
+  $('qnum').textContent = `${Math.min(S.idx + 1, n || 1)}/${n || '–'}`;
+  $('bar').firstElementChild.style.width = n ? `${Math.round((S.values.filter((v) => v != null).length / n) * 100)}%` : '0%';
+  const tm = S.phase !== 'intro' && timed();
+  $('timeBox').hidden = !tm;
+  if (tm) $('time').textContent = fmtTime(S.secEnd ? (S.paused && S.pauseAt ? S.secEnd - S.pauseAt : S.secEnd - Date.now()) : S.sections[curSec()].timeMs);
+  const [a] = S.qs.length ? secRange(curSec()) : [0];
+  $('backBtn').disabled = S.phase !== 'q' || S.idx <= (timed() ? a : 0);
+  $('skipBtn').hidden = !(S.phase === 'q' && timed());
+}
+
+function tick() {
+  if (S.phase !== 'q' || S.paused || !S.secEnd) return;
+  updateHud();
+  if (Date.now() >= S.secEnd) { S.secEnd = 0; sfx.bad(); endSection(); }
+}
+
+function render() {
+  const q = S.qs[S.idx];
+  if (!q) return;
+  const sec = S.sections[q.sec];
+  $('section').textContent = S.sections.length > 1 ? `${T.sectionOf(q.sec + 1, S.sections.length)} · ${T.sections[sec.id]}` : T.sections[sec.id];
+  const v = S.values[S.idx];
+  const body = $('body');
+  body.className = 'below';
+  let html = '';
+  let question = '';
+  const optBtn = (i, label, cls = 'tile') => `<button class="${cls}${v === i ? ' sel' : ''}" type="button" data-v="${i}" aria-pressed="${v === i}"><span class="k">${i + 1}</span>${label}</button>`;
+  if (q.kind === 'likert') {
+    question = q.text;
+    html = `<div class="likert" role="group" aria-label="${T.likertQ}">${T.likert.map((l, i) => `<button class="tile${v === i + 1 ? ' sel' : ''}" type="button" data-v="${i + 1}" aria-pressed="${v === i + 1}"><span class="k">${i + 1}</span>${l}</button>`).join('')}</div>`;
+  } else if (q.kind === 'pair') {
+    question = T.choiceQ;
+    html = `<div class="pair" role="group">${optBtn(0, q.a)}${optBtn(1, q.b)}</div>`;
+  } else if (q.kind === 'matrix') {
+    question = T.matrixQ;
+    html = `<div class="matrix well" role="img">${q.cells.slice(0, 8).map((f) => `<div class="cell tile">${figSvg(f)}</div>`).join('')}<div class="cell tile down q">?</div></div>`
+      + `<div class="opts figs" role="group">${q.options.map((f, i) => optBtn(i, figSvg(f))).join('')}</div>`;
+  } else if (q.kind === 'series') {
+    question = T.seriesQ;
+    html = `<div class="series">${q.shown.map((x) => `<span>${x}</span>`).join('')}<span class="q">?</span></div>`
+      + `<div class="opts" style="--cols:${q.options.length}" role="group">${q.options.map((x, i) => optBtn(i, String(x))).join('')}</div>`;
+  } else if (q.kind === 'analogy') {
+    question = T.analogyQ;
+    html = `<div class="analogy"><b>${q.a}</b><i>:</i><b>${q.b}</b><i>=</i><b>${q.c}</b><i>:</i><b class="q">?</b></div>`
+      + `<div class="opts" style="--cols:2" role="group">${q.options.map((x, i) => optBtn(i, x)).join('')}</div>`;
+  } else if (q.kind === 'face') {
+    question = T.faceQ;
+    html = `<img class="face" src="faces/${q.file}.webp" alt="" draggable="false">`
+      + `<div class="opts" style="--cols:2" role="group">${q.options.map((x, i) => optBtn(i, x)).join('')}</div>`;
+  } else if (q.kind === 'mcq') {
+    question = q.text;
+    html = `<div class="opts text" style="--cols:1" role="group">${q.options.map((x, i) => optBtn(i, x)).join('')}</div>`;
+  }
+  $('question').textContent = question;
+  body.innerHTML = html;
+  fitVisual();
+  updateHud();
+}
+
+// size the matrix / face to the space left under the question (the HUD and nav never scroll away)
+function fitVisual() {
+  const q = S.qs[S.idx]; if (!q) return;
+  const wrap = $('stage-wrap'), body = $('body');
+  const W = wrap.clientWidth - 12, H = wrap.clientHeight - $('qhead').offsetHeight - 24;
+  if (q.kind === 'matrix') {
+    const L = fitMatrix(W, H);
+    body.className = L.dir;
+    body.style.setProperty('--m', L.m + 'px'); body.style.setProperty('--o', L.o + 'px');
+    body.querySelector('.opts').style.setProperty('--cols', L.cols);
+  } else if (q.kind === 'face') {
+    // the photo on top whenever a 200 px photo and four rows of buttons fit under each other; only a low window puts it
+    // beside the seven buttons (4 columns when there is room, else 2) — the walk-through showed narrow buttons beside a
+    // photo in a window that had the height for both (18 Nov 2026)
+    const wide = H < 200 + 4 * 52 + 30 && W > H;
+    body.className = wide ? 'beside' : 'below';
+    const f = Math.floor(Math.max(96, Math.min(260, wide ? Math.min(H - 8, W * 0.38) : Math.min(W - 20, H - 4 * 54 - 20))));
+    body.style.setProperty('--f', f + 'px');
+    body.querySelector('.opts').style.setProperty('--cols', wide && W - f - 14 >= 4 * 120 ? 4 : 2);
+  }
+}
+
+function answer(v) {
+  if (S.phase !== 'q' || S.paused || S.finished) return;
+  clearTimeout(S.advanceT);
+  S.values[S.idx] = v;
+  sfx.click();
+  document.querySelectorAll('#body [data-v]').forEach((b) => { const on = Number(b.dataset.v) === v; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
+  save();
+  updateHud();
+  S.advanceT = setTimeout(next, 220);
+}
+function next() {
+  if (S.phase !== 'q') return;
+  const si = curSec(), [, b] = secRange(si);
+  const [a] = secRange(si);
+  if (timed()) {
+    // a timed part goes on to the next unanswered question (wrapping to the skipped ones while time is left, as its
+    // rules promise); it ends when nothing else is open — a question skipped just now does not hold it open
+    const gaps = [];
+    for (let i = a; i <= b; i++) if (S.values[i] == null && i !== S.idx) gaps.push(i);
+    const to = gaps.find((i) => i > S.idx);
+    if (to !== undefined || gaps.length) { S.idx = to !== undefined ? to : gaps[0]; render(); return; }
+    endSection();
+    return;
+  }
+  if (S.idx < b) { S.idx++; save(); render(); return; }
+  // end of an untimed part: it must be complete (jump to the first gap)
+  const gap = S.values.findIndex((x, i) => i >= a && i <= b && x == null);
+  if (gap >= 0) { S.idx = gap; render(); return; }
+  endSection();
+}
+function back() {
+  if (S.phase !== 'q' || S.paused) return;
+  const [a] = secRange(curSec());
+  if (S.idx <= (timed() ? a : 0)) return;
+  clearTimeout(S.advanceT);
+  sfx.click();
+  S.idx--;
+  save();
+  render();
+}
+function skip() { if (S.phase === 'q' && timed() && !S.paused) { clearTimeout(S.advanceT); next(); } }
+function endSection() {
+  const si = curSec();
+  S.secEnd = 0;
+  if (si + 1 < S.sections.length) enterSection(si + 1); else finish();
+}
+
+function finish() {
+  if (S.finished) return;
+  save();
+  S.finished = true;
+  clearTimeout(S.advanceT);
+  const durationMs = Math.round(activeMs());
+  S.paused = false; document.body.classList.remove('paused');
+  S.phase = 'done';
+  const r = resultOf(TEST_ID, S.sections, S.values);
+  // embedded: the progress stays until the hub has the result on the server (it removes the key) — a failed save must
+  // not lose 50 answers; standalone there is no server to wait for
+  if (!embed) clearSaved();
+  updateHud();
+  $('dn-title').textContent = T.doneTitle;
+  $('dn-text').textContent = embed ? T.doneText : T.doneStandalone;
+  $('doneOv').hidden = false;
+  sfx.win(); confetti();
+  post({ type: 'kb-brain', event: 'test-result', test: TEST_ID, answers: r.answers, scores: r.scores || null, durationMs });
+}
+
+function setPaused(p) {
+  p = !!p;
+  if (p === S.paused || (p && S.phase !== 'q' && S.phase !== 'section')) return;
+  S.paused = p;
+  document.body.classList.toggle('paused', p);
+  if (p) { S.pauseAt = Date.now(); clearTimeout(S.advanceT); return; }
+  const gone = S.pauseAt ? Date.now() - S.pauseAt : 0;
+  if (S.startAt) S.startAt += gone;
+  if (S.secEnd) S.secEnd += gone;
+  S.pauseAt = 0;
+  updateHud();
+}
+
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || (e.source !== window.parent && e.source !== window) || !e.data || e.data.type !== 'kb-brain') return;
+  switch (e.data.action) {
+    case 'pause': setPaused(true); break;
+    case 'resume': setPaused(false); break;
+    case 'mute': sfx.set(false); syncSound(); break;
+    case 'theme': applyTheme(e.data.theme); break;
+  }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); else if (!embed) setPaused(false); });
+window.addEventListener('resize', fitVisual);
+window.addEventListener('pagehide', save);
+document.addEventListener('keydown', (ev) => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || !$('helpOverlay').hidden) return;
+  if (S.paused) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setPaused(false); } return; }
+  if (S.phase === 'section' && ev.key === 'Enter') { ev.preventDefault(); startSection(); return; }
+  if (S.phase !== 'q') return;
+  const n = document.querySelectorAll('#body [data-v]').length;
+  const q = S.qs[S.idx];
+  if (/^[1-9]$/.test(ev.key) && +ev.key <= n) { ev.preventDefault(); answer(q.kind === 'likert' ? +ev.key : +ev.key - 1); return; }
+  if (ev.key === 'Backspace' || ev.key === 'ArrowLeft') { ev.preventDefault(); back(); return; }
+  if (ev.key === 'ArrowRight' && timed()) { ev.preventDefault(); skip(); }
+});
+
+// ---------- selftest ----------
+function brainSelftest() {
+  const fails = [];
+  const I = window.BRAIN_TEST_ITEMS;
+  if (!I) return ['tests-items.js not loaded'];
+  const rnd = seeded(20261118);
+  // items
+  for (const l of ['cs', 'en']) {
+    if (I.big5[l].length !== 50 || I.big5[l].some((s) => !s)) fails.push(`big5.${l}`);
+    if (I.work[l].length !== 30) fails.push(`work.${l}`);
+    const ch = I.work[l === 'cs' ? 'choicesCs' : 'choicesEn'];
+    if (ch.length !== 8 || ch.some((p) => p.length !== 2 || !p[0] || !p[1])) fails.push(`work choices ${l}`);
+    const an = I.analogies[l];
+    if (an.length < 24 || an.some((r) => r.length !== 7 || new Set(r.slice(3)).size !== 4 || r.some((x) => !x))) fails.push(`analogies.${l}`);
+    if (I.eq[l === 'cs' ? 'selfCs' : 'selfEn'].length !== I.eq.selfKey.length) fails.push(`eq self ${l}`);
+    for (const s of I.eq.situations) if (!s[l] || s[l][1].length !== 4 || !(s.best >= 0 && s.best < 4)) fails.push(`eq situation ${l}`);
+    for (const e of I.eq.emotions) if (!I.eq[l === 'cs' ? 'emotionCs' : 'emotionEn'][e]) fails.push(`emotion name ${l} ${e}`);
+  }
+  if (I.big5.key.length !== 50 || I.big5.key.some((k) => k !== '+' && k !== '-')) fails.push('big5 key');
+  for (const f of I.eq.faces || []) if (!I.eq.emotions.includes(f.emotion) || !/^[a-z0-9-]+$/.test(f.file)) fails.push(`face ${f.file}`);
+  // picture patterns: 6 distinct options, exactly one is the answer; the rules really hold in the grid
+  TEMPLATES.forEach((tpl, ti) => {
+    for (let k = 0; k < 150; k++) {
+      const m = makeMatrix(tpl, rnd);
+      const keys = m.options.map(figKey);
+      if (m.options.length !== 6 || new Set(keys).size !== 6) { fails.push(`matrix tpl ${ti}: options ${keys.length}/${new Set(keys).size}`); break; }
+      if (keys.filter((x) => x === figKey(m.answer)).length !== 1 || m.options[m.correct] !== m.answer) { fails.push(`matrix tpl ${ti}: answer`); break; }
+      for (const a of ['shape', 'fill', 'count', 'size']) {
+        const rule = tpl[a] || 'const';
+        const grid = [0, 1, 2].map((r) => [0, 1, 2].map((c) => m.cells[r * 3 + c][a]));
+        const ok = rule === 'row' ? grid.every((row) => new Set(row).size === 1) && new Set(grid.map((row) => row[0])).size === 3
+          : rule === 'prog' ? [0, 1, 2].every((c) => new Set(grid.map((row) => row[c])).size === 1) && new Set(grid[0]).size === 3
+          : rule === 'latin' ? grid.every((row) => new Set(row).size === 3) && [0, 1, 2].every((c) => new Set(grid.map((row) => row[c])).size === 3)
+          : new Set(m.cells.map((f) => f[a])).size === 1;
+        if (!ok) { fails.push(`matrix tpl ${ti}: rule ${a}=${rule} broken`); break; }
+      }
+      if (tpl.rot === 'rotp') { const st = (m.cells[1].rot - m.cells[0].rot + 360) % 360; if ([0, 1, 2].some((r) => (m.cells[r * 3 + 2].rot - m.cells[r * 3 + 1].rot + 360) % 360 !== st)) fails.push(`matrix tpl ${ti}: rotation step`); }
+      if (!figSvg(m.answer).includes('<svg')) fails.push('figSvg');
+    }
+  });
+  // number series: 5 distinct non-negative integers, one is the answer; the shown part continues the rule
+  for (let type = 0; type < 8; type++) {
+    for (let k = 0; k < 200; k++) {
+      const s = makeSeries(type, rnd);
+      if (s.shown.length !== 6 || s.options.length !== 5 || new Set(s.options).size !== 5) { fails.push(`series ${type}: options`); break; }
+      if (s.options[s.correct] !== s.answer || s.options.some((x) => !Number.isInteger(x) || x < 0)) { fails.push(`series ${type}: answer/integers`); break; }
+      if (s.shown.some((x) => !Number.isInteger(x) || x < 0)) { fails.push(`series ${type}: shown ${s.shown}`); break; }
+    }
+  }
+  { const a = makeAnalogy(I.analogies.cs[0], rnd); if (a.options[a.correct] !== I.analogies.cs[0][3] || a.options.length !== 4) fails.push('makeAnalogy'); }
+  // tests: sizes and result shapes
+  const counts = { big5: 50, work: 38, reason: 24, eq: Math.min(FACES_MAX, (I.eq.faces || []).length) + 10 + 16 };
+  for (const id of Object.keys(TESTS)) for (const l of ['cs', 'en']) {
+    const secs = buildTest(id, l, seeded(7)), qs = flat(secs);
+    if (qs.length !== counts[id]) fails.push(`${id}/${l}: ${qs.length} questions, expected ${counts[id]}`);
+    const vals = qs.map((q) => (q.kind === 'likert' ? 4 : q.kind === 'pair' ? 1 : q.correct));
+    const r = resultOf(id, secs, vals);
+    if (id === 'big5' && (r.answers.length !== 50 || r.answers.some((x) => x !== 4))) fails.push('big5 result');
+    if (id === 'work' && (r.answers.likert.length !== 30 || r.answers.choice.length !== 8 || r.answers.choice.some((x) => x !== 1))) fails.push('work result');
+    if (id === 'reason' && (r.scores.matrix !== 8 || r.scores.series !== 8 || r.scores.analogy !== 8 || r.answers.some((x) => ansVal(x) !== 1))) fails.push(`reason result ${JSON.stringify(r.scores)}`);
+    if (id === 'reason') { const r0 = resultOf(id, secs, qs.map(() => null)); if (r0.scores.matrix !== 0 || r0.answers.some((x) => ansVal(x) !== -1)) fails.push('reason unanswered'); }
+    if (id === 'eq' && (r.scores.situations !== 10 || r.scores.faces !== counts.eq - 26 || r.answers.length !== counts.eq)) fails.push(`eq result ${JSON.stringify(r.scores)}`);
+    if (id === 'eq') { const sitAns = r.answers.slice(counts.eq - 26, counts.eq - 16); if (sitAns.some((x, i) => ansVal(x) !== I.eq.situations[i].best || x !== `q${i}:${I.eq.situations[i].best}`)) fails.push('eq situations map back to the original option');
+    if (id === 'eq' || id === 'reason') { const bad = r.answers.filter((x) => typeof x === 'string' && !/^[A-Za-z0-9_.:-]{1,40}$/.test(x)); if (bad.length) fails.push(`${id}: answers the server refuses ${bad[0]}`); }
+    if (id === 'reason' && new Set(r.answers.map((x) => x.split(':')[0])).size !== 24) fails.push('reason: item ids not unique'); }
+    // all wrong → zero in every scored part (a wrong pick must really count as wrong)
+    const wrong = qs.map((q) => (q.kind === 'likert' ? 3 : q.kind === 'pair' ? 0 : (q.correct + 1) % q.options.length));
+    const rw = resultOf(id, secs, wrong);
+    if (id === 'reason' && (rw.scores.matrix || rw.scores.series || rw.scores.analogy || rw.answers.some((x) => ansVal(x) !== 0))) fails.push('reason: wrong answers scored');
+    if (id === 'eq' && (rw.scores.faces || rw.scores.situations)) fails.push(`eq: wrong answers scored ${JSON.stringify(rw.scores)}`);
+  }
+  if (eqSelfPct(Array(16).fill(3), I.eq.selfKey) !== 50 || eqSelfPct(I.eq.selfKey.map((k) => (k === '+' ? 5 : 1)), I.eq.selfKey) !== 100) fails.push('eqSelfPct');
+  // layout: matrix cells ≥ 34 px and inside the area in the phone strip, the wide strip and beside the chat
+  for (const [W, H, minM] of [[356, 200, 40], [1240, 170, 44], [470, 480, 80], [300, 420, 60]]) {
+    const L = fitMatrix(W, H), [w, h] = fitBox(L);
+    if (L.m < minM || w > W + 1 || h > H + 1) fails.push(`fitMatrix ${W}×${H}: ${L.dir} ${L.cols}×${L.rows} m ${L.m} → ${w}×${h}`);
+  }
+  if (fmtTime(61000) !== '1:01' || fmtTime(0) !== '0:00') fails.push('fmtTime');
+  // strings
+  const keysOf = (o) => Object.keys(o).sort().join();
+  if (keysOf(STR.cs) !== keysOf(STR.en)) fails.push('STR keys differ');
+  for (const k of ['sections', 'sectionIntro', 'title', 'intro', 'rules']) if (keysOf(STR.cs[k]) !== keysOf(STR.en[k])) fails.push(`STR.*.${k} keys differ`);
+  for (const id of Object.keys(TESTS)) if (!STR.cs.rules[id] || STR.cs.rules[id].length < 4 || STR.en.rules[id].length !== STR.cs.rules[id].length) fails.push(`rules ${id}`);
+  const enText = JSON.stringify(STR.en) + STR.en.cont(1, 2) + STR.en.sectionOf(1, 3) + JSON.stringify([I.big5.en, I.work.en, I.work.choicesEn, I.analogies.en, I.eq.selfEn, I.eq.situations.map((s) => s.en), I.eq.emotionEn]);
+  if (/[ěščřžýáíéůúťďňó]/i.test(enText)) fails.push('Czech letter in English strings');
+  return fails;
+}
+window.brainSelftest = brainSelftest;
+
+// ---------- boot ----------
+$('l-q').textContent = T.q; $('l-time').textContent = T.time;
+$('backLbl').textContent = T.back; $('backBtn').title = T.back; $('backBtn').setAttribute('aria-label', T.back);
+$('skipLbl').textContent = T.skip; $('skipBtn').title = T.skip; $('skipBtn').setAttribute('aria-label', T.skip);
+$('pause-text').textContent = T.paused; $('pause-hint').textContent = T.resumeHint;
+$('soundBtn').title = T.sound; $('soundBtn').setAttribute('aria-label', T.sound); syncSound();
+$('soundBtn').addEventListener('click', () => { sfx.set(!sfx.enabled); syncSound(); });
+bindHelp({ help: T.help, rulesTitle: T.rulesTitle, rules: T.rules[TEST_ID] });
+$('backBtn').addEventListener('click', back);
+$('skipBtn').addEventListener('click', skip);
+$('sectionBtn').addEventListener('click', startSection);
+$('body').addEventListener('click', (ev) => { const b = ev.target.closest('[data-v]'); if (b) answer(Number(b.dataset.v)); });
+$('pause-tag').addEventListener('click', () => setPaused(false));
+setInterval(tick, 250);
+showIntro();
+if (params.has('selftest')) {
+  const f = brainSelftest(); const el = $('selftest'); el.hidden = false;
+  el.textContent = f.length ? 'SELFTEST FAIL: ' + f.join('; ') : 'SELFTEST PASS';
+}
+if (params.has('debug')) {
+  window.brainTest = {
+    state: () => ({ test: TEST_ID, phase: S.phase, idx: S.idx, total: S.qs.length, section: S.sections[curSec()] && S.sections[curSec()].id,
+                    values: S.values.slice(), finished: S.finished, paused: S.paused, secEnd: S.secEnd,
+                    q: S.qs[S.idx] && { kind: S.qs[S.idx].kind, correct: S.qs[S.idx].correct } }),
+    start: () => { if (S.phase === 'intro') begin(null); if (S.phase === 'section') startSection(); },
+    answer: (v) => answer(v),
+    // fill every open question (likert = `likert`, pair = `pair`, choice questions right when `right`) and finish
+    finish: ({ likert = 3, pair = 0, right = true } = {}) => {
+      if (S.phase === 'intro') setup(12345, null);
+      S.qs.forEach((q, i) => { if (S.values[i] == null) S.values[i] = q.kind === 'likert' ? likert : q.kind === 'pair' ? pair : right ? q.correct : (q.correct + 1) % q.options.length; });
+      if (!S.startAt) S.startAt = Date.now();
+      finish();
+    },
+    timeUp: () => { S.secEnd = Date.now() - 1; tick(); },
+  };
+}
+post({ type: 'kb-brain', event: 'ready', game: 'tests', test: TEST_ID });
+</script>
+</body>
+</html>

@@ -286,7 +286,7 @@ H.beh(async () => {
       console.log('== Brain training (a game over the list) ==');
       const r = { device: 'computer', layer: 'Brain training (a game: one step back to the list)', beside: '—' };
       const ways = {
-        cross: () => press('[data-testid="brain-zpet"]'),
+        cross: () => press('[data-testid="brain-konec"]'),   // ✕ in a game = one step back too (Richard 10 Dec 2026)
         // the key belongs to the game while the focus is in it; a press on the zone's bar takes the focus out
         esc: async () => { await press('[data-testid="brain-nazev"]'); await sleep(200); await esc(); },
         back,

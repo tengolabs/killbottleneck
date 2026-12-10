@@ -235,17 +235,20 @@ export function AsistentProvider({ children }) {
     const u = uidRef.current; if (!u) return {};
     try { const p = JSON.parse(nactiKlic(`${KEY_BRAIN}:${u}`) || '{}'); return p && typeof p === 'object' ? p : {}; } catch { return {}; }
   }, []);
-  // only the chosen levels persist; the layout always starts 'vedle' (full screen is a momentary zoom with a way back,
-  // never a preference — the stored-layout branch was dead code, checkup 15 Nov 2026)
+  // only the chosen levels and the last tab (games / tests, 18 Nov 2026) persist; the layout always starts 'vedle' (full
+  // screen is a momentary zoom with a way back, never a preference — the stored-layout branch was dead code, checkup 15 Nov 2026)
   const writeBrainPrefs = useCallback((b) => {
     const u = uidRef.current; if (!u || !b) return;
-    ulozKlic(`${KEY_BRAIN}:${u}`, JSON.stringify({ levels: b.levels || {} }));
+    ulozKlic(`${KEY_BRAIN}:${u}`, JSON.stringify({ levels: b.levels || {}, tab: b.tab === 'tests' ? 'tests' : 'games' }));
   }, []);
-  const startBrain = useCallback(({ game, layout } = {}) => {
+  // `tab`: the assistant opens the zone on the tests when the user asked for a test; `test` / `result` = an open test page /
+  // the result screen of that test (never stored: F5 → the list)
+  const startBrain = useCallback(({ game, layout, tab } = {}) => {
     const p = readBrainPrefs();
     const lay = layout === 'cela' ? 'cela' : 'vedle';
+    const t = tab === 'tests' || tab === 'games' ? tab : p.tab === 'tests' ? 'tests' : 'games';
     zapisRelax(null);
-    setBrainState({ game: typeof game === 'string' ? game : '', layout: lay, levels: p.levels && typeof p.levels === 'object' ? p.levels : {}, zpet: '' });
+    setBrainState({ game: typeof game === 'string' ? game : '', layout: lay, levels: p.levels && typeof p.levels === 'object' ? p.levels : {}, zpet: '', tab: t, test: '', result: '' });
   }, [readBrainPrefs, zapisRelax]);
   const stopBrain = useCallback(() => setBrainState(null), []);
   // A link from the assistant / Office ("Show in map", "Open project", AI settings) means "show me that": the relax and
@@ -258,7 +261,7 @@ export function AsistentProvider({ children }) {
   const updateBrain = useCallback((patch) => setBrainState((b) => {
     if (!b) return b;
     const next = { ...b, ...(patch || {}) };
-    if (patch && patch.levels) writeBrainPrefs(next);
+    if (patch && (patch.levels || patch.tab)) writeBrainPrefs(next);
     return next;
   }), [writeBrainPrefs]);
 

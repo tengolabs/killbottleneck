@@ -135,6 +135,23 @@ H.beh(async () => {
   await sleep(3000);
   expect(hits.length === hitsBefore, `the agent webhook was not called (${hits.length - hitsBefore} calls)`);
 
+  console.log('-- brain tests (owner 10 Dec 2026): they run, nothing is stored — every visitor is the same account --');
+  const big5 = Array.from({ length: 50 }, (_, i) => 1 + (i % 5));
+  r = await api('POST', '/api/kb/brain/test/start', { token: V, body: { test: 'big5', tzOffset: 60 } });
+  expect(r.status === 200 && r.json.id === 'demobig5' && r.json.demo === true, `start hands out a demo token, no row (${r.status} ${JSON.stringify(r.json)})`);
+  r = await api('POST', '/api/kb/brain/test/finish', { token: V, body: { id: 'demobig5', answers: big5, durationMs: 300000, tzOffset: 60 } });
+  expect(r.status === 200 && r.json.demo === true && r.json.result && r.json.result.test === 'big5' && typeof r.json.result.scores.E === 'number', `finish scores the answers and returns the result (${r.status})`);
+  r = await api('POST', '/api/kb/brain/test/finish', { token: V, body: { id: 'demonope', answers: big5 } });
+  expect(r.status === 404, `an unknown demo token → 404 (${r.status})`);
+  r = await api('GET', '/api/kb/brain/test/history', { token: V });
+  expect(r.status === 200 && r.json.demo === true && Object.values(r.json.tests).every((x) => x.length === 0), 'history is empty: the next visitor sees nothing of the previous one');
+  r = await api('POST', '/api/kb/brain/test/share', { token: V, body: { shared: true } });
+  expect(r.status === 403, `sharing a work style is refused in the demo (${r.status})`);
+  r = await api('GET', '/api/kb/brain/test/team', { token: V });
+  expect(r.status === 200 && r.json.people.length === 0, 'the team view is empty');
+  r = await api('GET', '/api/collections/brain_tests/records?perPage=50', { token: await inst.superuser() });
+  expect(r.status === 200 && r.json.totalItems === 0, `no brain_tests row exists after the visit (${r.json && r.json.totalItems})`);
+
   console.log('-- entry is rate limited per IP --');
   let last = 200;
   for (let i = 0; i < 25 && last !== 429; i++) last = (await api('POST', '/api/kb/demo/enter')).status;
