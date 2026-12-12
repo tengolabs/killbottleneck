@@ -79,9 +79,7 @@ function praceClovekaText(app, auth, kdo, dnes) {
   let poTerminu = 0;
   let planovane = 0;
   for (const m of SPOL().mapyUzivatele(app, auth, false)) {
-    let rec;
-    try { rec = app.findRecordById("goalmaps", m.id); } catch (err) { continue; }
-    for (const n of jsonVal(rec, "nodes", [])) {
+    for (const n of jsonVal(m.rec, "nodes", [])) {
       const d = (n && n.data) || {};
       if (!n || n.type === "note" || String(d.owner || "").toLowerCase() !== email.toLowerCase() || (d.status || "todo") === "done") continue;
       // a colleague's work = a view of someone else's work: the deadline alone decides (rule R1);

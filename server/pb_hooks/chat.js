@@ -1965,7 +1965,11 @@ function vykonej(app, auth, L, name, args, ktx) {
     case "list_maps": {
       const mapy = mapyUzivatele(app, auth, !!a.archived);
       if (!mapy.length) return { text: a.archived ? "No archived maps." : "No maps." };
-      return { text: mapy.map((m) => `• ${H.prefixProjectNumber(m.number)}${m.title} (access: ${m.access}, ${m.nodes} nodes, ${m.open} open, updated ${m.updated}${m.archived ? ", ARCHIVED" : ""})`).join("\n") };
+      return { text: mapy.map((m) => {
+        const nodes = H.jsonVal(m.rec, "nodes", []);
+        const open = nodes.filter((n) => n.type !== "note" && n.type !== "apexNode" && ((n.data || {}).status || "todo") !== "done").length;
+        return `• ${H.prefixProjectNumber(m.number)}${m.title} (access: ${m.access}, ${nodes.length} nodes, ${open} open, updated ${m.updated}${m.archived ? ", ARCHIVED" : ""})`;
+      }).join("\n") };
     }
     case "get_map": {
       const r = H.v1ReadableMap(app, mapaId(app, auth, a.map_id), auth);
@@ -2495,7 +2499,7 @@ function cestaKarty(app, auth, mapRef, parentRef) {
     const pid = !pref || pref.toLowerCase() === "apex" ? "" : uzelId(app, auth, mid, pref);
     if (pref && pref.toLowerCase() !== "apex" && !pid) return null;
     return { mapa: { t: ocisti(r.map.getString("title"), 120), c: H.formatProjectNumber(r.map.get("project_number")) }, rodice: pid ? rodice(pid) : [], _mid: mid, _rodice: rodice, _pocet: pocetPod, _uzel: (ref) => uzelId(app, auth, mid, ref), _titul: titul };
-  } catch (err) { console.log("chat: cesta na kartu selhala:", err && err.message ? err.message : String(err)); return null; }
+  } catch (err) { try { app.logger().warn("chat: card path failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; }
 }
 // jen serializovatelná část (pomocné funkce pryč)
 function cestaCista(c) { if (!c) return null; const out = {}; for (const k of Object.keys(c)) if (k[0] !== "_") out[k] = c[k]; return out; }
@@ -2673,13 +2677,13 @@ function uvodRezimu(app, auth, L, mode, target) {
     return vyzvaPodkladu(app, L, mode, VYZVA_ZAPIS[L][variantaInstance(schopnosti(app))].volba, nazev ? dosad(P[L].uvod.po_schuzce.schuzka, { nazev: nazev }) : "");
   }
   if (mode === "revize") {
-    try { return prehledTydne(app, auth, L); } catch (err) { console.log("[chat] přehled týdne selhal:", err); return null; } // bez přehledu začne model
+    try { return prehledTydne(app, auth, L); } catch (err) { try { app.logger().warn("chat: week overview failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; } // bez přehledu začne model
   }
   if (mode === "priprava") {
-    try { return pripravaUvod(app, auth, L, target); } catch (err) { console.log("[chat] úvod přípravy selhal:", err); return null; }
+    try { return pripravaUvod(app, auth, L, target); } catch (err) { try { app.logger().warn("chat: meeting preparation intro failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; }
   }
   if (mode === "tymova_porada") {
-    try { return prehledTymu(app, auth, L); } catch (err) { console.log("[chat] přehled týmu selhal:", err); return null; }
+    try { return prehledTymu(app, auth, L); } catch (err) { try { app.logger().warn("chat: team overview failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; }
   }
   return null;
 }

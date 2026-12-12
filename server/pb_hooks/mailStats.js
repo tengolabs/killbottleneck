@@ -183,6 +183,8 @@ function brainOf(app, userId, nowMs) {
   } catch (err) { return null; }
 }
 
+const overduePlannedOf = (my) => Number((my && my.counts && my.counts.overduePlanned) || 0);
+
 // everything the morning summary shows besides the AI text; `my` = buildMyDay of the person (sections)
 function dailyStats(app, user, my, now) {
   const H = require(`${__hooks}/helpers.js`);
@@ -198,9 +200,11 @@ function dailyStats(app, user, my, now) {
   const noIdeas = (a) => (a || []).filter((i) => i.kind !== "idea");
   const sec = (my && my.sections) || {};
   const overdue = noIdeas(sec.overdue), dueToday = noIdeas(sec.today), week = noIdeas([].concat(sec.tomorrow || [], sec.week || []));
+  // a step past its deadline that the person planned ahead sits under its plan day, not in sec.overdue
+  const open = [].concat(overdue, dueToday, week);
   // 🎯: something due by yesterday was finished yesterday, and nothing due yesterday is still open
   let allDueDone = false;
-  if (countOn(byDay, yesterday) && !overdue.some((i) => String(i.deadline || "").slice(0, 10) === yesterday)) {
+  if (countOn(byDay, yesterday) && !open.some((i) => String(i.deadline || "").slice(0, 10) === yesterday)) {
     allDueDone = withDeadlines(app, byDay[yesterday]).some((x) => x.deadline && x.deadline <= yesterday);
   }
   const s = {
@@ -211,7 +215,8 @@ function dailyStats(app, user, my, now) {
     isMonday: weekday(today) === 1, brain: brainOf(app, user.id, now.getTime()),
   };
   s.mood = pickMood({ record: record, newStreakStep: newStreakStep, overdue: s.overdue, isMonday: s.isMonday, today: s.dueToday });
-  s.badges = dailyBadges({ record: record, overdue: s.overdue, yesterday: s.done, open: s.open, allDueDone: allDueDone,
+  // 🧹 is a claim, so it counts by the deadline like the bell: the tile number + the planned ones (rule R2)
+  s.badges = dailyBadges({ record: record, overdue: s.overdue + overduePlannedOf(my), yesterday: s.done, open: s.open, allDueDone: allDueDone,
     streakStep: st.step, newStreakStep: newStreakStep, brain: s.brain });
   return s;
 }
@@ -263,7 +268,7 @@ function weeklyStats(app, user, my, now) {
     onTime: onTimePct(withDeadlines(app, items)), top: top, ahead: ahead,
     overdue: noIdeas(sec.overdue).length, brain: brainOf(app, user.id, now.getTime() - 86400000),
   };
-  w.badges = weeklyBadges(w);
+  w.badges = weeklyBadges(Object.assign({}, w, { overdue: w.overdue + overduePlannedOf(my) }));
   return w;
 }
 
