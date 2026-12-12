@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.17.1": {
+    cs: [
+      "Asistent se zeptá, než si něco uloží do paměti, mezi nápady nebo do dokumentu, když v rozhovoru četl text, který mohl napsat někdo jiný (sdílená nebo týmová mapa).",
+      "Ranní a týdenní mail už nehlásí „nic po termínu“, když máte krok po termínu jen přeplánovaný na pozdější den.",
+      "Žádost o změnu termínu na stejný den, jaký už termín má, se odmítne s vysvětlením a neblokuje ostatní žadatele.",
+      "Iniciály v kolečkách se správně zobrazí i u jména, které začíná emoji.",
+    ],
+    en: [
+      "The assistant asks before saving something to its memory, your ideas or a document when the conversation read text someone else could have written (a shared or team map).",
+      "The morning and weekly e-mails no longer say \"nothing overdue\" when a step past its deadline is only planned for a later day.",
+      "A due date change request for the day the step is already due is refused with an explanation and no longer blocks other requesters.",
+      "Initials in the avatar circles show correctly for a name that starts with an emoji.",
+    ],
+  },
   "v1.17.0": {
     cs: [
       "V Tréninku mozku je nová záložka Testy: osobnost (Velká pětice), logické uvažování, emoční inteligence a pracovní styl s týmovou rolí.",

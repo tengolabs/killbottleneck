@@ -44,7 +44,11 @@ const tlacitkoAktivni = (page, text) => page.evaluate((t) => {
 const textStranky = (page) => page.evaluate(() => document.body.innerText);
 
 H.beh(async () => {
-  const inst = await H.startInstance({ slug: 'ui-chyby4-ukoly', env: { KB_UVODNI_MAPA: 0 } });
+  // The container keeps the time zone of this machine (= of the browser). In UTC the server's day
+  // lags behind between local midnight and 01:00 (CET), the page moved to "tomorrow" (F3-06) is then
+  // two days ahead and the server refuses that day (acceptedUserDay: ±1) — red every night 00:00–01:00.
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const inst = await H.startInstance({ slug: 'ui-chyby4-ukoly', env: { KB_UVODNI_MAPA: 0, TZ: tz } });
   await inst.register(SEF, { name: 'Šéf' });
   await inst.register(KOLEGA, { name: 'Kolega' });
   const T = await inst.login(SEF);

@@ -1740,8 +1740,8 @@ onRecordUpdateRequest((e) => {
 onBootstrap((e) => {
   e.next();
   // stránky asistenta rozepsané při pádu/restartu → chyba s vysvětlením (zámky ve store nepřežily)
-  try { const n = require(`${__hooks}/stranky.js`).poRestartu(e.app); if (n) console.log(`[stranky] po restartu: ${n} rozepsaných stránek → chyba`); } catch (err) { /* bez kolekce (první start) */ }
-  try { const n = require(`${__hooks}/obrazky.js`).poRestartu(e.app); if (n) console.log(`[obrazky] po restartu: ${n} rozkreslených obrázků`); } catch (err) { /* bez kolekce (první start) */ }
+  try { const n = require(`${__hooks}/stranky.js`).poRestartu(e.app); if (n) e.app.logger().info("pages: unfinished pages marked failed after restart", "count", n); } catch (err) { /* bez kolekce (první start) */ }
+  try { const n = require(`${__hooks}/obrazky.js`).poRestartu(e.app); if (n) e.app.logger().info("images: interrupted drawings settled after restart", "count", n); } catch (err) { /* bez kolekce (první start) */ }
   try {
     const { env } = require(`${__hooks}/helpers.js`);
     const cid = env("GOOGLE_CLIENT_ID");
@@ -4808,6 +4808,9 @@ kbRoute("POST", "/deadline-requests", (e) => {
     const date = String(info.date || "");
     const HD = require(`${__hooks}/helpers.js`);
     if (!HD.isRealDay(date)) return e.json(400, { error: HD.badDayError(L, date) });
+    // the current deadline: changing the deadline could never satisfy it (satisfyDeadlineRequests) and it would
+    // block other requesters with 409 — refused like the assistant's request_deadline_change
+    if (date === String(d.deadline)) return e.json(400, { error: t(L, "err.deadlineRequestSameDate", { date: date }) });
     const note = String(info.note || "").slice(0, 500);
     // razítko žadatele doplní stampDeadlineRequesters uvnitř v1SaveMapData
     const saved = saveNodes({ deadlineChangeWanted: date, deadlineChangeNote: note });

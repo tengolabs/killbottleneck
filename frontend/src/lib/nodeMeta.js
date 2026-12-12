@@ -17,9 +17,10 @@ export function getInitials(label) {
   // Bere e-mail I zobrazované jméno („Richard Pobříslo" → RP, „bagr" → BA).
   if (!label) return '';
   const zaklad = label.includes('@') ? label.split('@')[0] : label;
-  const parts = zaklad.split(/[.\s_-]+/).filter(Boolean);
+  // by characters, not UTF-16 units: an emoji or another letter outside the basic plane is two units
+  const parts = zaklad.split(/[.\s_-]+/).filter(Boolean).map((p) => Array.from(p));
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return zaklad.slice(0, 2).toUpperCase();
+  return Array.from(zaklad).slice(0, 2).join('').toUpperCase();
 }
 
 export function formatDeadline(deadline) {

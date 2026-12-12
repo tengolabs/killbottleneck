@@ -1568,6 +1568,10 @@ const STRINGS = {
     cs: "Na tomhle úkolu už čeká žádost jiného žadatele — počkejte na její vyřízení.",
     en: "Another request is already pending on this task — wait until it is resolved.",
   },
+  "err.deadlineRequestSameDate": {
+    cs: "Termín už je {date} — vyberte jiný den, o který chcete požádat.",
+    en: "The due date already is {date} — pick a different day to ask for.",
+  },
   "err.deadlineRequestNone": {
     cs: "Na tomhle úkolu žádná žádost o změnu termínu nečeká.",
     en: "There is no pending due date change request on this task.",

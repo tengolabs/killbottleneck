@@ -81,6 +81,12 @@ H.beh(async () => {
   console.log('== the app: deadline-change request, rule set_deadline ==');
   r = await inst.api('POST', '/api/kb/deadline-requests', { token: T, body: { action: 'request', mapId, nodeId: survey.id, date: '2027-02-31', note: 'x' } });
   expect(r.status === 400 && /2027-02-31/.test((r.json || {}).error || ''), `deadline request for 2027-02-31 → 400 (${r.status}: ${(r.json || {}).error})`);
+  // the same day as the deadline: a request the assigner could never satisfy by changing the deadline, and it
+  // would block every other requester with 409 (the assistant refuses it too, chat-terminy.js)
+  r = await inst.api('POST', '/api/kb/deadline-requests', { token: T, body: { action: 'request', mapId, nodeId: survey.id, date: '2027-06-30', note: 'x' } });
+  const stored = ((await inst.api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: T })).json.nodes || []).find((n) => n.id === survey.id);
+  expect(r.status === 400 && /2027-06-30/.test((r.json || {}).error || '') && stored && stored.data.deadline === '2027-06-30' && !stored.data.deadlineChangeWanted,
+    `deadline request for the current deadline 2027-06-30 → 400, nothing stored (${r.status}: ${(r.json || {}).error})`);
   const rule = (date) => ({ name: 'Due', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'set_deadline', date }] });
   r = await v1('POST', `/maps/${mapId}/rules`, rule('2026-13-45'));
   expect(r.status === 400 && /2026-13-45/.test((r.json || {}).error || ''), `rule with set_deadline 2026-13-45 → 400 naming the date (${r.status}: ${(r.json || {}).error})`);

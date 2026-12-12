@@ -1965,7 +1965,11 @@ function vykonej(app, auth, L, name, args, ktx) {
     case "list_maps": {
       const mapy = mapyUzivatele(app, auth, !!a.archived);
       if (!mapy.length) return { text: a.archived ? "No archived maps." : "No maps." };
-      return { text: mapy.map((m) => `• ${H.prefixProjectNumber(m.number)}${m.title} (access: ${m.access}, ${m.nodes} nodes, ${m.open} open, updated ${m.updated}${m.archived ? ", ARCHIVED" : ""})`).join("\n") };
+      return { text: mapy.map((m) => {
+        const nodes = H.jsonVal(m.rec, "nodes", []);
+        const open = nodes.filter((n) => n.type !== "note" && n.type !== "apexNode" && ((n.data || {}).status || "todo") !== "done").length;
+        return `• ${H.prefixProjectNumber(m.number)}${m.title} (access: ${m.access}, ${nodes.length} nodes, ${open} open, updated ${m.updated}${m.archived ? ", ARCHIVED" : ""})`;
+      }).join("\n") };
     }
     case "get_map": {
       const r = H.v1ReadableMap(app, mapaId(app, auth, a.map_id), auth);
@@ -2495,7 +2499,7 @@ function cestaKarty(app, auth, mapRef, parentRef) {
     const pid = !pref || pref.toLowerCase() === "apex" ? "" : uzelId(app, auth, mid, pref);
     if (pref && pref.toLowerCase() !== "apex" && !pid) return null;
     return { mapa: { t: ocisti(r.map.getString("title"), 120), c: H.formatProjectNumber(r.map.get("project_number")) }, rodice: pid ? rodice(pid) : [], _mid: mid, _rodice: rodice, _pocet: pocetPod, _uzel: (ref) => uzelId(app, auth, mid, ref), _titul: titul };
-  } catch (err) { console.log("chat: cesta na kartu selhala:", err && err.message ? err.message : String(err)); return null; }
+  } catch (err) { try { app.logger().warn("chat: card path failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; }
 }
 // jen serializovatelná část (pomocné funkce pryč)
 function cestaCista(c) { if (!c) return null; const out = {}; for (const k of Object.keys(c)) if (k[0] !== "_") out[k] = c[k]; return out; }
@@ -2673,13 +2677,13 @@ function uvodRezimu(app, auth, L, mode, target) {
     return vyzvaPodkladu(app, L, mode, VYZVA_ZAPIS[L][variantaInstance(schopnosti(app))].volba, nazev ? dosad(P[L].uvod.po_schuzce.schuzka, { nazev: nazev }) : "");
   }
   if (mode === "revize") {
-    try { return prehledTydne(app, auth, L); } catch (err) { console.log("[chat] přehled týdne selhal:", err); return null; } // bez přehledu začne model
+    try { return prehledTydne(app, auth, L); } catch (err) { try { app.logger().warn("chat: week overview failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; } // bez přehledu začne model
   }
   if (mode === "priprava") {
-    try { return pripravaUvod(app, auth, L, target); } catch (err) { console.log("[chat] úvod přípravy selhal:", err); return null; }
+    try { return pripravaUvod(app, auth, L, target); } catch (err) { try { app.logger().warn("chat: meeting preparation intro failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; }
   }
   if (mode === "tymova_porada") {
-    try { return prehledTymu(app, auth, L); } catch (err) { console.log("[chat] přehled týmu selhal:", err); return null; }
+    try { return prehledTymu(app, auth, L); } catch (err) { try { app.logger().warn("chat: team overview failed", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ } return null; }
   }
   return null;
 }
@@ -3392,6 +3396,37 @@ function tahSPrepisem(msgs, L) {
   const c = pu >= 0 ? String(msgs[pu].content || "") : "";
   return pu >= 0 && (c.indexOf(P[L].vize.znacka) >= 0 || c.indexOf(P[L].hlas.znacka) >= 0) ? pu : -1;
 }
+// Content someone else can write carries an injected instruction just like an attachment: a colleague's node
+// description could make the assistant rewrite the user's memory, which then sits in every system prompt
+// (/guard 12 Dec 2026). Read tools are foreign by default; these return only the user's own data or the app's texts:
+const CTENI_VLASTNI = new Set(["get_timer", "list_ideas", "get_memory", "get_settings", "list_rule_templates", "help", "list_documents", "get_document"]);
+// ...these read one map (map_id), these only the maps the user sees — foreign once someone else can write there
+const CTENI_MAPA = new Set(["get_map", "get_project_changes", "get_map_sharing"]);
+const CTENI_MAPY = new Set(["list_maps", "get_my_day", "get_week_review", "search_projects"]);
+// A map someone else can write: not the user's own, or team access / any share — a reader may comment too
+// (comments.createRule, migrations 1751900001 and 1751900008). `sdilene` = ids of the user's maps with a share row.
+function mapaPiseKdokoliJiny(map, userId, sdilene) {
+  return map.getString("owner") !== userId || map.getString("team_access") !== "" || sdilene.has(map.id);
+}
+function sdileneMapyVlastnika(app, userId) {
+  try { return new Set(app.findRecordsByFilter("map_shares", "map.owner = {:u}", "", 0, 0, { u: userId }).map((r) => r.getString("map"))); } catch (err) { return new Set(); }
+}
+// Did the conversation read anything someone else can write? The whole conversation, as with attachments:
+// an injected instruction stays in the model's window and can be acted on a turn later.
+function cetlCiziObsah(app, auth, msgs) {
+  const volani = msgs.filter((m) => m.role === "assistant" && !m.nevykonano).flatMap((m) => m.toolCalls || [])
+    .filter((c) => NASTROJ[c.name] && NASTROJ[c.name].kind === "read" && !CTENI_VLASTNI.has(c.name));
+  if (volani.some((c) => !CTENI_MAPA.has(c.name) && !CTENI_MAPY.has(c.name))) return true;
+  const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
+  let sdilene = null;
+  const cizi = (map) => mapaPiseKdokoliJiny(map, auth.id, sdilene || (sdilene = sdileneMapyVlastnika(app, auth.id)));
+  for (const c of volani.filter((x) => CTENI_MAPA.has(x.name))) {
+    const r = v1ReadableMap(app, mapaId(app, auth, (c.args || {}).map_id), auth);
+    if (r && cizi(r.map)) return true;
+  }
+  if (!volani.some((c) => CTENI_MAPY.has(c.name))) return false;
+  return [false, true].some((archiv) => SPOL.zaznamyMap(app, auth, archiv).some((z) => cizi(z.rec)));
+}
 function sNovymProjektem(msgs, L, options, start, poradi) {
   if (poradi !== 0 || options.length < 2 || tahSPrepisem(msgs, L) !== start - 1) return options;
   if (options.some((o) => /nov\w* projekt|založ\w*.*projekt|new project|create .*project|udělej to tak|do it that way/i.test(o))) return options; // doporučení třídění (30. 9. 2026) už projekt navrhuje
@@ -3531,6 +3566,9 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
     // Pokyn vložený do přílohy (fotka/hlasovka/PDF) může model zopakovat i v DALŠÍM tahu („ok, pokračuj“) →
     // přímé nástroje jdou přes kartu v celém rozhovoru, kde se příloha objevila (panel 4. 10.: dřív jen poslední zpráva)
     const obrazkovyTah = tahSPrepisem(msgs, L) >= 0 || msgs.some((m) => m.role === "user" && m.pdf && !m.pdf.orez);
+    let ciziObsah = null; // cetlCiziObsah, evaluated only when one of the guarded tools is called
+    const trvalyZapisKartou = (name) => (name === "remember" || name === "add_idea" || name === "update_document")
+      && (obrazkovyTah || (ciziObsah === null ? (ciziObsah = cetlCiziObsah(app, auth, msgs)) : ciziObsah));
     const prilohaVRozhovoru = obrazkovyTah || msgs.some((m) => m.role === "user" && (String(m.content || "").indexOf(P[L].vize.znacka) >= 0 || String(m.content || "").indexOf(P[L].hlas.znacka) >= 0));
     for (const c of r.toolCalls) {
       const def = NASTROJ[c.name];
@@ -3585,7 +3623,7 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
       // nastavení přes kartu i u přímých nástrojů: přepnutí do lite (mění celou obrazovku) vždy; v tahu s přílohou i jazyk a upozornění
       // (vložený pokyn z fotky/PDF nesmí přepnout jazyk ani vypnout e-maily bez karty — stejný důvod jako u remember)
       const nastaveniKartou = def.kind === "direct" && ((def.kartaKdyz && def.kartaKdyz(c.args)) || (prilohaVRozhovoru && (c.name === "set_preference" || c.name === "set_notification")));
-      if (def.kind === "write" || def.kind === "client" || nastaveniKartou || (obrazkovyTah && (c.name === "remember" || c.name === "add_idea" || c.name === "update_document"))) {
+      if (def.kind === "write" || def.kind === "client" || nastaveniKartou || trvalyZapisKartou(c.name)) {
         // Nový projekt s AI: strom musí odpovídat zvolené podrobnosti — nejvýš 2× za rozhovor, pak kartu pustí
         // (slabší model by se jinak zacyklil)
         const tgR = rec.getString("mode") === "novy_projekt" && c.name === "create_project" ? (jsonVal(rec, "target", null) || {}) : null;
@@ -4641,4 +4679,4 @@ function chatChyba(e, err, L, cfg) {
 }
 
 
-module.exports = { REZIM, jeRezim, ROZSAH, chybaRozsahu, otestujObrazek, zkontrolujObrazek, zkontrolujPdf, visionAiConfig, orezNahledy, zpravyProModel, pametProjektu, mapaId, chatCfg, chatBrzda, chatChyba, chatAiConfig, chatRun, chatOprav, opravaPrepisu, chatPotvrdit, chatPredehrat, chatVratit, chatDto, nactiChat, chatBezi, chybaBezi, ulozRozhovor, seznamChatu, pametText, ulozPamet, NASTROJE, MAX_PAMET, P, prubehZapis, zapisLog };
+module.exports = { REZIM, jeRezim, ROZSAH, chybaRozsahu, otestujObrazek, zkontrolujObrazek, zkontrolujPdf, visionAiConfig, orezNahledy, zpravyProModel, pametProjektu, mapaId, chatCfg, chatBrzda, chatChyba, chatAiConfig, chatRun, chatOprav, opravaPrepisu, chatPotvrdit, chatPredehrat, chatVratit, chatDto, nactiChat, chatBezi, chybaBezi, ulozRozhovor, seznamChatu, pametText, ulozPamet, cetlCiziObsah, NASTROJE, MAX_PAMET, P, prubehZapis, zapisLog };

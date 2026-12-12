@@ -65,7 +65,10 @@ H.beh(async () => { try {
   expect(await zapis(0, 50, su) === 50 && await pocet(su) === 50, 'před zálohou 50 záznamů');
 
   // ---- (1) záloha nad běžící instancí ----
-  const datum = new Date().toISOString().slice(0, 10);
+  // backup.sh names the archive with `date +%F` = LOCAL date; toISOString() is UTC and broke the suite
+  // between 00:00 and 01:00 CET.
+  const ted = new Date();
+  const datum = `${ted.getFullYear()}-${String(ted.getMonth() + 1).padStart(2, '0')}-${String(ted.getDate()).padStart(2, '0')}`;
   let r = skript('');
   expect(r.rc === 0, `./backup.sh skončil 0 (${r.rc})\n${r.out}`);
   expect(/consistent database snapshot/.test(r.out), 'skript hlásí snímek databáze za běhu');

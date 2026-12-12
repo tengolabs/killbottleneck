@@ -7540,8 +7540,11 @@ function runDeadlineNotices(app, opts) {
   eachPage("goalmaps", "archived = true", "", null, (m) => { archived[m.id] = true; });
 
   // 1) úkoly s řešitelem a termínem
+  // Paged by the immutable `created` (like the rule cron): a deadline moved or a project saved during the
+  // run reordered `deadline` / `-updated`, and offset paging then read one row twice and skipped another.
+  // Which item a notice links to does not depend on the order (the nearest deadline wins, see add).
   eachPage("tasks", 'assignee_email != "" && status != "done" && deadline != "" && deadline <= {:t}',
-    "deadline", { t: tomorrow }, (t) => {
+    "created", { t: tomorrow }, (t) => {
       const mapId = t.getString("map");
       if (mapId && archived[mapId]) return;
       const assignee = t.getString("assignee_email");
@@ -7555,7 +7558,7 @@ function runDeadlineNotices(app, opts) {
     });
 
   // 2) uzly map s garantem a termínem (uzly nemají DB identitu — projít JSON map)
-  eachPage("goalmaps", "archived = false", "-updated", null, (m) => {
+  eachPage("goalmaps", "archived = false", "created", null, (m) => {
     for (const n of jsonVal(m, "nodes", [])) {
       const d = (n && n.data) || {};
       if (n.type === "note" || !d.owner || !d.deadline || d.status === "done") continue;
@@ -9083,11 +9086,13 @@ function buildMyDay(app, userId, email, opts) {
   // takže se takový úkol počítá samostatně a položka se neztratí.
   const nodeByKey = {};
   const processMaps = {}; // styl Proces — kroky nestagnují (viz „nehýbe se" níž)
+  const nodesByMap = {}; // parsed once here, read again by the work loop below (up to 500 maps per call)
   for (const m of maps) {
     titleByMap[m.id] = m.getString("title");
     if (m.getBool("archived")) { archived[m.id] = true; continue; }
     if (m.getString("kind") === "process") processMaps[m.id] = true;
-    for (const n of jsonVal(m, "nodes", [])) {
+    nodesByMap[m.id] = jsonVal(m, "nodes", []);
+    for (const n of nodesByMap[m.id]) {
       if (n.type === "note") continue;
       const d = n.data || {};
       nodeByKey[m.id + ":" + n.id] = { owner: d.owner || "", mapOwner: m.getString("owner_email") };
@@ -9145,7 +9150,7 @@ function buildMyDay(app, userId, email, opts) {
   for (const m of maps) {
     if (m.getBool("archived")) continue;
     const iOwnMap = m.getString("owner_email") === email;
-    const nodes = jsonVal(m, "nodes", []);
+    const nodes = nodesByMap[m.id];
     const edges = jsonVal(m, "edges", []);
     const blocking = findBlockingForOwnerServer(nodes, edges, email);
     // Kolik nehotových kroků můj uzel drží — TENTÝŽ předpis jako sekce

@@ -7,6 +7,28 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.17.1 — 2026-12-13
+
+**Fixes: the assistant's memory, overdue badges in e-mails, due date requests**
+
+No upgrade steps — no migration, no new settings.
+
+- **Security: the assistant asks before writing its memory after reading others' text.** `remember`, `add_idea` and
+  `update_document` used to run without a confirmation card unless the conversation carried an attachment. Text
+  another person can write — a colleague's or team map, a map you shared (a reader may comment), team overviews — can
+  carry an injected instruction too, and `remember` ends up in every later system prompt. These three tools now go
+  through a card whenever the conversation read such content; reading only your own private maps keeps them direct.
+- **E-mails:** the 🧹 "nothing overdue" and 🎯 "everything due yesterday done" badges of the morning and weekly e-mail
+  now count by the deadline, like the bell — a step past its deadline that is planned for a later day no longer hides.
+- **Due date change requests** for the current deadline are refused (400, cs + en message): changing the deadline could
+  never satisfy them and they blocked other requesters with 409.
+- **Daily deadline notices** page by the immutable `created`, so a project saved during the run is no longer counted
+  twice while another one is skipped.
+- **Initials** in avatar circles split by characters: "😀 Team" no longer shows a broken character.
+- **Fewer database reads** in the assistant's map list, My day and a colleague's work (same output).
+
+Thanks to mkajnar for the review, the patches and the tests behind this release.
+
 ## v1.17.0 — 2026-12-10
 
 **Brain training: personality, reasoning, emotional intelligence and work-style tests**
