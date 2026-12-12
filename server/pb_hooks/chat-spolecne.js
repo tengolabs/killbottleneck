@@ -88,14 +88,14 @@ function zaznamyMap(app, auth, archived) {
   }
   return out;
 }
+// Without the nodes: the map list, title lookups and the system message need id / title / number / access only,
+// and parsing the nodes JSON of up to 200 maps for that was the cost of every turn. `rec` is there for the
+// caller that does need the nodes (list_maps).
 function mapyUzivatele(app, auth, archived) {
-  const { jsonVal } = require(`${__hooks}/helpers.js`);
   return zaznamyMap(app, auth, archived).map((z) => {
     const mp = z.rec;
-    const nodes = jsonVal(mp, "nodes", []);
-    const open = nodes.filter((n) => n.type !== "note" && n.type !== "apexNode" && ((n.data || {}).status || "todo") !== "done").length;
     return { id: mp.id, title: mp.getString("title"), number: Number(mp.get("project_number")) || 0, archived: mp.getBool("archived"),
-      updated: mp.getString("updated").slice(0, 10), access: z.access, nodes: nodes.length, open: open };
+      updated: mp.getString("updated").slice(0, 10), access: z.access, rec: mp };
   });
 }
 function napadyUzivatele(app, userId) {
