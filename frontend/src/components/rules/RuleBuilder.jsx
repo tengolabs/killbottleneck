@@ -122,13 +122,18 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
     .map((n) => ({ id: n.id, title: n.data?.title || n.id }));
 
   const setAct = (i, patch) => setActions((prev) => prev.map((a, x) => (x === i ? { ...a, ...patch } : a)));
+  // A monthly rule stores its day of the month (month_day), shown as "on day … of the month". Left on "as the
+  // deadline", the server takes it from the deadline of the step the action moves. Once that step changes
+  // (scope, target) or the rhythm is no longer monthly, the stored day is dropped and taken again.
+  const zapomenDenMesice = () => setActions((prev) => prev.map((a) => (
+    a.type === 'set_deadline' && a.month_day !== undefined && (!a.target || a.target === 'parent') ? { ...a, month_day: undefined } : a)));
   // CÍL AKCE u setrů: tento uzel (default) / nadřazený / konkrétní uzel mapy —
   // „když D2 bude hotovo, samo to změní uzel NAD na probíhá" (Richard 15. 8.)
   const targetSelect = (a, i) => (
     <div className="flex items-center gap-2">
       <span className="text-xs text-muted-foreground shrink-0">{t('rules.onNode')}</span>
       <select className={selectCls} value={a.target || 'trigger_node'} data-testid={`rule-target-${i}`}
-        onChange={(e) => setAct(i, { target: e.target.value === 'trigger_node' ? undefined : e.target.value })}>
+        onChange={(e) => setAct(i, { target: e.target.value === 'trigger_node' ? undefined : e.target.value, ...(a.type === 'set_deadline' ? { month_day: undefined } : {}) })}>
         <option value="trigger_node">{t('rules.targetTrigger')}</option>
         <option value="parent">{t('rules.targetParent')}</option>
         {nodeOptions.map((n) => <option key={n.id} value={n.id}>{n.title}</option>)}
@@ -235,7 +240,7 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
         )}
         <div className="space-y-1">
           <Label className="text-xs text-muted-foreground">{t('rules.scopeLabel')}</Label>
-          <select className={selectCls} value={nodeId} onChange={(e) => setNodeId(e.target.value)} data-testid="rule-scope">
+          <select className={selectCls} value={nodeId} onChange={(e) => { setNodeId(e.target.value); zapomenDenMesice(); }} data-testid="rule-scope">
             <option value="">{t('rules.scopeWholeMap')}</option>
             {nodeOptions.map((n) => <option key={n.id} value={n.id}>{n.title}</option>)}
           </select>
@@ -393,10 +398,10 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
                 <select className={`${selectCls} w-auto`}
                   value={a.advance !== undefined ? 'advance' : (a.relative_days !== undefined ? 'relative' : 'date')}
                   onChange={(e) => setAct(i, e.target.value === 'advance'
-                    ? { advance: 'weekly', relative_days: undefined, date: undefined }
+                    ? { advance: 'weekly', relative_days: undefined, date: undefined, month_day: undefined }
                     : (e.target.value === 'relative'
-                      ? { relative_days: 7, date: undefined, advance: undefined, every: undefined, days: undefined }
-                      : { date: '', relative_days: undefined, advance: undefined, every: undefined, days: undefined }))}>
+                      ? { relative_days: 7, date: undefined, advance: undefined, every: undefined, days: undefined, month_day: undefined }
+                      : { date: '', relative_days: undefined, advance: undefined, every: undefined, days: undefined, month_day: undefined }))}>
                   <option value="advance">{t('rules.dlAdvance')}</option>
                   <option value="relative">{t('rules.dlRelative')}</option>
                   <option value="date">{t('rules.dlFixed')}</option>
@@ -405,11 +410,22 @@ export default function RuleBuilder({ mapId, nodes = [], members = [], mapAccess
                   ? (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <select className={`${selectCls} w-auto`} value={a.advance}
-                        onChange={(e) => setAct(i, { advance: e.target.value, ...(e.target.value === 'weekly' ? {} : { days: undefined }) })}>
+                        onChange={(e) => setAct(i, { advance: e.target.value, month_day: undefined, ...(e.target.value === 'weekly' ? {} : { days: undefined }) })}>
                         <option value="daily">{t('rules.dlAdvanceDaily')}</option>
                         <option value="weekly">{t('rules.dlAdvanceWeekly')}</option>
                         <option value="monthly">{t('rules.dlAdvanceMonthly')}</option>
                       </select>
+                      {a.advance === 'monthly' && (
+                        <label className="flex items-center gap-1 text-xs text-muted-foreground whitespace-nowrap">
+                          {t('rules.dlMonthDayBefore')}
+                          <select className={`${selectCls} w-auto`} value={a.month_day ?? ''} data-testid="rule-advance-month-day"
+                            onChange={(e) => setAct(i, { month_day: e.target.value ? Number(e.target.value) : undefined })}>
+                            <option value="">{t('rules.dlMonthDayAuto')}</option>
+                            {Array.from({ length: 31 }, (_, d) => <option key={d + 1} value={d + 1}>{d + 1}</option>)}
+                          </select>
+                          {t('rules.dlMonthDayAfter')}
+                        </label>
+                      )}
                       {/* rytmus procesu (21. 10. 2026): každý N-tý + u týdne vybrané dny */}
                       <label className="flex items-center gap-1 text-xs text-muted-foreground">
                         {t('rules.dlEvery')}

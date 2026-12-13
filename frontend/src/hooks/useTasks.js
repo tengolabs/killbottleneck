@@ -1,16 +1,22 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
+import { listAllPages } from '@/lib/listAll';
 
 // Strop stránky úkolů (rozhodnutí vlastníka 1. 9. 2026): místo tichého
 // stropu 1000 (org s víc úkoly NEVIDĚLA nejstarší a nic to neřeklo) se
 // načte prvních 500 a přes listPage() se ví, kolik jich je CELKEM —
 // stránka může ukázat pruh „Zobrazeno X z Y" s tlačítkem Načíst vše.
 const STRANKA = 500;
+// `jenMoje` (Home) reads only what its counts use: PB field names
+const MOJE_POLE = 'id,map,assignee_email,status,node_id';
 
 // Úkoly — vzor useBufferNodes: lokální stav + optimistické CRUD.
 // mapId omezí načtení na jednu mapu (NodeTasksDialog, editor) — per-mapa
 // dotaz zůstává beze změny (jedna mapa se do stropu vejde vždy).
-export function useTasks(user, { mapId } = {}) {
+// `jenMoje` = only the tasks assigned to the user, ALL pages (Home: the "my open" badge and
+// "where I take part" — from the first 500 tasks of the org they were under-counted above 500,
+// external review 12 Dec 2026). Every page is read, with only the fields the counts use.
+export function useTasks(user, { mapId, jenMoje = false } = {}) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   // `loading` = the FIRST load only (the page shows a spinner instead of the view); later
@@ -22,6 +28,7 @@ export function useTasks(user, { mapId } = {}) {
   const loadedRef = useRef(false);
   const scopeRef = useRef('');
   const userId = user?.id || '';
+  const userEmail = user?.email || '';
   const [total, setTotal] = useState(0);
   const [castecne, setCastecne] = useState(false);
   // „Načíst vše" drží i přes další refresh() (deep-linky a řádkové akce
@@ -47,7 +54,7 @@ export function useTasks(user, { mapId } = {}) {
   const refresh = useCallback(async () => {
     if (!userId) return;
     // another account or another map = a first load again: nothing of the previous one may stay
-    const scope = `${userId}|${mapId || ''}`;
+    const scope = `${userId}|${mapId || ''}|${jenMoje ? 'moje' : ''}`;
     if (scopeRef.current !== scope) { scopeRef.current = scope; loadedRef.current = false; setItems([]); }
     const first = !loadedRef.current;
     if (first) setLoading(true);
@@ -55,6 +62,13 @@ export function useTasks(user, { mapId } = {}) {
     try {
       if (mapId) {
         const list = await base44.entities.Task.filter({ map_id: mapId }, '-created_date', 1000);
+        setItems(list);
+        setTotal(list.length);
+        setCastecne(false);
+      } else if (jenMoje) {
+        // only the fields the counts need (Home), and every page: my own tasks pile up over the years
+        const list = userEmail ? await listAllPages(base44.entities.Task, '-created_date,id', STRANKA,
+          { query: { assignee_email: userEmail }, fields: MOJE_POLE }) : [];
         setItems(list);
         setTotal(list.length);
         setCastecne(false);
@@ -75,7 +89,7 @@ export function useTasks(user, { mapId } = {}) {
     }
     // the user's ID, not the object: patchUser (focus star, closing a dialog) makes a new `user`
     // object and every such change used to reload the whole page
-  }, [userId, mapId, nactiStranky]);
+  }, [userId, userEmail, mapId, jenMoje, nactiStranky]);
 
   // klik na „Načíst vše" v pruhu — dotáhne zbylé stránky a pruh zmizí
   const nacistVse = useCallback(async () => {

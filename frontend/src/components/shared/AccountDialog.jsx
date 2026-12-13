@@ -49,6 +49,7 @@ export default function AccountDialog({ open, onClose, sekce }) {
       const desc = [
         r.maps_skipped?.length ? t('account.data.uploadedSkipped', { count: r.maps_skipped.length }) : '',
         r.assignments_dropped ? t('account.data.uploadedDropped', { count: r.assignments_dropped }) : '',
+        r.dates_cleared ? t('account.data.uploadedDatesCleared', { count: r.dates_cleared }) : '',
       ].filter(Boolean).join(' ');
       toast({ title: t('account.data.uploaded', { maps: r.maps_imported, nodes: r.nodes_imported, rules: r.rules_imported, ideas: r.ideas_imported }), description: desc || undefined });
     } catch (e) {

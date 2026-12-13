@@ -87,6 +87,33 @@ H.beh(async () => {
   const stored = ((await inst.api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: T })).json.nodes || []).find((n) => n.id === survey.id);
   expect(r.status === 400 && /2027-06-30/.test((r.json || {}).error || '') && stored && stored.data.deadline === '2027-06-30' && !stored.data.deadlineChangeWanted,
     `deadline request for the current deadline 2027-06-30 → 400, nothing stored (${r.status}: ${(r.json || {}).error})`);
+  console.log('== the app: /node-update, /node-add and the map PATCH (external review 12 Dec 2026) ==');
+  const stepNow = async () => (((await inst.api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: T })).json.nodes) || []).find((n) => n.id === survey.id);
+  const dlPred = (await stepNow()).data.deadline;
+  for (const [f, bad] of [['deadline', '2026-02-30'], ['plannedOn', '2027-02-31']]) {
+    r = await inst.api('POST', '/api/kb/node-update', { token: T, body: { mapId, nodeId: survey.id, data: { [f]: bad } } });
+    const st = await stepNow();
+    expect(r.status === 400 && new RegExp(bad).test((r.json || {}).error || '') && st.data.deadline === dlPred && !st.data.plannedOn,
+      `/node-update ${f} ${bad} → 400 naming the date, nothing stored (${r.status}: ${(r.json || {}).error})`);
+  }
+  r = await inst.api('POST', '/api/kb/node-update', { token: T, body: { mapId, nodeId: survey.id, data: { plannedOn: '2028-02-29' } } });
+  expect(r.status === 200 && (await stepNow()).data.plannedOn === '2028-02-29', `/node-update with a real plan day → 200 (${r.status})`);
+  const pocet = async () => (((await inst.api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: T })).json.nodes) || []).length;
+  const nPred = await pocet();
+  r = await inst.api('POST', '/api/kb/node-add', { token: T, body: { mapId, title: 'Added in the app', data: { deadline: '2026-04-31' } } });
+  expect(r.status === 400 && /2026-04-31/.test((r.json || {}).error || '') && (await pocet()) === nPred, `/node-add with 2026-04-31 → 400, no step added (${r.status}: ${(r.json || {}).error})`);
+  r = await inst.api('POST', '/api/kb/node-add', { token: T, body: { mapId, title: 'Added in the app', data: { deadline: '2027-12-31' } } });
+  expect(r.status === 200 && (await pocet()) === nPred + 1, `/node-add with a real day → 200 (${r.status})`);
+  const rec = (await inst.api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: T })).json;
+  const zmenene = rec.nodes.map((n) => (n.id === survey.id ? Object.assign({}, n, { data: Object.assign({}, n.data, { deadline: '2025-02-29' }) }) : n));
+  r = await inst.api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: T, body: { nodes: zmenene } });
+  expect(r.status === 400 && (await stepNow()).data.deadline === dlPred, `map PATCH with a new deadline 2025-02-29 → 400, nothing stored (${r.status})`);
+  r = await inst.api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: T, body: { title: 'Hotel' } });
+  expect(r.status === 200, `a map PATCH without a changed day still saves (${r.status})`);
+  r = await inst.api('POST', '/api/collections/goalmaps/records', { token: T, body: { title: 'New with a bad day', nodes: [
+    { id: 'root', type: 'apexNode', position: { x: 0, y: 0 }, data: { apexText: 'Goal', title: 'Goal', status: 'todo' } },
+    { id: 'n1', type: 'goalNode', position: { x: 0, y: 200 }, data: { title: 'Step', status: 'todo', deadline: '2026-13-45' } }], edges: [{ id: 'e1', source: 'root', target: 'n1' }] } });
+  expect(r.status === 400, `a new map with the deadline 2026-13-45 → 400 (${r.status})`);
   const rule = (date) => ({ name: 'Due', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'set_deadline', date }] });
   r = await v1('POST', `/maps/${mapId}/rules`, rule('2026-13-45'));
   expect(r.status === 400 && /2026-13-45/.test((r.json || {}).error || ''), `rule with set_deadline 2026-13-45 → 400 naming the date (${r.status}: ${(r.json || {}).error})`);

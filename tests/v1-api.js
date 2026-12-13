@@ -179,11 +179,14 @@ const login = async (email) => (await api('POST', '/api/collections/users/auth-w
     const longTitle = 'Ž'.repeat(300);
     r = await api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Legacy', nodes: [
       { id: 'lg1', type: 'goalNode', position: { x: 0, y: 0 },
-        data: { title: longTitle, status: 'stary-stav', description: '', deadline: '31.12.', owner: '' } },
+        data: { title: longTitle, status: 'stary-stav', description: '', deadline: '', owner: '' } },
       { id: 'lg2', type: 'goalNode', position: { x: 300, y: 0 },
         data: { title: 'Normální', status: 'todo', description: '', deadline: '', owner: '' } },
     ], edges: [] } });
     const legacyMapId = r.json.id;
+    // a deadline outside the format can no longer be written through any request (external review 12 Dec 2026),
+    // so the stored one from before goes straight into the database, the way old data got there
+    execSync(`docker exec ${NAME} sqlite3 /app/pb_data/data.db "UPDATE goalmaps SET nodes = json_set(nodes, '$[0].data.deadline', '31.12.') WHERE id = '${legacyMapId}'"`);
     r = await api('POST', `/api/flowmap/v1/maps/${legacyMapId}/nodes/lg2`, { bearer: aRW, body: { status: 'done', base_updated: await ver(legacyMapId) } });
     expect(r.status === 200, `v1 update vedle legacy uzlu projde (${r.status})`);
     r = await api('GET', `/api/collections/goalmaps/records/${legacyMapId}`, { token: A });

@@ -124,6 +124,7 @@
       "uploaded": "Nahráno: {{maps}} projektů ({{nodes}} úkolů, {{rules}} pravidel), {{ideas}} nápadů.",
       "uploadedSkipped": "Přeskočeno projektů: {{count}} (organizační struktura nebo neplatná mapa).",
       "uploadedDropped": "Přiřazení lidem, kteří tu nejsou: {{count}} vyprázdněno.",
+      "uploadedDatesCleared": "Data, která nebyla skutečným dnem: {{count}} vymazáno.",
       "hintInvoices": "Faktury (PDF) v tomto souboru nejsou — najdete je v Dokumentech asistenta → Faktury, i ke stažení všech najednou."
     }
   },

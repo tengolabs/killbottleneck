@@ -153,6 +153,30 @@ const EDGES = [
     } });
     expect(r.status === 400, `odpojený kruh → 400 (${r.status})`);
 
+    console.log('== nemožné datum v souboru ==');
+    // External review 12 Dec 2026 (tip 3): the import saves with app.save, past the request hooks' day check —
+    // a date that is not a day of the calendar is emptied there and counted, a real one stays.
+    await reg('d@example.com');
+    const D = await login('d@example.com');
+    r = await api('POST', '/api/flowmap/map-import', { token: D, body: {
+      format: 'killbottleneck.map/1',
+      map: { title: 'Nemožná data', nodes: [
+        { id: 'r', type: 'apexNode', position: { x: 0, y: 0 }, data: { title: 'Cíl' } },
+        { id: 'k1', type: 'goalNode', position: { x: 0, y: 150 }, data: { title: 'Únor', status: 'todo', deadline: '2026-02-30', plannedOn: '2026-02-29' } },
+        { id: 'k2', type: 'goalNode', position: { x: 200, y: 150 }, data: { title: 'Starý tvar', status: 'todo', deadline: '31.12.' } },
+        { id: 'k3', type: 'goalNode', position: { x: 400, y: 150 }, data: { title: 'Skutečný', status: 'todo', deadline: '2026-03-31', plannedOn: '2026-03-02' } },
+      ], edges: [{ id: 'a', source: 'r', target: 'k1' }, { id: 'b', source: 'r', target: 'k2' }, { id: 'c', source: 'r', target: 'k3' }] },
+    } });
+    expect(r.status === 200 && r.json.dates_cleared === 3, `tři nemožná data vymazána a spočítána (${r.status} ${JSON.stringify(r.json && r.json.dates_cleared)})`);
+    if (r.status === 200) {
+      const m = (await api('GET', `/api/collections/goalmaps/records/${r.json.id}`, { token: D })).json;
+      const podle = (titul) => ((m.nodes || []).find((n) => n.data && n.data.title === titul) || {}).data || {};
+      expect(!podle('Únor').deadline && !podle('Únor').plannedOn && !podle('Starý tvar').deadline,
+        `nemožná data v uložené mapě prázdná (${JSON.stringify([podle('Únor').deadline, podle('Únor').plannedOn, podle('Starý tvar').deadline])})`);
+      expect(podle('Skutečný').deadline === '2026-03-31' && podle('Skutečný').plannedOn === '2026-03-02',
+        `skutečná data zůstala (${podle('Skutečný').deadline} ${podle('Skutečný').plannedOn})`);
+    }
+
     console.log('== rate-limit ==');
     let limited = false;
     for (let i = 0; i < 5; i++) {

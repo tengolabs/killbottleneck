@@ -101,6 +101,12 @@ export default function ImportMapDialog({ open, onClose }) {
                 {t('importMap.droppedAssignments', { count: summary.assignments_dropped })}
               </p>
             )}
+            {summary.dates_cleared > 0 && (
+              <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400" data-testid="import-dates-cleared">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                {t('importMap.clearedDates', { count: summary.dates_cleared })}
+              </p>
+            )}
             {rulesNsReady && summary.rules_imported > 0 && (
               <p className="flex items-start gap-2 text-sm">
                 <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0 mt-0.5" />

@@ -59,7 +59,8 @@ export default function Home() {
   const [org, setOrg] = useState(null);
   const buffer = useBufferNodes(user);
   const [orgMembers] = useMembersWithContacts(user); // výběr člena v dialogu Sdílet i z úvodní stránky (panel 4. 10. 2026)
-  const { items: taskItems, refresh: refreshTasks } = useTasks(user);
+  // only my own tasks, all of them: the badges below count mine, not the org's first 500
+  const { items: taskItems, refresh: refreshTasks } = useTasks(user, { jenMoje: true });
   const { bufferOpen, timeLogOpen, toggleBuffer, toggleTimeLog } = useSidePanels();
 
   useEffect(() => {

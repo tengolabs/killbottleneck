@@ -176,6 +176,9 @@
     "dlAdvanceWeekly": "týdně",
     "dlAdvanceMonthly": "měsíčně",
     "dlAdvanceHint": "od původního termínu úkolu (rytmus drží; bez termínu ode dneška)",
+    "dlMonthDayBefore": "dne",
+    "dlMonthDayAfter": "v měsíci",
+    "dlMonthDayAuto": "jako termín",
     "assistHint": "Pošle notifikaci s odkazem, který otevře asistenta rovnou v tomto balíčku pro daný úkol. Nic se nespustí, dokud na odkaz nikdo neklikne (žádné tahy AI navíc); změny pak jdou jako vždy přes kartu k potvrzení.",
     "assistModes": {
       "rozbor": "Rozebrat projekt / úkol",

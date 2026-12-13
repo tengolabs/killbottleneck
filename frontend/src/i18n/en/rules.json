@@ -176,6 +176,9 @@
     "dlAdvanceWeekly": "weekly",
     "dlAdvanceMonthly": "monthly",
     "dlAdvanceHint": "from the task's original deadline (rhythm holds; from today when unset)",
+    "dlMonthDayBefore": "on day",
+    "dlMonthDayAfter": "of the month",
+    "dlMonthDayAuto": "as the deadline",
     "assistHint": "Sends a notification whose link opens the assistant right in this package for the task. Nothing runs until someone clicks the link (no extra AI turns); changes then go through a confirmation card as always.",
     "assistModes": {
       "rozbor": "Review the project / task",

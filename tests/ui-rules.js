@@ -320,6 +320,75 @@ const api = async (method, path, { token, body } = {}) => {
     ok(poVypnuti.nodes.find((n) => n.id === 'n1')?.data.owner === 'sef@example.com',
       'vypnuté pravidlo garanta nepřepsalo');
 
+    console.log('== měsíční pravidlo: den v měsíci se při uložení doplní a přepnutí v editoru ho nenechá viset ==');
+    // External review 12 Dec 2026 (tip 2): the server stores month_day from the step's deadline; the builder shows
+    // it as "dne … v měsíci" (a picked day is kept, "jako termín" takes it again from the deadline), and switching
+    // the rhythm away from monthly must drop it (it used to be refused with 400).
+    const g = (await api('GET', `/api/collections/goalmaps/records/${mapa.json.id}`, { token: SEF })).json;
+    await api('PATCH', `/api/collections/goalmaps/records/${mapa.json.id}`, { token: SEF, body: {
+      nodes: g.nodes.concat([{ id: 'n31', type: 'goalNode', position: { x: 300, y: 200 }, data: { title: 'Měsíční uzávěrka', status: 'todo', deadline: '2099-01-31' } }]),
+      edges: g.edges.concat([{ id: 'e31', source: 'root', target: 'n31' }]), base_updated: g.updated,
+    } });
+    let rm = await api('POST', '/api/kb/rules/save', { token: SEF, body: { map: mapa.json.id, name: 'Měsíční uzávěrka', node_id: 'n31',
+      trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'set_deadline', advance: 'monthly' }] } });
+    ok(rm.status === 200 && rm.json.rule.actions[0].month_day === 31, `pravidlo z aplikace dostalo den 31 z termínu kroku (${rm.status} ${JSON.stringify(rm.json && rm.json.rule ? rm.json.rule.actions : rm.json)})`);
+    const otevriMesicni = async (kolikaty) => {
+      await page.goto(`${BASE}/map/${mapa.json.id}`, { waitUntil: 'networkidle2' });
+      await sleep(2000);
+      await page.evaluate(() => document.querySelector('[data-testid="toolbar-rules"]')?.click());
+      await sleep(800);
+      ok(await page.evaluate(() => {
+        const row = [...document.querySelectorAll('[data-testid="rule-row"]')].find((x) => (x.innerText || '').includes('Měsíční uzávěrka'));
+        const b = row && [...row.querySelectorAll('button[title]')].find((x) => x.title === 'Upravit');
+        if (!b) return false;
+        b.click();
+        return true;
+      }), `měsíční pravidlo otevřeno v editoru (${kolikaty})`);
+      await sleep(600);
+    };
+    const denVEditoru = () => page.evaluate(() => document.querySelector('[data-testid="rule-advance-month-day"]')?.value ?? null);
+    const nastavDen = (v) => page.evaluate((hodnota) => {
+      const sel = document.querySelector('[data-testid="rule-advance-month-day"]');
+      if (!sel) return false;
+      sel.value = hodnota;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }, v);
+    const ulozAPrecti = async () => {
+      await page.evaluate(() => document.querySelector('[data-testid="rule-save"]')?.click());
+      await sleep(1500);
+      const r = ((await api('GET', `/api/kb/rules?map=${mapa.json.id}`, { token: SEF })).json.rules || []).find((x) => x.name === 'Měsíční uzávěrka');
+      return r && r.actions[0];
+    };
+    await otevriMesicni('1.');
+    const den1 = await denVEditoru();
+    ok(den1 === '31', `editor ukazuje „dne 31 v měsíci" (${den1})`);
+    ok(await nastavDen('15'), 'den v měsíci přepnut na 15');
+    let ulozena = await ulozAPrecti();
+    ok(ulozena && ulozena.month_day === 15, `uložen zvolený den 15 (${JSON.stringify(ulozena)})`);
+    await otevriMesicni('2.');
+    const den2 = await denVEditoru();
+    ok(den2 === '15', `po znovuotevření editor ukazuje 15 (${den2})`);
+    ok(await nastavDen(''), 'den v měsíci přepnut na „jako termín"');
+    ulozena = await ulozAPrecti();
+    ok(ulozena && ulozena.month_day === 31, `„jako termín" vzal den znovu z termínu kroku (${JSON.stringify(ulozena)})`);
+    await otevriMesicni('3.');
+    ok(await page.evaluate(() => {
+      const sel = [...document.querySelectorAll('[data-testid="rule-builder"] select')].find((x) => [...x.options].some((o) => o.value === 'monthly'));
+      if (!sel) return false;
+      sel.value = 'weekly';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }), 'rytmus přepnut z měsíčně na týdně');
+    await sleep(300);
+    await page.evaluate(() => document.querySelector('[data-testid="rule-save"]')?.click());
+    await sleep(1500);
+    const poPrepnuti = ((await api('GET', `/api/kb/rules?map=${mapa.json.id}`, { token: SEF })).json.rules || []).find((x) => x.name === 'Měsíční uzávěrka');
+    const akce = poPrepnuti && poPrepnuti.actions[0];
+    ok(akce && akce.advance === 'weekly' && akce.month_day === undefined, `uloženo jako týdně, bez dne v měsíci (${JSON.stringify(akce)})`);
+    await page.keyboard.press('Escape');
+    await sleep(600);
+
     const real = errs.filter((e) => !/favicon|Failed to load resource/i.test(e));
     ok(real.length === 0, `konzole bez chyb (${real.slice(0, 2).join(' | ') || 'čistá'})`);
   } catch (e) {

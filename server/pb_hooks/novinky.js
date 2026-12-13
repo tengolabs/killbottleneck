@@ -10,6 +10,18 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.17.2": {
+    cs: [
+      "Měsíční opakování drží den v měsíci: „každý 31.“ v kratším měsíci připadne na poslední den a pak se vrátí na 31. Den jde zvolit v pravidle („dne … v měsíci“).",
+      "Datum, které neexistuje (třeba 30. února), se neuloží. Import projektu ho vymaže a řekne kolik.",
+      "Přehled na Domů počítá všechny vaše úkoly, i ve velké firmě.",
+    ],
+    en: [
+      "Monthly repeats keep their day of the month: \"every 31st\" falls on the last day of a shorter month and comes back to the 31st. Pick the day in the rule (\"on day … of the month\").",
+      "A date that does not exist (like 30 February) is not saved. A project import clears it and says how many.",
+      "The overview on Home counts all your tasks, in a big company too.",
+    ],
+  },
   "v1.17.1": {
     cs: [
       "Asistent se zeptá, než si něco uloží do paměti, mezi nápady nebo do dokumentu, když v rozhovoru četl text, který mohl napsat někdo jiný (sdílená nebo týmová mapa).",

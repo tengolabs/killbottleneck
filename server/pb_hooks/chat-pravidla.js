@@ -42,6 +42,7 @@ const RULE_ACTION = {
     advance: { type: "string", enum: ["daily", "weekly", "monthly"] },
     every: { type: "integer", description: "set_deadline with advance only: every N-th day/week/month (1-4, default 1)" },
     days: { type: "array", items: { type: "integer" }, description: "set_deadline with advance weekly only: weekdays 1 = Monday … 7 = Sunday (e.g. [2,4] = Tuesday and Thursday); default = the weekday of the current deadline" },
+    month_day: { type: "integer", description: "set_deadline with advance monthly only: day of the month 1-31 (a shorter month gets its last day, the next month this day again). Left out = the day of the target step's deadline; REQUIRED when the rule is not on one step with a deadline (a whole-map rule, a template, a step without a deadline or one added in this reply)" },
     parent: { type: "string", description: "create_subnodes: \"trigger_node\" (default) or the exact title of a step" },
     items: { type: "array", items: { $ref: "#/$defs/treeItem" } },
     to: { type: "string", description: "REQUIRED for notify and move_node. notify: node_owner (only if the node has an owner) / map_owner / an e-mail; move_node: the exact title of the new parent step (also a step added in this same reply)" },

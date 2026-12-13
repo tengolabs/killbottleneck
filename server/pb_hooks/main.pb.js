@@ -846,6 +846,8 @@ onRecordCreateRequest((e) => {
   }
   const bad = validateMapData(jsonVal(e.record, "nodes", []), jsonVal(e.record, "edges", []), L);
   if (bad) throw new BadRequestError(t(L, "err.invalidMapData", { reason: bad }));
+  const nerealnyNovy = require(`${__hooks}/helpers.js`).novyNeskutecnyDen([], jsonVal(e.record, "nodes", []));
+  if (nerealnyNovy) throw new BadRequestError(t(L, "err.dateNotRealItem", nerealnyNovy));
   // Mapa je STROM: nová mapa se s ničím neporovnává, takže plná přísnost. Kryje
   // i AI generování mapy a zakládání ze šablony, které jdou tudy.
   const krivaNova = strukturaZhorsena([], [], jsonVal(e.record, "nodes", []), jsonVal(e.record, "edges", []), L);
@@ -1023,6 +1025,9 @@ onRecordUpdateRequest((e) => {
   // B1: tolerantní validace obsahu mapy před uložením
   const bad = validateMapData(jsonVal(e.record, "nodes", []), jsonVal(e.record, "edges", []), L);
   if (bad) throw new BadRequestError(t(L, "err.invalidMapData", { reason: bad }));
+  // a deadline or plan that is not a day of the calendar — only a newly written one (stored ones keep saving)
+  const nerealny = require(`${__hooks}/helpers.js`).novyNeskutecnyDen(jsonVal(orig, "nodes", []), jsonVal(e.record, "nodes", []));
+  if (nerealny) throw new BadRequestError(t(L, "err.dateNotRealItem", nerealny));
   // Mapa je STROM — ale odmítáme jen NOVÉ poškození (Richard 13. 8. 2026).
   // Mapu, která už kruh nebo druhého rodiče má, musí jít dál ukládat, jinak by
   // se z ní uživatel nedostal ven a shodil by mu i posun uzlu; opravit ji jde
@@ -6019,7 +6024,7 @@ kbRoute("POST", "/import-all", (e) => {
   const info = e.requestInfo().body || {};
   if (info.format !== "killbottleneck.export/1") return e.json(400, { error: t(L, "err.badImportFormat") });
   const maps = (Array.isArray(info.maps) ? info.maps : []).slice(0, 500);
-  const out = { maps_imported: 0, maps_skipped: [], nodes_imported: 0, rules_imported: 0, rules_skipped: 0, tasks_skipped: 0, assignments_dropped: 0, ideas_imported: 0 };
+  const out = { maps_imported: 0, maps_skipped: [], nodes_imported: 0, rules_imported: 0, rules_skipped: 0, tasks_skipped: 0, assignments_dropped: 0, dates_cleared: 0, ideas_imported: 0 };
   for (const mp of maps) {
     if (!mp || !mp.map) { out.maps_skipped.push({ title: "", reason: "empty" }); continue; }
     if (mp.map.kind === "org") { out.maps_skipped.push({ title: String(mp.map.title || ""), reason: "org" }); continue; }
@@ -6040,6 +6045,7 @@ kbRoute("POST", "/import-all", (e) => {
     out.rules_skipped += vys.body.rules_skipped || 0;
     out.tasks_skipped += vys.body.tasks_skipped || 0;
     out.assignments_dropped += vys.body.assignments_dropped || 0;
+    out.dates_cleared += vys.body.dates_cleared || 0;
   }
   // zásobník nápadů — vlastní záznamy importéra
   const ideas = (Array.isArray(info.buffer_nodes) ? info.buffer_nodes : []).slice(0, 2000);

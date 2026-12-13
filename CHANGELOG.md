@@ -7,6 +7,27 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.17.2 — 2026-12-13
+
+**Fixes: monthly repeats keep their day, impossible dates, all your tasks on Home**
+
+No upgrade steps — no migration, no new settings. Integrations: see the two API notes below.
+
+- **Monthly repeats keep their day of the month.** A rule that moves a deadline monthly stores the day (`month_day`)
+  when it is saved, taken from the deadline of the step it moves. "Every month on the 31st" now falls on the last day
+  of a shorter month and comes back to the 31st, instead of sliding to the 28th for good. The rule builder shows it as
+  "on day … of the month"; "as the deadline" takes the day again.
+- **API / MCP / assistant:** `set_deadline` with `advance: "monthly"` needs `month_day` (1–31) when the step cannot be
+  known when saving (a whole-map rule, a template, a step without a deadline) — answered 400 instead of drifting
+  later. Re-saving a rule stored before this release is still accepted.
+- **Impossible dates are refused.** A deadline, planned day or pin that is not a day of the calendar ("2026-02-30")
+  is answered 400 by every write path (app, API, MCP, `/node-update`, `/node-add`). Maps that already hold one keep
+  saving. A map import clears such a date and says how many (`dates_cleared`).
+- **Home counts all your tasks.** The overview on Home used to look at the first 500 tasks of the instance only; it
+  now reads all tasks assigned to you, and only those.
+
+Thanks to mkajnar for the tips behind this release.
+
 ## v1.17.1 — 2026-12-13
 
 **Fixes: the assistant's memory, overdue badges in e-mails, due date requests**

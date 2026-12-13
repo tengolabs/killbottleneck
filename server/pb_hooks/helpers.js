@@ -2139,6 +2139,29 @@ function isRealDay(v) {
   const d = new Date(s + "T00:00:00Z");
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
+// A deadline or plan newly written to a step that is not a day of the calendar ("2026-02-30"): the first one as
+// { id: step title, date }, or null. Only values that CHANGED against `origNodes` count — a project that
+// already holds such a day from before keeps saving (the same rule as the tree check: refuse new damage only).
+// External review 12 Dec 2026: /node-update, /node-add and the map PATCH stored them although the comment at
+// isRealDay says every write path checks the day.
+// pinnedOn = the plan's name before 27 Jul 2026; it is still read as the plan (canonicalNodeData), so a stored
+// pinnedOn that becomes plannedOn on the next save is not new
+const KROK_DNY = ["deadline", "plannedOn", "pinnedOn"];
+function novyNeskutecnyDen(origNodes, nodes) {
+  const pred = {};
+  for (const n of origNodes || []) if (n && n.id) pred[n.id] = n.data || {};
+  for (const n of nodes || []) {
+    if (!n) continue;
+    const d = n.data || {};
+    const p = pred[n.id] || {};
+    for (const f of KROK_DNY) {
+      const v = d[f];
+      if (v === undefined || v === null || v === "" || v === p[f] || (f === "plannedOn" && v === p.pinnedOn)) continue;
+      if (!isRealDay(v)) return { id: String(d.title || d.apexText || n.id || "?").slice(0, 80), date: String(v).slice(0, 40) };
+    }
+  }
+  return null;
+}
 // the error text for a day that was refused: wrong shape → "use YYYY-MM-DD", right shape but no such day → say so
 function badDayError(lang, v) {
   const { t } = require(`${__hooks}/i18n.js`);
@@ -3829,6 +3852,11 @@ function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts)
   if (map.getString("kind") === "org" && (opts || {}).orgAllowed !== true) {
     const i18nOrg = require(`${__hooks}/i18n.js`);
     return { status: 403, error: i18nOrg.t(lang, "err.orgApiReadOnly") };
+  }
+  const nerealny = novyNeskutecnyDen(origNodes, norm.nodes);
+  if (nerealny) {
+    const i18nDen = require(`${__hooks}/i18n.js`);
+    return { status: 400, error: i18nDen.t(lang, "err.dateNotRealItem", nerealny) };
   }
   // org mapa: změněné holder/deputy validovat i tady — /assign nesmí být
   // jediná brána (nález panelu 15. 8.)
@@ -7123,6 +7151,26 @@ function validatePositionRef(app, spec) {
   return "";
 }
 
+// The step a setter action will move, as far as it is known when the rule is saved:
+// an explicit node id, or the scope node (trigger_node) or its parent. null when the
+// step is only known at run time (no scope, or a template).
+function ruleTargetAtSave(map, nodes, edges, scopeNode, target) {
+  if (!map) return null;
+  if (target && target !== "parent") return nodes.find((n) => n && n.id === target && n.type === "goalNode") || null;
+  if (!scopeNode) return null;
+  if (!target) return scopeNode;
+  const ed = edges.find((e) => e && e.target === scopeNode.id);
+  return ed ? nodes.find((n) => n && n.id === ed.source && n.type !== "note") || null : null;
+}
+
+// A rule saved before the day of the month was fixed at saving may already hold a monthly advance without
+// month_day whose step cannot be known. Saving it again through the API (a rename, another action changed)
+// must not be refused for that: stored rules keep working as they were.
+function jizUlozenyMesicni(prevActions, advance, every, target) {
+  return Array.isArray(prevActions) && prevActions.some((p) => p && p.type === "set_deadline" && p.advance === advance
+    && p.month_day === undefined && (p.every || 1) === (every || 1) && (p.target || undefined) === (target || undefined));
+}
+
 // Validace vstupu pravidla — SDÍLÍ ji session routa /rules/save, v1 API i MCP
 // (jedna pravda o tvaru pravidla). Vrací { error } (anglický technický důvod,
 // obalí ho err.ruleInvalid) nebo { data } se sanitizovaným tvarem k uložení.
@@ -7149,6 +7197,7 @@ function validateRuleInput(app, map, body, opts) {
   const nodeId = String(b.node_id || "");
   if (nodeId && !map) return { error: "a template cannot be scoped to a node" };
   const nodes = map ? jsonVal(map, "nodes", []) : [];
+  let edges = null; // parsed when a monthly action needs its target step
   let scopeNode = null;
   if (nodeId) {
     scopeNode = nodes.find((n) => n && n.id === nodeId && n.type !== "note");
@@ -7285,14 +7334,29 @@ function validateRuleInput(app, map, body, opts) {
           }
         }
         // den v měsíci (kotva měsíčního rytmu): 31. v kratším měsíci = poslední den, další měsíc zase 31.
-        if (a.month_day !== undefined) {
+        let monthDay = a.month_day;
+        if (monthDay !== undefined) {
           if (a.advance !== "monthly") return { error: "set_deadline.month_day is only allowed with advance monthly" };
-          if (!Number.isInteger(a.month_day) || a.month_day < 1 || a.month_day > 31) return { error: "set_deadline.month_day must be an integer 1-31" };
+          if (!Number.isInteger(monthDay) || monthDay < 1 || monthDay > 31) return { error: "set_deadline.month_day must be an integer 1-31" };
+        } else if (a.advance === "monthly") {
+          // Without month_day the engine anchors on the CURRENT deadline, which a short month
+          // has already clipped: the 31st → 28 Feb → 28 Mar for good. The day is therefore
+          // fixed when the rule is saved, from the deadline of the one step it moves. When
+          // that step cannot be known (a whole-map rule, a template, a step without a
+          // deadline) the API asks for month_day; the app, a project template and an import
+          // keep saving as before, nobody is there to answer.
+          if (edges === null) edges = map ? jsonVal(map, "edges", []) : [];
+          const tn = ruleTargetAtSave(map, nodes, edges, scopeNode, target);
+          const dl = tn ? String((tn.data || {}).deadline || "") : "";
+          if (isRealDay(dl)) monthDay = Number(dl.slice(8, 10));
+          else if (opts && opts.strict && !jizUlozenyMesicni(opts.prevActions, a.advance, a.every, target)) {
+            return { error: "set_deadline with advance monthly needs month_day (1-31) here: the day cannot be taken from the deadline of a single target step (a whole-map rule, a template, or a step without a deadline)" };
+          }
         }
         actions.push(Object.assign({ type: a.type, advance: a.advance },
           a.every !== undefined && a.every > 1 ? { every: a.every } : {},
           a.days !== undefined ? { days: a.days.slice().sort() } : {},
-          a.month_day !== undefined ? { month_day: a.month_day } : {},
+          monthDay !== undefined ? { month_day: monthDay } : {},
           target ? { target: target } : {}));
       } else if (a.relative_days !== undefined) {
         if (!Number.isInteger(a.relative_days) || a.relative_days < 0 || a.relative_days > 3650) return { error: "set_deadline.relative_days must be an integer 0-3650" };
@@ -8883,6 +8947,18 @@ function importJednuMapu(app, auth, L, info, opts) {
       dropped++;
     }
   }
+  // A step date that is not a day of the calendar ("2026-02-30", an old "31.12.") is emptied and counted: the
+  // import saves with app.save, which the day check of the request hooks (novyNeskutecnyDen) does not reach.
+  let datesCleared = 0;
+  for (const n of nodes) {
+    const d = n.data || {};
+    const fix = {};
+    for (const f of KROK_DNY) {
+      const v = d[f];
+      if (v !== undefined && v !== null && v !== "" && !isRealDay(v)) { fix[f] = ""; datesCleared++; }
+    }
+    if (Object.keys(fix).length) n.data = Object.assign({}, d, fix);
+  }
 
   // Žadatel o automatizaci ze souboru je e-mail z CIZÍ instance — přerazítkovat
   // na importujícího, ať se do dat nedostane cizí osobní údaj ani falešné autorství.
@@ -9022,6 +9098,7 @@ function importJednuMapu(app, auth, L, info, opts) {
     tasks_imported: 0, // tasks are not imported any more; the field stays for clients of the API
     tasks_skipped: tasksSkipped,
     assignments_dropped: dropped,
+    dates_cleared: datesCleared,
     deadline_requests_dropped: deadlineRequestsDropped,
     rules_imported: rulesImported,
     rules_skipped: rulesSkipped,
@@ -10186,7 +10263,7 @@ function zrusApiKlice(app, userId) {
   return n;
 }
 
-module.exports = { isRealDay, badDayError, ASSIST_MODES,
+module.exports = { isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
   notifyWorkChanges, notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
   zrusApiKlice,
   normText,
