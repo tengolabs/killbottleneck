@@ -36,6 +36,8 @@ const modelHandler = (req, res) => {
 };
 const branaPozadavky = [];
 const artPozadavky = [];
+let vypadekObrazku = false; // the image service is down: drawing answers 503
+const marneKresleni = [];
 const branaHandler = (req, res, body) => {
   res.setHeader('Content-Type', 'application/json');
   const b = JSON.parse(body || '{}');
@@ -45,6 +47,7 @@ const branaHandler = (req, res, body) => {
     return;
   }
   if (!b.mode && !b.prompt) { res.end('{}'); return; } // GET /v1/status and the like
+  if (vypadekObrazku) { marneKresleni.push(b); res.statusCode = 503; res.end(JSON.stringify({ error: 'busy' })); return; }
   branaPozadavky.push(b);
   res.end(JSON.stringify({ image_base64: JPEG, mime: 'image/jpeg', model: b.model, seed: 5, size: '1200x400', gen_s: 0.9, schema_version: 1 }));
 };
@@ -54,7 +57,9 @@ H.beh(async () => {
   const brana = await H.httpMock(branaHandler);
   const sink = await H.smtpSink();
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Prague' });
-  const ENV = { KB_UVODNI_MAPA: 0, TZ: 'Europe/Prague', KB_SUMMARY_PROVIDER: 'ollama', KB_SUMMARY_URL: model.base, KB_SUMMARY_MODEL: 'm-sumar', KB_SUMMARY_ACTIVE_DAYS: 0 };
+  const ENV = { KB_UVODNI_MAPA: 0, TZ: 'Europe/Prague', KB_SUMMARY_PROVIDER: 'ollama', KB_SUMMARY_URL: model.base, KB_SUMMARY_MODEL: 'm-sumar', KB_SUMMARY_ACTIVE_DAYS: 0,
+    // no weekly overview: on a Monday its every-minute cron drew its own picture in the middle of the suite (14 Dec 2026)
+    KB_WEEKLY_EMAIL_MAX: 0 };
 
   // instance + lidé s prací na dnešek (Můj den počítá jen přiřazené úkoly)
   const pripravInst = async (slug, env, emaily) => {
@@ -152,10 +157,33 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/run-email-digests', { token: su });
   await H.sleep(800);
   const souhrn = dekoduj(mailyPro('jana@example.com').find((m) => /Denní souhrn/.test(dekoduj(m))) || '');
-  // the digest takes only an existing picture of the calm day (helpers.js, never draws): on a Monday there is none
-  const obrazekSouhrnu = pondeli ? !souhrn.includes('/api/files/ai_images/') : souhrn.includes(`/api/files/ai_images/${bannery[0] && bannery[0].id}/`);
-  expect(r.json.sent === 1 && obrazekSouhrnu && branaPozadavky.length === 1,
-    `souhrn ${pondeli ? 'v pondělí bez obrázku (klidný den nemá)' : 'má dnešní obrázek klidného dne'} a nic nového se nekreslilo (${JSON.stringify(r.json)}, brána ${branaPozadavky.length}×)`);
+  // the digest never draws: the calm picture of the day, or (Monday) today's picture of another mood — 14 Dec 2026
+  expect(r.json.sent === 1 && souhrn.includes(`/api/files/ai_images/${bannery[0] && bannery[0].id}/`) && branaPozadavky.length === 1,
+    `souhrn má dnešní obrázek (${pondeli ? 'pondělí — klidný den není, vezme jinou náladu dne' : 'klidného dne'}) a nic nového se nekreslilo (${JSON.stringify(r.json)}, brána ${branaPozadavky.length}×)`);
+
+  // Richard 14 Dec 2026: "a picture should always go, even during an image outage — something drawn before"
+  console.log('== výpadek kreslení: mail dostane obrázek z dřívějška ==');
+  const vcera = new Date(Date.parse(den + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+  r = await inst.api('PATCH', `/api/collections/ai_images/records/${bannery[0].id}`, { token: su, body: { title: `sumar:${vcera}:${nalada}` } });
+  expect(r.status === 200 && r.json.title === `sumar:${vcera}:${nalada}`, `dnešní obrázek přejmenován na včerejší (${r.status}) — dnešní tedy chybí`);
+  vypadekObrazku = true;
+  // a person with a task today who has not had today's mail yet (same set-up as pripravInst)
+  const OLGA = 'olga@example.com';
+  await inst.register(OLGA, { name: 'olga' });
+  const tOlga = await inst.login(OLGA);
+  const idOlga = (await inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent(`email="${OLGA}"`)}`, { token: su })).json.items[0].id;
+  const mapaOlgy = (await inst.api('POST', '/api/collections/goalmaps/records', { token: tOlga, body: { title: 'Dílna o', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Agenda', status: 'todo' } }], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
+  await inst.api('POST', '/api/collections/tasks/records', { token: su, body: { title: 'Schůzka s dodavatelem o', status: 'todo', deadline: today, assignee_email: OLGA, map: mapaOlgy.id, node_id: 'a1', owner: idOlga, owner_email: OLGA } });
+  r = await inst.api('PATCH', `/api/collections/users/records/${idOlga}`, { token: tOlga, body: { sumar_email: true } });
+  expect(r.status === 200, `další člověk si sumář zapne (${r.status})`);
+  await behni(inst, su);
+  await H.sleep(800);
+  const mNovy = dekoduj(mailyPro(OLGA)[0] || '');
+  expect(marneKresleni.length >= 1 && marneKresleni[0].preset === 'banner', `dnešní obrázek se zkusil nakreslit a služba odpověděla 503 (${marneKresleni.length}×)`);
+  expect(!!mNovy && mNovy.includes(`/api/files/ai_images/${bannery[0].id}/`), `mail přišel s obrázkem z dřívějška (${(mNovy.match(/ai_images\/[a-z0-9]+/) || ['bez obrázku'])[0]})`);
+  const zbytky = ((await inst.api('GET', `/api/collections/ai_images/records?filter=${encodeURIComponent('banner=true')}`, { token: su })).json.items || []);
+  expect(zbytky.length === 1, `nepovedené kreslení nenechalo prázdný záznam (${zbytky.length} bannerů)`);
+  vypadekObrazku = false;
   inst.stop();
 
   console.log('== bez služby obrázků: mail bez banneru; denní strop mailů ==');

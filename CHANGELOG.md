@@ -7,6 +7,20 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.17.4 — 2026-12-14
+
+**Morning e-mails keep their picture of the day, even when drawing fails**
+
+No upgrade steps — no migration, no new settings.
+
+- **The picture of the day is always there once any has ever been drawn.** When today's picture for the mail's mood
+  is missing and cannot be drawn (the image service is down, or a mail that never draws by itself, such as the daily
+  digest), the mail now takes another picture instead of going out without one: another of today's pictures first,
+  then the newest earlier picture of the same mood, then the newest earlier picture of any mood — never one from a
+  later day. A mail goes out without a picture only on a brand-new instance where nothing has been drawn yet.
+- **Cleanup keeps one picture of each mood.** Banners older than 30 days are still removed, except the newest one of
+  each mood, so there is always something to fall back on during a longer outage.
+
 ## v1.17.3 — 2026-12-14
 
 **Fix: picking a day of the month keeps a deadline in a later month**

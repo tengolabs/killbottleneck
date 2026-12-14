@@ -10,6 +10,14 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.17.4": {
+    cs: [
+      "Ranní mail má obrázek dne vždycky: když se dnešní nepodaří nakreslit, přijde jiný dnešní nebo poslední dřívější obrázek místo prázdného místa.",
+    ],
+    en: [
+      "Morning e-mails always carry a picture of the day: when today's cannot be drawn, another of today's or the latest earlier picture comes instead of an empty space.",
+    ],
+  },
   "v1.17.3": {
     cs: [
       "Měsíční opakování už nestáhne pozdější termín blíž: krok na 25. ledna s volbou „25. v měsíci“ zůstane na 25. ledna — v okně kroku i u asistenta.",

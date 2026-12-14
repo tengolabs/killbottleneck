@@ -52,16 +52,36 @@ function ownArt(app, o) {
     const done = app.findFirstRecordByFilter("ai_images", "banner = true && title = {:t} && stav = 'hotovo'", { t: title });
     if (done) return base + O.dto(done).url;
   } catch (err) { /* not drawn yet */ }
-  if (!o.draw || !o.owner || !O.dostupne(app)) return "";
-  try {
-    const rec = O.zaloz(app, o.owner.id, { prompt: artPrompt(o.day, o.mood), title: title, preset: "banner" }, { banner: true });
-    const r = O.nakresli(app, o.owner, rec, O.konfigurace(app), o.L || "en", false, { system: true }); // 0 credits to the recipient
-    if (r.status === 200) return base + r.body.obrazek.url;
-    try { app.delete(rec); } catch (err) { /* nothing to clean */ }
-  } catch (err) {
-    try { app.logger().warn("mail art: own picture failed", "error", String(err).slice(0, 200)); } catch (e2) { /* the log is a bonus */ }
+  if (o.draw && o.owner && O.dostupne(app)) {
+    try {
+      const rec = O.zaloz(app, o.owner.id, { prompt: artPrompt(o.day, o.mood), title: title, preset: "banner" }, { banner: true });
+      const r = O.nakresli(app, o.owner, rec, O.konfigurace(app), o.L || "en", false, { system: true }); // 0 credits to the recipient
+      if (r.status === 200) return base + r.body.obrazek.url;
+      try { app.delete(rec); } catch (err) { /* nothing to clean */ }
+    } catch (err) {
+      try { app.logger().warn("mail art: own picture failed", "error", String(err).slice(0, 200)); } catch (e2) { /* the log is a bonus */ }
+    }
   }
-  return "";
+  const alt = artFallback(app, o.day, o.mood);
+  return alt ? base + O.dto(alt).url : "";
+}
+
+// Some picture when the one of (day, mood) is missing and cannot be drawn (Richard 14 Dec 2026: "a picture should
+// always go, even during an image outage — something drawn before"). Same order as the gateway (mail_art_fallback):
+// another mood of the same day, the newest earlier picture of the same mood, the newest earlier one of any mood.
+function artFallback(app, day, mood) {
+  let rows = [];
+  try { rows = app.findRecordsByFilter("ai_images", "banner = true && stav = 'hotovo'", "-created", 400, 0); } catch (err) { rows = []; }
+  const list = [];
+  for (const r of rows) {
+    const m = String(r.getString("title") || "").match(/^sumar:(\d{4}-\d{2}-\d{2}):([a-z]+)$/);
+    if (m && m[1] <= day) list.push({ rec: r, day: m[1], mood: m[2] });
+  }
+  list.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  const pick = list.find((x) => x.day === day && x.mood !== mood)
+    || list.find((x) => x.day < day && x.mood === mood)
+    || list.find((x) => x.day < day);
+  return pick ? pick.rec : null;
 }
 
 // absolute address of the picture of the day for (day, mood) or "" — o: { day, mood, draw, owner, L, cache }
@@ -406,5 +426,5 @@ function weeklyMail(app, u, L, now, artFor) {
   };
 }
 
-module.exports = { artPrompt, moodArt, ownArt, vocative, firstName, shortDay, weekRange, cheer, itemUrl, digestGroup,
+module.exports = { artPrompt, moodArt, ownArt, artFallback, vocative, firstName, shortDay, weekRange, cheer, itemUrl, digestGroup,
   dailyStatsOf, dailyMail, digestMail, weeklyMail, MOOD_EMOJI };

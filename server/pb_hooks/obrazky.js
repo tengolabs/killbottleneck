@@ -717,7 +717,18 @@ function uklid(app) {
   let smazano = 0;
   let bannery = [];
   try { bannery = app.findRecordsByFilter("ai_images", "banner = true && created < {:h}", "created", 500, 0, { h: casPred(DNI_BANNER) }); } catch (err) { bannery = []; }
-  for (const rec of bannery) { try { app.delete(rec); smazano++; } catch (err) { /* příště */ } }
+  // the newest finished picture of each mood stays whatever its age: the mail falls back on it during an image
+  // outage (mailContent.artFallback, Richard 14 Dec 2026)
+  const nejnovejsi = {};
+  let hotove = [];
+  try { hotove = app.findRecordsByFilter("ai_images", "banner = true && stav = 'hotovo'", "-created", 400, 0); } catch (err) { hotove = []; }
+  for (const r of hotove) {
+    const m = String(r.getString("title") || "").match(/^sumar:(\d{4}-\d{2}-\d{2}):([a-z]+)$/);
+    if (m && (!nejnovejsi[m[2]] || m[1] > nejnovejsi[m[2]].den)) nejnovejsi[m[2]] = { den: m[1], id: r.id };
+  }
+  const ponechatId = {};
+  for (const k of Object.keys(nejnovejsi)) ponechatId[nejnovejsi[k].id] = true;
+  for (const rec of bannery) { if (ponechatId[rec.id]) continue; try { app.delete(rec); smazano++; } catch (err) { /* příště */ } }
   let off = 0, prohledano = 0;
   while (prohledano < 5000) {
     let rows = [];
