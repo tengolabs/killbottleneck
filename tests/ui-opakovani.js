@@ -127,6 +127,41 @@ const cizihoPuvodu = (m) => {
     await sleep(800);
     expect(!(await page.$('[data-testid="node-recurrence-badge"]')), '🔁 zmizel');
 
+    // A deadline in a later month keeps that month when a day of the month is picked
+    // (13 Dec 2026: a step due in January jumped to the 25th of THIS month)
+    console.log('== měsíčně: termín za dva měsíce zůstane v tom měsíci ==');
+    const zaDva = (den) => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() + 2, den)).toISOString().slice(0, 10); };
+    const m0 = (await api('GET', `/api/collections/goalmaps/records/${mapa.id}`, { token: T })).json;
+    const u0 = await api('PATCH', `/api/collections/goalmaps/records/${mapa.id}`, { token: T, body: {
+      nodes: m0.nodes.map((n) => (n.id === 'n1' ? { ...n, data: { ...n.data, deadline: zaDva(10) } } : n)) } });
+    expect(u0.status === 200, `termín kroku nastaven na ${zaDva(10)} (${u0.status})`);
+    await page.reload({ waitUntil: 'networkidle2' });
+    await sleep(2000);
+    expect(await dblclickNa('Týdenní report'), 'dialog otevřen kvůli dni v měsíci');
+    await sleep(1000);
+    await otevriKategorii('assignment');
+    await sleep(600);
+    expect(await zalozka('monthly'), 'záložka Měsíčně');
+    await sleep(1500);
+    const vyber = await page.$('[role="dialog"] [data-testid="recurrence-month-day"]');
+    expect(!!vyber, 'výběr dne v měsíci je vidět');
+    if (vyber) await page.select('[role="dialog"] [data-testid="recurrence-month-day"]', '25');
+    let terminPo = '';
+    for (let i = 0; i < 20; i++) {
+      await sleep(500);
+      const n1 = ((await api('GET', `/api/collections/goalmaps/records/${mapa.id}`, { token: T })).json.nodes || []).find((n) => n.id === 'n1');
+      terminPo = String(((n1 || {}).data || {}).deadline || '');
+      if (terminPo === zaDva(25)) break;
+    }
+    expect(terminPo === zaDva(25), `termín ${zaDva(10)} + den 25 → ${zaDva(25)}, ne tento měsíc (${terminPo})`);
+    pravidla = await rulesOf();
+    expect(pravidla.some((r) => r.node_id === 'n1' && (r.actions || []).some((a) => a.type === 'set_deadline' && a.advance === 'monthly' && a.month_day === 25)), 'pravidlo měsíčně 25.');
+    expect(await zalozka('none'), 'a zase vypnout');
+    await sleep(1500);
+    await page.keyboard.press('Escape');
+    await sleep(800);
+    expect(!(await rulesOf()).some((r) => r.node_id === 'n1'), 'pravidlo měsíční smazáno');
+
     console.log('== ručně upravené pravidlo přepínač přizná a nesahá na něj ==');
     const vlastni = (await api('POST', '/api/kb/rules/save', { token: T, body: {
       map: mapa.id, name: 'Vlastní opakování', node_id: 'n1',

@@ -89,7 +89,10 @@ H.beh(async () => {
   expect(r.status === 200 && r.json.sumar_email === false, `založení účtu se sumar_email=true → vypnuto (${r.status}, ${r.json.sumar_email})`);
   // podvrh: obyčejný obrázek uživatele s názvem banneru dne (dřív by ho ranní mail poslal všem jako banner instance)
   const den = today; // = fmtDateLocal serveru (Europe/Prague)
-  const podvrh = (await inst.api('POST', '/api/collections/ai_images/records', { token: su, body: { user: jana.id, title: 'sumar:' + den + ':calm', prompt: 'PODVRH', model: 'klein', preset: 'banner', stav: 'hotovo' } })).json;
+  // Monday has its own mood (mailStats.pickMood: monday before busy/calm) — the suite first ran on a Monday on 14 Dec 2026
+  const pondeli = new Date(den + 'T12:00:00Z').getUTCDay() === 1;
+  const nalada = pondeli ? 'monday' : 'calm';
+  const podvrh = (await inst.api('POST', '/api/collections/ai_images/records', { token: su, body: { user: jana.id, title: 'sumar:' + den + ':' + nalada, prompt: 'PODVRH', model: 'klein', preset: 'banner', stav: 'hotovo' } })).json;
   r = await behni(inst, su);
   expect(r.status === 200 && r.json.generated >= 3, `ranní běh vygeneroval sumáře (${JSON.stringify(r.json)})`);
   await H.sleep(800);
@@ -108,7 +111,7 @@ H.beh(async () => {
   expect(/📌 na dnes: 1/.test(tA) && /⏰ po termínu: 0/.test(tA) && /Schůzka s dodavatelem a/.test(tA), 'dlaždice dne (na dnes 1, po termínu 0) a dnešní úkol uživatele');
   expect(/<meta name="color-scheme" content="light only">/.test(tA), 'barevný mail žádá jen světlý režim');
   expect(/Dobré ráno, Admine!/.test(tA) && /Dobré ráno, Jano!/.test(dekoduj(mJ[0] || '')), 'pozdrav jménem v 5. pádě (admin → Admine, jana → Jano)');
-  expect(/☀️/.test(tA) && /📌 Dnes/.test(tA) && /\/map\/[a-z0-9]+\?node=a1&amp;open=1|\/tasks\?task=/.test(tA), 'klidný den: ☀️, sekce 📌 Dnes a odkaz přímo na úkol');
+  expect((pondeli ? /🚀/ : /☀️/).test(tA) && /📌 Dnes/.test(tA) && /\/map\/[a-z0-9]+\?node=a1&amp;open=1|\/tasks\?task=/.test(tA), `${pondeli ? 'pondělí: 🚀' : 'klidný den: ☀️'}, sekce 📌 Dnes a odkaz přímo na úkol`);
   expect(!/<div[^>]*background-color/.test(tA), 'žádné barevné pozadí na <div> (Gmail v Androidu ho zahodí)');
   expect(!/📊/.test(tA), 'týden bez hotové práce = bez grafu (sedm nul jen odrazuje)');
   expect(!/Schůzka s dodavatelem j/.test(tA), 'cizí úkol (Jany) v adminově mailu není');
@@ -119,9 +122,9 @@ H.beh(async () => {
   expect(fA.status === 200, `banner jde stáhnout bez přihlášení (poštovní klient) (${fA.status})`);
   const imgJ = (dekoduj(mJ[0] || '').match(/<img src="(https?:\/\/[^"]+\/api\/files\/ai_images\/[^"]+)"/) || [])[1];
   expect(imgJ === imgA && branaPozadavky.length === 1 && branaPozadavky[0].preset === 'banner' && branaPozadavky[0].model === 'klein' && /no text/.test(branaPozadavky[0].prompt)
-    && /3D render, soft clay style/.test(branaPozadavky[0].prompt) && /a peaceful light day ahead/.test(branaPozadavky[0].prompt),
-    `stejná nálada = jeden obrázek pro všechny: kreslí se 1×, 1200×400, 3D, scéna klidného dne, bez textu (${branaPozadavky.length}×)`);
-  expect(!!podvrh.id && !(imgA || '').includes(podvrh.id), `obrázek uživatele s názvem „sumar:${den}:calm“ banner NENÍ — banner pozná server podle příznaku`);
+    && /3D render, soft clay style/.test(branaPozadavky[0].prompt) && (pondeli ? /a hopeful fresh start of the week/ : /a peaceful light day ahead/).test(branaPozadavky[0].prompt),
+    `stejná nálada = jeden obrázek pro všechny: kreslí se 1×, 1200×400, 3D, scéna ${pondeli ? 'pondělí' : 'klidného dne'}, bez textu (${branaPozadavky.length}×)`);
+  expect(!!podvrh.id && !(imgA || '').includes(podvrh.id), `obrázek uživatele s názvem „sumar:${den}:${nalada}“ banner NENÍ — banner pozná server podle příznaku`);
   const bannery = ((await inst.api('GET', `/api/collections/ai_images/records?filter=${encodeURIComponent('banner=true')}`, { token: su })).json.items || []);
   const logBan = ((await inst.api('GET', `/api/collections/ai_chat_log/records?filter=${encodeURIComponent("tools='image_banner'")}`, { token: su })).json.items || []);
   expect(bannery.length === 1 && (imgA || '').includes(bannery[0].id) && logBan.length === 1 && logBan[0].kredity === 0,
@@ -149,8 +152,10 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/run-email-digests', { token: su });
   await H.sleep(800);
   const souhrn = dekoduj(mailyPro('jana@example.com').find((m) => /Denní souhrn/.test(dekoduj(m))) || '');
-  expect(r.json.sent === 1 && souhrn.includes(`/api/files/ai_images/${bannery[0] && bannery[0].id}/`) && branaPozadavky.length === 1,
-    `souhrn má dnešní obrázek klidného dne a nic nového se nekreslilo (${JSON.stringify(r.json)}, brána ${branaPozadavky.length}×)`);
+  // the digest takes only an existing picture of the calm day (helpers.js, never draws): on a Monday there is none
+  const obrazekSouhrnu = pondeli ? !souhrn.includes('/api/files/ai_images/') : souhrn.includes(`/api/files/ai_images/${bannery[0] && bannery[0].id}/`);
+  expect(r.json.sent === 1 && obrazekSouhrnu && branaPozadavky.length === 1,
+    `souhrn ${pondeli ? 'v pondělí bez obrázku (klidný den nemá)' : 'má dnešní obrázek klidného dne'} a nic nového se nekreslilo (${JSON.stringify(r.json)}, brána ${branaPozadavky.length}×)`);
   inst.stop();
 
   console.log('== bez služby obrázků: mail bez banneru; denní strop mailů ==');

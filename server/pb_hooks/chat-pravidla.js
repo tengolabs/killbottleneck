@@ -399,12 +399,15 @@ function jeVyskyt(s, r, kotva) {
   }
   return Number(s.slice(8, 10)) === Number(kotva.slice(8, 10));
 }
-// nový termín: den v měsíci → nejbližší takový den od dneška (v kratším měsíci poslední); krok s termínem ho drží;
-// bez termínu první výskyt ode dneška — stejně jako přepínač v okně kroku
+// New deadline. A day of the month → the nearest such day from today (a shorter month gets its last day);
+// a deadline in a later month keeps that month — the 25th for a step due 25 Jan stays 25 Jan, it is not
+// pulled forward to 25 Dec. Other rhythms keep the step's deadline; a step without one gets the first
+// occurrence from today. Mirror of terminProDen / firstOccurrence in the step dialog (RecurrenceSwitch.jsx).
 function novyTerminRytmu(r, md, termin) {
   const dnes = dnesInstance();
   if (md) {
-    let s = dnes;
+    const odMesice = jeDatum(termin) ? termin.slice(0, 8) + "01" : "";
+    let s = odMesice > dnes ? odMesice : dnes;
     for (let i = 0; i < 62; i++, s = plusDny(s, 1)) {
       const d = new Date(s + "T00:00:00Z");
       const posledni = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();

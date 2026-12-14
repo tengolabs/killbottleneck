@@ -10,6 +10,14 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.17.3": {
+    cs: [
+      "Měsíční opakování už nestáhne pozdější termín blíž: krok na 25. ledna s volbou „25. v měsíci“ zůstane na 25. ledna — v okně kroku i u asistenta.",
+    ],
+    en: [
+      "A monthly repeat no longer pulls a later deadline closer: a step due 25 January set to \"the 25th\" stays on 25 January — in the step dialog and with the assistant.",
+    ],
+  },
   "v1.17.2": {
     cs: [
       "Měsíční opakování drží den v měsíci: „každý 31.“ v kratším měsíci připadne na poslední den a pak se vrátí na 31. Den jde zvolit v pravidle („dne … v měsíci“).",

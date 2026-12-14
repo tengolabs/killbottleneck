@@ -89,8 +89,12 @@ export function rytmusPro(freq, deadline) {
 
 // termín pro zvolený den v měsíci: nejbližší takový den od dneška (v kratším
 // měsíci poslední den — stejně jako serverový rytmus)
-export function terminProDen(md) {
-  let s = todayKey();
+// A deadline in a later month keeps that month (due 25 Jan → the 25th stays 25 Jan, not 25 Dec);
+// mirror of novyTerminRytmu in server/pb_hooks/chat-pravidla.js.
+export function terminProDen(md, deadline = '') {
+  const today = todayKey();
+  const monthStart = /^\d{4}-\d{2}-\d{2}$/.test(deadline || '') ? `${deadline.slice(0, 8)}01` : '';
+  let s = monthStart > today ? monthStart : today;
   for (let i = 0; i < 62; i++) {
     const d = new Date(`${s}T00:00:00Z`);
     const posledni = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
@@ -129,7 +133,7 @@ export default function RecurrenceSwitch({ mapId, nodeId, nodeTitle, rules, onRu
     if (zmena.freq === 'weekly' && !(zmena.days || []).length) return undefined; // poslední den nejde odebrat
     if (zmena.md) {
       const { md, ...r } = zmena;
-      return uloz({ ...r, day: md }, terminProDen(md));
+      return uloz({ ...r, day: md }, terminProDen(md, deadline));
     }
     return uloz(zmena, deadline || firstOccurrence(todayKey(), zmena));
   };

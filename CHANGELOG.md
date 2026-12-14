@@ -7,6 +7,18 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.17.3 — 2026-12-14
+
+**Fix: picking a day of the month keeps a deadline in a later month**
+
+No upgrade steps — no migration, no new settings.
+
+- **A monthly repeat no longer pulls a later deadline closer.** Setting a step to repeat monthly on day N moved its
+  deadline to the nearest day N from today, even when the step was due in a later month: a step due 25 January set
+  to the 25th got 25 December. A deadline in a later month now stays in that month (due 10 January, set to the
+  25th → 25 January); a deadline this month, a past one or none still gets the nearest day N from today. Same rule
+  in the step dialog, when adding a step to a process and for the assistant (`set_step_rhythm`).
+
 ## v1.17.2 — 2026-12-13
 
 **Fixes: monthly repeats keep their day, impossible dates, all your tasks on Home**

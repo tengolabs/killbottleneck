@@ -33,7 +33,7 @@ export default function AddStepDialog({ open, onAdd, onClose }) {
     if (z.md) {
       const { md, ...r } = z;
       setRytmus({ ...r, day: md });
-      setTermin(terminProDen(md));
+      setTermin(terminProDen(md, termin));
       return;
     }
     setRytmus(z);

@@ -123,6 +123,30 @@ H.beh(async () => {
   expect(pr2.length === 1 && pr2[0].id === pr[0].id && pr2[0].name === 'Opakování (měsíčně): Denní úklid stolů' && kanon(pr2[0].actions[1]) === kanon({ type: 'set_deadline', advance: 'monthly', month_day: 5 }), `změna = úprava téhož pravidla, žádné druhé (${JSON.stringify(pr2.map((p) => p.actions))})`);
   expect((await uzel(map.id, 's1')).data.deadline === paty, `termín posunut na nejbližší 5. (${paty})`);
 
+  // A deadline in a later month keeps that month (13 Dec 2026: a step due 25 Jan got 25 Dec from the assistant)
+  console.log('== měsíčně u kroku s termínem za dva měsíce: termín zůstane v tom měsíci ==');
+  const zaDva = (den) => { const d = new Date(`${dnes}T00:00:00Z`); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, den)).toISOString().slice(0, 10); };
+  const nastavTermin = async (id, deadline) => {
+    const m = await mapaZ(map.id);
+    const nodes = m.nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, deadline } } : n));
+    const u = await inst.api('PATCH', `/api/collections/goalmaps/records/${map.id}`, { token: A, body: { nodes } });
+    expect(u.status === 200 && (await uzel(map.id, id)).data.deadline === deadline, `termín kroku nastaven na ${deadline} (${u.status})`);
+  };
+  for (const [denTerminu, md] of [[25, 25], [10, 25]]) {
+    const pred = zaDva(denTerminu);
+    const ocekavany = zaDva(md);
+    await nastavTermin('s1', pred);
+    fronta.push(nastroj('set_step_rhythm', { map_id: 'Úklid dílny', node_id: 'Denní úklid stolů', freq: 'monthly', month_day: md }));
+    r = await chatuj(A, { chat_id: chat.id, message: `Ať je to každý měsíc ${md}.` });
+    chat = r.json.chat; k = posledniKarta(chat, 'akce');
+    const dov = ocekavany !== pred ? ` · první termín ${datumCz(ocekavany)}` : '';
+    expect(!!k && k.popis === `Opakovat „Denní úklid stolů“ každý měsíc ${md}. (projekt „Úklid dílny“)${dov}`, `karta: termín ${pred}, den ${md} → ${ocekavany} (${k && k.popis})`);
+    fronta.push(text('Hotovo.'));
+    r = await potvrd(A, chat.id, k.id); chat = r.json.chat;
+    const po = (await uzel(map.id, 's1')).data.deadline;
+    expect(po === ocekavany, `termín ${pred} + den ${md} → ${ocekavany}, ne dřív (${po})`);
+  }
+
   console.log('== každý 2. týden v pátek u kroku s podkrokem ==');
   fronta.push(nastroj('set_step_rhythm', { map_id: 'Úklid dílny', node_id: 'Vysát podlahu', freq: 'weekly', every: 2, days: [5] }));
   r = await chatuj(A, { chat_id: chat.id, message: 'Vysát podlahu každý druhý pátek' });
