@@ -59,18 +59,31 @@ function rizikaMapy(app, auth, map) {
   for (const it of items) for (const dr of it.druhy) pocty[dr]++;
   return { items, pocty, stuckDays: stag.stuckDays || 14, dnes };
 }
-function rizikaText(map, r) {
+// Section names in the user's language: the model used to translate the English ones its own way ("bločí", DeepSeek
+// docs tester 16. 12. 2026) — it copies the names as given (the prompt tells it to keep them).
+// the words of the risks card in the app (asistent.json rizika.*: "čeká na podúkoly" / "waiting for subtasks") —
+// the model and the card must not name the same thing differently (code review 16. 12. 2026)
+const NAZVY = {
+  cs: { blokuje: "Blokuje ostatní", po: "Po termínu", ceka: "Čeká na podúkoly", nehybe: "Nehýbe se",
+    blokujePopis: (n) => `blokuje ${n} ${n === 1 ? "nehotový podúkol" : n < 5 ? "nehotové podúkoly" : "nehotových podúkolů"}`,
+    pozde: (d) => `${d} d po termínu`, stoji: (d) => `${d} d bez pohybu`, cekaPopis: "čeká na své nehotové podúkoly" },
+  en: { blokuje: "Blocking others", po: "Overdue", ceka: "Waiting for subtasks", nehybe: "Idle",
+    blokujePopis: (n) => `blocks ${n} open subtask${n === 1 ? "" : "s"}`,
+    pozde: (d) => `${d} d late`, stoji: (d) => `idle ${d} d`, cekaPopis: "waits for its open subtasks" },
+};
+function rizikaText(map, r, L) {
+  const N = NAZVY[L === "cs" ? "cs" : "en"];
   const { prefixProjectNumber } = require(`${HOOKS}/helpers.js`);
   const hlava = `${prefixProjectNumber(Number(map.get("project_number")) || 0)}${map.getString("title")} — risks as of ${r.dnes} (idle threshold ${r.stuckDays} days):`;
   if (!r.items.length) return `${hlava}\nNo risks: nothing overdue, nothing waiting for sub-steps, nothing idle ${r.stuckDays}+ days.`;
   const radek = (it) => `  • ${it.title}${it.owner ? ` (@${it.owner})` : ""}${it.deadline ? `, deadline ${it.deadline}` : ""}`;
   const out = [hlava];
   const sekce = (nazev, pred, popis) => { const s = r.items.filter(pred); if (!s.length) return; out.push(`${nazev} (${s.length}):`); for (const it of s.slice(0, 15)) out.push(radek(it) + popis(it)); if (s.length > 15) out.push(`  … and ${s.length - 15} more`); };
-  sekce("Blocking others", (it) => it.blokuje > 0, (it) => ` — blocks ${it.blokuje} open sub-step${it.blokuje === 1 ? "" : "s"}${it.dny_po ? `, ${it.dny_po} d late` : ""}${it.dny_stoji ? `, idle ${it.dny_stoji} d` : ""}`);
-  sekce("Overdue", (it) => it.druhy.includes("po_terminu") && !it.blokuje, (it) => ` — ${it.dny_po} d late`);
-  sekce("Waiting for sub-steps", (it) => it.druhy.includes("ceka"), (it) => ` — waits for its open sub-steps`);
-  sekce("Idle", (it) => it.druhy.includes("nehybe") && !it.blokuje, (it) => ` — no real change for ${it.dny_stoji} d`);
-  out.push(`The card below lets the user highlight these steps in the map (temporary, nothing is written).`);
+  sekce(N.blokuje, (it) => it.blokuje > 0, (it) => ` — ${N.blokujePopis(it.blokuje)}${it.dny_po ? `, ${N.pozde(it.dny_po)}` : ""}${it.dny_stoji ? `, ${N.stoji(it.dny_stoji)}` : ""}`);
+  sekce(N.po, (it) => it.druhy.includes("po_terminu") && !it.blokuje, (it) => ` — ${N.pozde(it.dny_po)}`);
+  sekce(N.ceka, (it) => it.druhy.includes("ceka"), () => ` — ${N.cekaPopis}`);
+  sekce(N.nehybe, (it) => it.druhy.includes("nehybe") && !it.blokuje, (it) => ` — ${N.stoji(it.dny_stoji)}`);
+  out.push(`Use the section names exactly as written above (the user's language). The card below lets the user highlight these steps in the map (temporary, nothing is written).`);
   return out.join("\n");
 }
 
@@ -85,7 +98,7 @@ function vykonej(app, auth, L, name, args, ktx) {
       const r = id ? H.v1ReadableMap(app, id, auth) : null;
       if (!r) return { text: `Error: map "${ref}" not found or not accessible (use list_maps; pass the number, the exact title or the id).` };
       const riz = rizikaMapy(app, auth, r.map);
-      return { text: rizikaText(r.map, riz), karta: { type: "rizika", map_id: r.map.id, map_title: r.map.getString("title"), pocty: riz.pocty, items: riz.items.slice(0, MAX_POLOZEK).map((it) => ({ node_id: it.node_id, title: it.title, druhy: it.druhy, blokuje: it.blokuje })) } };
+      return { text: rizikaText(r.map, riz, L), karta: { type: "rizika", map_id: r.map.id, map_title: r.map.getString("title"), pocty: riz.pocty, items: riz.items.slice(0, MAX_POLOZEK).map((it) => ({ node_id: it.node_id, title: it.title, druhy: it.druhy, blokuje: it.blokuje })) } };
     }
     default: return { text: "Error: unknown tool " + name };
   }

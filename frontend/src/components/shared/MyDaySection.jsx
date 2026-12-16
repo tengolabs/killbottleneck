@@ -93,35 +93,51 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
   const [summary, setSummary] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const aiAvailable = ai.has('chat');
-  useEffect(() => {
-    if (!aiAvailable || !user) return;
+  const summaryUserId = user?.id || '';
+  // the newest request wins: a list started by a live event must not put back the emptied row over a sentence
+  // written meanwhile (code review 16. 12. 2026)
+  const summaryReq = useRef(0);
+  const loadSummary = useCallback(() => {
+    if (!aiAvailable || !summaryUserId) return;
+    const mine = ++summaryReq.current;
     base44.entities.DailySummary.list('-date', 1)
       .then(async (list) => {
+        if (mine !== summaryReq.current) return;
         const last = list?.[0] || null;
         setSummary(last);
         // Dnešní povzbuzení ještě není (ranní cron generuje jen nedávno aktivním
         // účtům) → dogenerovat při otevření. Jednou za sezení; chyba se tiše
         // spolkne — panel funguje i bez AI.
         const today = todayKey();
-        if ((!last || last.date !== today) && !sessionStorage.getItem('kb-summary-autogen')) {
-          sessionStorage.setItem('kb-summary-autogen', '1');
+        const chybi = (!last || last.date !== today) && !sessionStorage.getItem('kb-summary-autogen');
+        // today's sentence emptied by the server: a project of this day was archived or restored
+        // (helpers.clearSummariesForMap) → write it again, once per emptied row
+        const vyprazdneny = last && last.date === today && !last.text ? `kb-summary-regen:${last.id}:${last.updated_date || last.updated || ''}` : '';
+        if (chybi || (vyprazdneny && !sessionStorage.getItem(vyprazdneny))) {
+          const key = chybi ? 'kb-summary-autogen' : vyprazdneny;
+          sessionStorage.setItem(key, '1');
           setRefreshing(true);
           try {
             const data = await refreshMySummary();
-            if (data?.summary) setSummary({ ...data.summary, updated_date: data.summary.updated });
-          } catch { /* ticho — zůstane poslední/žádný */ }
+            if (data?.summary) { summaryReq.current++; setSummary({ ...data.summary, updated_date: data.summary.updated }); }
+          } catch {
+            // quiet — the panel works without AI; but a refused attempt (1 a minute, a network hiccup) must not
+            // close the session for good: the next reload tries again
+            sessionStorage.removeItem(key);
+          }
           setRefreshing(false);
         }
       })
       .catch(() => {});
-     
-  }, [aiAvailable, user]);
+  }, [aiAvailable, summaryUserId]);
+  useEffect(() => { loadSummary(); }, [loadSummary]);
 
   const handleRefreshSummary = async () => {
     if (refreshing) return;
     setRefreshing(true);
     try {
       const data = await refreshMySummary();
+      summaryReq.current++;
       setSummary(data?.summary ? { ...data.summary, updated_date: data.summary.updated } : null);
     } catch (e) {
       notifyFailure(t('panel.summaryFailed'), e);
@@ -147,7 +163,13 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
       .catch(() => setDayError(true));
   }, [userEmail, dayKey]);
   useEffect(() => { reloadDay(); }, [reloadDay]);
-  useLiveReload(reloadDay, 'goalmaps', !!userEmail);
+  // an idea with a due date or a plan is a row of My day too — a change in the buffer (the edit dialog, the assistant,
+  // another tab) showed only after F5 (DeepSeek docs tester 16. 12. 2026). ONE hook for both collections: two would
+  // each answer the shared signals and the assistant's action would load My day twice (ui-map-changed-signal).
+  // the sentence too: an archive somewhere else (another tab, the assistant) empties it on the server. In the same hook —
+  // a second one would answer the shared signals (tab return, the assistant's action) with its own request again.
+  const reloadDayAndSummary = useCallback(() => { reloadDay(); loadSummary(); }, [reloadDay, loadSummary]);
+  useLiveReload(reloadDayAndSummary, ['goalmaps', 'buffer_nodes'], !!userEmail);
 
   // Nápady ze zásobníku vrací server taky, ale otevírací dialog potřebuje CELÝ
   // záznam (popis, barva) — ten má stránka. Proto lookup přes id.

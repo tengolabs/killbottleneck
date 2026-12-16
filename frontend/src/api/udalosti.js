@@ -52,9 +52,21 @@ export const smazPripominkuUzlu = (id) => kbSend('/api/kb/node-reminders/delete'
 // (a sdílených) záznamů; vrací funkci pro odhlášení
 // `topic` = '*' (the whole collection) or the id of one record; `options` = options of the
 // subscription (e.g. { fields: 'id' }). The ONE place that subscribes to the live channel.
+// After the subscriptions settle, the client's whole list is sent once more: with a subscribe and an unsubscribe close
+// together (a screen remounting while the page loads) the server could end up with an older list — My day then never
+// heard about ideas again until F5 (functional check 16. 12. 2026, ui-myday failed 1 run in 3–5). The last word on the
+// server is then always what this client really listens to. Cheap: one request a second at most, only after a change.
+let potvrditTimer = 0;
+function potvrditOdbery() {
+  clearTimeout(potvrditTimer);
+  potvrditTimer = setTimeout(() => {
+    try { if (pb.realtime.isConnected) pb.realtime.submitSubscriptions().catch(() => {}); } catch { /* the next change tries again */ }
+  }, 1000);
+}
+
 export function sledujKolekci(nazev, cb, topic = '*', options) {
   let unsub = null;
   let zivy = true;
-  pb.collection(nazev).subscribe(topic, cb, options).then((u) => { if (zivy) unsub = u; else u(); }).catch(() => {});
-  return () => { zivy = false; if (unsub) unsub(); };
+  pb.collection(nazev).subscribe(topic, cb, options).then((u) => { if (zivy) { unsub = u; potvrditOdbery(); } else u().then(potvrditOdbery, () => {}); }).catch(() => {});
+  return () => { zivy = false; if (unsub) Promise.resolve(unsub()).then(potvrditOdbery, () => {}); };
 }

@@ -166,6 +166,26 @@ const clickText = async (page, text, sel = 'button, a') => {
     await sleep(1500);
     txt = await page.evaluate(() => document.body.innerText);
     expect(txt.includes('Zprávy'), 'stránka zpráv se otevřela');
+    // DeepSeek docs tester 16. 12. 2026: after "Mark all as read" nothing visibly changed (a 5 % tint)
+    await page.evaluate(async () => {
+      const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
+      const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
+      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
+      const myId = (auth.record || auth.model || {}).id;
+      for (const text of ['LITE-ZPRAVA-1', 'LITE-ZPRAVA-2']) await fetch('/api/collections/notifications/records', { method: 'POST', headers: HS, body: JSON.stringify({ user: myId, type: 'task_assigned', text, read: false }) });
+    });
+    await page.reload({ waitUntil: 'networkidle2' });
+    await page.waitForSelector('[data-testid="lite-zprava"]', { timeout: 10000 }).catch(() => {});
+    const vzhled = () => page.$$eval('[data-testid="lite-zprava"]', (els) => els.map((e) => ({ p: e.dataset.precteno, bg: getComputedStyle(e).backgroundColor, w: getComputedStyle(e.querySelector('span.min-w-0 > span')).fontWeight })));
+    const pred = await vzhled();
+    expect(pred.length >= 2 && pred.every((x) => x.p === 'ne' && Number(x.w) >= 600), `nepřečtené zprávy jsou tučně (${JSON.stringify(pred)})`);
+    const precist = await page.$('[data-testid="lite-zpravy-precist-vse"]');
+    expect(!!precist, 'tlačítko Označit vše jako přečtené');
+    if (precist) await precist.click();
+    const potvrzeno = await page.waitForSelector('[data-testid="lite-zpravy-vse-precteno"]', { timeout: 8000 }).then(() => true).catch(() => false);
+    const po = await vzhled();
+    expect(potvrzeno, 'po označení hlavička řekne „Vše přečteno“');
+    expect(po.length >= 2 && po.every((x) => x.p === 'ano' && Number(x.w) < 600) && po[0].bg !== pred[0].bg, `přečtené zprávy už nejsou tučné ani podbarvené (${JSON.stringify(po)})`);
 
     console.log('== rychlé přidání: projekt je NEPOVINNÝ ==');
     await page.goto(`${BASE}/lite`, { waitUntil: 'networkidle2' });

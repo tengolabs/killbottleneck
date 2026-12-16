@@ -36,11 +36,11 @@ H.beh(async () => {
   const en = await ucet('en@ruzne.cz', { language: 'en' });
   await inst.api('PATCH', `/api/collections/users/records/${en.id}`, { token: ST, body: { role: 'admin' } });
   en.token = await inst.login(en.email);
-  await mapa(cs, 'PROJEKT-JEDNA', 1);
-  await mapa(cs, 'PROJEKT-DVA', 2);
-  await mapa(cs, 'PROJEKT-PET', 5);
+  await mapa(cs, 'PROJEKT-JEDNA', 2);             // the card counts tasks without the goal (16. 12. 2026): root + 1
+  await mapa(cs, 'PROJEKT-DVA', 3);
+  await mapa(cs, 'PROJEKT-PET', 6);
   const KAN = await mapa(cs, 'KANBAN-CS', 4);                 // root + 3 columns → 2 rules
-  await mapa(en, 'PROJECT-ONE', 1);
+  await mapa(en, 'PROJECT-ONE', 2);
   const KANEN = await mapa(en, 'KANBAN-EN', 3);               // root + 2 columns → 1 rule
   const kalendar = async (kdo, name, udalosti) => {
     const r = await inst.api('POST', '/api/kb/calendars/save', { token: kdo.token, body: { name, kind: 'shared' } });
@@ -153,7 +153,7 @@ H.beh(async () => {
   k = await kartaProjektu(ep, 'PROJECT-ONE');
   expect(/\b1 task(?!s)/.test(k), `card with one node: "1 task" („${k}")`);
   k = await kartaProjektu(ep, 'KANBAN-EN');
-  expect(/\b3 tasks/.test(k), `card with three: "3 tasks" („${k}")`);
+  expect(/\b2 tasks/.test(k), `card with two tasks (root + 2 columns, the goal is not counted): "2 tasks" („${k}")`);
   kb = await kanban(ep, KANEN.id);
   expect(kb.tlacitko === 'Enable kanban (1 rule)', `wizard button: "Enable kanban (1 rule)" („${kb.tlacitko}")`);
   expect(/Kanban enabled — 1 rule created/.test(kb.toast), `toast: "1 rule created" („${kb.toast}")`);

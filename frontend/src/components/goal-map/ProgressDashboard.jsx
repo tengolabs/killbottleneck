@@ -19,6 +19,7 @@ import { taskPlacement } from '@/lib/placement';
 import { useBusy } from '@/hooks/useBusy';
 import { usePersonLabel } from '@/lib/people';
 import { isExternalOwner } from '@/lib/externalContacts';
+import { isApexNode } from '@/lib/mapNodes';
 
 // interní klíč pro skupinu „bez vlastníka" (nesmí kolidovat s e-mailem);
 // zobrazuje se přeložený přes t('dashboard.unassigned')
@@ -216,10 +217,13 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
     const taskInProgress = work.filter((n) => n.data?.status === 'in_progress').length;
     const taskPct = work.length > 0 ? Math.round((taskDone / work.length) * 100) : 0;
 
-    const totalNodes = nodes.length;
-    const totalDone = nodes.filter((n) => n.data?.status === 'done').length;
-    const totalInProgress = nodes.filter((n) => n.data?.status === 'in_progress').length;
-    const totalTodo = nodes.filter((n) => n.data?.status === 'todo' || !n.data?.status).length;
+    // tasks = nodes without the project goal and notes — the same rule as the project card (lib/mapNodes countTasks);
+    // the card said "2 úkoly" and the dashboard "z 3 úkolů" for the same project (code review 16. 12. 2026)
+    const tasks = nodes.filter((n) => !isApexNode(n) && n.type !== 'note');
+    const totalNodes = tasks.length;
+    const totalDone = tasks.filter((n) => n.data?.status === 'done').length;
+    const totalInProgress = tasks.filter((n) => n.data?.status === 'in_progress').length;
+    const totalTodo = tasks.filter((n) => n.data?.status === 'todo' || !n.data?.status).length;
 
     return {
       overallPct,
@@ -239,7 +243,9 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
     };
   }, [nodes, edges]);
 
-  if (nodes.length === 0) {
+  // only the project goal (and notes) = nothing to count: it used to say "0 %, of 1 task" — the goal counted as a task
+  // (DeepSeek docs tester 16. 12. 2026)
+  if (nodes.every((n) => isApexNode(n) || n.type === 'note')) {
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">

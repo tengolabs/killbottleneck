@@ -7,6 +7,32 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.1 — 2026-12-17
+
+**Fixes from a docs-versus-app check: assistant, My day, calendar, task counts**
+
+No migration and no new settings. The project card now shows one task fewer than before: the project goal is no
+longer counted as a task (nothing disappeared). The dashboard uses the same count.
+
+- **The assistant knows the "Paper" skin.** "Switch me to Paper" switches the skin instead of suggesting a
+  non-existent "sepia".
+- **Bottlenecks in your language.** The assistant's answer about where a project is stuck uses the same section
+  names as the risks card ("Blocking others", "Overdue", "Waiting for subtasks", "Idle").
+- **The project goal is not a task.** The assistant, the project card and the dashboard count tasks without the
+  goal and notes; a project holding only its goal shows "The map has no tasks."
+- **A failed picture is not "done".** When every picture of a reply fails, the assistant's "Done, the picture is on
+  the card" and its follow-up suggestions are hidden until a retry succeeds.
+- **Ideas show in My day at once.** An idea that gets a due date (in its dialog, by the assistant, in another tab)
+  appears without a reload; the live channel keeps its subscriptions when a screen remounts.
+- **The My day sentence follows an archive.** Archiving or restoring a project clears the morning sentence of the
+  people who see that map; the app and the next morning run write it again, and the summary e-mail still goes out.
+- **A reminder being edited is saved by the main Save.** Before, closing the task detail with Save dropped it.
+- **The screen reader speaks your language** when you drag in the calendar and on the board.
+- **The template gallery shows the automation rules** a kanban template brings ("includes 7 automation rules").
+- **Simplified view: read and unread messages differ** — unread ones are bold, and "All read" shows after marking
+  them all.
+- **Documentation** fixed in 30+ pages after a check against the app.
+
 ## v1.18.0 — 2026-12-16
 
 **Fixes from an independent code review: invoices, calendar, the ideas buffer, saving maps, backups**

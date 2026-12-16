@@ -82,6 +82,8 @@ function renderNode(n, depth) {
   const ind = '  '.repeat(depth);
   const bits = [`${ind}${STATUS_MARK[n.status] || '[ ]'} ${n.icon ? n.icon + ' ' : ''}${n.title || '(untitled)'}`];
   const meta = [`id: ${n.id}`];
+  // the root is the project's goal, not a task — the assistant counted it as one ("4 tasks" for 3; DeepSeek tester 16. 12. 2026)
+  if (n.type === 'apex') meta.push('project goal (the root, not a task)');
   if (n.deadline) meta.push(`deadline: ${n.deadline}`);
   if (n.planned_on) meta.push(`plan: ${n.planned_on}`);
   if (n.owner) meta.push(`@${n.owner}`);

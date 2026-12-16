@@ -32,7 +32,8 @@
   },
   "notifications": {
     "empty": "No new messages.",
-    "markAll": "Mark all as read"
+    "markAll": "Mark all as read",
+    "allRead": "All read"
   },
   "add": {
     "title": "New task",

@@ -90,16 +90,28 @@ H.beh(async () => {
   const chybPred = chyby.length;
   console.log('== výpadek: hláška na kartě a Zkusit znovu ==');
   rezimBrany = 'down';
-  fronta.push(nastroj('generate_image', { prompt: 'a red bicycle, no text', title: 'Kolo' }), text('Kreslím.'));
+  // the model writes "done" before the drawing (DeepSeek tester 16. 12. 2026): on a failed picture that sentence and the follow-ups must go
+  fronta.push(nastroj('generate_image', { prompt: 'a red bicycle, no text', title: 'Kolo' }),
+    { content: 'HOTOVO-KOLO-MOCK, obrázek je na kartě ke stažení.', tool_calls: [{ function: { name: 'suggest_next', arguments: { suggestions: ['KOLO-DAL-MOCK'] } } }] });
   await page.click('[data-testid="chat-input"]');
   await page.keyboard.type('Ještě nakresli kolo');
   await page.click('[data-testid="chat-send"]');
   const chybaVidet = await page.waitForFunction(() => { const k = [...document.querySelectorAll('[data-testid="chat-obrazek-karta"]')].pop(); return k && k.dataset.stav === 'chyba' && /nejdou/.test(k.innerText); }, { timeout: 20000 }).then(() => true).catch(() => false);
   expect(chybaVidet, 'výpadek → karta ukáže „Obrázky teď nejdou…“');
+  const textPanelu = () => page.$eval('[data-testid="chat-panel"]', (el) => el.innerText).catch(() => '');
+  await sleep(500);
+  const poChybe = await textPanelu();
+  expect(!/HOTOVO-KOLO-MOCK/.test(poChybe), 'nepovedený obrázek → zpráva modelu „Hotovo, obrázek je na kartě“ se neukazuje');
+  expect(!/KOLO-DAL-MOCK/.test(poChybe), 'nepovedený obrázek → navazující návrhy („co dál“) se neukazují');
+  // the hidden message must not leave an empty grey bubble behind (code review 16. 12. 2026)
+  const prazdne = await page.$$eval('[data-testid="chat-msg"][data-role="assistant"]', (els) => els.filter((el) => !el.innerText.trim() && !el.querySelector('img, [data-testid]')).length);
+  expect(prazdne === 0, `po skryté zprávě nezůstala prázdná bublina (${prazdne})`);
   rezimBrany = 'ok';
   await page.evaluate(() => { const k = [...document.querySelectorAll('[data-testid="chat-obrazek-karta"]')].pop(); k.querySelector('[data-testid="chat-obrazek-znovu"]').click(); });
   const opraveno = await page.waitForFunction(() => { const k = [...document.querySelectorAll('[data-testid="chat-obrazek-karta"]')].pop(); const i = k && k.querySelector('[data-testid="chat-obrazek-img"]'); return k.dataset.stav === 'hotovo' && i && i.complete && i.naturalWidth > 0; }, { timeout: 20000 }).then(() => true).catch(() => false);
   expect(opraveno, 'Zkusit znovu po výpadku → obrázek');
+  const poOprave = await textPanelu();
+  expect(/HOTOVO-KOLO-MOCK/.test(poOprave) && /KOLO-DAL-MOCK/.test(poOprave), 'po úspěšném Zkusit znovu se text i návrhy vrátí');
 
   console.log('== telefon (Lite): karta z historie ==');
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });

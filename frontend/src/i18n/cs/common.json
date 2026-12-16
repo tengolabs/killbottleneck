@@ -241,5 +241,19 @@
     "noMatch": "Nikdo takový tu není.",
     "nobody": "Není koho nabídnout.",
     "awayUntil": "pryč do {{date}}"
+  },
+  "dnd": {
+    "item": "položka",
+    "area": "jiné místo",
+    "instructions": "Položku přetáhnete myší; na dotykové obrazovce ji podržte a posuňte prstem.",
+    "start": "Zvednuto: {{item}}.",
+    "over": "{{item}} je nad: {{target}}.",
+    "outside": "{{item}} už není nad žádným místem, kam jde pustit.",
+    "dropped": "{{item}} puštěno: {{target}}.",
+    "droppedOutside": "{{item}} puštěno mimo — nic se nezměnilo.",
+    "cancel": "Přesun zrušen, {{item}} zůstává na svém místě.",
+    "column": "sloupec {{name}}",
+    "beforeTask": "před úkol {{name}}",
+    "day": "den {{date}}"
   }
 }

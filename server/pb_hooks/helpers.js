@@ -10030,6 +10030,40 @@ function collectUserTaskDigest(app, userId, email, lang) {
     homeOverdue: day.counts.overdue, homeOverduePlanned: day.counts.overduePlanned };
 }
 
+// A project was archived (or restored): the morning sentence of My day of the people whose day it touches still
+// talked about its tasks (DeepSeek docs tester 16. 12. 2026). Their latest summaries lose the text — the client sees
+// today's summary without text and writes it again (MyDaySection); the morning cron skips an existing row.
+// The people = the owner + whoever holds a step (node owner) or a task of the map — the rows of My day come from them.
+function clearSummariesForMap(app, map) {
+  const ids = {};
+  const owner = map.getString("owner");
+  if (owner) ids[owner] = true;
+  const emails = {};
+  let nodes = [];
+  try { nodes = JSON.parse(map.getString("nodes") || "[]") || []; } catch (err) { nodes = []; }
+  for (const n of nodes) { const em = String((n && n.data && n.data.owner) || "").toLowerCase(); if (em.indexOf("@") > 0) emails[em] = true; }
+  try {
+    for (const t of app.findRecordsByFilter("tasks", "map = {:m} && assignee_email != ''", "", 500, 0, { m: map.id })) emails[t.getString("assignee_email").toLowerCase()] = true;
+  } catch (err) { /* no tasks */ }
+  // only people who SEE the map (the same rule as My day: buildMyDay → userSeesMap with public maps): an e-mail
+  // typed into a step gives no right to change that person's data (security review 16. 12. 2026)
+  for (const em of Object.keys(emails).slice(0, 200)) {
+    let u = null;
+    try { u = app.findAuthRecordByEmail("users", em); } catch (err) { continue; } // an external contact, not an account
+    if (u.id !== owner && !userSeesMap(app, map, u.id, em, { includePublic: true })) continue;
+    ids[u.id] = true;
+  }
+  // yesterday too: a person whose day is still yesterday (time zone behind the server) reads that row
+  const since = fmtDateLocal(new Date(Date.now() - 86400000));
+  let cleared = 0;
+  for (const uid of Object.keys(ids)) {
+    let recs = [];
+    try { recs = app.findRecordsByFilter("daily_summaries", "user = {:u} && date >= {:d} && text != ''", "", 5, 0, { u: uid, d: since }); } catch (err) { recs = []; }
+    for (const r of recs) { r.set("text", ""); app.save(r); cleared++; }
+  }
+  return cleared;
+}
+
 // Upsert sumáře (user, date) — unique index dělá závoru, souběh cron × refresh
 // skončí update-em téhož řádku, nikdy duplicitou.
 function upsertDailySummary(app, userId, date, text, provider) {
@@ -10185,7 +10219,9 @@ function runDailySummariesLocked(app, opts) {
       try {
         exists = app.findFirstRecordByFilter("daily_summaries", "user = {:u} && date = {:d}", { u: u.id, d: today });
       } catch (err) { /* dnešní ještě není */ }
-      if (exists) continue;
+      // an existing EMPTY row was emptied after an archive (clearSummariesForMap) — write it again, otherwise
+      // the sentence stays empty until the person opens the app and the summary e-mail of the day is skipped
+      if (exists && exists.getString("text")) continue;
       const uLang = require(`${__hooks}/i18n.js`).userLang(u);
       if (generateDailySummary(app, u.id, u.getString("email"), cfg, uLang)) generated++;
       streak = 0;
@@ -10279,7 +10315,7 @@ function zrusApiKlice(app, userId) {
   return n;
 }
 
-module.exports = { isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
+module.exports = { clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
   notifyWorkChanges, notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
   zrusApiKlice,
   normText,

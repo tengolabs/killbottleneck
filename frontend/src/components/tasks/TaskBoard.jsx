@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -13,6 +13,7 @@ import {
 import { Calendar, Map as MapIcon, ListChecks, MessageSquare, Target, CalendarCheck, Handshake } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { STATUSES } from '@/lib/statusMeta';
+import { useDndAccessibility } from '@/lib/dndAccessibility';
 import { labelForEmail, isFormerMember } from '@/lib/memberLabel';
 import FormerMemberBadge from '@/components/shared/FormerMemberBadge';
 import { isExternalOwner } from '@/lib/externalContacts';
@@ -122,7 +123,7 @@ function TaskCard({ task, mapTitle, subStats, commentCount, onEdit, labelOf, isF
 
 // obal karty: draggable (celá karta) + droppable (drop před tuto kartu)
 function DraggableTaskCard({ task, children }) {
-  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id: task.id });
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({ id: task.id, data: { title: task.title } });
   const { setNodeRef: setDropRef } = useDroppable({ id: `before:${task.id}` });
   return (
     <div
@@ -230,6 +231,16 @@ export default function TaskBoard({ tasks, byParent, maps, nodeItems = [], membe
 
   const colOfTask = (taskId) => columns.find((c) => c.tasks.some((task) => task.id === taskId));
 
+  // screen reader: a drop target in words (a column, or "before the task …")
+  const { t: tc } = useTranslation('common');
+  const describeTarget = useCallback((over) => {
+    const id = String(over.id);
+    if (id.startsWith('col:')) { const c = STATUSES.find((s) => s.value === id.slice(4)); return c ? tc('dnd.column', { name: c.label }) : ''; }
+    if (id.startsWith('before:')) { const tk = tasks.find((it) => it.id === id.slice(7)); return tk ? tc('dnd.beforeTask', { name: tk.title }) : ''; }
+    return '';
+  }, [tasks, tc]);
+  const accessibility = useDndAccessibility(describeTarget);
+
   // id droppablu → sloupec, nad kterým se vznáší (kvůli zvýraznění)
   const resolveOverCol = (overId) => {
     if (!overId) return null;
@@ -291,6 +302,7 @@ export default function TaskBoard({ tasks, byParent, maps, nodeItems = [], membe
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      accessibility={accessibility}
       onDragStart={({ active }) => setActiveId(active.id)}
       onDragOver={({ over }) => setOverCol(resolveOverCol(over?.id))}
       onDragCancel={() => { setActiveId(null); setOverCol(null); }}

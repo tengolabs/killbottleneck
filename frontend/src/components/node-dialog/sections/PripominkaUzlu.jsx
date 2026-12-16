@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bell, BellOff, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,8 @@ import { useBusy } from '@/hooks/useBusy';
 // per uživatel, RELATIVNÍ k termínu (posun termínu ji přepočítá server) a termín
 // NIKDY nemění. Žije mimo node.data → ukládá se HNED routou, ne s tlačítkem
 // Uložit dialogu. Ukazuje se jen u uzlu s ULOŽENÝM termínem (origDeadline).
+// A reminder left open (not confirmed by its own button) is saved by the dialog's Save as well
+// (event kb-node-dialog-save from useNodeEditState) — it used to be dropped without a word.
 const OFFSETY = ['0', '1', '2', '7'];
 const VYCHOZI_CAS = { 0: '09:00', 1: '16:00', 2: '09:00', 7: '09:00' };
 
@@ -48,6 +50,15 @@ export default function PripominkaUzlu({ mapId, nodeId, deadline }) {
     window.dispatchEvent(new CustomEvent('kb-udalosti-changed'));
     toast({ title: t('pripominka.ulozena', { at: `${fmtDen(r.reminder.day)} ${r.reminder.time}` }) });
   }, { failed: t('pripominka.selhala') });
+  // the dialog's Save: an open, valid reminder goes with it (the latest state through a ref — the listener stays one)
+  const naUlozeni = useRef(null);
+  naUlozeni.current = otevreno && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) && !busy ? uloz : null;
+  useEffect(() => {
+    // node ids repeat across maps (n2, root): the map must match too
+    const f = (e) => { if (e.detail && e.detail.nodeId === nodeId && e.detail.mapId === mapId && naUlozeni.current) naUlozeni.current(); };
+    window.addEventListener('kb-node-dialog-save', f);
+    return () => window.removeEventListener('kb-node-dialog-save', f);
+  }, [nodeId, mapId]);
   const zrus = () => {
     if (!rec) return;
     run(async () => {

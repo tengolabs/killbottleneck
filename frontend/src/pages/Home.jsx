@@ -32,6 +32,7 @@ import { heldOf, loadChangedOnly } from '@/lib/reloadChanged';
 const MAP_SORT = '-updated_date,id';
 const LIVE = 'archived != true';
 import { labelForEmail } from '@/lib/memberLabel';
+import { countTasks } from '@/lib/mapNodes';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -186,7 +187,7 @@ export default function Home() {
   const handleDelete = async (mapId) => {
     const m = maps.find((x) => x.id === mapId);
     const name = m?.title || '';
-    const steps = (m?.nodes || []).length; // the number and the word of the card itself (misc.goalsMeta)
+    const steps = countTasks(m?.nodes); // the number and the word of the card itself (misc.goalsMeta)
     const people = (m?.shared_with || []).length;
     const extra = await confirmText('ask.projectLoses', { list: listText([
       steps ? t('misc.goalsMeta', { count: steps }) : '',
@@ -320,7 +321,7 @@ export default function Home() {
                         key={m.id}
                         map={m}
                         icon={Target}
-                        meta={t('misc.goalsMeta', { count: m.nodes?.length || 0 })}
+                        meta={t('misc.goalsMeta', { count: countTasks(m.nodes) })}
                         onClick={() => navigate(`/map/${m.id}`)}
                         badges={
                           <div className="flex items-center gap-0.5">
@@ -421,7 +422,7 @@ export default function Home() {
                           icon={Users}
                           iconWrapClass="bg-accent"
                           iconClass="text-accent-foreground"
-                          meta={`${t('misc.goalsMeta', { count: m.nodes?.length || 0 })} · ${labelForEmail(orgMembers, m.created_by)}`}
+                          meta={`${t('misc.goalsMeta', { count: countTasks(m.nodes) })} · ${labelForEmail(orgMembers, m.created_by)}`}
                           onClick={() => navigate(`/map/${m.id}`)}
                           badges={count > 0 ? (
                             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-primary/10 text-primary text-xs font-medium" title={t('badges.myOpenTitle')}>
@@ -453,7 +454,7 @@ export default function Home() {
                         key={m.id}
                         map={m}
                         icon={Building2}
-                        meta={`${t('misc.goalsMeta', { count: m.nodes?.length || 0 })} · ${labelForEmail(orgMembers, m.created_by)}`}
+                        meta={`${t('misc.goalsMeta', { count: countTasks(m.nodes) })} · ${labelForEmail(orgMembers, m.created_by)}`}
                         onClick={() => navigate(`/map/${m.id}`)}
                         badges={<span className="text-xs text-muted-foreground">{m.team_access === 'edit' ? t('misc.accessEdit') : t('misc.accessRead')}</span>}
                       />

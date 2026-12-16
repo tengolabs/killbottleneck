@@ -116,6 +116,9 @@ H.beh(async () => {
   expect(titles.includes('Malování bez termínu') && titles.includes('První věc') && titles.includes('Volná věc'), `items without a due date are on the board (${titles.join(', ')})`);
   expect(cols[0].deadlines.filter(Boolean).length === 1 && undatedLast(cols), `in a column the dated cards come first, the undated after them (${cols.map((c) => c.deadlines.map((d) => d || '—').join(',')).join(' | ')})`);
   expect(cols[0].titles[0] === 'Obklady s termínem', `the dated card leads the "to do" column (${cols[0].titles[0]})`);
+  // screen reader (DeepSeek docs tester 16. 12. 2026): dnd-kit's built-in texts were English in a Czech app
+  const srHint = await page.evaluate(() => [...document.querySelectorAll('[id^="DndDescribedBy"]')].map((e) => e.textContent).join(' | '));
+  expect(/přetáhnete myší/.test(srHint) && !/space bar|pick up/i.test(srHint), `the board's screen-reader hint is Czech (${srHint})`);
   console.log('== admin: a project without a single due date is not an empty board ==');
   cols = await same('admin', 'project without due dates', `map=${P2.id}`, '', 4, 4, (d, m) => m.id === P2.id);
   expect(cols[0].cards === 3 && cols[1].cards === 1 && cols[2].cards === 0 && cols[2].empty, `3 · 1 · 0, the hint only in "done" (${brief(cols)})`);

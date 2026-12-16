@@ -128,6 +128,18 @@ const clickButtonWithText = async (page, text) => {
     expect(homeText.includes('NAPAD-TERMIN-XYZ') && homeText.includes('nápad'),
       'nápad ze zásobníku s termínem je v panelu s badge „nápad"');
 
+    // DeepSeek docs tester 16. 12. 2026: an idea that got a due date showed in My day only after F5
+    console.log('== nápad s termínem za běhu → Můj den bez obnovení stránky ==');
+    await page.evaluate(async (todayIso) => {
+      const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
+      const H = { 'Content-Type': 'application/json', Authorization: auth.token };
+      const r = await (await fetch('/api/collections/buffer_nodes/records', { method: 'POST', headers: H,
+        body: JSON.stringify({ title: 'NAPAD-ZIVE-XYZ', owner: (auth.record || auth.model || {}).id }) })).json();
+      await fetch(`/api/collections/buffer_nodes/records/${r.id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ deadline: todayIso }) });
+    }, todayIso);
+    const ziveVidet = await page.waitForFunction(() => document.body.innerText.includes('NAPAD-ZIVE-XYZ'), { timeout: 8000 }).then(() => true).catch(() => false);
+    expect(ziveVidet, 'nápad, kterému přibyl termín, se v Mém dni ukáže bez obnovení stránky');
+
     console.log('== klik na položku vede DO MAPY (úkol i cíl stejně) ==');
     // Od doby, co má úkol vždycky uzel, není důvod, aby se dvě položky vedle
     // sebe chovaly po kliknutí jinak (Richard 27. 7. 2026; záměr už z e55e509).

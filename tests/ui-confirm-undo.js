@@ -366,12 +366,12 @@ H.beh(async () => {
     notice: /Projekt „Stěhování skladu“ archivován/,
   });
   expect(await E.cekej(() => page.evaluate(() => /Stěhování skladu/.test(document.body.innerText)), 8000, 'card back'), 'after "Undo" the card is back on the home page');
-  expect(await page.evaluate(() => { const cards = [...document.querySelectorAll('div')].filter((e) => (e.innerText || '').includes('Web pro Havlíka') && String(e.className).includes('rounded-xl')); return /(^|\s)3 úkoly(\s|$)/.test((cards[cards.length - 1] || {}).innerText || ''); }), 'the card of the project says "3 úkoly" — the question must use the same number and word');
+  expect(await page.evaluate(() => { const cards = [...document.querySelectorAll('div')].filter((e) => (e.innerText || '').includes('Web pro Havlíka') && String(e.className).includes('rounded-xl')); return /(^|\s)2 úkoly(\s|$)/.test((cards[cards.length - 1] || {}).innerText || ''); }), 'the card of the project says "2 úkoly" (the goal is not a task) — the question must use the same number and word');
   await rowN('delete a project from the card', {
     twice: async () => (await mark(cardButton, { title: 'Web pro Havlíka', label: 'Smazat' }, 'del')) && clickTwice('[data-t="del"]'),
     click: async () => (await mark(cardButton, { title: 'Web pro Havlíka', label: 'Smazat' }, 'del')) && clickOnce('[data-t="del"]'),
     named: /Smazat projekt „Web pro Havlíka“\?/,
-    consequence: /Zmizí\s3\súkoly,\ssdílení\ss\s1\sčlověkem,\skomentáře\sa\spřílohy\.\sZapsaný čas zůstane, jen bez projektu\./,
+    consequence: /Zmizí\s2\súkoly,\ssdílení\ss\s1\sčlověkem,\skomentáře\sa\spřílohy\.\sZapsaný čas zůstane, jen bez projektu\./,
     exists: () => mapExists(P1.id),
     notice: /Projekt „Web pro Havlíka“ smazán/,
   });

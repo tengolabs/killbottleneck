@@ -16,6 +16,7 @@ import { PAGE_CONTAINER } from '@/lib/layout';
 import BusyIcon from '@/components/shared/BusyIcon';
 import ListState from '@/components/shared/ListState';
 import { useBusy } from '@/hooks/useBusy';
+import { countTasks } from '@/lib/mapNodes';
 
 // Archiv dokončených projektů. Mapy z číslované šablony se seskupují do sérií
 // (Nabídka 1, 2, 3…) podle pole `series`; nadpis skupiny drží snapshot
@@ -131,7 +132,7 @@ export default function Archive() {
   );
 
   const cardMeta = (m) =>
-    t('misc.goalsMeta', { count: m.nodes?.length || 0 })
+    t('misc.goalsMeta', { count: countTasks(m.nodes) })
     // proces se nedokončuje — v archivu je „ukončený", ne hotový (21. 10. 2026)
     + (m.kind === 'process'
       ? ` · ${m.archived_at ? t('archive.processEndedOn', { date: fmtDateShort(m.archived_at) }) : t('archive.processEnded')}`

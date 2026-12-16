@@ -127,6 +127,39 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     expect(ignored.hasPdfButton, 'tlačítko Uložit PDF je označené jako „do exportu nepatří"');
     expect(ignored.hasRange, 'přepínač rozsahu je označený jako „do exportu nepatří"');
 
+    // DeepSeek docs tester 16. 12. 2026: a project with only its goal said "0 %, of 1 task" instead of the empty state
+    const prazdnyId = await page.evaluate(async () => {
+      const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
+      const H = { 'Content-Type': 'application/json', Authorization: auth.token };
+      const nodes = [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'PRAZDNY-PROJEKT', title: 'PRAZDNY-PROJEKT', status: 'todo' } }];
+      return (await (await fetch('/api/collections/goalmaps/records', { method: 'POST', headers: H, body: JSON.stringify({ title: 'PRAZDNY-PROJEKT', nodes, edges: [] }) })).json()).id;
+    });
+    await page.goto(`${BASE}/map/${prazdnyId}?view=dashboard`, { waitUntil: 'networkidle2' });
+    const prazdnyText = await page.waitForFunction(() => document.body.innerText.includes('Mapa neobsahuje žádné úkoly.'), { timeout: 10000 })
+      .then(() => page.evaluate(() => document.body.innerText)).catch(() => page.evaluate(() => document.body.innerText));
+    expect(prazdnyText.includes('Mapa neobsahuje žádné úkoly.') && !/z 1 úkol/.test(prazdnyText),
+      `projekt jen s cílem: dashboard ukáže „Mapa neobsahuje žádné úkoly.“, ne „0 %, z 1 úkolů“ (${(prazdnyText.match(/z \d+ úkol\S*/) || ['—'])[0]})`);
+
+    // goal + 2 steps (1 done) + a note: the dashboard counts the same tasks as the project card — 2, not 4
+    // (code review 16. 12. 2026: the card said "2 úkoly", the dashboard "z 4 úkolů")
+    const dvaId = await page.evaluate(async () => {
+      const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
+      const H = { 'Content-Type': 'application/json', Authorization: auth.token };
+      const nodes = [
+        { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'DVA-UKOLY', title: 'DVA-UKOLY', status: 'todo' } },
+        { id: 'a', type: 'goalNode', position: { x: 0, y: 200 }, data: { title: 'Krok A', status: 'done' } },
+        { id: 'b', type: 'goalNode', position: { x: 300, y: 200 }, data: { title: 'Krok B', status: 'todo' } },
+        { id: 'p', type: 'note', position: { x: 600, y: 0 }, data: { text: 'Poznámka' } },
+      ];
+      const edges = [{ id: 'ea', source: 'apex', target: 'a' }, { id: 'eb', source: 'apex', target: 'b' }];
+      return (await (await fetch('/api/collections/goalmaps/records', { method: 'POST', headers: H, body: JSON.stringify({ title: 'DVA-UKOLY', nodes, edges }) })).json()).id;
+    });
+    await page.goto(`${BASE}/map/${dvaId}?view=dashboard`, { waitUntil: 'networkidle2' });
+    const dvaText = await page.waitForFunction(() => /z \d+ úkol/.test(document.body.innerText), { timeout: 10000 })
+      .then(() => page.evaluate(() => document.body.innerText)).catch(() => page.evaluate(() => document.body.innerText));
+    expect(/z 2 úkolů/.test(dvaText) && !/z [34] úkol/.test(dvaText),
+      `cíl + 2 kroky + poznámka: dashboard počítá 2 úkoly jako karta projektu (${(dvaText.match(/\d+ z \d+ úkol\S*|z \d+ úkol\S*/) || ['—'])[0]})`);
+
     const relevant = errors.filter((e) => !e.includes('favicon') && !e.includes('ERR_NETWORK_CHANGED'));
     expect(relevant.length === 0, `konzole bez chyb (${relevant.length}${relevant.length ? ': ' + relevant[0].slice(0, 120) : ''})`);
   } finally {

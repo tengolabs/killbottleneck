@@ -16,6 +16,9 @@ import { nodeAdd } from '@/api/kbSend';
 // JEDEN predikát vrcholu pro celou aplikaci (editor ho potřebuje na třech
 // místech — dva vlastní tvary by se rozešly, viz historie tohohle souboru).
 export const isApexNode = (n) => !!n && (n.type === 'apexNode' || n.data?.nodeType === 'apex');
+// tasks of a map = its nodes without the project goal (the root) and notes — the card said "1 task" for a project
+// holding only its goal (DeepSeek docs tester 16. 12. 2026; the same rule as the dashboard's empty state)
+export const countTasks = (nodes) => (nodes || []).filter((n) => n && !isApexNode(n) && n.type !== 'note').length;
 
 // parentNodeId: id rodiče, nebo 'auto' = pověsit pod vrcholový (apex) uzel.
 // data: volitelná pole uzlu navíc (owner, deadline…).

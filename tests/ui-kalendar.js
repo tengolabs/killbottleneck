@@ -141,6 +141,13 @@ H.beh(async () => {
   const CIL = den(4);
   expect(await tahni(page, chipSel('Ochutnávka pro sousedy'), `[data-testid="gcal-den-${CIL}"]`), 'tažení chipu na jiný den proběhlo');
   expect(await dialogJe(page, 'termin'), 'otevřel se dialog změny termínu (kal-dialog-termin)');
+  // screen reader (DeepSeek docs tester 16. 12. 2026): after a drop dnd-kit's live region spoke English
+  const ctecka = await page.evaluate(() => ({
+    zive: [...document.querySelectorAll('[id^="DndLiveRegion"]')].map((e) => e.textContent).join(' | '),
+    navod: [...document.querySelectorAll('[id^="DndDescribedBy"]')].map((e) => e.textContent).join(' | '),
+  }));
+  expect(/Ochutnávka pro sousedy puštěno: den /.test(ctecka.zive) && !/Draggable|droppable/i.test(ctecka.zive), `čtečka po puštění mluví česky a jmenuje úkol i den (${ctecka.zive})`);
+  expect(/přetáhnete myší/.test(ctecka.navod) && !/space bar|pick up/i.test(ctecka.navod), `návod čtečky k tažení je česky (${ctecka.navod})`);
   const textDialogu = await page.evaluate(() => document.querySelector('[data-testid="kal-dialog-termin"]')?.innerText || '');
   expect(/Změnit termín/.test(textDialogu) && textDialogu.includes(String(Number(CIL.slice(8)))), `dialog se ptá „Změnit termín z X na Y?“ (${textDialogu.split('\n')[0]})`);
   expect(await klikText(page, 'Zrušit'), 'Zrušit v dialogu');
@@ -368,6 +375,37 @@ H.beh(async () => {
   await page.keyboard.press('Escape');
   await sleep(600);
   expect(!!(await page.waitForSelector(`${chipSel('Ochutnávka pro sousedy')} [data-testid="gcal-chip-zvonek"]`, { timeout: 8000 }).catch(() => null)), 'chip uzlu s připomínkou má zvoneček');
+  // DeepSeek docs tester 16. 12. 2026: a reminder changed but confirmed only by the dialog's main Save was silently lost
+  await page.click(chipSel('Ochutnávka pro sousedy'));
+  await page.waitForSelector('[data-testid="uzel-pripominka-stav"]', { timeout: 8000 }).catch(() => {});
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[data-testid="uzel-pripominka"] button')].find((x) => x.textContent.trim() === 'změnit'); if (b) b.click(); });
+  const casPole = await page.waitForSelector('[data-testid="uzel-pripominka-cas"]', { timeout: 8000 }).catch(() => null);
+  const hlavniUlozit = () => page.evaluate(() => {
+    const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent.trim() === 'Uložit');
+    if (b) b.click();
+    return !!b;
+  });
+  // a Save the dialog refuses (empty title) must not save the reminder either. A guard, not a proof: the dialog disables
+  // its Save for an empty title, so the event sent before the checks (code review 16. 12. 2026) was not reachable from here
+  if (casPole) { await casPole.click({ clickCount: 3 }); await page.keyboard.type('1745'); }
+  const nazev = await page.$('[role="dialog"] #title');
+  if (nazev) { await nazev.click({ clickCount: 3 }); await page.keyboard.press('Backspace'); }
+  await hlavniUlozit();
+  await sleep(1500);
+  expect(!!nazev && ((await pripominky())[0] || {}).time === '16:00' && !!(await page.$('[role="dialog"] #title')),
+    `odmítnuté Uložit (prázdný název) připomínku neuloží a dialog zůstane otevřený (${JSON.stringify(((await pripominky())[0] || {}).time)})`);
+  if (nazev) { await nazev.click(); await page.keyboard.type('Ochutnávka pro sousedy'); }
+  if (casPole) { await casPole.click({ clickCount: 3 }); await page.keyboard.type('1730'); }
+  const ulozenoHlavnim = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent.trim() === 'Uložit');
+    if (b) b.click();
+    return !!b;
+  });
+  expect(ulozenoHlavnim, 'hlavní Uložit dialogu uzlu nalezeno a stisknuto');
+  await H.waitFor(async () => ((await pripominky())[0] || {}).time === '17:30', { timeout: 8000, popis: 'připomínka uložená hlavním Uložit' }).catch(() => {});
+  expect(((await pripominky())[0] || {}).time === '17:30', `rozepsaná připomínka se uloží i hlavním „Uložit“ (${JSON.stringify((await pripominky())[0])})`);
+  await page.keyboard.press('Escape');
+  await sleep(600);
   // Můj den: dnešní událost jako řádek s časem nad seznamem (server sections.events)
   // `today` is passed as the app passes it (api/myDay.js): without it the server takes ITS day (UTC in the
   // container), which between 00:00 and 01:00 (02:00 in summer) local time is still yesterday — the event

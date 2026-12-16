@@ -387,6 +387,10 @@ export default function AsistentPanel({ lite = false }) {
   }, [location.pathname, panel.uzel]);
 
   const zpravy = (A.chat && A.chat.messages) || [];
+  // state of every picture card (image_id → ceka|pise|hotovo|chyba|smazano), reported by the cards: the model's
+  // sentence of the turn is hidden while all its pictures failed (AsistentZprava, obrazkySelhaly)
+  const [stavyObrazku, setStavyObrazku] = useState({});
+  const onStavObrazku = useCallback((id, novy) => setStavyObrazku((p) => (p[id] === novy ? p : { ...p, [id]: novy })), []);
   // closed panel: a dot when the assistant finished a turn while it was closed (e.g. a presentation being made — Richard
   // 11 Nov 2026: "a dot when it wants to say something or finishes … and I closed it while it was working")
   const [unread, setUnread] = useState(false);
@@ -717,6 +721,18 @@ export default function AsistentPanel({ lite = false }) {
   // jinak by byl dvakrát pod sebou
   let posledniIdx = zpravy.length - 1;
   while (posledniIdx > 0 && zpravy[posledniIdx].role === 'tool') posledniIdx--;
+  // the turn of message i = the assistant's messages between two messages of the user; its pictures all failed?
+  const obrazkyTahuSelhaly = (i) => {
+    if (!zpravy[i] || zpravy[i].role === 'user') return false;
+    let od = i; while (od > 0 && zpravy[od - 1].role !== 'user') od--;
+    // a confirmed action card splits the turn: the app's or the model's answer to the confirmation ("Hotovo, krok
+    // přidán") is not about the picture and stays visible (code review 16. 12. 2026)
+    const potvrzena = (z) => (z.karty || []).some((k) => k.type === 'akce' && k.stav && k.stav !== 'ceka');
+    for (let j = od; j < i; j++) if (potvrzena(zpravy[j])) od = j + 1;
+    let po = i; while (po < zpravy.length - 1 && zpravy[po + 1].role !== 'user' && !potvrzena(zpravy[po])) po++;
+    const ids = zpravy.slice(od, po + 1).flatMap((z) => (z.karty || []).filter((k) => k.type === 'obrazek').map((k) => k.image_id));
+    return ids.length > 0 && ids.every((id) => stavyObrazku[id] === 'chyba');
+  };
   const odkazDole = (i) => {
     const z = zpravy[i];
     if (i !== posledniIdx || !z || z.role !== 'assistant') return null; // jen poslední zpráva tahu
@@ -873,7 +889,7 @@ export default function AsistentPanel({ lite = false }) {
               // klíč nese i rozhovor: jinak stav karet (rozepsaná odpověď, otevřená úprava přepisu) přežil přepnutí
               // rozhovoru z historie a karta s jiným počtem otázek pak při odeslání spadla
               <div key={`${(A.chat && A.chat.id) || 'novy'}:${i}`} ref={i === prvniOdpovedIdx ? zacatekOdpovedi : undefined} className={i === prvniOdpovedIdx ? 'scroll-mt-2' : undefined}>
-                <AsistentZprava zprava={z} posledni={i === posledniIdx} odkazDole={odkazDole(i)} loading={A.loading} onSend={odesli} onPotvrd={potvrd} onRevertSkin={vratSkin} onRevertNastaveni={vratNastaveni} onKlientSkin={potvrdKlientaSkin} onOdkaz={poOdkazu} najdiPdf={najdiPdf} ulozPdf={ulozPdf} drivejsiOpravy={drivejsiOpravy} onOtevriDokument={otevriDokument} lzeOpravit={i === posledniUzivatelIdx && !!(A.chat && A.chat.lze_opravit)} onOprav={opravPrepis} extraNavrh={i === posledniIdx ? relaxNavrh : ''} />
+                <AsistentZprava zprava={z} posledni={i === posledniIdx} obrazkySelhaly={obrazkyTahuSelhaly(i)} onStavObrazku={onStavObrazku} odkazDole={odkazDole(i)} loading={A.loading} onSend={odesli} onPotvrd={potvrd} onRevertSkin={vratSkin} onRevertNastaveni={vratNastaveni} onKlientSkin={potvrdKlientaSkin} onOdkaz={poOdkazu} najdiPdf={najdiPdf} ulozPdf={ulozPdf} drivejsiOpravy={drivejsiOpravy} onOtevriDokument={otevriDokument} lzeOpravit={i === posledniUzivatelIdx && !!(A.chat && A.chat.lze_opravit)} onOprav={opravPrepis} extraNavrh={i === posledniIdx ? relaxNavrh : ''} />
               </div>
             ))}
             {A.loading && (

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { STATUSES, statusConfig } from '@/lib/statusMeta';
 import { intlLocale } from '@/lib/locale';
+import { useDndAccessibility } from '@/lib/dndAccessibility';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 import { slozStitky, barvaProjektu } from '@/lib/kalendar';
 import { isOverdue as deadlinePassed } from '@/lib/placement';
@@ -167,6 +168,13 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
     kontextPro: kontextPresunu || (() => ({})),
     onAkce: onPresun || (() => {}),
   });
+  // screen reader: a day cell in words ("den čtvrtek 17. prosince")
+  const popisDne = useCallback((over) => {
+    const id = String(over.id);
+    const d = id.startsWith('den:') ? parseDateKey(id.slice(4)) : null;
+    return d ? t('common:dnd.day', { date: d.toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long' }) }) : '';
+  }, [t]);
+  const dndAccessibility = useDndAccessibility(popisDne);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -530,6 +538,7 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
     <DndContext
       sensors={dnd.sensors}
       collisionDetection={pointerWithin}
+      accessibility={dndAccessibility}
       onDragStart={dnd.onDragStart}
       onDragOver={dnd.onDragOver}
       onDragEnd={dnd.onDragEnd}

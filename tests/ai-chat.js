@@ -98,6 +98,8 @@ H.beh(async () => {
   expect(!/zásobníku nápadů je \d/.test(sys) && /list_ideas/.test(sys), 'systém počet nápadů NEnese (měnil by cache prefixu) — odkazuje na list_ideas');
   const tools2 = toolZ(volani[1]);
   expect(tools2.length === 1 && /Poslat poptávku na spárovky/.test(tools2[0].content) && /user DATA/.test(tools2[0].content) && tools2[0].tool_name === 'get_map', 'druhé volání nese výsledek get_map (strom + plot)');
+  // DeepSeek tester 16. 12. 2026: the assistant counted the project goal among the tasks ("4 tasks" for 3)
+  expect(tools2.length === 1 && /project goal \(the root, not a task\)/.test(tools2[0].content), 'get_map označí kořen jako cíl projektu, ne úkol');
   expect(volani[1].messages.some((m) => m.role === 'assistant' && m.tool_calls), 'historie pro model nese volání nástroje');
   const posl = chat.messages[chat.messages.length - 1];
   expect(posl.role === 'assistant' && /jeden otevřený/.test(posl.content), 'uložená odpověď = text modelu');
@@ -346,8 +348,8 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Kde mám v Rekonstrukci dílny úzké hrdlo?' } });
   expect(r.status === 200 && (volani[predH].tools || []).some((t) => t.function.name === 'map_risks'), 'klíčové slovo „hrdlo“ nabídne map_risks hned v prvním volání');
   const rz = [poslNastroj('map_risks')].filter(Boolean);
-  expect(rz.length === 1 && /Blocking others \(1\):\n  • Elektroinstalace \(@admin@example\.com\), deadline 2026-01-10 — blocks 1 open sub-step/.test(rz[0].content), `propadlá Elektroinstalace s otevřeným podkrokem = blokuje (${(rz[0] || {}).content && rz[0].content.split('\n').slice(0, 3).join(' | ')})`);
-  expect(rz.length === 1 && /Waiting for sub-steps \(1\):\n  • Podlaha/.test(rz[0].content) && !/Nábytek/.test(rz[0].content) && !/Dílna hotová/.test(rz[0].content), 'Podlaha čeká na podkroky; hotový Nábytek ani vrchol v rizicích nejsou');
+  expect(rz.length === 1 && /Blokuje ostatní \(1\):\n  • Elektroinstalace \(@admin@example\.com\), deadline 2026-01-10 — blokuje 1 nehotový podúkol/.test(rz[0].content), `propadlá Elektroinstalace s otevřeným podkrokem = blokuje (${(rz[0] || {}).content && rz[0].content.split('\n').slice(0, 3).join(' | ')})`);
+  expect(rz.length === 1 && /Čeká na podúkoly \(1\):\n  • Podlaha/.test(rz[0].content) && !/Blocking others|Waiting for subtasks/.test(rz[0].content) && !/Nábytek/.test(rz[0].content) && !/Dílna hotová/.test(rz[0].content), 'Podlaha čeká na podúkoly (slovo karty v aplikaci); hotový Nábytek ani vrchol v rizicích nejsou; názvy sekcí česky (DeepSeek tester 16. 12.: model překládal „bločí“)');
   const kRiz = r.json.chat.messages.flatMap((m) => m.karty || []).find((k) => k.type === 'rizika');
   expect(!!kRiz && kRiz.map_id === rizMap.id && kRiz.pocty.po_terminu === 1 && kRiz.pocty.blokuje === 1 && kRiz.pocty.ceka === 1 && kRiz.items.some((it) => it.node_id === 'r1' && it.druhy.includes('po_terminu') && it.blokuje === 1), `karta rizika nese počty a uzly pro zvýraznění (${JSON.stringify(kRiz && kRiz.pocty)})`);
   fronta.push(nastroj('map_risks', { map_id: 'Soukromá Jany' }), text('CIZI.'));
@@ -995,6 +997,10 @@ H.beh(async () => {
   chat = r.json.chat;
   const uA = (await inst.api('GET', `/api/collections/users/records/${meA.id}`, { token: A })).json;
   expect(uA.skin_id === 'sepia', 'users.skin_id = sepia');
+  // DeepSeek docs tester 16. 12. 2026: "switch me to Papír" → "Papír does not exist, try sepia" — the model must know the visible name
+  const poSkinu = JSON.stringify(posledniVolani());
+  expect(poSkinu.includes('sepia = Papír / Paper'), 'popis set_skin dává modelu viditelný název: sepia = Papír');
+  expect(poSkinu.includes('Skin switched to sepia (shown as Papír / Paper)'), 'výsledek set_skin pojmenuje skin tak, jak ho vidí uživatel');
   expect(chat.messages.flatMap((m) => m.karty || []).some((k) => k.type === 'skin' && k.skin_id === 'sepia'), 'karta skinu v odpovědi');
   // rotace (29. 10. 2026): daily zapne users.skin_rotace, konkrétní skin ji zase vypne; předchozí stav jde do karty (Vrátit)
   fronta.push(nastroj('set_skin', { skin_id: 'daily' }), text('Skiny se budou střídat.'));

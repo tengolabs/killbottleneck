@@ -585,7 +585,7 @@ const KONCEPT_IKONA = { email: Mail, meeting: Users, call: Phone, note: Notebook
 // Obrázek asistenta (generate_image, 29. 10. 2026): karta nese jen id — zadaný obrázek („ceka“) karta sama
 // nakreslí (POST /chat/obrazek/vytvorit, sekundy). Stáhnout + Nakreslit znovu (nový seed, nahradí obrázek).
 // Kreslí-li ho jiná karta / prohlížeč („pise“), karta se za chvíli zeptá znovu.
-function KartaObrazek({ karta }) {
+function KartaObrazek({ karta, onStav }) {
   const { t } = useTranslation('asistent');
   const { otevriObrazek } = useAsistent();
   const [o, setO] = useState(null);
@@ -629,6 +629,9 @@ function KartaObrazek({ karta }) {
     const tm = setTimeout(() => nactiObrazek(karta.image_id).then((r) => setO(r.obrazek || { id: karta.image_id, stav: 'smazano' })).catch(() => {}), 3000);
     return () => clearTimeout(tm);
   }, [o, kresli, karta.image_id]);
+  // report the drawn state up: a message whose only picture failed must not keep the model's "done" sentence (DS1214 test, 16. 12. 2026)
+  const stavKarty = kresli ? 'pise' : (o ? o.stav : '');
+  useEffect(() => { if (onStav) onStav(karta.image_id, stavKarty); }, [onStav, karta.image_id, stavKarty]);
   const src = o && o.url ? pb.baseURL.replace(/\/$/, '') + o.url : '';
   const nazev = (o && o.title) || karta.title || t('img.untitled');
   const stahni = async () => {
@@ -961,11 +964,17 @@ function ZpravaUzivatele({ zprava, lzeOpravit, onOprav, loading }) {
   );
 }
 
-export default function AsistentZprava({ zprava, posledni, odkazDole, loading, onSend, onPotvrd, onRevertSkin, onRevertNastaveni, onKlientSkin, onOdkaz, najdiPdf, ulozPdf, drivejsiOpravy, onOtevriDokument, lzeOpravit, onOprav, extraNavrh }) {
+// obrazkySelhaly: every picture of this turn failed (the panel knows the turn — the picture card and the model's sentence
+// are two messages of it). The model writes its sentence before the picture is drawn ("Done, the picture is on the card"),
+// so on a failure the sentence and the follow-ups would contradict the error on the card → hidden; "Try again" that
+// succeeds brings them back (DeepSeek tester 16. 12. 2026).
+export default function AsistentZprava({ zprava, posledni, odkazDole, loading, onSend, onPotvrd, onRevertSkin, onRevertNastaveni, onKlientSkin, onOdkaz, najdiPdf, ulozPdf, drivejsiOpravy, onOtevriDokument, lzeOpravit, onOprav, extraNavrh, obrazkySelhaly = false, onStavObrazku }) {
   const { t } = useTranslation('asistent');
   if (zprava.role === 'tool') return null;
   const jaUzivatel = zprava.role === 'user';
   const karty = zprava.karty || [];
+  // all pictures of the turn failed and this message holds nothing but the hidden sentence and chips → no empty bubble
+  if (obrazkySelhaly && !jaUzivatel && !odkazDole && !karty.some((k) => k.type !== 'navrhy' && k.type !== 'nastroje')) return null;
   const nahlednuto = karty.filter((k) => k.type === 'nastroje').flatMap((k) => k.jmena || []);
   // „Provést vše": když čeká víc akcí naráz (termín + řešitel na pěti uzlech), jednotlivé
   // potvrzení zůstává, ale navrch je jedno tlačítko pro všechny (Richard 29. 9. 2026).
@@ -990,7 +999,7 @@ export default function AsistentZprava({ zprava, posledni, odkazDole, loading, o
             {t('toolsLooked', { names: [...new Set(nahlednuto)].map((n) => t(`toolNames.${n}`, { defaultValue: n })).join(', ') })}
           </p>
         )}
-        {jaUzivatel ? <ZpravaUzivatele zprava={zprava} lzeOpravit={!!lzeOpravit && !zprava.docasna} onOprav={onOprav} loading={loading} /> : (zprava.content && <Text text={zprava.content} />)}
+        {jaUzivatel ? <ZpravaUzivatele zprava={zprava} lzeOpravit={!!lzeOpravit && !zprava.docasna} onOprav={onOprav} loading={loading} /> : (zprava.content && !obrazkySelhaly && <Text text={zprava.content} />)}
         {zprava.docasna && loading && <Loader2 className="w-3 h-3 animate-spin inline-block ml-1 opacity-70" />}
         {karty.map((k, i) => {
           if (k.type === 'otazky') return <KartaOtazky key={i} karta={k} aktivni={posledni} onSend={onSend} loading={loading} />;
@@ -1001,7 +1010,7 @@ export default function AsistentZprava({ zprava, posledni, odkazDole, loading, o
               {i === posledniCekajici && cekajici.length > 1 && tlacitkoVse('chat-akce-vse-dole')}
             </Fragment>
           );
-          if (k.type === 'navrhy') return <KartaNavrhy key={i} karta={k} aktivni={posledni} onSend={onSend} loading={loading} extra={extraNavrh} />;
+          if (k.type === 'navrhy') return obrazkySelhaly ? null : <KartaNavrhy key={i} karta={k} aktivni={posledni} onSend={onSend} loading={loading} extra={extraNavrh} />;
           if (k.type === 'relax') return <p key={i} className="mt-1.5 text-xs text-muted-foreground" data-testid="chat-relax-karta" data-minut={k.minutes}>{k.minutes ? t('relaxKarta', { count: k.minutes }) : t('relaxKartaVolny')}</p>;
           if (k.type === 'koncept') return <KartaKoncept key={i} karta={k} onOtevriDokument={onOtevriDokument} />;
           if (k.type === 'soubor') return <KartaSoubor key={i} karta={k} onOtevriDokument={onOtevriDokument} />;
@@ -1011,7 +1020,7 @@ export default function AsistentZprava({ zprava, posledni, odkazDole, loading, o
               <PanelLeftOpen className="w-3.5 h-3.5" />{t(k.akce === 'prepis' ? 'str.cardRewrite' : 'str.card', { title: k.title })}
             </button>
           );
-          if (k.type === 'obrazek') return <KartaObrazek key={i} karta={k} />;
+          if (k.type === 'obrazek') return <KartaObrazek key={i} karta={k} onStav={onStavObrazku} />;
           if (k.type === 'dokument') return (
             <button key={i} type="button" onClick={() => onOtevriDokument && onOtevriDokument(k.doc_id)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-primary/60 bg-background/60 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-secondary" data-testid="chat-dokument-karta">
               <PanelLeftOpen className="w-3.5 h-3.5" />{t('dok.updatedCard', { title: k.title })}

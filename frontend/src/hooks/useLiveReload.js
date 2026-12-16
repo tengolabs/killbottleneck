@@ -31,16 +31,26 @@ const WAKE = ['kb-map-changed', 'kb-native-resume', 'visibilitychange'];
 // being opened (My day inside Home) — the PocketBase SDK attaches only the first one and the
 // second stays deaf for good. Only the id travels: a map is tens of kB and the screens re-read
 // what they need anyway.
-const live = {}; // collection → [listeners, stop]
+// The last listener leaves → the subscription is dropped only after RELEASE_MS: a screen remounting (the page loading,
+// a route change) takes the same one over instead of an unsubscribe and a subscribe racing on the server.
+const RELEASE_MS = 5000;
+const live = {}; // collection → [listeners, stop, release timer]
 function watch(name) {
-  const w = live[name] || (live[name] = [0, sledujKolekci(name, () => window.dispatchEvent(new Event(`kb-live-${name}`)), '*', { fields: 'id' })]);
+  const w = live[name] || (live[name] = [0, sledujKolekci(name, () => window.dispatchEvent(new Event(`kb-live-${name}`)), '*', { fields: 'id' }), 0]);
+  clearTimeout(w[2]);
   w[0]++;
-  return () => { if (!--w[0]) { w[1](); delete live[name]; } };
+  return () => {
+    if (--w[0]) return;
+    w[2] = setTimeout(() => { if (!w[0] && live[name] === w) { w[1](); delete live[name]; } }, RELEASE_MS);
+  };
 }
 
+// `collection` may be a list (My day: maps AND ideas): ONE timer for all of them, so the shared
+// signals (the assistant's action, coming back to the tab) still mean one reload, not one per collection.
 export function useLiveReload(reload, collection = 'goalmaps', enabled = true) {
   const fn = useRef(reload);
   fn.current = reload;
+  const key = [].concat(collection).join(',');
   useEffect(() => {
     if (!enabled) return undefined;
     let timer = 0;
@@ -60,15 +70,16 @@ export function useLiveReload(reload, collection = 'goalmaps', enabled = true) {
         fn.current();
       }, at - Date.now());
     };
-    const stop = watch(collection);
-    const wake = WAKE.concat(`kb-live-${collection}`);
+    const names = key.split(',');
+    const stops = names.map(watch);
+    const wake = WAKE.concat(names.map((n) => `kb-live-${n}`));
     for (const w of wake) window.addEventListener(w, poke);
     return () => {
       clearTimeout(timer);
-      stop();
+      stops.forEach((s) => s());
       for (const w of wake) window.removeEventListener(w, poke);
     };
-  }, [collection, enabled]);
+  }, [key, enabled]);
 }
 
 // A row action of THIS window changed one step and put only that step into the list it shows

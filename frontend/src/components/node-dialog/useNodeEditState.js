@@ -291,6 +291,10 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
   };
 
   const handleSave = (overrideDeadline) => {
+    // a reminder being edited in its section is saved by this Save too (it has its own route; before, Save closed the
+    // dialog and the reminder was silently lost — DeepSeek docs tester 16. 12. 2026), see PripominkaUzlu. Sent right
+    // before onSave, after the checks: a Save refused for an empty title must not save the reminder either.
+    const ulozPripominku = () => window.dispatchEvent(new CustomEvent('kb-node-dialog-save', { detail: { mapId, nodeId: node.id } }));
     // override: „Schválit" uloží rovnou navržený termín (onClick předává event → typeof)
     const dl = typeof overrideDeadline === 'string' ? overrideDeadline : deadline;
     // The request for another deadline is NOT part of what the dialog saves: it has its own route
@@ -302,6 +306,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
       : {};
     if (isApex) {
       if (!apexText.trim()) return;
+      ulozPripominku();
       onSave(node.id, {
         nodeType: 'apex',
         goalType: node.data?.goalType || '', // typ (mise/vize…) zrušen; zachovat stávající kvůli barvě
@@ -320,6 +325,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
       // holder ≠ deputy hlídá i UI (tlačítko), tady je poslední pojistka.
       if (!title.trim()) return;
       if (holder && deputy && holder === deputy) return;
+      ulozPripominku();
       onSave(node.id, {
         nodeType: 'normal',
         title: title.trim(),
@@ -335,6 +341,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
       }, 'goalNode');
     } else {
       if (!title.trim()) return;
+      ulozPripominku();
       onSave(node.id, {
         nodeType: 'normal',
         title: title.trim(),

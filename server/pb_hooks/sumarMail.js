@@ -40,6 +40,7 @@ function odesli(app) {
       let sumar = null;
       try { sumar = app.findFirstRecordByFilter("daily_summaries", "user = {:u} && date = {:d}", { u: u.id, d: den }); } catch (err) { sumar = null; }
       if (!sumar || sumar.getBool("odeslano")) continue; // bez sumáře (nic otevřeného) = žádný mail
+      if (!sumar.getString("text")) continue; // emptied after an archive (clearSummariesForMap) — the next run of the batch writes it again (runDailySummaries) and sends it then
       const L = userLang(u);
       const ds = C.dailyStatsOf(app, u, L, now);
       const art = C.moodArt(app, { day: den, mood: ds.s.mood, draw: true, owner: u, L: L, cache: obrazky });

@@ -32,7 +32,8 @@
   },
   "notifications": {
     "empty": "Žádné nové zprávy.",
-    "markAll": "Označit vše jako přečtené"
+    "markAll": "Označit vše jako přečtené",
+    "allRead": "Vše přečteno"
   },
   "add": {
     "title": "Nový úkol",

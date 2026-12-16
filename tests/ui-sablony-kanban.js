@@ -160,6 +160,14 @@ const api = async (method, path, { token, body } = {}) => {
     const kartyVSekci = await page.evaluate(() => [...document.querySelectorAll('button')]
       .filter((b) => /Otevřít šablonu/.test(b.textContent || '')).length);
     ok(kartyVSekci === 2, `sekce Kanban ukazuje právě 2 šablony (${kartyVSekci})`);
+    // DeepSeek docs tester 16. 12. 2026: the docs promise the rules badge in the gallery, it was only in New project
+    await page.waitForFunction(() => !!document.querySelector('[data-testid="galerie-tpl-pravidla"]'), { timeout: 15000 }).catch(() => {});
+    const odznakGalerie = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('div')].find((d) => d.className.includes('rounded-xl') && (d.textContent || '').includes('8D report — kanban'));
+      const o = card && card.querySelector('[data-testid="galerie-tpl-pravidla"]');
+      return o ? o.textContent : '';
+    });
+    ok(/7/.test(odznakGalerie) && /pravid/.test(odznakGalerie), `galerie: karta 8D report — kanban má odznak „vč. 7 pravidel automatizace“ (${odznakGalerie})`);
     await page.evaluate(() => {
       const card = [...document.querySelectorAll('div')].find((d) => d.className.includes('rounded-xl') && (d.textContent || '').includes('8D report — kanban'));
       const b = card && [...card.querySelectorAll('button')].find((x) => /Otevřít šablonu/.test(x.textContent || ''));

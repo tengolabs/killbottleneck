@@ -241,5 +241,19 @@
     "noMatch": "Nobody like that here.",
     "nobody": "There is nobody to offer.",
     "awayUntil": "away until {{date}}"
+  },
+  "dnd": {
+    "item": "item",
+    "area": "another place",
+    "instructions": "Drag the item with the mouse; on a touch screen, hold it and move it with your finger.",
+    "start": "Picked up: {{item}}.",
+    "over": "{{item}} is over: {{target}}.",
+    "outside": "{{item}} is no longer over a place it can be dropped.",
+    "dropped": "{{item}} dropped: {{target}}.",
+    "droppedOutside": "{{item}} dropped outside — nothing changed.",
+    "cancel": "Move cancelled, {{item}} stays where it was.",
+    "column": "column {{name}}",
+    "beforeTask": "before the task {{name}}",
+    "day": "day {{date}}"
   }
 }

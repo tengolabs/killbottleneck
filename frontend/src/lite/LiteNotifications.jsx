@@ -18,6 +18,9 @@ export default function LiteNotifications() {
   const { t } = useTranslation('lite');
   const [items, setItems] = useState([]);
   const [failed, setFailed] = useState(false);
+  // "Mark all as read" said nothing: the unread tint was 5 % and the button just vanished (DeepSeek docs tester
+  // 16. 12. 2026) → unread rows are clearly tinted and bold, read ones muted, and the header says "All read" afterwards
+  const [vsePrecteno, setVsePrecteno] = useState(false);
 
   const load = useCallback(() => {
     base44.entities.Notification
@@ -32,6 +35,8 @@ export default function LiteNotifications() {
   const markAll = async () => {
     try {
       await pb.send('/api/kb/notifications/read-all', { method: 'POST', body: {} });
+      setItems((prev) => prev.map((x) => ({ ...x, read: true })));
+      setVsePrecteno(true);
       load();
     } catch { setFailed(true); }
   };
@@ -48,10 +53,14 @@ export default function LiteNotifications() {
     <div className="max-w-xl mx-auto">
       <header className="px-4 pt-2 pb-3 flex items-center gap-3">
         <h1 className="font-heading text-xl font-bold flex-1">{t('nav.notifications')}</h1>
-        {unread > 0 && (
-          <button onClick={markAll} className="kb-tap inline-flex items-center gap-1 text-xs font-medium text-primary">
+        {unread > 0 ? (
+          <button onClick={markAll} className="kb-tap inline-flex items-center gap-1 text-xs font-medium text-primary" data-testid="lite-zpravy-precist-vse">
             <Check className="w-4 h-4" /> {t('notifications.markAll')}
           </button>
+        ) : vsePrecteno && items.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status" data-testid="lite-zpravy-vse-precteno">
+            <Check className="w-4 h-4" /> {t('notifications.allRead')}
+          </span>
         )}
       </header>
 
@@ -74,11 +83,12 @@ export default function LiteNotifications() {
           <button
             key={n.id}
             onClick={() => open(n)}
-            className={`w-full text-left flex items-start gap-3 px-4 py-3 border-b last:border-b-0 ${n.read ? '' : 'bg-primary/5'}`}
+            className={`w-full text-left flex items-start gap-3 px-4 py-3 border-b last:border-b-0 ${n.read ? '' : 'bg-primary/15'}`}
+            data-testid="lite-zprava" data-precteno={n.read ? 'ano' : 'ne'}
           >
-            <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.read ? 'bg-transparent' : 'bg-primary'}`} />
+            <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${n.read ? 'bg-transparent' : 'bg-primary'}`} />
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] leading-snug">{n.text}</span>
+              <span className={`block text-[15px] leading-snug ${n.read ? 'text-muted-foreground' : 'font-semibold'}`}>{n.text}</span>
               <span className="block text-2xs text-muted-foreground mt-0.5">{fmtDate(n.created_date, { day: 'numeric', month: 'short' })}</span>
             </span>
           </button>

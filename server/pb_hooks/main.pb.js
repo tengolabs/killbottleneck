@@ -803,6 +803,27 @@ onRecordUpdate((e) => {
   }
 }, "goalmaps");
 
+// Archiving or restoring a project changes what My day lists, but the morning sentence was written before → the
+// people of the map get their latest summary cleared and the client writes it again (helpers.clearSummariesForMap).
+// A model hook: archive in the editor, on the Archive page, by the assistant (archive_project) — every path saves here.
+// The model hook only NOTES the change (a transient field, like kb_graph_merged — not a column, not stored); the
+// clearing runs after the commit: inside, it held the map's write transaction for up to 200 account look-ups and the
+// summary saves — against the rule of the transaction hook above (code review 16. 12. 2026).
+onRecordUpdate((e) => {
+  let changed = false;
+  try { const orig = e.record.original(); changed = !!orig && orig.getBool("archived") !== e.record.getBool("archived"); } catch (err) { changed = false; }
+  e.record.set("kb_archive_toggled", changed);
+  e.next();
+}, "goalmaps");
+onRecordAfterUpdateSuccess((e) => {
+  if (e.record.get("kb_archive_toggled") === true) {
+    e.record.set("kb_archive_toggled", false);
+    try { require(`${__hooks}/helpers.js`).clearSummariesForMap(e.app, e.record); }
+    catch (err) { try { e.app.logger().warn("daily_summaries: clearing after an archive failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ } }
+  }
+  e.next();
+}, "goalmaps");
+
 // Připomínky k uzlům sledují termín: po KAŽDÉM uložení mapy (session PATCH, v1,
 // pravidla, asistent — model hook chytá i $app.save) se přepočítá jejich den.
 onRecordAfterUpdateSuccess((e) => {

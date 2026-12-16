@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.1": {
+    cs: [
+      "Asistent zná vzhled Papír, úzká hrdla pojmenuje česky a cíl projektu už nepočítá jako úkol.",
+      "Nápad s termínem se v Mém dni ukáže hned, bez obnovení stránky; po archivaci projektu se úvodní věta napíše znovu.",
+      "Karta projektu a dashboard počítají úkoly bez cíle projektu — na kartě je o jeden méně, nic nezmizelo.",
+      "Rozepsanou připomínku k termínu uloží i hlavní tlačítko Uložit.",
+      "Galerie šablon ukazuje, kolik pravidel automatizace kanban přináší; ve zjednodušeném zobrazení jsou nepřečtené zprávy tučně.",
+    ],
+    en: [
+      "The assistant knows the Paper skin, names bottlenecks in your language and no longer counts the project goal as a task.",
+      "An idea with a due date shows in My day at once, without a reload; after a project is archived the My day sentence is written again.",
+      "The project card and the dashboard count tasks without the project goal — the card shows one fewer, nothing disappeared.",
+      "A reminder being edited is saved by the main Save button too.",
+      "The template gallery shows how many automation rules a kanban brings; in the simplified view unread messages are bold.",
+    ],
+  },
   "v1.18.0": {
     cs: [
       "Karta faktury od asistenta vystaví přesně to, co ukázala: když se mezitím změní klient, měna nebo účet, nic se nevystaví a asistent ukáže novou kartu.",

@@ -5,7 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
-import { LayoutGrid, ArrowRight, Trash2, User as UserIcon, Lock, Building2, Hash } from 'lucide-react';
+import { LayoutGrid, ArrowRight, Trash2, User as UserIcon, Lock, Building2, Hash, Zap } from 'lucide-react';
+import { useLazyNs } from '@/i18n/lazyNs';
 import DynamicIcon from './DynamicIcon';
 import { useAuth } from '@/lib/AuthContext';
 import { templateForLang } from '@/lib/templateConvert';
@@ -23,6 +24,9 @@ export default function TemplatesSection() {
   const navigate = useNavigate();
   // `t` je v tomto souboru položka šablony (map/filter) — překladač proto jako `tr`
   const { t: tr } = useTranslation('home');
+  // the "incl. N automation rules" badge, as in New project → From template (the docs promise it in the gallery too —
+  // DeepSeek docs tester 16. 12. 2026); its text lives in the lazy namespace rules
+  const rulesNsReady = useLazyNs('rules');
   const { user } = useAuth();
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -130,6 +134,11 @@ export default function TemplatesSection() {
       {t.auto_create && (
         <span className="inline-flex items-center gap-1 self-start px-2 py-0.5 mb-1 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-xs font-medium" title={tr('templates.autoCreateTitle')}>
           <AlarmClock className="w-3 h-3" /> {tr('templates.autoCreates', { label: autoCreateLabel(t) })}
+        </span>
+      )}
+      {rulesNsReady && (t.rules || []).length > 0 && (
+        <span className="inline-flex items-center gap-1 self-start px-2 py-0.5 mb-1 rounded-md bg-secondary text-muted-foreground text-xs font-medium" data-testid="galerie-tpl-pravidla">
+          <Zap className="w-3 h-3" /> {tr('rules:rules.templateBadge', { count: t.rules.length })}
         </span>
       )}
       <p className="text-sm text-muted-foreground line-clamp-3 flex-1">
