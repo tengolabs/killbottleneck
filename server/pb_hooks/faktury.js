@@ -112,7 +112,13 @@ const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 // float cannot hold x.xx5, so round2(21.5 * 21 / 100) gave 4.51 instead of 4.52 and 8.5 × 1.15 gave 9.77 (finding
 // S6-02). The integer products are exact and a half is exact too, so Math.round rounds it up as the invoice expects.
 const lineTotal = (quantity, unitPrice) => Math.round(Math.round(Number(quantity) * 1000) * Math.round(Number(unitPrice) * 100) / 1000) / 100;
-const vatAmount = (base, ratePercent) => Math.round(Math.round(Number(base) * 100) * Math.round(Number(ratePercent) * 100) / 10000) / 100;
+// The rate counts in thousandths of a percent (KB-08, external review 14. 12. 2026): 8.875 % (New York sales tax) used
+// to be computed as 8.88 % while the invoice stored 8.875. Hellers × thousandths stay exact integers far beyond any invoice.
+const vatAmount = (base, ratePercent) => Math.round(Math.round(Number(base) * 100) * Math.round(Number(ratePercent) * 1000) / 100000) / 100;
+// a tax rate: 0–100 with at most 3 decimals (more is refused, never rounded silently)
+const MAX_DESETIN_SAZBY = 3;
+const jeSazba = (r) => Number.isFinite(r) && r >= 0 && r <= 100 && Math.abs(r * 1000 - Math.round(r * 1000)) < 1e-6;
+const sazba3 = (r) => Math.round(Number(r) * 1000) / 1000;
 
 // ---------- bankovní účet, IBAN, SPAYD (čisté) ----------
 // mod 97 nad dlouhým číselným řetězcem bez BigInt (goja BigInt nemá jistý)
@@ -210,7 +216,7 @@ function validujPolozky(items) {
 }
 function soucty(items, vatPayer, vatRate) {
   const subtotal = round2(items.reduce((s, it) => s + round2(it.total !== undefined ? it.total : lineTotal(it.quantity, it.unit_price)), 0));
-  const sazba = vatPayer ? Number(vatRate) : 0;
+  const sazba = vatPayer ? sazba3(vatRate) : 0;
   const vat = vatPayer ? vatAmount(subtotal, sazba) : 0;
   return { subtotal, vat, total: round2(subtotal + vat), vat_rate: sazba };
 }
@@ -281,8 +287,8 @@ function profilOcisti(zmeny, stav) {
   if (z.vat_payer !== undefined) p.vat_payer = z.vat_payer === true || z.vat_payer === "true" || z.vat_payer === 1;
   if (z.vat_rate !== undefined && z.vat_rate !== "") {
     const r = Number(z.vat_rate);
-    if (!Number.isFinite(r) || r < 0 || r > 100) return { chyba: "err.invVatRate", pole: "vat_rate" };
-    p.vat_rate = Math.round(r * 100) / 100;
+    if (!jeSazba(r)) return { chyba: "err.invVatRate", pole: "vat_rate" };
+    p.vat_rate = sazba3(r);
   }
   if (z.due_days !== undefined && z.due_days !== "") {
     const d = Number(z.due_days);
@@ -484,9 +490,12 @@ function dalsiCislo(tx, year, serie) {
   return Number(row.m) + 1;
 }
 const slozCislo = (prefix, year, n) => `${prefix || ""}${year}${String(n).padStart(4, "0")}`;
-// vystavit fakturu: data = {client_id, items (validované), due?, note?, vat_rate?, currency?}; profil dodavatele musí být kompletní
-function vystav(app, auth, data, opt) {
-  const o = opt || {};
+// KB-04 (external review 14. 12. 2026): the whole draft of an invoice, worked out ONE way for the card the person
+// confirms and for issuing it — supplier, customer, items, VAT mode and rate, currency, amounts, bank account
+// (inside the supplier snapshot), issue date and due date. `otisk` = sha256 of its canonical JSON: the card
+// stores it, and issuing refuses a draft that no longer matches (a client switched to EUR in between used to
+// turn "1 950,50 Kč" into an invoice of 1 950,50 EUR). data = {client_id, items, due?, note?, vat_rate?, currency?, issued?}
+function navrhFaktury(app, auth, data) {
   const d = data || {};
   const akt = profilAktivni(app, auth);
   const profil = akt.profil;
@@ -497,7 +506,7 @@ function vystav(app, auth, data, opt) {
   if (v.error) throw chybaS(400, "err.invItems", { detail: v.error });
   const vatPayer = !!profil.vat_payer;
   const sazba = d.vat_rate !== undefined && d.vat_rate !== null && d.vat_rate !== "" ? Number(d.vat_rate) : Number(profil.vat_rate === undefined ? VYCHOZI_SAZBA : profil.vat_rate);
-  if (vatPayer && (!Number.isFinite(sazba) || sazba < 0 || sazba > 100)) throw chybaS(400, "err.invVatRate");
+  if (vatPayer && !jeSazba(sazba)) throw chybaS(400, "err.invVatRate");
   const { dnes } = require(`${HOOKS}/chat-spolecne.js`);
   const issued = jeDen(d.issued) ? String(d.issued) : dnes();
   const due = jeDen(d.due) ? String(d.due) : datumPlus(issued, Number(profil.due_days === undefined ? VYCHOZI_SPLATNOST : profil.due_days));
@@ -507,37 +516,67 @@ function vystav(app, auth, data, opt) {
   if (menaReq && !jeMena(menaReq)) throw chybaS(400, "err.invCurrency");
   const menaKlienta = String(klient.getString("currency") || "").toUpperCase().trim(); // z dialogu Klienti přímo přes REST → ověřit tady
   const mena = menaReq || (jeMena(menaKlienta) ? menaKlienta : "") || profil.currency || predvolba(profil.country).currency;
+  const s = soucty(v.items, vatPayer, sazba);
+  const navrh = {
+    serie: akt.serie, client: klient.id, supplier: profil, customer: klientSnimek(klient), items: v.items,
+    vat_payer: vatPayer, vat_rate: s.vat_rate, subtotal: s.subtotal, vat: s.vat, total: s.total, currency: mena,
+    issued: issued, due: due, note: vicerad(d.note, MAX_POZNAMKA),
+  };
+  return { navrh: navrh, otisk: otiskNavrhu(navrh), akt: akt, profil: profil, klient: klient, items: v.items, vatPayer: vatPayer, sazba: sazba, mena: mena, issued: issued, due: due, s: s };
+}
+// canonical JSON (keys sorted at every level) → sha256; the same draft always gives the same fingerprint
+function kanonickyJson(x) {
+  if (Array.isArray(x)) return "[" + x.map(kanonickyJson).join(",") + "]";
+  if (x && typeof x === "object") return "{" + Object.keys(x).sort().filter((k) => x[k] !== undefined).map((k) => JSON.stringify(k) + ":" + kanonickyJson(x[k])).join(",") + "}";
+  return JSON.stringify(x === undefined ? null : x);
+}
+function otiskNavrhu(navrh) { return $security.sha256(kanonickyJson(navrh)); }
+
+// vystavit fakturu: data = {client_id, items (validované), due?, note?, vat_rate?, currency?}; profil dodavatele musí být kompletní.
+// opt.otisk (string, from the confirmed card): the draft is worked out again INSIDE the transaction, before a number
+// is taken, and must match it — otherwise err.invDraftChanged (409) and nothing is issued, no number is used.
+function vystav(app, auth, data, opt) {
+  const o = opt || {};
+  const overit = Object.prototype.hasOwnProperty.call(o, "otisk");
+  navrhFaktury(app, auth, data); // validation errors (profile, client, items…) keep their own message, as before
   let pocet = 0;
   try { pocet = app.countRecords("invoices", $dbx.hashExp({})); } catch (err) { pocet = 0; }
   if (pocet >= MAX_FAKTUR) throw chybaS(400, "err.invLimit", { max: MAX_FAKTUR });
-  const s = soucty(v.items, vatPayer, sazba);
-  const year = Number(issued.slice(0, 4));
   const col = app.findCollectionByNameOrId("invoices");
   let rec = null;
   let posledni = null;
   for (let pokus = 0; pokus < 3 && !rec; pokus++) {
+    // a refusal is passed out through these variables: an exception thrown inside runInTransaction comes
+    // back through Go without its fields (klic, status)
+    let jiny = false;
+    let chybaNavrhu = null;
     try {
       app.runInTransaction((tx) => {
-        const n = dalsiCislo(tx, year, akt.serie);
+        let N;
+        try { N = navrhFaktury(tx, auth, data); } catch (err) { chybaNavrhu = err; return; }
+        if (overit && N.otisk !== String(o.otisk || "")) { jiny = true; return; }
+        const n2 = N.navrh;
+        const year = Number(n2.issued.slice(0, 4));
+        const n = dalsiCislo(tx, year, n2.serie);
         const r = new Record(col);
         r.set("user", auth.id);
-        r.set("serie", akt.serie);
-        r.set("client", klient.id);
-        r.set("cislo", slozCislo(profil.prefix, year, n));
+        r.set("serie", n2.serie);
+        r.set("client", n2.client);
+        r.set("cislo", slozCislo(N.profil.prefix, year, n));
         r.set("year", year);
         r.set("number", n);
-        r.set("issued", issued);
-        r.set("due", due);
-        r.set("supplier", profil);
-        r.set("customer", klientSnimek(klient));
-        r.set("items", v.items);
-        r.set("vat_payer", vatPayer);
-        r.set("vat_rate", s.vat_rate);
-        r.set("subtotal", s.subtotal);
-        r.set("vat", s.vat);
-        r.set("total", s.total);
-        r.set("currency", mena);
-        r.set("note", vicerad(d.note, MAX_POZNAMKA));
+        r.set("issued", n2.issued);
+        r.set("due", n2.due);
+        r.set("supplier", n2.supplier);
+        r.set("customer", n2.customer);
+        r.set("items", n2.items);
+        r.set("vat_payer", n2.vat_payer);
+        r.set("vat_rate", n2.vat_rate);
+        r.set("subtotal", n2.subtotal);
+        r.set("vat", n2.vat);
+        r.set("total", n2.total);
+        r.set("currency", n2.currency);
+        r.set("note", n2.note);
         r.set("chat", ocisti(o.chat, 40));
         tx.save(r);
         rec = r;
@@ -547,6 +586,8 @@ function vystav(app, auth, data, opt) {
       rec = null;
       if (!/UNIQUE|unique|idx_invoices_rada/.test(String(err && err.message ? err.message : err))) throw err;
     }
+    if (chybaNavrhu) throw chybaNavrhu;
+    if (jiny) throw chybaS(409, "err.invDraftChanged");
   }
   if (!rec) throw posledni || chybaS(500, "err.invNumbering");
   return rec;
@@ -573,9 +614,9 @@ function odpovedChyby(e, err) {
 
 module.exports = {
   MAX_FAKTUR, MAX_POLOZEK, MAX_POPIS, MAX_POZNAMKA, MENY, SYMBOLY, ZEME, VYCHOZI_SAZBA, VYCHOZI_SPLATNOST, PROFIL_POLE, KLIENT_POLE,
-  czIban, overIban, mod11, mod97, spayd, epcQr, variabilni, validujPolozky, soucty, castka, datumPlus, bezDiakritiky,
+  czIban, overIban, mod11, mod97, spayd, epcQr, variabilni, validujPolozky, soucty, castka, datumPlus, bezDiakritiky, jeSazba, MAX_DESETIN_SAZBY,
   jeMena, jeBic, jeIco, predvolba, danPopisek, popiskyZeme, normZeme,
   profilNacti, profilKompletni, profilChybi, profilOcisti, profilUloz, profilDto, profilVlastniNacti, profilVlastniUloz, profilAktivni,
   klientDto, klienti, klientPodleOdkazu, klientSnimek, klientUloz, klientRestOver,
-  najdi, seznam, dto, vystav, zaplaceno, doplnChat, odpovedChyby, slozCislo, chybaS, jeDen, round2,
+  najdi, seznam, dto, vystav, navrhFaktury, otiskNavrhu, zaplaceno, doplnChat, odpovedChyby, slozCislo, chybaS, jeDen, round2,
 };

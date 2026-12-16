@@ -385,7 +385,22 @@ export function useMapLayout({
     setCitelnost(stupen);
   }, []);
 
+  // A merged map (a colleague's change taken over, 409 or silent) arrives in CANONICAL vertical positions. In the
+  // horizontal view they become the canonical positions the next save reads, and the screen gets the horizontal
+  // layout — the same as switching the direction above. The merge used to put them on the screen as they were and
+  // leave canonicalPosRef stale, so the next save sent the old position back over the colleague's move (KB-11).
+  const kanonNaPohled = useCallback((kanonNodes, kanonEdges) => {
+    if (directionRef.current !== 'horizontal') return kanonNodes;
+    canonicalPosRef.current = new Map(kanonNodes.filter((n) => n.type !== 'note' && n.position).map((n) => [n.id, { ...n.position }]));
+    const stylOpts = ALIGN_OPTS[alignStyleRef.current] || {};
+    const o = personalMap ? { ...PERSONAL_LAYOUT('horizontal', citelnostRef.current), ...stylOpts } : stylOpts;
+    const prohozene = kanonNodes.map((n) => (n.type === 'note' || !n.position ? n : { ...n, position: { x: n.position.y, y: n.position.x } }));
+    const pos = layoutTree(prohozene, kanonEdges, 'horizontal', o);
+    return kanonNodes.map((n) => (pos[n.id] ? { ...n, position: pos[n.id] } : n));
+  }, [personalMap]);
+
   return {
+    kanonNaPohled,
     layoutAllForView, alignStyle, setAlignStyle, alignStyleRef, alignLock,
     handleAlign, handleAlignLock, handleSrovnatVse, citelnost, handleCitelnost,
     usporadani, handleUsporadat,

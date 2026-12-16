@@ -49,7 +49,7 @@ H.beh(async () => {
     const d = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(soubor)) }).promise;
     let out = '';
     for (let i = 1; i <= d.numPages; i++) { const tc = await (await d.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(' ') + '\n'; }
-    await d.destroy();
+    await d.loadingTask.destroy();
     return out;
   };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-ui-pdf-'));

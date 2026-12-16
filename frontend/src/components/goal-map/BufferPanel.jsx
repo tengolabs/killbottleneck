@@ -1,5 +1,6 @@
 import { sayDone } from '@/lib/confirmUndo';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { readMoves, addMove, dropMove, settledBy } from '@/lib/bufferMoves';
 import { askDelete } from '@/lib/appDialogs';
 import { useSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +31,9 @@ export const BUFFER_DRAG_MIME = 'application/kb-buffer';
 // Osobní zásobník nápadů — sdílený napříč všemi mapami uživatele.
 // Stav vlastní editor (hook), aby mohl odkládat uzly z mapy a mazat po vložení.
 export function useBufferNodes(user) {
-  const [items, setItems] = useState([]);
+  const [allItems, setItems] = useState([]);
+  // ideas on their way into a map (KB-02): still in the database, not shown in the panel
+  const [moving, setMoving] = useState(() => new Set(readMoves(user?.id || '').map((m) => m.itemId)));
   const [loading, setLoading] = useState(false);
   // loaded = proběhl aspoň jeden fetch — odlišuje „ještě nenačteno" od „prázdný zásobník"
   const [loaded, setLoaded] = useState(false);
@@ -85,13 +88,52 @@ export function useBufferNodes(user) {
     }
   }, [refresh]);
 
+  // KB-02: an idea moved into a map leaves the buffer only after a save of the map holding its task
+  // was confirmed — until then it is merely hidden here (see lib/bufferMoves.js).
+  const syncMoving = useCallback(() => setMoving(new Set(readMoves(userId).map((m) => m.itemId))), [userId]);
+  useEffect(() => { syncMoving(); }, [syncMoving]); // the user is known only after the first render
+  const startMove = useCallback((item, nodeId, mapId) => {
+    addMove(userId, { itemId: item.id, nodeId, mapId });
+    syncMoving();
+  }, [userId, syncMoving]);
+  // the move is called off (Undo before the save, the task never reached the map): the idea shows again
+  const cancelMove = useCallback((itemId) => {
+    const was = readMoves(userId).some((m) => m.itemId === itemId);
+    dropMove(userId, itemId);
+    syncMoving();
+    return was;
+  }, [userId, syncMoving]);
+  // a save (or a load) of `mapId` with `nodes`: finish the moves it settles. A failed delete keeps
+  // the move written down and the idea hidden — the next save or opening of the map tries again.
+  const settle = useCallback(async (mapId, nodes) => {
+    if (!userId) return;
+    const { done, gone } = settledBy(userId, mapId, nodes);
+    for (const m of gone) dropMove(userId, m.itemId);
+    for (const m of done) {
+      try {
+        await base44.entities.BufferNode.delete(m.itemId);
+        dropMove(userId, m.itemId);
+      } catch (e) {
+        if (e && e.status === 404) dropMove(userId, m.itemId); // deleted already (another tab, the assistant)
+        else console.warn('buffer: the idea stays until the next save', e && e.status);
+      }
+    }
+    if (done.length || gone.length) {
+      const left = new Set(readMoves(userId).map((m) => m.itemId));
+      const finished = new Set(done.filter((m) => !left.has(m.itemId)).map((m) => m.itemId));
+      syncMoving();
+      if (finished.size) setItems((prev) => prev.filter((i) => !finished.has(i.id)));
+    }
+  }, [userId, syncMoving]);
+  const items = useMemo(() => allItems.filter((i) => !moving.has(i.id)), [allItems, moving]);
+
   const update = useCallback(async (id, patch) => {
     const item = await base44.entities.BufferNode.update(id, patch);
     setItems((prev) => prev.map((i) => (i.id === id ? item : i)));
     return item;
   }, []);
 
-  return { items, loading, loaded, error, add, remove, update, refresh };
+  return { items, loading, loaded, error, add, remove, update, refresh, startMove, cancelMove, settle, isMoving: (id) => moving.has(id) };
 }
 
 const formatDeadline = (d) => {

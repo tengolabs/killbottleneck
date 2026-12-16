@@ -164,7 +164,7 @@ function overZapis(app, auth, name, a) {
       if (a.vat_rate !== undefined && a.vat_rate !== null && a.vat_rate !== "") {
         if (!p.vat_payer) return "Error: the supplier does not charge tax (profile) — omit vat_rate, or change the profile first.";
         const s = Number(a.vat_rate);
-        if (!Number.isFinite(s) || s < 0 || s > 100) return "Error: vat_rate must be 0–100.";
+        if (!F().jeSazba(s)) return "Error: vat_rate must be 0–100 with at most 3 decimals.";
       }
       if (a.currency !== undefined && a.currency !== "" && !F().jeMena(String(a.currency).toUpperCase().trim())) return "Error: currency must be a 3-letter ISO 4217 code (CZK, EUR, USD…).";
       if (a.note && String(a.note).length > F().MAX_POZNAMKA) return `Error: note is too long (max ${F().MAX_POZNAMKA} characters).`;
@@ -174,7 +174,7 @@ function overZapis(app, auth, name, a) {
   }
 }
 const CHYBY_EN = {
-  "err.invVatRate": "vat_rate must be 0–100", "err.invDueDays": "due_days must be 0–365", "err.invCurrency": "currency must be a 3-letter ISO 4217 code (CZK, EUR, USD…)",
+  "err.invVatRate": "vat_rate must be 0–100 with at most 3 decimals", "err.invDueDays": "due_days must be 0–365", "err.invCurrency": "currency must be a 3-letter ISO 4217 code (CZK, EUR, USD…)",
   "err.invCountry": "country must be a 2-letter ISO 3166 code (CZ, US, GB, DE…)", "err.invBic": "bic must be a BIC/SWIFT code (8 or 11 characters)",
   "err.invEmail": "email must be a valid e-mail address", "err.invIco": "ico is not a valid registration number (Czech IČO = digits only)", "err.invDicRequired": "a supplier charging VAT must have a tax ID (DIČ / VAT No.) — ask the user for it", "err.invPrefix": "prefix must be 1–6 letters/digits",
   "err.invAccount": "for a Czech or Slovak supplier bank_account must be a domestic account 'prefix-number/bank' or an IBAN (set country first for a supplier elsewhere)", "err.invAccountChecksum": "the bank account number is not valid (check digit) — ask the user to check it",
@@ -227,9 +227,17 @@ function popisAkce(app, auth, L, name, a) {
     default: return name;
   }
 }
-// součty pro kartu — TYTÉŽ funkce, kterými server fakturu vystaví (faktury.soucty)
+// součty pro kartu — the SAME draft issuing works out (faktury.navrhFaktury, KB-04); `otisk` binds the card to it.
+// A draft that cannot be worked out yet (incomplete profile, unknown client) still gets its words the old way and
+// an empty fingerprint — confirming such a card then asks for a new one.
+function navrhZArgumentu(a) { return { client_id: a.client_id, items: a.items, due: a.due, note: a.note, vat_rate: a.vat_rate, currency: a.currency }; }
 function souctyKarty(app, a, auth) {
   const Fx = F();
+  try {
+    const N = Fx.navrhFaktury(app, auth, navrhZArgumentu(a));
+    const p = N.profil;
+    return Object.assign({ items: N.items, platce: N.vatPayer, mena: N.mena, due: N.due, dan: Fx.danPopisek(p, "cs"), danEn: Fx.danPopisek(p, "en"), zeme: Fx.normZeme(p.country), otisk: N.otisk }, N.s);
+  } catch (err) { /* below */ }
   const p = Fx.profilAktivni(app, auth).profil;
   const v = Fx.validujPolozky(a.items);
   const items = v.items || [];
@@ -237,12 +245,11 @@ function souctyKarty(app, a, auth) {
   const s = Fx.soucty(items, !!p.vat_payer, sazba);
   const dnes = SPOL().dnes();
   const due = Fx.jeDen(a.due) ? String(a.due) : Fx.datumPlus(dnes, Number(p.due_days === undefined ? Fx.VYCHOZI_SPLATNOST : p.due_days));
-  // měna jako při vystavení (faktury.vystav): výslovně → klient → profil
   let menaKlienta = "";
   if (a.client_id) { try { menaKlienta = app.findRecordById("clients", a.client_id).getString("currency"); } catch (err) { menaKlienta = ""; } }
   const mk = String(menaKlienta || "").toUpperCase().trim();
   const mena = (a.currency ? String(a.currency).toUpperCase().trim() : "") || (Fx.jeMena(mk) ? mk : "") || p.currency || Fx.predvolba(p.country).currency;
-  return Object.assign({ items, platce: !!p.vat_payer, mena, due, dan: Fx.danPopisek(p, "cs"), danEn: Fx.danPopisek(p, "en"), zeme: Fx.normZeme(p.country) }, s);
+  return Object.assign({ items, platce: !!p.vat_payer, mena, due, dan: Fx.danPopisek(p, "cs"), danEn: Fx.danPopisek(p, "en"), zeme: Fx.normZeme(p.country), otisk: "" }, s);
 }
 function detailAkce(app, auth, L, name, a) {
   if (name === "create_invoice" && a.note) return SPOL().ocisti(a.note, 300);
@@ -320,8 +327,16 @@ function vykonej(app, auth, L, name, args, ktx) {
     }
     case "create_invoice": {
       let rec;
-      try { rec = Fx.vystav(app, auth, { client_id: a.client_id, items: a.items, due: a.due, note: a.note, vat_rate: a.vat_rate, currency: a.currency }, { chat: ktx && ktx.chatId }); }
-      catch (err) { return { text: `Error: ${err && err.klic ? `${err.klic}${err.params && err.params.detail ? ` — ${err.params.detail}` : ""}` : String(err && err.message ? err.message : err).slice(0, 200)}` }; }
+      // a confirmed card (ktx.otisk present) issues exactly the draft it showed, nothing else (KB-04)
+      const vazba = ktx && Object.prototype.hasOwnProperty.call(ktx, "otisk") ? { otisk: ktx.otisk || "" } : {};
+      try { rec = Fx.vystav(app, auth, navrhZArgumentu(a), Object.assign({ chat: ktx && ktx.chatId }, vazba)); }
+      catch (err) {
+        if (err && err.klic === "err.invDraftChanged") {
+          const n = souctyKarty(app, a, auth);
+          return { text: `Error: the invoice draft has changed since the card was shown (client, supplier details, bank account, VAT, currency, amounts or dates). Nothing was issued and no invoice number was used. The draft now is: total ${Fx.castka(n.total, n.mena, L)} (currency ${n.mena}), due ${n.due}. Tell the user in one sentence what changed if you can see it, and call create_invoice again with the same items so they get a new card to confirm.` };
+        }
+        return { text: `Error: ${err && err.klic ? `${err.klic}${err.params && err.params.detail ? ` — ${err.params.detail}` : ""}` : String(err && err.message ? err.message : err).slice(0, 200)}` };
+      }
       if (ktx && Array.isArray(ktx.faktury)) ktx.faktury.push(rec.id);
       const d = Fx.dto(rec, true);
       return {

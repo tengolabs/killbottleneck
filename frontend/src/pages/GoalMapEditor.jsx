@@ -244,6 +244,11 @@ function EditorContent({ mapId, personalMap = false }) {
   }, [sayStep, mapKind]);
   useEffect(() => dismissUndo, []); // leaving the editor: its "Undo" has nothing to act on any more
   const buffer = useBufferNodes(user);
+  // KB-02: the map load and the autosave finish ideas moved from the buffer (a ref: the load effect
+  // and the leave flush must reach the current function without depending on it)
+  const bufferSettle = useRef(buffer.settle);
+  const kanonNaPohledRef = useRef(null); // set from useMapLayout below (KB-11)
+  bufferSettle.current = buffer.settle;
   const { bufferOpen, timeLogOpen, toggleBuffer, toggleTimeLog } = useSidePanels();
 
   // Posun levé lišty ikon i proužku s názvem, když je vysunutý zásobník (288 px)
@@ -592,6 +597,7 @@ function EditorContent({ mapId, personalMap = false }) {
             // hned po načtení — bez něj by prázdné uložení proklouzlo aspoň
             // jednou (hned při prvním přepnutí čitelnosti).
             zapamatujServer(m);
+            bufferSettle.current(mapId, m.nodes || []); // moves into this map left unfinished last time (KB-02)
             setSharedCount(((m.shared_with || []).concat(m.shared_with_edit || [])).filter((v, i, a) => a.indexOf(v) === i).length);
             setOwnerEmails([user?.email, ...(m.shared_with_edit || [])].filter((v, i, a) => v && a.indexOf(v) === i));
             setMapShare(accessOfMap(m));
@@ -734,6 +740,9 @@ function EditorContent({ mapId, personalMap = false }) {
     mapId, activeMapId, setActiveMapId, isDraft, canEdit, isPublicView, isTemplatePreview,
     nodes, edges, title, color, setNodes, setEdges, setTitle, setColor,
     nodesNow, edgesNow, mapRulesNow, skipNextSave, cleanMapData, toast, t, noteForeign, setIsMapOwner,
+    onSaved: (savedMapId, savedNodes) => bufferSettle.current(savedMapId, savedNodes),
+    // useMapLayout comes below (its effect order is kept) — its function is reached through a ref (KB-11)
+    kanonNaPohled: (n, e) => (kanonNaPohledRef.current ? kanonNaPohledRef.current(n, e) : n),
   });
 
   // Rozložení mapy (efekt směru, layoutAllForView, Zarovnat + zámek stylu,
@@ -742,6 +751,7 @@ function EditorContent({ mapId, personalMap = false }) {
   // archivace pod tím; vstupy už všechny existují a layoutAllForView musí
   // vzniknout dřív, než ho převezme useAiActions.
   const {
+    kanonNaPohled,
     layoutAllForView, alignStyle, setAlignStyle, alignStyleRef, alignLock,
     handleAlign, handleAlignLock, handleSrovnatVse, citelnost, handleCitelnost,
     usporadani, handleUsporadat,
@@ -751,6 +761,7 @@ function EditorContent({ mapId, personalMap = false }) {
     direction, updateNodeInternals, recenterMap, directionRef, appliedDirRef, canonicalPosRef,
     alignMapKeyRef, citelnostRef, pendingDeepLink, members,
   });
+  kanonNaPohledRef.current = kanonNaPohled;
 
   const handleSaveTemplate = useCallback(async () => {
     if (!user) {
@@ -1234,7 +1245,7 @@ function EditorContent({ mapId, personalMap = false }) {
   const {
     bufferEnabled, insertBufferItem, handleBufferDragOver, handleBufferDrop, handleStashNode,
   } = useBufferInsert({
-    user, isPublicView, isTemplatePreview, nodes, edges, setNodes, setEdges, direction, rfInstance,
+    user, isPublicView, isTemplatePreview, nodes, edges, setNodes, setEdges, direction, rfInstance, activeMapId,
     pushHistory, buffer, canRemoveNodeShared, assignedDeleteRefused, handleDeleteNode, setEditNodeId, toast, t, sayStep,
   });
 
@@ -1244,9 +1255,11 @@ function EditorContent({ mapId, personalMap = false }) {
   undoEnv.current = {
     onStep: dismissUndo,
     canRemove: canRemoveNodeShared,
-    restoreBufferItem: (item) => buffer.add({
+    // a move not confirmed yet is only called off (the idea is still in the buffer, KB-02);
+    // one that is finished already gets the idea back as a new entry
+    restoreBufferItem: (item) => (buffer.cancelMove(item.id) ? Promise.resolve() : buffer.add({
       title: item.title, description: item.description || '', color: item.color || '', deadline: item.deadline || '',
-    }),
+    })),
     onRefused: (r) => toast({
       title: t('toasts.undoRefused'),
       description: `${t(`toasts.undoReason.${r.reason}`, { title: r.title || t('toasts.undoNode') })} ${t('toasts.undoNothingChanged')}`,

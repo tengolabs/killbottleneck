@@ -431,4 +431,106 @@ H.beh(async () => {
   const log = (await inst.api('GET', '/api/collections/ai_chat_log/records?sort=-created&perPage=30', { token: SU })).json.items || [];
   expect(log.some((l) => /faktury/.test(l.skupiny || '')), 'ai_chat_log.skupiny zaznamenává skupinu faktury');
   expect((await inst.api('GET', '/api/collections/ai_chat_log/records', { token: A })).status >= 400, 'log klient nečte');
+
+  // ---- KB-04 (external review 14. 12. 2026): a confirmed card issues exactly the draft it showed ----
+  // The card was worded from the client and the profile as they were then; confirming read both again, so
+  // a client switched to EUR in between turned "1 950,50 Kč" into an invoice of 1 950,50 EUR. Now the
+  // card carries a fingerprint of the whole draft; a changed draft issues nothing, takes no number and
+  // the assistant shows a new card.
+  console.log('== KB-04: změna měny klienta / účtu / plátcovství / splatnosti / půlnoc mezi kartou a potvrzením → nic se nevystaví ==');
+  expect((await inst.api('POST', '/api/kb/invoicing-profile', { token: A, body: { vat_payer: false } })).status === 200, 'společný profil: neplátce DPH');
+  const uidA = JSON.parse(Buffer.from(A.split('.')[1], 'base64').toString()).id;
+  const kOt = (await inst.api('POST', '/api/collections/clients/records', { token: A, body: { name: 'Firma Otisk', address: 'Dlouhá 1\n110 00 Praha 1', ico: '44556677', owner: uidA } })).json;
+  expect(!!kOt.id && !kOt.currency, 'klient bez vlastní měny (měna = profil, CZK)');
+  const POL = [{ description: 'Konzultace', quantity: 2, unit: 'h', unit_price: 800 }, { description: 'Cestovné', quantity: 1, unit_price: 350.5 }];
+  const zitra = new Date(Date.parse(`${dnes}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  const karta = async ({ den, args } = {}) => {
+    fronta.push(nastroj('create_invoice', { client: 'Firma Otisk', items: POL, ...(args || {}) }));
+    const rr = await inst.api('POST', '/api/kb/chat', { token: A, headers: den ? { 'X-KB-Day': den } : undefined, body: { message: 'Vystav fakturu Firmě Otisk za konzultaci a cestovné', context: { route: '/' } } });
+    return { c: rr.json.chat, k: karty(rr.json.chat, 'akce').pop() };
+  };
+  const potvrd = (c, k, den) => inst.api('POST', '/api/kb/chat/potvrdit', { token: A, headers: den ? { 'X-KB-Day': den } : undefined, body: { chat_id: c.id, action_id: k.id, ok: true, context: { route: '/' } } });
+  const faktur = async () => (await inst.api('GET', '/api/kb/chat/faktury', { token: A })).json.faktury.length;
+  let posledni = d50.number; // the last number of A's series so far — a refused card must not take one
+  const odmitnuto = async (popis, c, k, den) => {
+    const n0 = await faktur();
+    fronta.push(text('Návrh se změnil, posílám nový.'));
+    const rr = await potvrd(c, k, den);
+    fronta.length = 0; // the follow-up answer is not asked for when the card went through (old code) — keep the queue in step
+    const kk = karty(rr.json.chat, 'akce').find((x) => x.id === k.id) || {};
+    const zprava = (toolZ(posledniVolani()).pop() || {}).content || '';
+    expect(rr.status === 200 && kk.stav !== 'hotovo' && !kk.odkaz && (await faktur()) === n0, `${popis}: potvrzení nic nevystavilo (stav ${kk.stav}, faktur ${n0} → ${await faktur()})`);
+    expect(/changed since the card/i.test(kk.vysledek || '') && /changed since the card/i.test(zprava), `${popis}: model i karta vědí, že se návrh změnil (${(kk.vysledek || '').slice(0, 90)})`);
+    return rr;
+  };
+
+  // (1) the client's currency switched to EUR — the card said Kč
+  let { c: cK, k: kK1 } = await karta();
+  expect(kK1 && kK1.stav === 'ceka' && /— 1 950,50 Kč/.test(kK1.popis), `karta: 1 950,50 Kč (${kK1 && kK1.popis})`);
+  expect((await inst.api('PATCH', `/api/collections/clients/records/${kOt.id}`, { token: A, body: { currency: 'EUR' } })).json.currency === 'EUR', 'klient mezitím přepnut na EUR');
+  await odmitnuto('měna klienta', cK, kK1);
+  // the new card says EUR, confirming it issues exactly that, with the next number (none was used up)
+  ({ c: cK, k: kK1 } = await karta());
+  expect(/— 1 950,50 €/.test(kK1.popis), `nová karta jasně v EUR (${kK1.popis})`);
+  r = await potvrd(cK, kK1);
+  const okEur = karty(r.json.chat, 'akce').pop();
+  expect(okEur.stav === 'hotovo' && okEur.odkaz && okEur.odkaz.currency === 'EUR' && okEur.odkaz.total === 1950.5, `platná karta beze změny vystavila EUR fakturu (${JSON.stringify(okEur.odkaz)})`);
+  expect(okEur.odkaz.cislo === `${rok}${String(posledni + 1).padStart(4, '0')}`, `odmítnutá karta nespotřebovala číslo (${okEur.odkaz.cislo})`);
+  posledni += 1;
+  const dEur = (await inst.api('GET', `/api/kb/chat/faktura/${okEur.odkaz.id}`, { token: A })).json.faktura;
+  const splatnostKarty = (kK1.popis.match(/splatnost (.+)$/) || [])[1] || '';
+  expect(dEur.currency === 'EUR' && dEur.total === 1950.5 && dEur.customer.name === 'Firma Otisk' && splatnostKarty.replace(/\s/g, '') === `${Number(dEur.due.slice(8, 10))}.${Number(dEur.due.slice(5, 7))}.`,
+    `karta = databáze: měna, částka, odběratel, splatnost (${splatnostKarty} × ${dEur.due})`);
+
+  // (2) another bank account, (3) VAT payer, (4) other payment terms — each after the card was shown
+  const dnyNyni = (await inst.api('GET', '/api/kb/invoicing-profile', { token: A })).json.profil.due_days;
+  for (const [popis, telo, zpet] of [
+    ['účet', { bank_account: '2000145399/0800' }, { bank_account: '19-2000145399/0800' }],
+    ['plátcovství', { vat_payer: true }, { vat_payer: false }],
+    ['splatnost', { due_days: dnyNyni + 7 }, { due_days: dnyNyni }],
+  ]) {
+    const { c, k } = await karta();
+    expect((await inst.api('POST', '/api/kb/invoicing-profile', { token: A, body: telo })).status === 200, `${popis}: profil změněn po zobrazení karty`);
+    await odmitnuto(popis, c, k);
+    expect((await inst.api('POST', '/api/kb/invoicing-profile', { token: A, body: zpet })).status === 200, `${popis}: profil vrácen`);
+  }
+
+  // (5) the card was shown before midnight, confirmed after it (the issue date would move)
+  {
+    const { c, k } = await karta({ den: dnes });
+    await odmitnuto('přes půlnoc', c, k, zitra);
+  }
+
+  // (6) an explicitly chosen currency is the draft: a later change of the client's currency changes nothing
+  {
+    const { c, k } = await karta({ args: { currency: 'USD' } });
+    expect(/— 1 950,50[\s\u00a0]\$/.test(k.popis), `karta s výslovnou měnou USD (${k.popis})`);
+    await inst.api('PATCH', `/api/collections/clients/records/${kOt.id}`, { token: A, body: { currency: 'CZK' } });
+    r = await potvrd(c, k);
+    const kk = karty(r.json.chat, 'akce').pop();
+    expect(kk.stav === 'hotovo' && kk.odkaz && kk.odkaz.currency === 'USD' && kk.odkaz.cislo === `${rok}${String(posledni + 1).padStart(4, '0')}`, `výslovná měna: vystaveno v USD (${JSON.stringify(kk.odkaz)})`);
+    posledni += 1;
+  }
+
+  // (7) the same card confirmed twice at once: one invoice
+  {
+    const { c, k } = await karta();
+    const n0 = await faktur();
+    const [p1, p2] = await Promise.all([potvrd(c, k), potvrd(c, k)]);
+    expect([p1.status, p2.status].filter((x) => x === 200).length === 1 && [p1.status, p2.status].some((x) => x === 404 || x === 409) && (await faktur()) === n0 + 1, `dvojí souběžné potvrzení téže karty = jeden doklad (${p1.status}/${p2.status}, faktur ${n0} → ${await faktur()})`);
+  }
+
+  // KB-08 (external review 14. 12. 2026): a rate with 3 decimals is kept and computed as it is — card = invoice
+  console.log('== KB-08: sazba 8,875 % → karta i doklad 88,75 z 1 000 ==');
+  {
+    expect((await inst.api('POST', '/api/kb/invoicing-profile', { token: A, body: { vat_payer: true, dic: 'CZ12345678', vat_rate: 8.875 } })).json.profil.vat_rate === 8.875, 'profil drží sazbu 8,875');
+    fronta.push(nastroj('create_invoice', { client: 'Firma Otisk', items: [{ description: 'Služba', quantity: 1, unit_price: 1000 }], currency: 'CZK' }));
+    const rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Fakturu Firmě Otisk za službu 1000', context: { route: '/' } } });
+    const k = karty(rr.json.chat, 'akce').pop();
+    expect(/— 1\u00a0088,75\u00a0Kč/.test(k.popis) && /DPH 8\.875 %: 88,75\u00a0Kč/.test(k.strom[1].t), `karta: DPH 88,75, celkem 1 088,75 (${k.popis} | ${k.strom[1] && k.strom[1].t})`);
+    const r8 = await potvrd(rr.json.chat, k);
+    const d8 = (await inst.api('GET', `/api/kb/chat/faktura/${karty(r8.json.chat, 'akce').pop().odkaz.id}`, { token: A })).json.faktura;
+    expect(d8.vat_rate === 8.875 && d8.vat === 88.75 && d8.total === 1088.75 && /AM:1088\.75\*/.test(d8.spayd), `doklad: sazba 8,875, DPH 88,75, celkem 1 088,75, QR na 1 088,75 (${d8.vat_rate} / ${d8.vat} / ${d8.total})`);
+    await inst.api('POST', '/api/kb/invoicing-profile', { token: A, body: { vat_payer: false } });
+  }
 }, { nazev: 'AI-FAKTURY' });

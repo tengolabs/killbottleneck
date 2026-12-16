@@ -7,8 +7,7 @@ import TimeEntryDialog from '@/components/time/TimeEntryDialog';
 import { useTranslation } from 'react-i18next';
 import i18next from 'i18next';
 import { Clock, Plus } from 'lucide-react';
-
-const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
+import { souhrnCasu } from '@/lib/timeShare';
 
 // i18next.t (ne hook) — funkce se volá i mimo komponenty
 export const formatMinutes = (min) => {
@@ -39,45 +38,11 @@ export default function TimeSummary({ maps = [], onStats }) {
 
   const todayKey = useTodayKey(); // "today" must move when the page stays open over midnight (F6-08)
   const stats = useMemo(() => {
-    const now = new Date();
-    const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const week0 = new Date(today0);
-    week0.setDate(week0.getDate() - ((today0.getDay() + 6) % 7)); // pondělí
     const mapTitle = Object.fromEntries(maps.map((m) => [m.id, m.title || t('common:misc.untitled')]));
     const clientById = Object.fromEntries(clients.map((c) => [c.id, c]));
-
-    let todayMin = 0, weekMin = 0;
-    const byProject = {}, byClient = {};
-    for (const e of entries) {
-      if (!e.duration_min || !e.ended) continue; // běžící se započte po zastavení
-      const day = parseDate(e.started);
-      const end = parseDate(e.ended);
-      if (!day || !end || end <= week0) continue;
-      // A measurement over midnight (or over Monday 00:00) is split by the time that really falls into
-      // today / this week — it used to count whole to the day it started (F6-08).
-      const span = end - day;
-      const part = (from) => (span > 0 ? e.duration_min * Math.max(0, end - Math.max(day, from)) / span : (day >= from ? e.duration_min : 0));
-      const inWeek = part(week0);
-      if (inWeek <= 0) continue;
-      weekMin += inWeek;
-      todayMin += part(today0);
-      const pKey = e.map_id || '';
-      const pName = pKey ? (mapTitle[pKey] || t('timeSummary.deletedProject')) : (e.label || t('common:misc.noProject'));
-      byProject[pName] = (byProject[pName] || 0) + inWeek;
-      if (e.client_id) {
-        const c = clientById[e.client_id];
-        const cName = c?.name || t('timeSummary.deletedClient');
-        if (!byClient[cName]) byClient[cName] = { min: 0, color: c?.color || '' };
-        byClient[cName].min += inWeek;
-      }
-    }
-    const top = (obj, val) => Object.entries(obj).sort((a, b) => val(b[1]) - val(a[1])).slice(0, 5);
-    return {
-      todayMin: Math.round(todayMin),
-      weekMin: Math.round(weekMin),
-      projects: top(byProject, (v) => v).map(([name, min]) => ({ name, min: Math.round(min) })),
-      clients: top(byClient, (v) => v.min).map(([name, v]) => ({ name, min: Math.round(v.min), color: v.color })),
-    };
+    return souhrnCasu(entries, new Date(), { mapTitle, clientById, names: {
+      deletedProject: t('timeSummary.deletedProject'), noProject: t('common:misc.noProject'), deletedClient: t('timeSummary.deletedClient'),
+    } });
   }, [entries, clients, maps, t, todayKey]);
 
   useEffect(() => { onStats?.(stats); }, [stats, onStats]);

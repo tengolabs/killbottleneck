@@ -589,21 +589,37 @@ settings (the superuser account is created on first start — you will find the 
 ## HTTPS (access from outside)
 
 killBottleneck itself runs over HTTP — to reach it from outside your LAN, use a VPN or a reverse
-proxy. An example with [Caddy](https://caddyserver.com) (automatic HTTPS certificates):
+proxy. Two ways with [Caddy](https://caddyserver.com) (automatic HTTPS certificates); they differ in
+the address Caddy uses to reach the instance.
+
+**A) Caddy installed on the server itself** (a system package, outside Docker). It reaches the
+instance on the port Docker publishes on the host, so publish that port on this machine only —
+add to `.env`:
+
+```
+KB_PORT=127.0.0.1:8090
+```
 
 ```
 # Caddyfile
 killbottleneck.your-domain.com {
+    encode gzip zstd
     reverse_proxy 127.0.0.1:8090
 }
 ```
 
-Behind a proxy add `KB_TRUSTED_PROXY_HEADER=X-Forwarded-For` to `.env`: the instance rate-limits
-sign-in attempts per client IP and would otherwise see only the proxy's address (details in the
-[HTTPS guide](https://killbottleneck.com/guide/https)).
+**B) Caddy as another container next to the instance**, added through
+`docker-compose.override.yml` (that file is not overwritten by updates). Inside Docker,
+`127.0.0.1` is the Caddy container itself (the proxy would answer 502) — use the name of the
+service instead:
 
-Add it to compose through `docker-compose.override.yml` (that file is not overwritten by
-updates):
+```
+# Caddyfile
+killbottleneck.your-domain.com {
+    encode gzip zstd
+    reverse_proxy killbottleneck:8090
+}
+```
 
 ```yaml
 services:
@@ -617,25 +633,31 @@ volumes:
   caddy_data:
 ```
 
+Caddy reaches the instance over the network of the compose project, so the instance's own port
+does not have to be reachable from outside at all: keep `KB_PORT=127.0.0.1:8090` in `.env` here as
+well — without it Docker publishes port 8090 on every network interface, past the proxy.
+
+In both cases:
+
+- add `KB_TRUSTED_PROXY_HEADER=X-Forwarded-For` to `.env`: the instance rate-limits sign-in attempts
+  per client IP and would otherwise see only the proxy's address (details in the
+  [HTTPS guide](https://killbottleneck.com/guide/https));
+- set `KB_SETUP_CODE` before the address goes public (see
+  [Registration and the registration key](#registration-and-the-registration-key)) — the first
+  account to register becomes the administrator.
+
 HTTPS additionally unlocks **Share…** for the “My day” image (the Web Share API — your phone's
 native share dialog, no third-party service) and **adding the app to your phone's home screen**
 (a service worker only runs in a secure context). Browsers do not allow either of these over
 plain HTTP; on an HTTPS domain they appear by themselves, with no configuration.
 
-### Turn on compression in your proxy — it is a threefold saving
+### Keep compression on in your proxy — it is a threefold saving
 
 killBottleneck does not compress responses itself (there is no way to enable it safely in
 PocketBase without breaking how the API behaves when it rejects an oversized body). The main
 frontend file is **488 kB uncompressed and 157 kB gzipped** — on mobile data that is the
-difference you notice most when opening it for the first time. One line is enough:
-
-```
-# Caddyfile
-killbottleneck.your-domain.com {
-    encode gzip zstd
-    reverse_proxy 127.0.0.1:8090
-}
-```
+difference you notice most when opening it for the first time. In Caddy it is the line
+`encode gzip zstd`, already in both examples above.
 
 (In nginx: `gzip on; gzip_types application/javascript text/css;`. Behind Cloudflare or a
 similar service it happens on its own — there is nothing to configure.)

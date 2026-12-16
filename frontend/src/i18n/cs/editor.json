@@ -383,6 +383,8 @@
     "emptyTitle": "Zásobník je prázdný.",
     "emptyHint": "Zapište si nápad — uvidíte ho ve všech mapách.",
     "insertTitle": "Vložit do mapy",
+    "mapFull": "Mapa je plná ({{max}} úkolů)",
+    "mapFullHint": "Nápad zůstal v zásobníku. Uvolněte v mapě místo, nebo ho vložte do jiné mapy.",
     "dragHint": "Přetáhněte nápad na plátno, nebo použijte šipku.",
     "sortAi": "Roztřídit s AI",
     "sortAiHint": "Asistent navrhne, co z nápadů udělat: nový projekt, zařadit do projektu, nebo nechat."

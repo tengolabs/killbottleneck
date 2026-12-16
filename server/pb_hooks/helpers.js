@@ -7725,6 +7725,12 @@ function minusMinutes(day, time, min) {
 // strop živých událostí na uživatele (bez něj by skript plnil DB donekonečna; panel 19. 9. 2026)
 const MAX_EVENTS_PER_USER = 2000;
 
+// When an event's reminder fires ("YYYY-MM-DD HH:MM", local): day+time minus the lead; an all-day event in the
+// morning, at the hour of deadline notices. One function for the runner and for saving an event (KB-07).
+function eventFireAt(day, time, beforeMin) {
+  return time ? minusMinutes(day, time, Number(beforeMin) || 0) : String(day) + " " + pad2(deadlineHour()) + ":00";
+}
+
 function reminderCatchupHours() {
   const h = parseInt(env("REMINDER_CATCHUP_H"), 10);
   return (h >= 0 && h <= 24 * 30) ? h : 48;
@@ -7763,56 +7769,66 @@ function runReminders(app, opts) {
   // události (předstih až 7 dní = 10080 min); okno proto sahá 8 dní dopředu a o tom,
   // co je splatné, rozhoduje až porovnání fireAt. Panel /checkup 19. 9. 2026: filtr
   // `day <= dnes` posílal „den předem“ až o půlnoci a delší předstih nikdy.
-  let events = [];
-  try {
-    const [y, m, d] = today.split("-").map(Number);
-    const okno = addDaysStr(new Date(y, m - 1, d), 8);
-    // An event nobody sees any more is not reminded: its calendar is archived (hidden from
-    // the listing and read-only, so the reminder could not even be switched off) or the
-    // absence request was rejected (code analysis 4, S5-05). It is left out in the query —
-    // not stamped, so unarchiving brings the reminder back, and it does not use up the 500.
-    events = app.findRecordsByFilter("events",
-      "remind = true && reminded_at = '' && day <= {:d} && status != 'rejected' && (calendar = '' || calendar.archived = false)",
-      "day,time", 500, 0, { d: okno });
-  } catch (err) { warn("reminders: načtení událostí selhalo", ["error", String(err)]); }
-  for (const ev of events) {
+  // The whole window is walked in batches (KB-07, external review 14. 12. 2026): one batch of 500 sorted by day
+  // let 500 not-yet-due reminders at the front crowd out a later, already due one (a 7-day lead) in every run.
+  // A stamped event drops out of the query, so the next batch starts after the rows of this one left unstamped.
+  const DAVKA = 500;
+  const MAX_DAVEK = 200; // 100 000 events — a safety stop, far above MAX_EVENTS_PER_USER × a team
+  const [y0, m0, d0] = today.split("-").map(Number);
+  const okno = addDaysStr(new Date(y0, m0 - 1, d0), 8);
+  let offset = 0;
+  for (let davka = 0; davka < MAX_DAVEK; davka++) {
+    let events = [];
     try {
-      const day = ev.getString("day");
-      const time = ev.getString("time");
-      const fireAt = time
-        ? minusMinutes(day, time, Number(ev.get("remind_before_min")) || 0)
-        : day + " " + pad2(deadlineHour()) + ":00"; // celodenní: ráno v hodině termínových upozornění
-      if (fireAt > now) continue;
-      if (fireAt < cutoff) {
+      // An event nobody sees any more is not reminded: its calendar is archived (hidden from
+      // the listing and read-only, so the reminder could not even be switched off) or the
+      // absence request was rejected (code analysis 4, S5-05). It is left out in the query —
+      // not stamped, so unarchiving brings the reminder back.
+      events = app.findRecordsByFilter("events",
+        "remind = true && reminded_at = '' && day <= {:d} && status != 'rejected' && (calendar = '' || calendar.archived = false)",
+        "day,time,id", DAVKA, offset, { d: okno });
+    } catch (err) { warn("reminders: načtení událostí selhalo", ["error", String(err)]); events = []; }
+    let neoznacene = 0;
+    for (const ev of events) {
+      try {
+        const day = ev.getString("day");
+        const time = ev.getString("time");
+        const fireAt = eventFireAt(day, time, ev.get("remind_before_min"));
+        if (fireAt > now) { neoznacene++; continue; }
+        if (fireAt < cutoff) {
+          ev.set("reminded_at", now);
+          app.save(ev);
+          warn("reminders: zmeškaná připomínka události (mimo catch-up okno)", ["event", ev.id, "fireAt", fireAt]);
+          continue;
+        }
+        const ownerId = ev.getString("owner");
+        const ids = [ownerId].concat(ev.get("participants") || []);
+        for (const uid of ids) {
+          const email = emailOf(uid);
+          if (!email) continue;
+          const before = countNotifications(app, email);
+          notify(app, {
+            email: email,
+            actorEmail: "",
+            type: "reminder",
+            eventId: ev.id,
+            textKey: time ? "notify.reminderEvent" : "notify.reminderEventAllDay",
+            params: { title: ev.getString("title"), day: day, time: time, place: ev.getString("place") ? " — " + ev.getString("place") : "" },
+            dedupKey: "rem:ev:" + ev.id + ":" + fireAt + ":" + uid,
+            // pozvaný dostane e-mail jen po vlastním zaškrtnutí (viz notifyChannels)
+            bezVychozihoEmailu: uid !== ownerId,
+          });
+          if (countNotifications(app, email) > before) sent++;
+        }
         ev.set("reminded_at", now);
         app.save(ev);
-        warn("reminders: zmeškaná připomínka události (mimo catch-up okno)", ["event", ev.id, "fireAt", fireAt]);
-        continue;
+      } catch (err) {
+        neoznacene++;
+        warn("reminders: událost selhala", ["event", ev.id, "error", String(err)]);
       }
-      const ownerId = ev.getString("owner");
-      const ids = [ownerId].concat(ev.get("participants") || []);
-      for (const uid of ids) {
-        const email = emailOf(uid);
-        if (!email) continue;
-        const before = countNotifications(app, email);
-        notify(app, {
-          email: email,
-          actorEmail: "",
-          type: "reminder",
-          eventId: ev.id,
-          textKey: time ? "notify.reminderEvent" : "notify.reminderEventAllDay",
-          params: { title: ev.getString("title"), day: day, time: time, place: ev.getString("place") ? " — " + ev.getString("place") : "" },
-          dedupKey: "rem:ev:" + ev.id + ":" + fireAt + ":" + uid,
-          // pozvaný dostane e-mail jen po vlastním zaškrtnutí (viz notifyChannels)
-          bezVychozihoEmailu: uid !== ownerId,
-        });
-        if (countNotifications(app, email) > before) sent++;
-      }
-      ev.set("reminded_at", now);
-      app.save(ev);
-    } catch (err) {
-      warn("reminders: událost selhala", ["event", ev.id, "error", String(err)]);
     }
+    if (events.length < DAVKA) break;
+    offset += neoznacene;
   }
 
   // (b) připomínky k uzlům — před výstřelem se ověří AKTUÁLNÍ termín (mapa se
@@ -10283,5 +10299,5 @@ module.exports = { isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
   findOrgMap, findOrgMapAnyState, zalozOrgMapu, orgStructureRows, setPositionAssignment,
   addOrgPosition, removeOrgPosition, orgSettingsName, deputyValueError, orgAssignmentInvalid,
   // časové připomínky (události + uzly)
-  NOTIFY_INSTANT, NOTIFY_EMAIL_DEFAULT_ON, runReminders, syncNodeReminders,
+  NOTIFY_INSTANT, NOTIFY_EMAIL_DEFAULT_ON, runReminders, eventFireAt, syncNodeReminders,
   nowLocalMinute, dayMinusDays, minusMinutes, reminderCatchupHours, MAX_EVENTS_PER_USER };

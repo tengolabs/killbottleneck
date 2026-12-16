@@ -58,7 +58,16 @@ export function useMapAutosave({
   mapId, activeMapId, setActiveMapId, isDraft, canEdit, isPublicView, isTemplatePreview,
   nodes, edges, title, color, setNodes, setEdges, setTitle, setColor,
   nodesNow, edgesNow, mapRulesNow, skipNextSave, cleanMapData, toast, t, noteForeign, setIsMapOwner,
+  onSaved, kanonNaPohled,
 }) {
+  // merged nodes come in canonical (vertical) positions → the positions for the current view (KB-11)
+  const kanonNaPohledRef = useRef(kanonNaPohled);
+  kanonNaPohledRef.current = kanonNaPohled;
+  const naPohled = (kanonNodes, kanonEdges) => (kanonNaPohledRef.current ? kanonNaPohledRef.current(kanonNodes, kanonEdges) : kanonNodes);
+  // the caller learns about every confirmed write — map id + the nodes the server holds now — even
+  // after the editor has gone (a flush on leaving): ideas moved from the buffer leave it only then (KB-02)
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   // B3: the map was changed from elsewhere AND the change crosses mine. false, or what the dialog
   // says about it: { changed: [names], changedMore, disputed: [names], disputedMore } (c5-1).
   const [conflict, setConflict] = useState(false);
@@ -180,6 +189,17 @@ export function useMapAutosave({
   // zápisu; resolve nese `updated_date` úspěšného PATCHe (jinak null) — správný
   // základ base_updated pro navazující flush i po přepnutí na jinou mapu.
   const inFlightPromise = useRef(null);
+  // KB-03 (external review 14. 12. 2026): the version of every map as our own last successful write
+  // left it (map id → updated_date). A flush that waited for other writes takes its base_updated from
+  // here, never from whichever promise it happened to await (that may belong to another map).
+  const lastWrite = useRef({});
+  const noteWrite = (id, updated, savedNodes) => {
+    if (id && updated && (!lastWrite.current[id] || String(updated) > String(lastWrite.current[id]))) lastWrite.current[id] = updated;
+    if (id && savedNodes) { try { onSavedRef.current?.(id, savedNodes); } catch (e) { console.error(e); } }
+  };
+  // the newest flush of a map is the one that sends — an older one of the SAME map that was still
+  // waiting gives way to it (map id → ticket; flushes of different maps never cancel each other)
+  const flushTicket = useRef({});
   const saveTimer = useRef(null);
   const draftWaiting = useRef(false); // a new map is scheduled to be created (not sent yet)
 
@@ -302,6 +322,7 @@ export function useMapAutosave({
         try {
           const { cleanNodes, cleanEdges } = cleanMapData();
           const newMap = await createProjectRecord({ title: title.trim() || t('defaults.newMapTitle'), nodes: cleanNodes, edges: cleanEdges, color });
+          noteWrite(newMap.id, newMap.updated_date, newMap.nodes || cleanNodes);
           setActiveMapId(newMap.id);
           // the project just created from an empty draft is the user's own — without this the owner-only
           // actions stayed off until the page was reloaded (code analysis 4, F1-14)
@@ -403,26 +424,42 @@ export function useMapAutosave({
         // Snímek stavu TEĎ, PŘED čekáním: cleanup běží ještě s uzly staré mapy,
         // ale po await už refy můžou držet NOVOU mapu (přechod A→B odkazem
         // uvnitř editoru) — poslat je do staré mapy by ji přepsalo cizím obsahem.
+        // The base too: the load effect of the next map moves baseUpdated soon after.
         const snimek = (() => {
           const { cleanNodes, cleanEdges } = cleanMapData();
           return { title, color, nodes: cleanNodes, edges: cleanEdges };
         })();
-        let dobehlo = null;
-        try { dobehlo = await inFlightPromise.current; } catch { /* chybu ohlásilo letící kolo */ }
-        if (saveInFlight.current) return; // letí další zápis (nemělo by nastat) — jako dřív: vzdát
+        const zakladSnimku = baseUpdated.current;
+        const listek = (flushTicket.current[activeMapId] || 0) + 1;
+        flushTicket.current[activeMapId] = listek;
+        // KB-03: wait for EVERY write in flight, not just the one flying now — a follow-up flush
+        // that starts meanwhile registers its own promise below, and the leave flush used to give
+        // up when it found it (the last edit was lost). Writes go one at a time.
+        for (let kolo = 0; saveInFlight.current && kolo < 20; kolo++) {
+          const p = inFlightPromise.current;
+          try { await p; } catch { /* chybu ohlásilo letící kolo */ }
+          if (saveInFlight.current && inFlightPromise.current === p) await new Promise((r) => setTimeout(r, 50));
+        }
+        if (listek !== flushTicket.current[activeMapId]) return; // a newer flush of this map carries a newer state
+        if (saveInFlight.current) return; // still busy after the waiting above (should not happen)
         const otisk = stableJson(snimek);
-        if (otisk === ulozenyOtisk.current) return; // letící kolo už uložilo totéž
+        if (otisk === ulozenyOtisk.current && mapIdNow.current === mapId) return; // letící kolo už uložilo totéž
+        /** @type {((base: any) => void) | null} */ let doletF = null; let doletBaseF = null;
         try {
           setSaveStatus('saving');
           saveInFlight.current = true;
+          inFlightPromise.current = new Promise((res) => { doletF = res; });
+          const zaklad = [zakladSnimku, lastWrite.current[activeMapId]].filter(Boolean).sort().pop() || null;
           const telo = {
             ...snimek,
             // Po přechodu na jinou mapu už baseUpdated patří TÉ NOVÉ (load-efekt
-            // volá zapamatujServer) — správný základ nese odpověď právě
-            // doběhlého PATCHe. Když nedoběhl úspěšně, zbývá baseUpdated.
-            base_updated: dobehlo || baseUpdated.current,
+            // volá zapamatujServer) — the base is this map's newest known version:
+            // the one read with the snapshot or our own last write of it, whichever is later.
+            base_updated: zaklad,
           };
           const updated = await base44.entities.GoalMap.update(activeMapId, telo, sendOptions(opts, telo));
+          doletBaseF = updated.updated_date || null;
+          noteWrite(activeMapId, updated.updated_date, updated.nodes || snimek.nodes);
           if (mapIdNow.current !== mapId) return; // pozdní odpověď po přepnutí mapy — základnu nové mapy nepřepisovat
           zapamatujServer({
             updated_date: updated.updated_date,
@@ -448,9 +485,10 @@ export function useMapAutosave({
               pendingSave.current = odesli;
               if (err.kind !== 'rejected') scheduleRetry();
             }
-          }
+          } else reportLostOnLeave(e); // the person is on another map already — still say it
         } finally {
           saveInFlight.current = false;
+          if (doletF) doletF(doletBaseF);
         }
         return;
       }
@@ -488,6 +526,7 @@ export function useMapAutosave({
         // razítko pro navazující flush — MUSÍ se vzít před guardem níž, právě
         // kvůli přechodu na jinou mapu (flush pak nemá jiný správný základ)
         doletBase = updated.updated_date || null;
+        noteWrite(activeMapId, updated.updated_date, updated.nodes || cleanNodes);
         // Flush při přechodu na JINOU mapu: odpověď dorazí, až když editor drží
         // novou mapu — základnu merge ani otisk té nové nesmí přepsat (jinak
         // první autosave nové mapy skončil 409; panel 27. 8.). Uloženo je, hotovo.
@@ -716,7 +755,7 @@ export function useMapAutosave({
       if (!r || !r.ok || stableJson(platno()) !== stableJson(pred)) return false;
       if (r.title !== pred.title) setTitle(r.title);
       if (r.color !== pred.color) setColor(r.color);
-      nasadNaPlatno(r.nodes, r.edges);
+      nasadNaPlatno(naPohled(r.nodes, r.edges), r.edges);
       // Undo must not take back a step over what somebody else changed meanwhile (F1-02)
       if (noteForeign && r.prevzateUzly && r.prevzateUzly.length) noteForeign(r.prevzateUzly);
       // Mám-li nad rámec serveru vlastní rozepsanou práci, autosave ji MUSÍ
@@ -759,7 +798,7 @@ export function useMapAutosave({
   const nasadSlite = (r, pred) => {
     if (r.title !== pred.title) setTitle(r.title);
     if (r.color !== pred.color) setColor(r.color);
-    nasadNaPlatno(r.nodes, r.edges);
+    nasadNaPlatno(naPohled(r.nodes, r.edges), r.edges);
     // Undo must not take back a step over what somebody else changed meanwhile (F1-02)
     if (noteForeign && r.foreignIds.length) noteForeign(r.foreignIds);
   };
@@ -816,6 +855,7 @@ export function useMapAutosave({
         base_updated: fresh.updated_date,
       });
       doletBase = updated.updated_date || null;
+      noteWrite(activeMapId, updated.updated_date, updated.nodes || r.nodes);
       // the dialog is modal, the canvas is what it was when read → the merged map replaces it
       skipNextSave.current = true;
       nasadSlite(r, pred);

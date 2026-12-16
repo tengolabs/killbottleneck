@@ -48,7 +48,10 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
   // řádků mají vlastní mechaniku
   const f = useDialogForm({ open, onClose, submit: () => create(), onError: (e) => notifyFailure(t('clients.createFailed'), e) });
 
-  const zacniUpravu = (c) => { setEditId(c.id); setEditName(c.name); setEditColor(c.color || ''); const fk = {}; for (const k of FAKT_POLE) fk[k] = c[k] || ''; setEditFakt(fk); setFaktOpen(FAKT_POLE.some((k) => c[k]));  };
+  // KB-05: what the row held when the edit started — only fields that differ from it are sent, so a
+  // field the form does not know (or did not load) is never wiped by saving a new name
+  const [editPuvodni, setEditPuvodni] = useState(null);
+  const zacniUpravu = (c) => { setEditPuvodni(c); setEditId(c.id); setEditName(c.name); setEditColor(c.color || ''); const fk = {}; for (const k of FAKT_POLE) fk[k] = c[k] || ''; setEditFakt(fk); setFaktOpen(FAKT_POLE.some((k) => c[k]));  };
   const load = () => {
     setLoading(true);
     base44.entities.Client.list('name').then((list) => {
@@ -77,7 +80,11 @@ export default function ClientsDialog({ open, onClose, onChanged, vybranyId }) {
     const mena = String(editFakt.currency || '').trim().toUpperCase();
     if (mena && !/^[A-Z]{3}$/.test(mena)) { toast({ title: t('clients.currencyInvalid'), variant: 'destructive' }); return; }
     await runRow(async () => {
-      await base44.entities.Client.update(editId, { name: editName.trim(), color: editColor, address: editFakt.address.trim(), ico: editFakt.ico.trim(), dic: editFakt.dic.trim(), email: editFakt.email.trim(), currency: mena });
+      const nove = { name: editName.trim(), color: editColor, address: editFakt.address.trim(), ico: editFakt.ico.trim(), dic: editFakt.dic.trim(), email: editFakt.email.trim(), currency: mena };
+      const p = editPuvodni || {};
+      const zmeny = Object.fromEntries(Object.entries(nove).filter(([k, v]) => v !== String(p[k] || '').trim()));
+      // an emptied field is sent as '' on purpose (clearing the currency = the supplier's default again)
+      if (Object.keys(zmeny).length) await base44.entities.Client.update(editId, zmeny);
       setEditId(null);
       load();
       onChanged?.();

@@ -59,14 +59,14 @@ node scripts/gen-third-party-licenses.mjs
 | @floating-ui/dom@1.7.6 | MIT | https://github.com/floating-ui/floating-ui |
 | @floating-ui/react-dom@2.1.8 | MIT | https://github.com/floating-ui/floating-ui |
 | @floating-ui/utils@0.2.11 | MIT | https://github.com/floating-ui/floating-ui |
-| @hono/node-server@1.19.15 | MIT | https://github.com/honojs/node-server |
+| @hono/node-server@2.1.12 | MIT | https://github.com/honojs/node-server |
 | @jridgewell/gen-mapping@0.3.13 | MIT | https://github.com/jridgewell/sourcemaps |
 | @jridgewell/resolve-uri@3.1.2 | MIT | https://github.com/jridgewell/resolve-uri |
 | @jridgewell/sourcemap-codec@1.5.5 | MIT | https://github.com/jridgewell/sourcemaps |
 | @jridgewell/trace-mapping@0.3.31 | MIT | https://github.com/jridgewell/sourcemaps |
-| @modelcontextprotocol/sdk@1.29.0 | MIT | https://github.com/modelcontextprotocol/typescript-sdk |
-| @napi-rs/canvas-linux-x64-gnu@0.1.100 | MIT | https://github.com/Brooooooklyn/canvas |
-| @napi-rs/canvas@0.1.100 | MIT | https://github.com/Brooooooklyn/canvas |
+| @modelcontextprotocol/sdk@1.32.2 | MIT | https://github.com/modelcontextprotocol/typescript-sdk |
+| @napi-rs/canvas-linux-x64-gnu@1.2.1 | MIT | https://github.com/Brooooooklyn/canvas |
+| @napi-rs/canvas@1.2.1 | MIT | https://github.com/Brooooooklyn/canvas |
 | @nodelib/fs.scandir@2.1.5 | MIT | https://github.com/nodelib/nodelib/tree/master/packages/fs/fs.scandir |
 | @nodelib/fs.stat@2.0.5 | MIT | https://github.com/nodelib/nodelib/tree/master/packages/fs/fs.stat |
 | @nodelib/fs.walk@1.2.8 | MIT | https://github.com/nodelib/nodelib/tree/master/packages/fs/fs.walk |
@@ -134,7 +134,7 @@ node scripts/gen-third-party-licenses.mjs
 | aria-hidden@1.2.6 | MIT | https://github.com/theKashey/aria-hidden |
 | base64-arraybuffer@1.0.2 | MIT | https://github.com/niklasvh/base64-arraybuffer |
 | binary-extensions@2.3.0 | MIT | https://github.com/sindresorhus/binary-extensions |
-| body-parser@2.3.0 | MIT | https://github.com/expressjs/body-parser |
+| body-parser@2.4.0 | MIT | https://github.com/expressjs/body-parser |
 | braces@3.0.3 | MIT | https://github.com/micromatch/braces |
 | bytes@3.1.2 | MIT | https://github.com/visionmedia/bytes.js |
 | call-bind-apply-helpers@1.0.2 | MIT | https://github.com/ljharb/call-bind-apply-helpers |
@@ -145,17 +145,16 @@ node scripts/gen-third-party-licenses.mjs
 | classcat@5.0.5 | MIT | https://github.com/jorgebucaran/classcat |
 | clsx@2.1.1 | MIT | https://github.com/lukeed/clsx |
 | commander@4.1.1 | MIT | https://github.com/tj/commander.js |
-| content-disposition@1.1.0 | MIT | https://github.com/jshttp/content-disposition |
+| content-disposition@2.0.1 | MIT | https://github.com/jshttp/content-disposition |
 | content-type@1.0.5 | MIT | https://github.com/jshttp/content-type |
-| content-type@2.0.0 | MIT | https://github.com/jshttp/content-type |
+| content-type@2.1.0 | MIT | https://github.com/jshttp/content-type |
 | cookie-signature@1.2.2 | MIT | https://github.com/visionmedia/node-cookie-signature |
 | cookie@0.7.2 | MIT | https://github.com/jshttp/cookie |
 | core-js@3.49.0 | MIT | https://github.com/zloirock/core-js |
 | core-util-is@1.0.3 | MIT | https://github.com/isaacs/core-util-is |
 | cors@2.8.6 | MIT | https://github.com/expressjs/cors |
-| cross-spawn@7.0.6 | MIT | https://github.com/moxystudio/node-cross-spawn |
+| cross-spawn@7.1.2 | MIT | https://github.com/moxystudio/node-cross-spawn |
 | css-line-break@2.1.0 | MIT | https://github.com/niklasvh/css-line-break |
-| cssesc@3.0.0 | MIT | https://github.com/mathiasbynens/cssesc |
 | csstype@3.2.3 | MIT | https://github.com/frenic/csstype |
 | d3-color@3.1.0 | ISC | https://github.com/d3/d3-color |
 | d3-dispatch@3.0.1 | ISC | https://github.com/d3/d3-dispatch |
@@ -173,23 +172,23 @@ node scripts/gen-third-party-licenses.mjs
 | didyoumean@1.2.2 | Apache-2.0 | https://github.com/dcporter/didyoumean.js |
 | dlv@1.1.3 | MIT | https://github.com/developit/dlv |
 | docx@9.14.0 | MIT | https://github.com/dolanmiu/docx |
-| dompurify@3.4.14 | (MPL-2.0 OR Apache-2.0) | https://github.com/cure53/DOMPurify |
+| dompurify@3.5.1 | (MPL-2.0 OR Apache-2.0) | https://github.com/cure53/DOMPurify |
 | dunder-proto@1.0.1 | MIT | https://github.com/es-shims/dunder-proto |
 | ee-first@1.1.1 | MIT | https://github.com/jonathanong/ee-first |
-| encodeurl@2.0.0 | MIT | https://github.com/pillarjs/encodeurl |
+| encodeurl@2.0.3 | MIT | https://github.com/pillarjs/encodeurl |
 | es-define-property@1.0.1 | MIT | https://github.com/ljharb/es-define-property |
 | es-errors@1.3.0 | MIT | https://github.com/ljharb/es-errors |
 | es-object-atoms@1.1.2 | MIT | https://github.com/ljharb/es-object-atoms |
 | escape-html@1.0.3 | MIT | https://github.com/component/escape-html |
 | etag@1.8.1 | MIT | https://github.com/jshttp/etag |
-| eventsource-parser@3.1.0 | MIT | https://github.com/rexxars/eventsource-parser |
+| eventsource-parser@3.1.1 | MIT | https://github.com/rexxars/eventsource-parser |
 | eventsource@3.0.7 | MIT | git://git@github.com/EventSource/eventsource |
-| express-rate-limit@8.6.0 | MIT | https://github.com/express-rate-limit/express-rate-limit |
-| express@5.2.1 | MIT | https://github.com/expressjs/express |
+| express-rate-limit@8.7.6 | MIT | https://github.com/express-rate-limit/express-rate-limit |
+| express@5.3.0 | MIT | https://github.com/expressjs/express |
 | fast-deep-equal@3.1.3 | MIT | https://github.com/epoberezkin/fast-deep-equal |
 | fast-glob@3.3.3 | MIT | https://github.com/mrmlnc/fast-glob |
 | fast-png@6.4.0 | MIT | https://github.com/image-js/fast-png |
-| fast-uri@3.1.4 | BSD-3-Clause | https://github.com/fastify/fast-uri |
+| fast-uri@3.1.9 | BSD-3-Clause | https://github.com/fastify/fast-uri |
 | fastq@1.20.1 | ISC | https://github.com/mcollina/fastq |
 | fdir@6.5.0 | MIT | https://github.com/thecodrr/fdir |
 | fflate@0.8.3 | MIT | https://github.com/101arrowz/fflate |
@@ -207,7 +206,7 @@ node scripts/gen-third-party-licenses.mjs
 | has-symbols@1.1.0 | MIT | https://github.com/inspect-js/has-symbols |
 | hash.js@1.1.7 | MIT | https://github.com/indutny/hash.js |
 | hasown@2.0.4 | MIT | https://github.com/inspect-js/hasOwn |
-| hono@4.12.32 | MIT | https://github.com/honojs/hono |
+| hono@4.13.27 | MIT | https://github.com/honojs/hono |
 | html-parse-stringify@4.0.1 | MIT | https://github.com/i18next/html-parse-stringify |
 | html-to-image@1.11.13 | MIT | https://github.com/bubkoo/html-to-image |
 | html2canvas@1.4.1 | MIT | https://github.com/niklasvh/html2canvas |
@@ -220,7 +219,7 @@ node scripts/gen-third-party-licenses.mjs
 | immediate@3.0.6 | MIT | https://github.com/calvinmetcalf/immediate |
 | inherits@2.0.4 | ISC | https://github.com/isaacs/inherits |
 | iobuffer@5.4.0 | MIT | https://github.com/image-js/iobuffer |
-| ip-address@10.3.1 | MIT | https://github.com/beaugunderson/ip-address |
+| ip-address@10.7.7 | MIT | https://github.com/beaugunderson/ip-address |
 | ipaddr.js@1.9.1 | MIT | https://github.com/whitequark/ipaddr.js |
 | is-binary-path@2.1.0 | MIT | https://github.com/sindresorhus/is-binary-path |
 | is-core-module@2.16.2 | MIT | https://github.com/inspect-js/is-core-module |
@@ -231,7 +230,7 @@ node scripts/gen-third-party-licenses.mjs
 | isarray@1.0.0 | MIT | https://github.com/juliangruber/isarray |
 | isexe@2.0.0 | ISC | https://github.com/isaacs/isexe |
 | jiti@1.21.7 | MIT | https://github.com/unjs/jiti |
-| jose@6.2.4 | MIT | https://github.com/panva/jose |
+| jose@6.3.1 | MIT | https://github.com/panva/jose |
 | js-tokens@4.0.0 | MIT | https://github.com/lydell/js-tokens |
 | json-schema-traverse@1.0.0 | MIT | https://github.com/epoberezkin/json-schema-traverse |
 | json-schema-typed@8.0.2 | BSD-2-Clause | https://github.com/RemyRylan/json-schema-typed |
@@ -254,12 +253,12 @@ node scripts/gen-third-party-licenses.mjs
 | mz@2.7.0 | MIT | https://github.com/normalize/mz |
 | nanoid@3.3.18 | MIT | https://github.com/ai/nanoid |
 | nanoid@6.0.2 | MIT | https://github.com/ai/nanoid |
-| negotiator@1.0.0 | MIT | https://github.com/jshttp/negotiator |
+| negotiator@1.1.0 | MIT | https://github.com/jshttp/negotiator |
 | normalize-path@3.0.0 | MIT | https://github.com/jonschlinkert/normalize-path |
 | object-assign@4.1.1 | MIT | https://github.com/sindresorhus/object-assign |
 | object-hash@3.0.0 | MIT | https://github.com/puleos/object-hash |
-| object-inspect@1.13.4 | MIT | https://github.com/inspect-js/object-inspect |
-| on-finished@2.4.1 | MIT | https://github.com/jshttp/on-finished |
+| object-inspect@1.14.0 | MIT | https://github.com/inspect-js/object-inspect |
+| on-finished@2.4.2 | MIT | https://github.com/jshttp/on-finished |
 | once@1.4.0 | ISC | https://github.com/isaacs/once |
 | pako@1.0.11 | (MIT AND Zlib) | https://github.com/nodeca/pako |
 | pako@2.2.0 | (MIT AND Zlib) | https://github.com/nodeca/pako |
@@ -268,27 +267,27 @@ node scripts/gen-third-party-licenses.mjs
 | path-parse@1.0.7 | MIT | https://github.com/jbgutierrez/path-parse |
 | path-to-regexp@8.4.2 | MIT | https://github.com/pillarjs/path-to-regexp |
 | pdf-lib@1.17.1 | MIT | https://github.com/Hopding/pdf-lib |
-| pdfjs-dist@5.7.284 | Apache-2.0 | https://github.com/mozilla/pdf.js |
+| pdfjs-dist@6.5.438 | Apache-2.0 | https://github.com/mozilla/pdf.js |
 | performance-now@2.1.0 | MIT | https://github.com/braveg1rl/performance-now |
 | picocolors@1.1.1 | ISC | https://github.com/alexeyraspopov/picocolors |
 | picomatch@2.3.2 | MIT | https://github.com/micromatch/picomatch |
 | picomatch@4.0.5 | MIT | https://github.com/micromatch/picomatch |
 | pify@2.3.0 | MIT | https://github.com/sindresorhus/pify |
 | pirates@4.0.7 | MIT | https://github.com/danez/pirates |
-| pkce-challenge@5.0.1 | MIT | https://github.com/crouchcd/pkce-challenge |
+| pkce-challenge@5.0.2 | MIT | https://github.com/crouchcd/pkce-challenge |
 | pocketbase@0.26.9 | MIT | https://github.com/pocketbase/js-sdk |
 | postcss-import@15.1.0 | MIT | https://github.com/postcss/postcss-import |
 | postcss-js@4.1.0 | MIT | https://github.com/postcss/postcss-js |
 | postcss-load-config@6.0.1 | MIT | https://github.com/postcss/postcss-load-config |
 | postcss-nested@6.2.0 | MIT | https://github.com/postcss/postcss-nested |
-| postcss-selector-parser@6.1.4 | MIT | https://github.com/postcss/postcss-selector-parser |
+| postcss-selector-parser@6.1.6 | MIT | https://github.com/postcss/postcss-selector-parser |
 | postcss-value-parser@4.2.0 | MIT | https://github.com/TrySound/postcss-value-parser |
 | postcss@8.5.26 | MIT | https://github.com/postcss/postcss |
 | pptxgenjs@4.0.1 | MIT | https://github.com/gitbrent/PptxGenJS |
 | process-nextick-args@2.0.1 | MIT | https://github.com/calvinmetcalf/process-nextick-args |
-| proxy-addr@2.0.7 | MIT | https://github.com/jshttp/proxy-addr |
+| proxy-addr@2.0.8 | MIT | https://github.com/jshttp/proxy-addr |
 | qrcode-generator@1.4.4 | MIT | https://github.com/kazuhikoarase/qrcode-generator |
-| qs@6.15.3 | BSD-3-Clause | https://github.com/ljharb/qs |
+| qs@6.17.2 | BSD-3-Clause | https://github.com/ljharb/qs |
 | queue-microtask@1.2.3 | MIT | https://github.com/feross/queue-microtask |
 | queue@6.0.2 | MIT | https://github.com/jessetane/queue |
 | raf@3.4.1 | MIT | https://github.com/chrisdickinson/raf |
@@ -311,7 +310,7 @@ node scripts/gen-third-party-licenses.mjs
 | resolve@1.22.12 | MIT | https://github.com/browserify/resolve |
 | reusify@1.1.0 | MIT | https://github.com/mcollina/reusify |
 | rgbcolor@1.0.1 | MIT* | https://github.com/yetzt/node-rgbcolor |
-| router@2.2.0 | MIT | https://github.com/pillarjs/router |
+| router@2.3.0 | MIT | https://github.com/pillarjs/router |
 | run-parallel@1.2.0 | MIT | https://github.com/feross/run-parallel |
 | safe-buffer@5.1.2 | MIT | https://github.com/feross/safe-buffer |
 | safer-buffer@2.1.2 | MIT | https://github.com/ChALkeR/safer-buffer |
@@ -326,7 +325,7 @@ node scripts/gen-third-party-licenses.mjs
 | side-channel-map@1.0.1 | MIT | https://github.com/ljharb/side-channel-map |
 | side-channel-weakmap@1.0.2 | MIT | https://github.com/ljharb/side-channel-weakmap |
 | side-channel@1.1.1 | MIT | https://github.com/ljharb/side-channel |
-| source-map-js@1.2.1 | BSD-3-Clause | https://github.com/7rulnik/source-map-js |
+| source-map-js@1.3.0 | BSD-3-Clause | https://github.com/7rulnik/source-map-js |
 | stackblur-canvas@2.7.0 | MIT | https://github.com/flozz/StackBlur |
 | statuses@2.0.2 | MIT | https://github.com/jshttp/statuses |
 | string_decoder@1.1.1 | MIT | https://github.com/nodejs/string_decoder |
@@ -839,7 +838,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### @hono/node-server@1.19.15
+### @hono/node-server@2.1.12
 
 License: MIT
 
@@ -981,7 +980,7 @@ SOFTWARE.
 
 ---
 
-### @modelcontextprotocol/sdk@1.29.0
+### @modelcontextprotocol/sdk@1.32.2
 
 License: MIT
 
@@ -1011,7 +1010,7 @@ SOFTWARE.
 
 ---
 
-### @napi-rs/canvas-linux-x64-gnu@0.1.100
+### @napi-rs/canvas-linux-x64-gnu@1.2.1
 
 License: MIT
 
@@ -1019,7 +1018,7 @@ _(License text not shipped in the package; see the repository above: https://git
 
 ---
 
-### @napi-rs/canvas@0.1.100
+### @napi-rs/canvas@1.2.1
 
 License: MIT
 
@@ -1045,6 +1044,40 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+src/svg_doc/broken_image.png is Chromium's broken-image icon
+(third_party/blink/public/default_100_percent/blink/broken_image.png),
+used under the Chromium license:
+
+Copyright 2015 The Chromium Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ---
@@ -3023,7 +3056,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---
 
-### body-parser@2.3.0
+### body-parser@2.4.0
 
 License: MIT
 
@@ -3501,7 +3534,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### content-disposition@1.1.0
+### content-disposition@2.0.1
 
 License: MIT
 
@@ -3563,7 +3596,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### content-type@2.0.0
+### content-type@2.1.0
 
 License: MIT
 
@@ -3745,7 +3778,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### cross-spawn@7.0.6
+### cross-spawn@7.1.2
 
 License: MIT
 
@@ -3802,35 +3835,6 @@ HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
-```
-
----
-
-### cssesc@3.0.0
-
-License: MIT
-
-```
-Copyright Mathias Bynens <https://mathiasbynens.be/>
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ---
@@ -4256,7 +4260,7 @@ SOFTWARE.
 
 ---
 
-### dompurify@3.4.14
+### dompurify@3.5.1
 
 License: (MPL-2.0 OR Apache-2.0)
 
@@ -4528,7 +4532,7 @@ THE SOFTWARE.
 
 ---
 
-### encodeurl@2.0.0
+### encodeurl@2.0.3
 
 License: MIT
 
@@ -4713,7 +4717,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### eventsource-parser@3.1.0
+### eventsource-parser@3.1.1
 
 License: MIT
 
@@ -4774,12 +4778,12 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### express-rate-limit@8.6.0
+### express-rate-limit@8.7.6
 
 License: MIT
 
 ```
-# MIT License
+MIT License
 
 Copyright 2023 Nathan Friedly, Vedant K
 
@@ -4794,16 +4798,17 @@ The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ---
 
-### express@5.2.1
+### express@5.3.0
 
 License: MIT
 
@@ -4926,7 +4931,7 @@ SOFTWARE.
 
 ---
 
-### fast-uri@3.1.4
+### fast-uri@3.1.9
 
 License: BSD-3-Clause
 
@@ -5421,7 +5426,7 @@ SOFTWARE.
 
 ---
 
-### hono@4.12.32
+### hono@4.13.27
 
 License: MIT
 
@@ -5772,7 +5777,7 @@ SOFTWARE.
 
 ---
 
-### ip-address@10.3.1
+### ip-address@10.7.7
 
 License: MIT
 
@@ -6055,7 +6060,7 @@ SOFTWARE.
 
 ---
 
-### jose@6.2.4
+### jose@6.3.1
 
 License: MIT
 
@@ -6753,7 +6758,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### negotiator@1.0.0
+### negotiator@1.1.0
 
 License: MIT
 
@@ -6876,7 +6881,7 @@ SOFTWARE.
 
 ---
 
-### object-inspect@1.13.4
+### object-inspect@1.14.0
 
 License: MIT
 
@@ -6906,7 +6911,7 @@ SOFTWARE.
 
 ---
 
-### on-finished@2.4.1
+### on-finished@2.4.2
 
 License: MIT
 
@@ -7162,7 +7167,7 @@ SOFTWARE.
 
 ---
 
-### pdfjs-dist@5.7.284
+### pdfjs-dist@6.5.438
 
 License: Apache-2.0
 
@@ -7507,7 +7512,7 @@ SOFTWARE.
 
 ---
 
-### pkce-challenge@5.0.1
+### pkce-challenge@5.0.2
 
 License: MIT
 
@@ -7679,7 +7684,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-### postcss-selector-parser@6.1.4
+### postcss-selector-parser@6.1.6
 
 License: MIT
 
@@ -7828,7 +7833,7 @@ SOFTWARE.**
 
 ---
 
-### proxy-addr@2.0.7
+### proxy-addr@2.0.8
 
 License: MIT
 
@@ -7867,7 +7872,7 @@ _(License text not shipped in the package; see the repository above: https://git
 
 ---
 
-### qs@6.15.3
+### qs@6.17.2
 
 License: BSD-3-Clause
 
@@ -8552,7 +8557,7 @@ Please either apply this, the MIT license, or the license in './FEEL-FREE.md'
 
 ---
 
-### router@2.2.0
+### router@2.3.0
 
 License: MIT
 
@@ -8976,7 +8981,7 @@ SOFTWARE.
 
 ---
 
-### source-map-js@1.2.1
+### source-map-js@1.3.0
 
 License: BSD-3-Clause
 

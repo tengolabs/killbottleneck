@@ -170,5 +170,22 @@ expect(F.popiskyZeme('', 'cs').ico === 'IČO' && F.popiskyZeme('', 'en').ico ===
 expect(F.popiskyZeme('', 'cs').neplatce === 'Neplátce DPH' && F.popiskyZeme('GB', 'en').neplatce === 'Not VAT registered' && F.popiskyZeme('US', 'en').neplatce === '' && F.popiskyZeme('DE', 'en', 'MwSt.').neplatce === 'Not a MwSt. payer', 'neplátce: DPH / Not VAT registered / US nic / vlastní název daně');
 expect(F.SYMBOLY.CAD === undefined && F.castka(1600, 'CAD', 'en') === '1,600.00 CAD' && F.castka(1600, 'USD', 'en') === '$1,600.00', 'CAD kódem, USD symbolem (součty po měnách rozlišitelné)');
 
+console.log('== KB-08 (externí revize 14. 12. 2026): sazba daně na 3 desetinná místa, výpočet v celých číslech ==');
+// 8,875 % (New York sales tax) used to be computed as 8,88 % while the invoice stored 8,875 — the document contradicted itself
+let k8 = F.soucty(F.validujPolozky([{ description: 'x', quantity: 1, unit_price: 1000 }]).items, true, 8.875);
+expect(k8.vat === 88.75 && k8.total === 1088.75 && k8.vat_rate === 8.875, `1 000 × 8,875 % = 88,75, celkem 1 088,75, sazba 8,875 (je ${k8.vat} / ${k8.total} / ${k8.vat_rate})`);
+for (const [zaklad, sazba, dan] of [[1000, 0, 0], [1950.5, 21, 409.61], [1000, 100, 1000], [0.1, 5, 0.01], [1, 0.5, 0.01], [100, 8.125, 8.13], [99.99, 7.775, 7.77], [12345.67, 19.999, 2469.01]]) {
+  const v8 = F.soucty([{ quantity: 1, unit_price: zaklad, total: zaklad }], true, sazba);
+  expect(v8.vat === dan && v8.total === Math.round((zaklad + dan) * 100) / 100, `${zaklad} × ${sazba} % = ${dan} (je ${v8.vat}), celkem ${v8.total}`);
+}
+let p8 = F.profilOcisti({ vat_payer: true, dic: 'CZ12345678', vat_rate: 8.875 }, {});
+expect(!p8.chyba && p8.profil.vat_rate === 8.875, `profil drží sazbu 8,875 (je ${p8.profil && p8.profil.vat_rate})`);
+p8 = F.profilOcisti({ vat_payer: true, dic: 'CZ12345678', vat_rate: '8.875' }, {});
+expect(!p8.chyba && p8.profil.vat_rate === 8.875, 'profil: sazba jako text 8.875');
+p8 = F.profilOcisti({ vat_payer: true, dic: 'CZ12345678', vat_rate: 8.8755 }, {});
+expect(p8.chyba === 'err.invVatRate' && p8.pole === 'vat_rate', 'víc než 3 desetinná místa = chyba, ne tiché zaokrouhlení');
+p8 = F.profilOcisti({ vat_payer: true, dic: 'CZ12345678', vat_rate: 21 }, {});
+expect(!p8.chyba && p8.profil.vat_rate === 21, '21 beze změny');
+
 console.log(`\n${fail ? '🔴' : '🟢'} FAKTURA-CISLA PASS ${pass} / FAIL ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -73,6 +73,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log('== vložení nápadu do projektu = uzel pod hlavním cílem ==');
     const conv = await page.$('button[title="Vložit do projektu (pod jeho cíl)"]');
     expect(!!conv, 'tlačítko „Vložit do projektu" v sekci zásobníku');
+    // The buffer row sits at the bottom of the table: scrolling to it turns the light rows above it full
+    // (RowWindow), the rows change height and the button moves. Click only once it stays put — a click
+    // aimed before the move lands on the "Ideas buffer" header row (regression 14 Dec 2026, ~1 run in 2).
+    await conv.evaluate((b) => b.scrollIntoView({ block: 'center' }));
+    for (let k = 0, last = ''; k < 20; k++) {
+      await sleep(150);
+      const now = await conv.evaluate((b) => { const r = b.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; });
+      if (now === last) break;
+      last = now;
+    }
     await conv.click();
     await sleep(800);
     let txt2 = await page.evaluate(() => document.body.innerText);

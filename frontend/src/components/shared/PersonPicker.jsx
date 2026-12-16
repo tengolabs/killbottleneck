@@ -260,6 +260,13 @@ export function AssigneeField({ mapAccess, ...props }) {
 
 // Several people at once — the same rows, the same order, the same search, shown in place.
 // values = addresses; onChange(next, email, checked). `optionTestId(email)` keeps a stable handle per row.
+/**
+ * @param {{
+ *   values?: string[], onChange: (next: string[], email?: string, checked?: boolean) => void,
+ *   members?: Array<object>, exclude?: string[], awayDay?: string, away?: boolean, disabled?: boolean,
+ *   testId?: string, optionTestId?: (email: string) => string, className?: string, emptyText?: string,
+ * }} props
+ */
 export function PeopleChecklist({
   values = [], onChange, members = [], exclude, awayDay, away: showAway = true,
   disabled = false, testId, optionTestId, className, emptyText,

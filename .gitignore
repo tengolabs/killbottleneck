@@ -4,7 +4,10 @@ pb_data/
 .env
 docker-compose.override.yml
 server/pb_public/
-kb-backup-*.tgz
-kb-backup-*.tgz.gpg
+kb-backup-*.tgz*
 pb_data.old/
+pb_data.old-*/
 pb_data.restore-tmp*
+pb_data.restore-failed-*/
+pb_data.backup-tmp/
+.kb-backup.lock*

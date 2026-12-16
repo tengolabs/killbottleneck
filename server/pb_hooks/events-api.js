@@ -245,11 +245,24 @@ function deleteCalendar(app, user, rec, lang) {
   const { t } = require(`${__hooks}/i18n.js`);
   if (!jeSpravce(user)) return { status: 403, body: { error: t(lang, "err.calendarAdminOnly") } };
   if (!kalendarViditelny(user, rec)) return { status: 404, body: { error: t(lang, "err.calendarNotFound", { name: rec.getString("name") }) } };
-  let udalosti = [];
-  try { udalosti = app.findRecordsByFilter("events", "calendar = {:c}", "", 5000, 0, { c: rec.id }); } catch (err) { udalosti = []; }
-  for (const ev of udalosti) { try { app.delete(ev); } catch (err) { /* další */ } }
-  app.delete(rec);
-  return { status: 200, body: { success: true, events_deleted: udalosti.length } };
+  // All of its events or nothing (KB-10, external review 14. 12. 2026): at most 5 000 were read, failed deletes were
+  // swallowed and the rest — the relation has no cascade — quietly moved into the owner's personal calendar. Now one
+  // transaction deletes in batches until none is left, then the calendar; any failure rolls everything back.
+  let smazano = 0;
+  try {
+    app.runInTransaction((tx) => {
+      for (;;) {
+        const davka = tx.findRecordsByFilter("events", "calendar = {:c}", "", 500, 0, { c: rec.id });
+        if (!davka.length) break;
+        for (const ev of davka) { tx.delete(ev); smazano++; }
+      }
+      tx.delete(tx.findRecordById("calendars", rec.id));
+    });
+  } catch (err) {
+    try { app.logger().warn("calendars: delete failed, nothing deleted", "calendar", rec.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    return { status: 409, body: { error: t(lang, "err.calendarDeleteFailed", { name: rec.getString("name") }) } };
+  }
+  return { status: 200, body: { success: true, events_deleted: smazano } };
 }
 
 // Výchozí sdílené kalendáře nové instance (Richard 15. 10. 2026: „když se založí nová
@@ -610,7 +623,9 @@ function saveEvent(app, user, rec, info, ctx) {
   const absence = !!cal && cal.getString("kind") === "absence";
   let participantIds = null;
   if (d.participants !== undefined) {
-    const p = resolveParticipants(app, d.participants, user.id, lang, { keepOwner: absence });
+    // the event's OWNER is left out of the invited (or kept, for time off) — not whoever edits it: an invited
+    // admin editing a colleague's meeting used to drop out of it (KB-06, external review 14. 12. 2026)
+    const p = resolveParticipants(app, d.participants, rec ? rec.getString("owner") : user.id, lang, { keepOwner: absence });
     if (p.error) return { status: 400, body: { error: p.error } };
     participantIds = p.ids;
     // nepřítomnost ZA KOLEGU zapisuje jen správce/manažer — člen by jinak kohokoli
@@ -702,9 +717,7 @@ function saveEvent(app, user, rec, info, ctx) {
   // označí jako vyřízená — cron by ji jinak poslal hned (panel 19. 9. 2026)
   if (rec.getBool("remind") && !rec.getString("reminded_at")) {
     const H = require(`${__hooks}/helpers.js`);
-    const fireAt = rec.getString("time")
-      ? H.minusMinutes(rec.getString("day"), rec.getString("time"), Number(rec.get("remind_before_min")) || 0)
-      : rec.getString("day") + " " + String(H.deadlineHour()).padStart(2, "0") + ":00";
+    const fireAt = H.eventFireAt(rec.getString("day"), rec.getString("time"), rec.get("remind_before_min"));
     if (fireAt <= H.nowLocalMinute()) rec.set("reminded_at", H.nowLocalMinute());
   }
   if (resource) {

@@ -38,6 +38,11 @@ const casProhlizece = () => { try { return Intl.DateTimeFormat().resolvedOptions
 const DEN_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CAS_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const IKONA = { shared: Building2, resource: DoorOpen, absence: Plane };
+// the same people regardless of order and letter case
+const stejniLide = (a, b) => {
+  const n = (x) => [...new Set((x || []).map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))].sort().join('\n');
+  return n(a) === n(b);
+};
 
 export default function DialogUdalost({ open, udalost, defaultDay = '', members = [], kalendare = [], pocetVSerii = 0, userEmail, userRole, onClose, onSaved, toast }) {
   const { t } = useTranslation('kalendar');
@@ -50,7 +55,8 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
   const [viceDni, setViceDni] = useState(false);
   const [endDay, setEndDay] = useState('');
   const [kalendarId, setKalendarId] = useState(OSOBNI);
-  const [osoba, setOsoba] = useState('');
+  // time off: who is away — ALL of them (an absence written for several people used to show and save only the first)
+  const [osoby, setOsoby] = useState([]);
   const [note, setNote] = useState('');
   const [place, setPlace] = useState('');
   const [ucastnici, setUcastnici] = useState([]);
@@ -86,7 +92,7 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
     setViceDni(!!udalost?.end_day);
     setEndDay(udalost?.end_day || '');
     setKalendarId(udalost?.calendar || OSOBNI);
-    setOsoba(udalost?.kind === 'absence' ? ((udalost.away || [])[0] || userEmail || '') : (userEmail || ''));
+    setOsoby(udalost?.kind === 'absence' ? ((udalost.away || []).length ? udalost.away : [userEmail].filter(Boolean)) : [userEmail].filter(Boolean));
     setNote(udalost?.note || '');
     setPlace(udalost?.place || '');
     setUcastnici(udalost?.participants || []);
@@ -102,6 +108,8 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
   }, [absence, open]);
 
   const jenJa = useMemo(() => [userEmail].filter(Boolean), [userEmail]);
+  // time off of several people (assistant, API) is edited as a list; one person keeps the simple picker
+  const viceOsob = (udalost?.away || []).length > 1;
 
 
   const handleSave = () => f.run(async () => {
@@ -112,11 +120,14 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
       end_time: absence ? '' : endTime,
       end_day: viceDni ? endDay : '',
       calendar: kalendarId === OSOBNI ? '' : kalendarId,
-      // nepřítomnost: účastník = kdo je pryč — VŽDY výslovně (Jana ukládající dovolenou, kterou za ni
-      // zapsal manažer, by s prázdným seznamem „zmizela“ a pryč by byl manažer; server autora v seznamu drží)
-      participants: absence ? (osoba ? [osoba] : []) : ucastnici,
       remind: predstih !== 'none', remind_before_min: predstih === 'none' ? 0 : Number(predstih),
     };
+    // people are sent only when they changed (KB-06, external review 14. 12. 2026): a changed note must not touch
+    // who is away nor reopen an approved time off. Time off = who is away, ALWAYS explicit when sent (Jana saving
+    // time off her manager wrote for her would otherwise "disappear" and the manager would be away).
+    const lide = absence ? osoby : ucastnici;
+    const puvodni = udalost?.id ? (udalost.kind === 'absence' ? (udalost.away || []) : (udalost.participants || [])) : null;
+    if (!puvodni || body.calendar !== (udalost.calendar || '') || !stejniLide(lide, puvodni)) body.participants = lide;
     if (udalost?.id) body.id = udalost.id;
     try {
       const r = await ulozUdalost(body);
@@ -263,10 +274,13 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
           {absence && (
             <div className="space-y-1.5">
               <Label htmlFor="udalost-osoba" className="flex items-center gap-1"><Plane className="w-3.5 h-3.5" /> {t('udalost.kdoJePryc')}</Label>
-              {mine && spravce ? (
-                <PersonPicker id="udalost-osoba" testId="udalost-osoba" value={osoba} onChange={setOsoba} members={members} />
+              {mine && spravce && viceOsob ? (
+                <PeopleChecklist testId="udalost-osoba" values={osoby} onChange={setOsoby} members={members}
+                  optionTestId={(email) => `udalost-osoba-${email}`} emptyText={t('udalost.ucastniciZadni')} />
+              ) : mine && spravce ? (
+                <PersonPicker id="udalost-osoba" testId="udalost-osoba" value={osoby[0] || ''} onChange={(v) => setOsoby(v ? [v] : [])} members={members} />
               ) : (
-                <p className="text-sm" data-testid="udalost-osoba" title={osoba || undefined}>{osoba === userEmail || !osoba ? t('udalost.ja') : labelForEmail(members, osoba)}</p>
+                <p className="text-sm" data-testid="udalost-osoba" title={osoby.join(', ') || undefined}>{osoby.length ? osoby.map((e) => (e === userEmail ? t('udalost.ja') : labelForEmail(members, e))).join(', ') : t('udalost.ja')}</p>
               )}
             </div>
           )}

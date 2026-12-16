@@ -41,7 +41,7 @@
     "jspdf": "^4.2.1",
     "lucide-react": "^0.475.0",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^5.7.284",
+    "pdfjs-dist": "^6.5.438",
     "pocketbase": "^0.26.2",
     "pptxgenjs": "^4.0.1",
     "qrcode-generator": "^1.4.4",

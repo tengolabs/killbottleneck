@@ -468,6 +468,30 @@ H.beh(async () => {
   expect(/resitel/i.test(osobaText), `a koho se týká — správce ji smí měnit (${osobaText})`);
   await page.keyboard.press('Escape');
   await sleep(400);
+  // KB-06 (external review 14. 12. 2026): an APPROVED time off of two people, only the note edited in the
+  // dialog → both people stay, the approval stays (with who decided and their note). The dialog used to send
+  // just the first person, which dropped the other one and turned the approval back into a request.
+  expect((await inst.api('POST', '/api/kb/calendars/save', { token: V, body: { id: NEPR, needs_approval: true } })).json.calendar.needs_approval === true, 'Nepřítomnosti: schvalování zapnuto');
+  // a free day of the current month (a month cell shows at most 3 chips; today is full)
+  const DEN_DVA = new Date().getDate() <= 20 ? den(7) : den(-7);
+  rk = await inst.api('POST', '/api/kb/events/save', { token: V, body: { title: 'Veletrh – oba pryč', day: DEN_DVA, calendar: NEPR, participants: [RESITEL, VLASTNIK] } });
+  const DVA = rk.json.event && rk.json.event.id;
+  expect(rk.status === 200 && rk.json.event.away.length === 2, `nepřítomnost dvou lidí (${rk.status} ${JSON.stringify(rk.json.event && rk.json.event.away)})`);
+  rk = await inst.api('POST', '/api/kb/events/decide', { token: V, body: { id: DVA, decision: 'approved', note: 'Schváleno na veletrh' } });
+  expect(rk.status === 200 && rk.json.event.status === 'approved', `schváleno (${rk.status} ${rk.json && rk.json.error})`);
+  await otevriKalendar(page);
+  await page.click(`[data-testid="gcal-chip-ev-${DVA}"]`);
+  await page.waitForSelector('[data-testid="udalost-poznamka"]', { timeout: 8000 }).catch(() => {});
+  const osobyDva = await page.$eval('[data-testid="udalost-osoba"]', (el) => el.textContent).catch(() => '');
+  await page.type('[data-testid="udalost-poznamka"]', 'Stánek č. 12');
+  await page.click('[data-testid="udalost-ulozit"]');
+  await H.waitFor(async () => ((await inst.api('GET', `/api/kb/events?from=${DEN_DVA}&to=${DEN_DVA}`, { token: V })).json.events || []).some((e) => e.id === DVA && /Stánek/.test(e.note)), 8000).catch(() => {});
+  const poDva = ((await inst.api('GET', `/api/kb/events?from=${DEN_DVA}&to=${DEN_DVA}`, { token: V })).json.events || []).find((e) => e.id === DVA) || {};
+  expect(/Stánek č\. 12/.test(poDva.note || ''), `poznámka uložena (${poDva.note})`);
+  expect((poDva.away || []).slice().sort().join() === [RESITEL, VLASTNIK].sort().join(), `úprava poznámky nechala obě osoby (${JSON.stringify(poDva.away)}; dialog ukazoval „${osobyDva}“)`);
+  expect(poDva.status === 'approved' && poDva.decision_note === 'Schváleno na veletrh', `schválení i poznámka rozhodnutí zůstaly (${poDva.status}, ${poDva.decision_note})`);
+  await inst.api('POST', '/api/kb/calendars/save', { token: V, body: { id: NEPR, needs_approval: false } });
+  await sleep(400);
   // rezervace zasedačky dialogem: kalendář → čas → uložit = konec +60 min
   await page.click('.gcal-create-primary-btn');
   await page.waitForSelector('[data-testid="kal-nova-udalost"]', { timeout: 8000 }).catch(() => {});

@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.0": {
+    cs: [
+      "Karta faktury od asistenta vystaví přesně to, co ukázala: když se mezitím změní klient, měna nebo účet, nic se nevystaví a asistent ukáže novou kartu.",
+      "Úprava klienta už nesmaže jeho měnu a sazba DPH se třemi desetinnými místy (8,875 %) se počítá přesně.",
+      "Nepřítomnost a schůzka si při úpravě drží všechny lidi i schválení; smazání kalendáře smaže všechny jeho události, nebo žádnou.",
+      "Nápad přesunutý ze zásobníku do mapy se neztratí a poslední úprava mapy se uloží i při rychlém odchodu.",
+      "Odpracovaný čas za dnešek a týden počítá jen čas uvnitř období.",
+    ],
+    en: [
+      "An invoice card from the assistant issues exactly what it showed: if the client, currency or account changed meanwhile, nothing is issued and the assistant shows a new card.",
+      "Editing a client no longer clears its currency, and a VAT rate with three decimals (8.875 %) is computed exactly.",
+      "Time off and meetings keep all their people and the approval when edited; deleting a calendar deletes all its events or none.",
+      "An idea moved from the buffer into a map is never lost, and the last edit of a map is saved even when you leave quickly.",
+      "Worked time today and this week counts only the time inside the period.",
+    ],
+  },
   "v1.17.4": {
     cs: [
       "Ranní mail má obrázek dne vždycky: když se dnešní nepodaří nakreslit, přijde jiný dnešní nebo poslední dřívější obrázek místo prázdného místa.",

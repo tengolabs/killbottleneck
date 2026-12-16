@@ -12,7 +12,7 @@
 //   3) two v1 update_node with the SAME base_updated, 50 pairs                  → never
 //      "200 and gone": the second one gets 409 (it carried a stale version)
 //   4) the editor's PATCH (with base_updated) against a tick, small and big map → every
-//      200 is really stored; the overlapped stale PATCH gets 409
+//      200 is really stored; the stale-version 409 is checked in a controlled order (not by timing)
 //   5) a tick against a deadline request, a share toggle and a rename (other columns):
 //      both sides stay; the tick is logged once, under the person who made it
 //   6) the same on a big map (400 steps with long descriptions), and the time of one tick
@@ -134,14 +134,31 @@ H.beh(async () => {
     console.log(`     ${popis}: ${kol} kol — odškrtnutí 200 = ${t200}, PATCH 200 = ${p200}, PATCH 409 = ${p409}, ztracené odškrtnutí = ${ztracenTick}, ztracená úprava = ${ztracenaUprava}`);
     return { ztracenTick, ztracenaUprava, p409, p200, t200 };
   };
+  // DEV-01 (external review 14. 12. 2026): whether an overlapped PATCH gets 409 in the rounds above depends
+  // on timing (a slower machine lets every PATCH finish first). The stale-version rule is checked here in a
+  // controlled order instead; the concurrent rounds only check that nothing answered with 200 is lost.
+  const rizeneVerze = async (mapId, uzelA, uzelB, popis) => {
+    const pred = await nacti(mapId);
+    const upravene = (title) => pred.nodes.map((n) => (n.id === 'k0' ? Object.assign({}, n, { data: Object.assign({}, n.data, { title }) }) : n));
+    const t1 = await tick(bob, mapId, uzelA); // confirmed BEFORE the PATCH is sent
+    const rp = await inst.api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: anna.token, body: { nodes: upravene('Zastaralá úprava'), base_updated: pred.updated } });
+    const po = await nacti(mapId);
+    expect(t1.status === 200 && rp.status === 409 && stav(po, uzelA) === 'done' && ((po.nodes.find((n) => n.id === 'k0') || {}).data || {}).title !== 'Zastaralá úprava',
+      `${popis}: PATCH se starou verzí po potvrzeném odškrtnutí → 409 a odškrtnutí zůstane (${t1.status}, ${rp.status})`);
+    const cerstva = await nacti(mapId);
+    const rp2 = await inst.api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: anna.token, body: { nodes: cerstva.nodes.map((n) => (n.id === 'k0' ? Object.assign({}, n, { data: Object.assign({}, n.data, { title: 'Čerstvá úprava' }) }) : n)), base_updated: cerstva.updated } });
+    const t2 = await tick(bob, mapId, uzelB);
+    const po2 = await nacti(mapId);
+    expect(rp2.status === 200 && t2.status === 200 && stav(po2, uzelB) === 'done' && ((po2.nodes.find((n) => n.id === 'k0') || {}).data || {}).title === 'Čerstvá úprava',
+      `${popis}: PATCH s aktuální verzí → 200 a odškrtnutí po něm také; obojí v mapě (${rp2.status}, ${t2.status})`);
+  };
 
   console.log('== 4) PATCH editoru (s base_updated) proti odškrtnutí ==');
   const M4 = await zaloz('Editor', 60, false);
   let x = await patchXtick(M4, 30, [0, 0, 3, -3, 8, -150], 'malá mapa');
   expect(x.ztracenTick === 0 && x.ztracenaUprava === 0, `malá mapa: nic s odpovědí 200 nezmizelo (odškrtnutí ${x.ztracenTick}, úprava ${x.ztracenaUprava})`);
   expect(x.t200 === 30, `malá mapa: všechna odškrtnutí prošla (${x.t200}/30)`);
-  expect(x.p409 > 0, `malá mapa: překrytý zastaralý PATCH dostal 409 (${x.p409}×)`);
-  expect(x.p200 >= 5, `malá mapa: PATCH, který doběhl dřív, než odškrtnutí začalo, prošel (${x.p200}×) — a odškrtnutí po něm také`);
+  await rizeneVerze(M4, 'k50', 'k51', 'malá mapa');
 
   console.log('== 5) odškrtnutí proti zápisům do JINÝCH sloupců a jiným řádkovým akcím ==');
   const M5 = await zaloz('Sloupce', 80, false);
@@ -325,7 +342,7 @@ H.beh(async () => {
   expect(vz === 0 && v200 === 20, `velká mapa: 20 dvojic, obě 200 a nic se neztratilo (${v200}, ztráta ${vz})`);
   x = await patchXtick(V, 18, [0, 20, -20, 40, -40, 80], 'velká mapa');
   expect(x.ztracenTick === 0 && x.ztracenaUprava === 0 && x.t200 === 18, `velká mapa, PATCH proti odškrtnutí: nic s odpovědí 200 nezmizelo (odškrtnutí ${x.ztracenTick}, úprava ${x.ztracenaUprava}; odškrtnutí 200: ${x.t200}/18)`);
-  expect(x.p409 > 0, `velká mapa: překrytý zastaralý PATCH dostal 409 (${x.p409}×)`);
+  await rizeneVerze(V, 'k300', 'k301', 'velká mapa');
   expect(Math.max(...casy) < 3000, `jedno odškrtnutí na velké mapě do 3 s (nejdelší ${Math.max(...casy)} ms)`);
 
   console.log('== 7) postupné použití beze změny ==');

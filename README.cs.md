@@ -572,17 +572,36 @@ v `docker compose logs`). S nastaveným SMTP:
 ## HTTPS (přístup zvenčí)
 
 killBottleneck sám běží na HTTP — pro přístup mimo LAN použijte VPN, nebo reverse proxy.
-Příklad s [Caddy](https://caddyserver.com) (automatické HTTPS certifikáty):
+Dvě cesty s [Caddy](https://caddyserver.com) (automatické HTTPS certifikáty); liší se adresou,
+na které Caddy instanci najde.
+
+**A) Caddy nainstalovaný přímo na serveru** (systémový balíček, mimo Docker). Na instanci jde
+přes port, který Docker zveřejní na hostiteli — zveřejněte ho proto jen pro tento stroj,
+do `.env` přidejte:
+
+```
+KB_PORT=127.0.0.1:8090
+```
 
 ```
 # Caddyfile
 killbottleneck.vase-domena.cz {
+    encode gzip zstd
     reverse_proxy 127.0.0.1:8090
 }
 ```
 
-Do compose ho přidáte přes `docker-compose.override.yml` (soubor se s aktualizacemi
-nepřepisuje):
+**B) Caddy jako další kontejner vedle instance**, přidaný přes `docker-compose.override.yml`
+(soubor se s aktualizacemi nepřepisuje). Uvnitř Dockeru je `127.0.0.1` kontejner Caddy sám
+(proxy by odpovídala 502) — použijte místo toho název služby:
+
+```
+# Caddyfile
+killbottleneck.vase-domena.cz {
+    encode gzip zstd
+    reverse_proxy killbottleneck:8090
+}
+```
 
 ```yaml
 services:
@@ -596,25 +615,30 @@ volumes:
   caddy_data:
 ```
 
+Caddy instanci najde po síti compose projektu, takže vlastní port instance nemusí být zvenčí
+vidět vůbec: i tady nechte v `.env` `KB_PORT=127.0.0.1:8090` — bez toho Docker zveřejní port
+8090 na všech síťových rozhraních, mimo proxy.
+
+V obou případech:
+
+- přidejte do `.env` `KB_TRUSTED_PROXY_HEADER=X-Forwarded-For`: instance omezuje pokusy
+  o přihlášení podle IP klienta a jinak by viděla jen adresu proxy (podrobnosti v
+  [návodu k HTTPS](https://killbottleneck.com/guide/https));
+- nastavte `KB_SETUP_CODE` dřív, než adresa půjde ven (viz výše „Registrace a registrační
+  klíč“) — první zaregistrovaný účet se stává správcem.
+
 HTTPS navíc odemyká **Sdílet…** u obrázku „Můj den" (Web Share API — nativní
 sdílecí dialog mobilu, žádná externí služba) a **přidání na plochu telefonu**
 (service worker běží jen v zabezpečeném kontextu). Na čistém HTTP prohlížeče
 tyhle věci nepovolují; na HTTPS doméně se objeví samy, bez konfigurace.
 
-### Zapněte v proxy kompresi — je to trojnásobná úspora
+### Nechte v proxy zapnutou kompresi — je to trojnásobná úspora
 
 killBottleneck sám odpovědi nekomprimuje (v PocketBase to nejde zapnout bezpečně, aniž
 by se rozbilo chování API při odmítnutí velkého těla). Hlavní soubor frontendu
 má **488 kB nekomprimovaně a 157 kB s gzipem** — na mobilních datech je to ten
-rozdíl, který je nejvíc znát při prvním otevření. Stačí jeden řádek:
-
-```
-# Caddyfile
-killbottleneck.vase-domena.cz {
-    encode gzip zstd
-    reverse_proxy 127.0.0.1:8090
-}
-```
+rozdíl, který je nejvíc znát při prvním otevření. V Caddy je to řádek
+`encode gzip zstd`, který už mají oba příklady výše.
 
 (V nginxu `gzip on; gzip_types application/javascript text/css;`. Za Cloudflare
 nebo podobnou službou se to děje samo — nastavovat nic nemusíte.)

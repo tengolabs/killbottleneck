@@ -129,6 +129,124 @@ H.beh(async () => {
   expect(poC.title === 'Odchod AB', `v DB jsou OBĚ úpravy — druhá se při odchodu neztratila („${poC.title}")`);
   expect((poC.nodes || []).length === 3, `uzly mapy zůstaly netknuté (${(poC.nodes || []).length})`);
 
+  // ======================= KB-03 (external review 14. 12. 2026): three saves in a row =======================
+  // A is held → AB + the tab is hidden (visibilitychange flush waits for A) → A released → the follow-up
+  // AB is held → the tab is visible again, ABC + leaving the map → AB released. The leave flush used to
+  // await the promise of A (already settled), see the follow-up AB still flying and give up: the server
+  // kept AB. Every request is released by hand, so the order is the same on every run.
+  // The requests are held by a small proxy in front of the instance, not through CDP: a `keepalive`
+  // request (the flush when the tab is hidden) leaves through the browser process and CDP Fetch of the
+  // page never sees it. A held PATCH is not forwarded until released (or answered 500 by `selz`).
+  const http = require('http');
+  const cil = new URL(inst.base);
+  const drzene = [];
+  let drzet = false;
+  const patche = [];
+  const proxy = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const posli = () => {
+        const up = http.request({ host: cil.hostname, port: cil.port, method: req.method, path: req.url, headers: { ...req.headers, host: cil.host } }, (ur) => {
+          if (req.method === 'PATCH' && /\/api\/collections\/goalmaps\/records\//.test(req.url)) patche.push(ur.statusCode);
+          res.writeHead(ur.statusCode, ur.headers);
+          ur.pipe(res);
+        });
+        up.on('error', () => { try { res.writeHead(502); res.end(); } catch { /* closed */ } });
+        up.end(body);
+      };
+      if (drzet && req.method === 'PATCH' && /\/api\/collections\/goalmaps\/records\//.test(req.url)) {
+        let title = '?'; try { title = JSON.parse(body.toString('utf8')).title; } catch { /* not json */ }
+        drzene.push({ title, pust: posli, selz: () => { patche.push(500); res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"message":"simulated failure"}'); } });
+      } else posli();
+    });
+  });
+  await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+  const PB = `http://127.0.0.1:${proxy.address().port}`;
+  // the session lives per origin — sign in once more through the proxy
+  await page.goto(`${PB}/login`, { waitUntil: 'networkidle2' });
+  await page.waitForSelector('#email');
+  await page.type('#email', EMAIL);
+  await page.type('#password', H.PW);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }).catch(() => {}), page.click('button[type="submit"]')]);
+  await sleep(1000);
+  const skryj = (skryto) => page.evaluate((h) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, skryto);
+  const triZapisy = async (nazev, odchod) => {
+    const mapa = await zalozMapu(nazev);
+    await page.goto(`${PB}/map/${mapa.id}`, { waitUntil: 'networkidle2' });
+    await page.waitForSelector('.react-flow__node[data-id="n1"]', { timeout: 45000 });
+    await sleep(4000);
+    drzene.length = 0; patche.length = 0;
+    drzet = true;
+    expect(await prejmenujMapu(nazev, `${nazev} A`), `${nazev}: název A`);
+    await H.waitFor(() => drzene.length === 1, { timeout: 8000, popis: 'zápis A odeslán a držen' });
+    expect(await prejmenujMapu(`${nazev} A`, `${nazev} AB`), `${nazev}: název AB během zápisu A`);
+    await skryj(true);
+    await sleep(500);
+    drzene[0].pust();
+    await H.waitFor(() => drzene.length === 2, { timeout: 8000, popis: 'navazující zápis AB odeslán a držen' }).catch(async (e) => {
+      const db = (await inst.api('GET', `/api/collections/goalmaps/records/${mapa.id}`, { token: A })).json;
+      console.log(`  diagnostika: drženo ${drzene.length} (${drzene.map((d) => d.title).join(', ')}), odpovědi PATCH ${patche.join(', ')}, v DB „${db.title}"`);
+      throw e;
+    });
+    expect(drzene[1].title === `${nazev} AB`, `${nazev}: navazující zápis nese AB („${drzene[1].title}")`);
+    await skryj(false);
+    expect(await prejmenujMapu(`${nazev} AB`, `${nazev} ABC`), `${nazev}: název ABC během zápisu AB`);
+    await odchod();
+    await sleep(500);
+    return mapa;
+  };
+  const domu = () => page.evaluate(() => { window.history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+
+  console.log('== KB-03: A → AB (karta skrytá) → ABC + odchod domů → server má ABC ==');
+  const mapK = await triZapisy('Fronta', domu);
+  drzene[1].pust();
+  await H.waitFor(() => drzene.length === 3, { timeout: 8000, popis: 'po doběhnutí AB odešel zápis ABC' }).catch(() => {});
+  expect(drzene.length === 3 && drzene[2].title === 'Fronta ABC', `po AB odešel zápis ABC (${drzene.map((d) => d.title).join(' → ')})`);
+  if (drzene[2]) drzene[2].pust();
+  await sleep(1500);
+  const poK = (await inst.api('GET', `/api/collections/goalmaps/records/${mapK.id}`, { token: A })).json;
+  expect(poK.title === 'Fronta ABC', `server vrací ABC („${poK.title}")`);
+  expect(!patche.includes(409), `žádný vlastní konflikt 409 (${patche.join(', ')})`);
+
+  console.log('== KB-03: totéž s přechodem na jinou mapu — ta zůstane netknutá ==');
+  drzet = false;
+  const mapJina = await zalozMapu('Jiná');
+  const jinaPred = (await inst.api('GET', `/api/collections/goalmaps/records/${mapJina.id}`, { token: A })).json;
+  const mapP = await triZapisy('Přechod', () => page.evaluate((id) => { window.history.pushState({}, '', `/map/${id}`); window.dispatchEvent(new PopStateEvent('popstate')); }, mapJina.id));
+  drzene[1].pust();
+  await H.waitFor(() => drzene.length === 3, { timeout: 8000, popis: 'po doběhnutí AB odešel zápis ABC' }).catch(() => {});
+  expect(drzene.length === 3 && drzene[2].title === 'Přechod ABC', `po AB odešel zápis ABC (${drzene.map((d) => d.title).join(' → ')})`);
+  if (drzene[2]) drzene[2].pust();
+  await sleep(2500);
+  drzet = false;
+  const poP = (await inst.api('GET', `/api/collections/goalmaps/records/${mapP.id}`, { token: A })).json;
+  expect(poP.title === 'Přechod ABC', `první mapa má ABC („${poP.title}")`);
+  const jinaPo = (await inst.api('GET', `/api/collections/goalmaps/records/${mapJina.id}`, { token: A })).json;
+  expect(jinaPo.title === jinaPred.title && jinaPo.updated === jinaPred.updated && JSON.stringify(jinaPo.nodes) === JSON.stringify(jinaPred.nodes),
+    `druhá mapa beze změny dat i verze („${jinaPo.title}", ${jinaPo.updated === jinaPred.updated ? 'stejná verze' : 'JINÁ verze'})`);
+
+  console.log('== KB-03: poslední zápis (ABC) selže → hláška o neuložených změnách ==');
+  const chybPred = chyby.length; // the simulated 500 below is logged on purpose — taken out and checked apart
+  await page.goto(`${PB}/`, { waitUntil: 'networkidle2' });
+  const mapF = await triZapisy('Chyba', domu);
+  drzene[1].pust();
+  await H.waitFor(() => drzene.length === 3, { timeout: 8000, popis: 'zápis ABC odeslán' }).catch(() => {});
+  if (drzene[2]) drzene[2].selz();
+  await H.waitFor(() => page.evaluate(() => document.body.innerText.includes('Chyba ABC')), { timeout: 8000, popis: 'hláška o neuložených změnách' }).catch(() => {});
+  expect(drzene.length === 3 && await page.evaluate(() => /nepodařilo uložit|could not be saved/.test(document.body.innerText)), 'selhání posledního zápisu se ohlásí (ne tiše)');
+  const poF = (await inst.api('GET', `/api/collections/goalmaps/records/${mapF.id}`, { token: A })).json;
+  expect(poF.title === 'Chyba AB', `server má poslední úspěšný stav AB („${poF.title}")`);
+  const zeSelhani = chyby.splice(chybPred);
+  expect(zeSelhani.every((c) => /status of 500|simulated failure/.test(c)), `konzole při podvrženém selhání jen očekávané chyby (${zeSelhani.filter((c) => !/status of 500|simulated failure/.test(c)).slice(0, 2).join(' | ') || 'ok'})`);
+  drzet = false;
+  await page.goto('about:blank');
+  proxy.close();
+
   // ======================= F1-03: kanonický otisk při načtení =======================
   console.log('== F1-03: starý záznam (syrové minimální data) + stisk Čitelnosti → žádný zápis ==');
   const mapB = await zalozMapu('Otisk');

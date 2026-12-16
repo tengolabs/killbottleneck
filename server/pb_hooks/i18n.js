@@ -1323,9 +1323,10 @@ const STRINGS = {
   // dokumenty asistenta (30. 9. 2026)
   "err.docNotFound": { cs: "Dokument nenalezen.", en: "Document not found." },
   // faktury a klienti (9. 10. 2026) — faktury.js
-  "err.invVatRate": { cs: "Sazba DPH musí být 0–100 %.", en: "VAT rate must be 0–100 %." },
+  "err.invVatRate": { cs: "Sazba DPH musí být 0–100 % a mít nejvýš 3 desetinná místa.", en: "The VAT rate must be 0–100 % with at most 3 decimals." },
   "err.invDueDays": { cs: "Splatnost musí být 0–365 dní.", en: "Due days must be 0–365." },
   "err.invCurrency": { cs: "Měna musí být třípísmenný kód ISO (CZK, EUR, USD…).", en: "The currency must be a 3-letter ISO code (CZK, EUR, USD…)." },
+  "err.invDraftChanged": { cs: "Návrh faktury se od zobrazení karty změnil — nic se nevystavilo. Potvrďte nový návrh.", en: "The invoice draft changed since the card was shown — nothing was issued. Confirm the new draft." },
   "err.invCountry": { cs: "Země musí být dvoupísmenný kód ISO (CZ, US, GB, DE…).", en: "The country must be a 2-letter ISO code (CZ, US, GB, DE…)." },
   "err.invBic": { cs: "BIC/SWIFT má 8 nebo 11 znaků.", en: "A BIC/SWIFT code has 8 or 11 characters." },
   "err.invEmail": { cs: "Neplatný e-mail.", en: "Invalid e-mail address." },
@@ -1452,6 +1453,7 @@ const STRINGS = {
     cs: "Tuhle událost nesmíte měnit — jen ten, kdo ji založil, nebo správce či manažer u sdíleného kalendáře.",
     en: "You cannot change this event — only its creator, or an admin or manager for a shared calendar.",
   },
+  "err.calendarDeleteFailed": { cs: "Kalendář „{name}“ se nepodařilo smazat — nic se nesmazalo, kalendář i jeho události zůstaly. Zkuste to znovu.", en: "Calendar \"{name}\" could not be deleted — nothing was deleted, the calendar and its events are kept. Try again." },
   "err.calendarNotFound": { cs: "Kalendář „{name}“ neexistuje. Seznam dá list_calendars.", en: "Calendar \"{name}\" does not exist. list_calendars gives the list." },
   "err.calendarArchived": { cs: "Kalendář „{name}“ je archivovaný — jen ke čtení, dokud ho neodarchivujete.", en: "Calendar \"{name}\" is archived — it is read-only until you unarchive it." },
   "err.calendarWriteDenied": {

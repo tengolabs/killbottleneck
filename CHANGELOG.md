@@ -7,6 +7,50 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.0 — 2026-12-16
+
+**Fixes from an independent code review: invoices, calendar, the ideas buffer, saving maps, backups**
+
+No migration and no new settings. Two behaviour changes are worth knowing before you upgrade: a VAT rate with more
+than 3 decimals is now refused instead of rounded silently, and `backup.sh restore` keeps every earlier copy of
+your data as `pb_data.old-<date-time>` (delete the ones you no longer need). If you self-host, try a restore of a
+recent backup on a test copy once after upgrading.
+
+- **An invoice card issues exactly what it showed.** If the client, your profile, the bank account, the VAT mode or
+  the dates change between the assistant's card and your confirmation, nothing is issued and no number is used —
+  the assistant shows a new card. A client switched to EUR can no longer turn a card of 1 950,50 Kč into an invoice
+  of 1 950,50 EUR.
+- **Editing a client keeps its invoice currency.** Renaming a client or changing its colour used to clear a stored
+  currency such as EUR; the dialog now saves only what you changed.
+- **VAT rates with 3 decimals are exact.** 8.875 % of 1 000 is 88.75 (it was 88.80, computed with 8.88 % while
+  8.875 was stored). Profile, invoice and assistant accept 0–100 with at most 3 decimals. Earlier invoices are not
+  recomputed; rates with 2 decimals give the same results as before.
+- **Time off and meetings keep their people.** Changing only the note of an approved time off of two people no longer
+  drops one of them or sends it back for approval; an admin editing a colleague's meeting no longer becomes its owner.
+- **Deleting a calendar deletes all its events or nothing.** A calendar with more than 5 000 events used to leave
+  the rest behind in the owner's personal calendar.
+- **Due reminders are never crowded out.** More than 500 reminders that were not due yet could hold back a due one
+  (for example a 7-day lead) in every run.
+- **Worked time today and this week counts only time inside the period.** An entry of next Monday no longer counts
+  into today or this week; the breakdowns by project and client use the same rule.
+- **The last edit of a map is always saved.** Several quick saves while the tab was hidden and then leaving the map
+  could drop the newest change.
+- **An idea moved from the buffer into a map is never lost.** It leaves the buffer only after the map holding it was
+  saved; a refused save (a full map, a conflict, no connection) brings it back. A full map (1 000 tasks) refuses the
+  insert at once with a message.
+- **A colleague's move survives a merge in the horizontal view.** After two people edited the same map, the next
+  save no longer put a node back where it was.
+- **Self-hosting: backups and restores are safer.** `backup.sh restore` refuses an archive without a usable database
+  before it stops anything, never deletes an earlier copy and puts the previous data back when the restored instance
+  does not start. A failed backup no longer replaces the earlier archive of the day; archives are private (umask
+  077) and only one backup runs at a time.
+- **Self-hosting: HTTPS guide fixed.** With Caddy as a container next to the instance, the proxy address is
+  `killbottleneck:8090` (`127.0.0.1:8090` gave 502). The READMEs also explain `KB_PORT=127.0.0.1:8090` behind a
+  proxy, `KB_SETUP_CODE` before going public and `KB_TRUSTED_PROXY_HEADER`; `.dockerignore` keeps `.env` and backups
+  out of the build.
+- **Security updates of dependencies.** pdf.js 6.5.438, the MCP SDK 1.32.2, DOMPurify 3.5.1 and Vite 6.4.6; the
+  frontend lockfile now records an integrity hash for every package.
+
 ## v1.17.4 — 2026-12-14
 
 **Morning e-mails keep their picture of the day, even when drawing fails**

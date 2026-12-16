@@ -3687,6 +3687,8 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
         }
         const akce = { id: "a_" + $security.randomString(10), toolCallId: c.id, name: c.name, args: c.args, popis: popisAkce(app, auth, L, c.name, sPlanem ? Object.assign({}, c.args, { __planned: sPlanem.__planned }) : c.args), stav: "ceka" };
         if (dal) akce.dal = dal;
+        // KB-04: the invoice card is bound to the exact draft it shows (fingerprint); confirming issues that or nothing
+        if (c.name === "create_invoice") { try { akce.otisk = require(`${__hooks}/chat-faktury.js`).souctyKarty(app, c.args, auth).otisk || ""; } catch (err) { akce.otisk = ""; } }
         if (tgR && tgR.meta) akce.meta = tgR.meta; // emoji/barva/klient z dialogu Nový projekt — server, ne model
         // všechny čekající akce se musí vejít do ai_chats.pending (20 kB): velký strom s dlouhými popisy by jinak
         // shodil app.save a tah i se zprávou uživatele by zmizel → model dostane pokyn návrh zkrátit nebo rozdělit
@@ -4435,7 +4437,7 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
       stats.tools.push(akce.name);
     } else if (body && body.ok) {
       prubehZapis(app, auth, rec, { faze: "nastroj", kind: "write", nastroj: akce.name, krok: 0, celkem: MAX_KOL, hotovo: [] }); // panel: „Provádím: …“
-      try { vysledek = vykonej(app, auth, L, akce.name, akce.meta ? Object.assign({}, akce.args, { __meta: akce.meta }) : akce.args, { chatId: rec.id, sessionAuth: cfg.sessionAuth || "", ctx: ctx }); } catch (err) { vysledek = { text: "Error: " + String(err && err.message ? err.message : err).slice(0, 300) }; }
+      try { vysledek = vykonej(app, auth, L, akce.name, akce.meta ? Object.assign({}, akce.args, { __meta: akce.meta }) : akce.args, Object.assign({ chatId: rec.id, sessionAuth: cfg.sessionAuth || "", ctx: ctx }, akce.name === "create_invoice" ? { otisk: akce.otisk || "" } : {})); } catch (err) { vysledek = { text: "Error: " + String(err && err.message ? err.message : err).slice(0, 300) }; }
       // jednorázový údaj (dočasné heslo pozvánky bez SMTP): jen do odpovědi tohoto požadavku, NIKDY do uložených zpráv
       if (vysledek && vysledek.jednorazove) { jednorazove[akce.id] = vysledek.jednorazove; delete vysledek.jednorazove; }
       stav = /^Error/.test(vysledek.text) ? "chyba" : "hotovo";

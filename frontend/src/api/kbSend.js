@@ -1,6 +1,10 @@
 // Jádro volání /api/kb/* (viz api/kb.js — tady jen to, co potřebuje i lite režim).
 import { pb } from '@/api/pb';
 
+/**
+ * @param {string} path
+ * @param {{ method?: string, body?: object, timeoutMs?: number }} [opts]
+ */
 export async function kbSend(path, { method = 'POST', body, timeoutMs } = {}) {
   // timeoutMs: po uplynutí požadavek uřízneme na klientovi (err.isTimeout) —
   // bez toho by uživatel čekal na serverový limit (u AI 120 s) bez vysvětlení.

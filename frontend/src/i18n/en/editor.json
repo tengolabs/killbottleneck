@@ -383,6 +383,8 @@
     "emptyTitle": "The stash is empty.",
     "emptyHint": "Jot down an idea — you'll see it in every map.",
     "insertTitle": "Insert into the map",
+    "mapFull": "The map is full ({{max}} tasks)",
+    "mapFullHint": "The idea stayed in the buffer. Make room in the map or insert it into another one.",
     "dragHint": "Drag an idea onto the canvas, or use the arrow.",
     "sortAi": "Sort with AI",
     "sortAiHint": "The assistant suggests what to do with the ideas: a new project, into an existing project, or keep them."

@@ -20,6 +20,8 @@ let ok = 0, fail = 0;
 const expect = (c, m) => { console.log(`  ${c ? '✅' : '❌'} ${m}`); c ? ok++ : fail++; };
 
 (async () => {
+  // the help index is generated from docs/, which the public repository does not carry
+  if (require('./_verejny-klon').chybiVeVerejnemKlonu('docs')) { console.log('\nNAPOVEDA-INDEX PASS 0 / FAIL 0 (skipped)'); process.exit(0); }
   const gen = await import(pathToFileURL(path.join(ROOT, 'docs/scripts/gen-napoveda.mjs')).href);
 
   console.log('== 1) čerstvost indexu ==');

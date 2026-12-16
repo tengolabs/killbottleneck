@@ -346,7 +346,25 @@ H.beh(async () => {
   expect(exC.events.some((e) => e.id === ZAMITNUTA && e.status === 'rejected' && e.decision_note === 'DŮVĚRNÉ'), 'export žadatele zamítnutou i s poznámkou má');
   expect(!exD.events.some((e) => e.id === ZAMITNUTA) && !JSON.stringify(exD.events).includes('DŮVĚRNÉ'), 'export kolegy zamítnutou cizí nepřítomnost ani poznámku neobsahuje');
   expect(!exD.events.some((e) => e.decision_note && e.owner_email !== 'd@e2e.cz' && (e.away || []).indexOf('d@e2e.cz') < 0), 'export kolegy nenese žádnou CIZÍ poznámku k rozhodnutí (svou ano)');
+  // KB-06 (external review 14. 12. 2026): time off of two people, approved; the note changed and the same people sent
+  // in another order → still approved, decision and its note kept; a real change of people → a new request
+  r = await inst.api('POST', '/api/kb/events/save', { token: B, body: { title: 'Veletrh', day: den(41), calendar: NEPRITOMNOSTI, participants: ['c@e2e.cz', 'd@e2e.cz'] } });
+  const VELETRH = r.json.event.id;
+  expect(r.status === 200 && r.json.event.away.slice().sort().join() === 'c@e2e.cz,d@e2e.cz' && r.json.event.status === 'requested', 'manažer zapsal nepřítomnost dvou lidí (žádost)');
+  r = await inst.api('POST', '/api/kb/events/decide', { token: A, body: { id: VELETRH, decision: 'approved', note: 'Stánek schválen' } });
+  r = await inst.api('POST', '/api/kb/events/save', { token: B, body: { id: VELETRH, note: 'Hala 3', participants: ['d@e2e.cz', 'c@e2e.cz'] } });
+  expect(r.status === 200 && r.json.event.status === 'approved' && r.json.event.decision_note === 'Stánek schválen' && r.json.event.away.slice().sort().join() === 'c@e2e.cz,d@e2e.cz', `stejné osoby v jiném pořadí + poznámka: schválení drží (${r.json.event && r.json.event.status})`);
+  r = await inst.api('POST', '/api/kb/events/save', { token: A, body: { id: VELETRH, note: 'Hala 4', participants: ['c@e2e.cz', 'd@e2e.cz'] } });
+  expect(r.status === 200 && r.json.event.status === 'approved' && r.json.event.owner_email === 'b@e2e.cz', `správce upravil poznámku cizí nepřítomnosti: schválení i autor drží (${r.json.event && r.json.event.status}, ${r.json.event && r.json.event.owner_email})`);
+  r = await inst.api('POST', '/api/kb/events/save', { token: B, body: { id: VELETRH, participants: ['c@e2e.cz'] } });
+  expect(r.status === 200 && r.json.event.status === 'requested' && r.json.event.decision_note === '', 'skutečná změna osob = znovu žádost');
   r = await inst.api('POST', '/api/kb/calendars/save', { token: A, body: { id: NEPRITOMNOSTI, needs_approval: false } });
+  // KB-06: a meeting edited by another person allowed to (admin) who is invited: the admin stays invited, the author stays the author
+  r = await inst.api('POST', '/api/kb/events/save', { token: B, body: { title: 'Porada týmu', day: den(42), time: '10:00', calendar: FIREMNI, participants: ['a@e2e.cz', 'c@e2e.cz'] } });
+  const PORADA2 = r.json.event.id;
+  expect(r.status === 200 && r.json.event.participants.slice().sort().join() === 'a@e2e.cz,c@e2e.cz', 'manažer pozval správce a c');
+  r = await inst.api('POST', '/api/kb/events/save', { token: A, body: { id: PORADA2, title: 'Porada týmu (zasedačka)', participants: ['c@e2e.cz', 'a@e2e.cz'] } });
+  expect(r.status === 200 && r.json.event.owner_email === 'b@e2e.cz' && r.json.event.participants.slice().sort().join() === 'a@e2e.cz,c@e2e.cz', `správce upravil cizí schůzku: zůstal pozvaný, autor zůstal (${r.json.event && r.json.event.owner_email}: ${JSON.stringify(r.json.event && r.json.event.participants)})`);
   // (g) nezvaný člen firemní akci „neopustí“ (dřív 200 a událost mu zůstala)
   r = await inst.api('POST', '/api/kb/events/save', { token: A, body: { title: 'Školení', day: den(38), time: '09:00', calendar: FIREMNI } });
   const SKOLENI = r.json.event.id;

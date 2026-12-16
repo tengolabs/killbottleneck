@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { expect, finish } = require('./_harness');
 const P = path.resolve(__dirname, '..');
+const { chybiVeVerejnemKlonu } = require('./_verejny-klon');
 const BASE = path.join(__dirname, 'en-first-baseline.json');
 const CZ = /[ěščřžýáíéůúťďňĚŠČŘŽÝÁÍÉŮÚŤĎŇ]/;
 const LETTERS = /[A-Za-z]{3,}/;
@@ -54,6 +55,7 @@ function spocitej(rel) {
   }
   console.log('== bilingual GitHub files start in English (Czech below / collapsed) ==');
   for (const f of ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'desktop/README.md']) {
+    if (f.includes('/') && chybiVeVerejnemKlonu(f.split('/')[0])) continue;
     const txt = fs.existsSync(path.join(P, f)) ? fs.readFileSync(path.join(P, f), 'utf8') : null;
     if (txt === null) { expect(false, `${f} exists`); continue; }
     // the first heading (markdown `# ` or `<h1>`, code fences skipped) and the first text line after it

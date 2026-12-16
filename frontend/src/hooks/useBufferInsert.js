@@ -10,8 +10,11 @@ import { BUFFER_DRAG_MIME } from '@/components/goal-map/BufferPanel';
 // tohoto hooku (pushHistory, handleDeleteNode, canRemoveNodeShared…) — proto
 // se hook volá až za handleDeleteEdge (na místě původního insertBufferItem)
 // a `buffer` přichází jako vstup (stejný vzor jako skipNextSave).
+// The server refuses a map with more tasks than this (server/pb_hooks/helpers.js, err.tooManyNodes).
+export const MAX_MAP_NODES = 1000;
+
 export function useBufferInsert({
-  user, isPublicView, isTemplatePreview, nodes, edges, setNodes, setEdges, direction, rfInstance,
+  user, isPublicView, isTemplatePreview, nodes, edges, setNodes, setEdges, direction, rfInstance, activeMapId,
   pushHistory, buffer, canRemoveNodeShared, assignedDeleteRefused, handleDeleteNode, setEditNodeId, toast, t, sayStep,
 }) {
   // Zásobník jen pro přihlášené a mimo demo/náhled šablony (tam se mapa neukládá
@@ -21,6 +24,11 @@ export function useBufferInsert({
   // Zásobník: vložení = přesun (uzel vznikne v mapě, ze zásobníku zmizí)
   const insertBufferItem = useCallback(
     (item, position) => {
+      // KB-02: a full map would be refused by the server — say so now, the idea stays where it is
+      if (nodes.length >= MAX_MAP_NODES) {
+        toast({ title: t('buffer.mapFull', { max: MAX_MAP_NODES }), description: t('buffer.mapFullHint'), variant: 'destructive' });
+        return;
+      }
       // Bez pozice (tlačítko se šipkou, typicky mobil) se uzel VĚŠÍ POD VRCHOL
       // i s hranou. Dřív vznikl volně plovoucí uzel uprostřed viewportu — na
       // mobilu bez drag&drop slepá ulička: „skočil náhodně a neměl jsem ho kam
@@ -69,9 +77,11 @@ export function useBufferInsert({
       if (!position && apex) {
         setEdges((prev) => [...prev, { id: `edge-${Date.now()}`, source: apex.id, target: id }]);
       }
-      buffer.remove(item.id);
+      // KB-02: not deleted yet — the idea leaves the buffer once a save of the map holding this task
+      // is confirmed (useMapAutosave → onSaved → buffer.settle); until then it is only hidden here
+      buffer.startMove(item, id, activeMapId || '');
     },
-    [rfInstance, setNodes, setEdges, pushHistory, buffer, nodes, edges, direction]
+    [rfInstance, setNodes, setEdges, pushHistory, buffer, nodes, edges, direction, activeMapId, toast, t]
   );
 
   const handleBufferDragOver = useCallback((e) => {

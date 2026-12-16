@@ -8,3 +8,12 @@ pb_data
 docs
 # Capacitor obal (Android projekt + APK buildy) — do image aplikace nepatří
 mobile
+# secrets, backups and restore leftovers never go into the image (SEC-04, external review 14. 12. 2026) —
+# kept in step with .gitignore
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+kb-backup-*.tgz*
+pb_data.*
+.kb-backup.lock*

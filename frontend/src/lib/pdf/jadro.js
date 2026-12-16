@@ -26,10 +26,13 @@ async function nactiLib(PDFLib, bytes) {
 }
 
 async function nactiJs(pdfjs, bytes) {
+  // pdf.js si buffer přenese do workeru (odpojí ho) → vždy kopie
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes).slice(0), isEvalSupported: false });
   try {
-    // pdf.js si buffer přenese do workeru (odpojí ho) → vždy kopie
-    return await pdfjs.getDocument({ data: new Uint8Array(bytes).slice(0), isEvalSupported: false }).promise;
+    return await task.promise; // the caller releases it with doc.loadingTask.destroy()
   } catch (err) {
+    // a document that failed to load is released too, with its worker side (SEC-01)
+    try { await task.destroy(); } catch { /* already gone */ }
     const n = String(err && err.name);
     if (n === 'PasswordException') throw new ChybaPdf(KOD.SIFROVANO);
     throw new ChybaPdf(KOD.POSKOZENO, String(err && err.message));
@@ -60,7 +63,8 @@ export async function nactiText({ pdfjs, bytes }) {
       page.cleanup();
     }
   } finally {
-    await doc.destroy();
+    // pdf.js 6 has no PDFDocumentProxy.destroy() — the loading task releases the document and its worker side
+    await doc.loadingTask.destroy();
   }
   return { pocetStran: strany.length, strany, stranyBezTextu, necitelne };
 }
@@ -140,7 +144,8 @@ export function vyberRez(fontName, fontFamily) {
 export function vzorkovacBarev(pdfjs, bytes, vytvorCanvas) {
   const cache = new Map();
   let docP = null;
-  const dokument = () => (docP ||= pdfjs.getDocument({ data: new Uint8Array(bytes).slice(0), isEvalSupported: false }).promise);
+  let task = null;
+  const dokument = () => (docP ||= (task = pdfjs.getDocument({ data: new Uint8Array(bytes).slice(0), isEvalSupported: false })).promise);
   const render = async (page) => {
     if (cache.has(page)) return cache.get(page);
     const pg = await (await dokument()).getPage(page);
@@ -187,7 +192,8 @@ export function vzorkovacBarev(pdfjs, bytes, vytvorCanvas) {
       return null; // bez vzorkování: černá na bílé
     }
   };
-  vzorkuj.zavri = async () => { try { if (docP) await (await docP).destroy(); } catch { /* už zavřeno */ } };
+  // the task, not the document: a document that never loaded is released as well (SEC-01)
+  vzorkuj.zavri = async () => { try { if (task) await task.destroy(); } catch { /* už zavřeno */ } };
   return vzorkuj;
 }
 
@@ -341,7 +347,7 @@ export async function nahradText({ pdfjs, PDFLib, fontkit, bytes, nahrady, nacti
       }
     }
   } finally {
-    await js.destroy();
+    await js.loadingTask.destroy();
   }
   const out = await lib.save({ useObjectStreams: true });
   return { bytes: out, provedeno, nenalezeno, strany: [...strany].sort((a, b) => a - b) };

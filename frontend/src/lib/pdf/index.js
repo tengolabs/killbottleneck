@@ -97,8 +97,10 @@ export async function odebrat(file, rozsahy) {
 export async function nahledStrany(file, page, { sirka = 480 } = {}) {
   const bytes = await bajty(file);
   const pdfjs = await getPdfjs();
-  const doc = await pdfjs.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
+  // the loading task is destroyed in every case — also when the document fails to load (SEC-01)
+  const task = pdfjs.getDocument({ data: bytes.slice(0), isEvalSupported: false });
   try {
+    const doc = await task.promise;
     const pg = await doc.getPage(page);
     const v1 = pg.getViewport({ scale: 1 });
     const scale = sirka / v1.width;
@@ -108,7 +110,7 @@ export async function nahledStrany(file, page, { sirka = 480 } = {}) {
     await pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
     return canvas.toDataURL('image/png');
   } finally {
-    await doc.destroy();
+    await task.destroy();
   }
 }
 
@@ -116,8 +118,9 @@ export async function nahledStrany(file, page, { sirka = 480 } = {}) {
 export async function nahledyStran(file, { sirka = 1600, max = 30, kvalita = 0.9 } = {}) {
   const bytes = await bajty(file);
   const pdfjs = await getPdfjs();
-  const doc = await pdfjs.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
+  const task = pdfjs.getDocument({ data: bytes.slice(0), isEvalSupported: false });
   try {
+    const doc = await task.promise;
     const out = [];
     for (let i = 1; i <= Math.min(doc.numPages, max); i++) {
       const pg = await doc.getPage(i);
@@ -131,7 +134,7 @@ export async function nahledyStran(file, { sirka = 1600, max = 30, kvalita = 0.9
     }
     return out;
   } finally {
-    await doc.destroy();
+    await task.destroy();
   }
 }
 

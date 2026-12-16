@@ -16,13 +16,14 @@ import { notifyFailure } from '@/lib/notifyFailure';
 // · `key` marks WHICH row is working: `busy` is then that key (spinner on one row, the buttons of
 //   the others disabled by `!!busy`).
 // A dialog with a form uses hooks/useDialogForm.js, which is built on this.
+/** @param {{ onError?: (e: unknown) => void }} [opts] */
 export function useBusy({ onError } = {}) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(/** @type {boolean | string | number} */ (false));
   const lock = useRef(false);
   const handler = useRef(onError);
   handler.current = onError;
 
-  const run = useCallback(async (fn, { failed, key } = {}) => {
+  const run = useCallback(/** @type {<T>(fn: () => Promise<T> | T, opts?: { failed?: string, key?: string | number }) => Promise<T | undefined>} */ (async (fn, { failed, key } = {}) => {
     if (lock.current) return undefined;
     lock.current = true;
     setBusy(key ?? true);
@@ -36,7 +37,7 @@ export function useBusy({ onError } = {}) {
       lock.current = false;
       setBusy(false);
     }
-  }, []);
+  }), []);
 
   // a reopened dialog starts clean even when the call of the previous opening is still on its way
   const reset = useCallback(() => { lock.current = false; setBusy(false); }, []);
