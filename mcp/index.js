@@ -141,7 +141,9 @@ function renderPortfolio(p) {
   const sc = p.scope || {};
   const s = p.sections || {};
   const who = (r) => (r.owner_label ? `${r.owner_label} (${r.owner})` : (r.owner || 'unassigned'));
-  const out = [`Portfolio as of ${p.today}: ${c.projects || 0} projects, ${c.processes || 0} processes (team ${sc.team || 0}, shared ${sc.shared || 0}), ${c.open || 0} open items, ${c.overdue || 0} overdue, ${c.stuck || 0} stuck, ${c.people || 0} people with overdue work.`];
+  // counts.projects = ALL maps incl. processes (API contract, /checkup 29 Oct 2026) — the sentence splits them, and scope.team
+  // counts maps, not people: the assistant used to say "9 projects + 1 process" for 8 + 1 and "a team of 7" for 6 accounts (18 Dec 2026)
+  const out = [`Portfolio as of ${p.today}: ${Math.max(0, (c.projects || 0) - (c.processes || 0))} projects, ${c.processes || 0} processes (maps: ${sc.team || 0} team, ${sc.shared || 0} shared — map counts, not people), ${c.open || 0} open items, ${c.overdue || 0} overdue, ${c.stuck || 0} stuck, ${c.people || 0} people with overdue work.`];
   const projects = s.projects || [];
   out.push('', projects.length ? 'Projects:' : 'Projects: none (no team or shared maps visible to the key owner).');
   for (const pr of projects) {

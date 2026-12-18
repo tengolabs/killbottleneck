@@ -72,7 +72,8 @@ export function HlasovkaTlacitko({ h, disabled, className = 'h-10 w-10' }) {
 }
 
 // Pruh místo políčka: nahrávání / odesílání / neodesláno / chyba mikrofonu
-export function HlasovkaPruh({ h, kompaktni = false }) {
+// prepsano: the transcript is back (the waiting bubble shows it) and the assistant is working on the reply
+export function HlasovkaPruh({ h, kompaktni = false, prepsano = false }) {
   const { t } = useTranslation('asistent');
   const vyska = kompaktni ? 'h-9' : 'min-h-[44px]';
   if (h.stav === 'ceka' || h.stav === 'nahrava') {
@@ -90,7 +91,7 @@ export function HlasovkaPruh({ h, kompaktni = false }) {
   if (h.odesila) {
     return (
       <div className={`flex-1 min-w-0 flex items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground ${vyska}`} data-testid="chat-hlas-odesila">
-        <Loader2 className="w-4 h-4 animate-spin text-primary" />{t('voiceSending')}
+        <Loader2 className="w-4 h-4 animate-spin text-primary" />{prepsano ? t('thinking') : t('voiceSending')}
       </div>
     );
   }

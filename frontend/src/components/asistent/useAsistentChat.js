@@ -156,10 +156,22 @@ export function useAsistentChat({ open, klient }) {
   useEffect(() => {
     if (!loading) { setPrubeh(null); return undefined; }
     let zivyOdber = true;
-    const prijmi = (e) => { if (zivyOdber && e && e.record) setPrubeh(e.record.stav || null); };
+    // the transcript of a voice memo comes in the progress as soon as it is ready (server/chat.js, faze "prepsano"):
+    // it stays in the waiting bubble — the later progress no longer carries it — until the reply brings the whole one
+    const prepsano = (stav) => {
+      if (!stav || typeof stav.prepis !== 'string' || !stav.prepis || !stav.tah) return;
+      setChat((c) => {
+        const ms = (c && c.messages) || [];
+        const i = ms.length - 1;
+        // only the transcript of THIS memo: the demo shares one account (and its progress record) among visitors
+        if (i < 0 || !ms[i].docasna || !ms[i].hlas || ms[i].hlas.tah !== stav.tah || ms[i].hlasPrepis) return c;
+        return { ...c, messages: [...ms.slice(0, i), { ...ms[i], hlasPrepis: stav.prepis }] };
+      });
+    };
+    const prijmi = (e) => { if (zivyOdber && e && e.record) { setPrubeh(e.record.stav || null); prepsano(e.record.stav); } };
     const unsub = sledujKolekci('ai_chat_prubeh', prijmi);
     // stav zapsaný ještě před navázáním odběru (rychlý první nástroj) → jednorázově dočíst
-    pb.collection('ai_chat_prubeh').getList(1, 1).then((r) => { const z = r && r.items && r.items[0]; if (zivyOdber && z && z.stav) setPrubeh((p) => p || z.stav); }).catch(() => {});
+    pb.collection('ai_chat_prubeh').getList(1, 1).then((r) => { const z = r && r.items && r.items[0]; if (zivyOdber && z && z.stav) { setPrubeh((p) => p || z.stav); prepsano(z.stav); } }).catch(() => {});
     return () => { zivyOdber = false; unsub(); };
   }, [loading]);
   const [error, setError] = useState(null);
@@ -258,11 +270,13 @@ export function useAsistentChat({ open, klient }) {
     const docasna = { role: 'user', content: t, ts: new Date().toISOString(), docasna: true };
     if (obrazek && obrazek.nahled) docasna.obrazek = { nahled: obrazek.nahled, mime: obrazek.nahledMime };
     if (pdf) docasna.pdf = { name: pdf.name, pages: pdf.pages };
-    if (hlas) docasna.hlas = { s: hlas.s || 0 };
+    // a random turn id pairs the early transcript in the progress record with this memo (see prepsano above)
+    const tah = hlas ? Math.random().toString(36).slice(2, 14).padEnd(6, '0') : '';
+    if (hlas) docasna.hlas = { s: hlas.s || 0, tah };
     setChat((c) => ({ ...(c || { id: chatId, title: '', pending: [] }), messages: [...((c && c.messages) || []), docasna] }));
     const obr = obrazek ? { image_base64: obrazek.base64, nahled_base64: obrazek.nahled || undefined } : {};
     if (pdf) { obr.pdf_text = pdf.strany; obr.pdf_name = pdf.name; obr.pdf_pages = pdf.pages; }
-    if (hlas) { obr.audio_base64 = hlas.base64; obr.audio_s = hlas.s || 0; }
+    if (hlas) { obr.audio_base64 = hlas.base64; obr.audio_s = hlas.s || 0; obr.audio_tah = tah; }
     try {
       let r;
       try {

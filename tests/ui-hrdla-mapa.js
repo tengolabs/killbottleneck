@@ -138,5 +138,29 @@ H.beh(async () => {
   expect(stav2.potBadge === 0 && stav2.kritHrany === 0, `po vypnutí oranžová i cesta pryč (${stav2.potBadge}/${stav2.kritHrany})`);
   expect(stav2.realBadge >= 1, 'červené hrdlo svítí dál i po vypnutí');
 
+  // a tooltip (title) never shows on a touch screen: a tap on the badge opens its reasons under it — not the node,
+  // not a pan of the canvas — and a tap anywhere else closes them (web 14. 12. 2026)
+  console.log('== ťuknutí na odznak: důvody pod ním, ťuknutí vedle je zavře ==');
+  await page.click('[data-testid="uzel-hrdlo-odznak"]');
+  await sleep(500);
+  const vysv = await page.evaluate(() => ({
+    text: document.querySelector('[data-testid="uzel-hrdlo-vysvetleni"]')?.innerText || '',
+    dialog: !!document.querySelector('[role="dialog"]'),
+  }));
+  expect(/Po termínu/.test(vysv.text) && !vysv.dialog, `ťuknutí na odznak ukáže důvody a neotevře uzel („${vysv.text.replace(/\s+/g, ' ').slice(0, 80)}“)`);
+  await page.mouse.click(30, (await page.evaluate(() => innerHeight)) - 30);
+  await sleep(400);
+  expect(!(await page.$('[data-testid="uzel-hrdlo-vysvetleni"]')), 'ťuknutí vedle důvody zavře');
+
+  console.log('== ?hrdla=1 otevře mapu se zapnutými hrdly (odkaz z ukázky) ==');
+  await page.goto(`${inst.base}/map/${mapa.id}?hrdla=1`, { waitUntil: 'networkidle2' });
+  await page.waitForSelector('[data-testid="toolbar-bottlenecks"]', { timeout: 20000 });
+  await sleep(1500);
+  const stav3 = await page.evaluate(() => ({
+    zapnuto: document.querySelector('[data-testid="toolbar-bottlenecks"]')?.dataset.zapnuto,
+    potBadge: ((document.body.innerText || '').match(/Potenciální hrdlo/g) || []).length,
+  }));
+  expect(stav3.zapnuto === '1' && stav3.potBadge === 1, `s ?hrdla=1 jsou hrdla zapnutá (data-zapnuto=${stav3.zapnuto}, oranžových ${stav3.potBadge})`);
+
   expect(chyby.length === 0, `konzole bez chyb (${chyby.length}${chyby.length ? ': ' + chyby[0].slice(0, 160) : ''})`);
 }, { nazev: 'UI-HRDLA-MAPA' });

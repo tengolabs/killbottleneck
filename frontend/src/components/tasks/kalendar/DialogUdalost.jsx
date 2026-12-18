@@ -215,7 +215,7 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
 
   return (
     <Dialog open={open} onOpenChange={f.onOpenChange}>
-      <DialogContent className="sm:max-w-md" data-testid="kal-dialog-udalost">
+      <DialogContent className="sm:max-w-md max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-h-[calc(100dvh-2rem)]" data-testid="kal-dialog-udalost">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Ikona className="w-4 h-4 text-primary" /> {udalost?.id ? (mine ? t('udalost.titulekUprava') : t('udalost.titulekDetail')) : t('udalost.titulekNova')}
@@ -284,7 +284,7 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
               )}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="udalost-den">{viceDni ? t('udalost.denOd') : t('udalost.den')}</Label>
               <DatePicker id="udalost-den" value={day} onChange={(v) => { setDay(v); setKolize(null); }} disabled={!mine} />
@@ -293,9 +293,9 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
               <div className="space-y-1.5">
                 <Label htmlFor="udalost-cas">{t('udalost.cas')}{zdroj ? ' *' : ''}</Label>
                 <div className="flex items-center gap-1">
-                  <Input id="udalost-cas" type="time" value={time} onChange={(e) => { setTime(e.target.value); setKolize(null); }} readOnly={!mine} data-testid="udalost-cas" />
+                  <Input id="udalost-cas" type="time" className="min-w-0" value={time} onChange={(e) => { setTime(e.target.value); setKolize(null); }} readOnly={!mine} data-testid="udalost-cas" />
                   <span className="text-muted-foreground text-xs">–</span>
-                  <Input id="udalost-konec-cas" type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setKolize(null); }} readOnly={!mine} disabled={!time} data-testid="udalost-konec-cas" aria-label={t('udalost.konecCas')} />
+                  <Input id="udalost-konec-cas" type="time" className="min-w-0" value={endTime} onChange={(e) => { setEndTime(e.target.value); setKolize(null); }} readOnly={!mine} disabled={!time} data-testid="udalost-konec-cas" aria-label={t('udalost.konecCas')} />
                 </div>
                 <p className="text-2xs text-muted-foreground">{zdroj ? t('udalost.casZdroj') : t('udalost.casPozn')}</p>
               </div>

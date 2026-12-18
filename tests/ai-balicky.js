@@ -49,7 +49,7 @@ H.beh(async () => {
   let r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Založ projekt Veletrh', context: { route: '/' } } });
   let akce = karty(r.json.chat, 'akce').at(-1) || {};
   const strom = akce.strom || [];
-  expect(strom.length === 16 && strom[0].t === 'Příprava' && strom[0].u === 0 && strom[1].u === 1 && strom[1].d === den(20) && strom[1].o === 'b@example.com' && strom[2].p === den(2), `karta: 16 řádků stromu s úrovní, termínem, řešitelem a plánem (${strom.length})`);
+  expect(strom.length === 16 && strom[0].t === 'Příprava' && strom[0].u === 0 && strom[1].u === 1 && strom[1].d === den(20) && strom[1].o === 'Bořek' && strom[2].p === den(2), `karta: 16 řádků stromu s úrovní, termínem, řešitelem a plánem (${strom.length})`);
   await inst.api('POST', '/api/kb/chat/potvrdit', { token: A, body: { chat_id: r.json.chat.id, action_id: akce.id, ok: false } });
 
   console.log('== kontroly PŘED kartou: plán dál než 7 dní, neznámý řešitel ==');
@@ -360,7 +360,7 @@ H.beh(async () => {
   fronta.push(nastroj('create_project_from_ideas', { title: 'Zakázky', idea_ids: [proNas.id], outline: [{ title: 'Sepsat pravidla', owner: 'b@example.com' }] }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Z nápadu Nástěnka zakázek založ projekt a pravidla dej Bořkovi' } });
   akce = karty(r.json.chat, 'akce').at(-1) || {};
-  expect(/přiřazeno: b@example\.com \(b@example\.com tím dostane přístup k projektu\)/.test(akce.popis || ''), `projekt z nápadů: řešitel a nasdílení na kartě (${akce.popis})`);
+  expect(/přiřazeno: Bořek \(Bořek \(b@example\.com\) tím dostane přístup k projektu\)/.test(akce.popis || ''), `projekt z nápadů: řešitel a nasdílení na kartě (${akce.popis})`);
   fronta.push(text('Nechávám.'));
   await inst.api('POST', '/api/kb/chat/potvrdit', { token: A, body: { chat_id: r.json.chat.id, action_id: akce.id, ok: false } });
   await inst.api('DELETE', `/api/collections/buffer_nodes/records/${proNas.id}`, { token: A });
@@ -473,7 +473,7 @@ H.beh(async () => {
   expect(/REŽIM PO SCHŮZCE/.test(sysPo) && /obstarává aplikace sama/.test(sysPo) && /list_events pro dnešek \(kdo na schůzce byl\)/.test(sysPo), 'po schůzce: zápis jde modelu s promptem (výzvu už nedělá, kalendář čte až teď)');
   expect(['list_events', 'list_people', 'add_nodes', 'create_project', 'draft_text'].every((n) => nabizene.includes(n)), `po schůzce: kalendář, lidé, zápisy a koncept nabídnuty (${nabizene.length})`);
   akce = karty(r.json.chat, 'akce').at(-1) || {};
-  expect(/přiřazeno: b@example\.com, a@example\.com \(b@example\.com tím dostane přístup k projektu\)/.test(akce.popis || ''), `karta přizná, že Bořek dostane přístup (${akce.popis})`);
+  expect(/přiřazeno: Bořek, Anna \(Bořek \(b@example\.com\) tím dostane přístup k projektu\)/.test(akce.popis || ''), `karta přizná, že Bořek dostane přístup (${akce.popis})`);
   fronta.push(nastroj('add_nodes', { map_id: 'Dílna', parent_id: 'Lakovna', items: [{ title: 'Zavolat dodavateli', owner: 'neznamy@firma.cz' }] }), text('Zjistím, kdo to je.'));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Dodavateli zavolá neznamy@firma.cz' } });
   expect(r.json.chat.pending.length === 0 && r.json.chat.messages.some((m) => m.role === 'tool' && /list_people/.test(m.content || '') && /Nothing was written/.test(m.content || '')), 'po schůzce: neznámý e-mail → odmítnut před kartou');
@@ -482,7 +482,7 @@ H.beh(async () => {
   fronta.push(nastroj('add_nodes', { map_id: 'Dílna', parent_id: 'Lakovna', items: [{ title: 'Objednat ředidlo', owner: 'b@example.com' }] }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Bořek objedná i ředidlo.' } });
   akce = karty(r.json.chat, 'akce').at(-1) || {};
-  expect(/přiřazeno: b@example\.com/.test(akce.popis || '') && !/přístup k projektu/.test(akce.popis || ''), `řešitel s přístupem → bez věty o nasdílení (${akce.popis})`);
+  expect(/přiřazeno: Bořek/.test(akce.popis || '') && !/přístup k projektu/.test(akce.popis || ''), `řešitel s přístupem → bez věty o nasdílení (${akce.popis})`);
   // předání existujícího kroku: karta „kdo → komu“; v TÝMOVÉ mapě bez věty o přístupu (členové ji vidí už teď)
   const tymD = (await inst.api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Týmový sklad', team_access: 'edit', nodes: [
     { id: 'root', type: 'apexNode', position: { x: 0, y: 0 }, data: { apexText: 'Týmový sklad', title: 'Týmový sklad', status: 'todo' } },

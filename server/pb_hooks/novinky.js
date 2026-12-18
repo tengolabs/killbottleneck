@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.2": {
+    cs: [
+      "Odznak úzkého hrdla se na telefonu otevře ťuknutím a pruh Rizika je pod názvem projektu.",
+      "Kalendář vedle otevřeného asistenta ukáže celý týden a okno události se vždy vejde na obrazovku.",
+      "Můj den se zalamuje podle šířky seznamu a hláška po odškrtnutí úkolu je na telefonu dvouřádková dole.",
+      "Asistent ukáže přepis hlasovky hned, na kartách píše jména místo e-mailů a po odmítnutém zápisu nenechá prázdnou bublinu.",
+    ],
+    en: [
+      "The bottleneck badge opens on a tap on a phone, and the Risks bar sits under the project title.",
+      "The calendar beside the open assistant shows the whole week, and the event window always fits the screen.",
+      "My day wraps by the width of the list, and the notice after ticking a task off is two lines at the bottom on a phone.",
+      "The assistant shows a voice memo's transcript at once, names people instead of e-mails on its cards and leaves no empty bubble after a refused write.",
+    ],
+  },
   "v1.18.1": {
     cs: [
       "Asistent zná vzhled Papír, úzká hrdla pojmenuje česky a cíl projektu už nepočítá jako úkol.",

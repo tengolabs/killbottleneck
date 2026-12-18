@@ -83,7 +83,7 @@ function rizikaText(map, r, L) {
   sekce(N.po, (it) => it.druhy.includes("po_terminu") && !it.blokuje, (it) => ` — ${N.pozde(it.dny_po)}`);
   sekce(N.ceka, (it) => it.druhy.includes("ceka"), () => ` — ${N.cekaPopis}`);
   sekce(N.nehybe, (it) => it.druhy.includes("nehybe") && !it.blokuje, (it) => ` — ${N.stoji(it.dny_stoji)}`);
-  out.push(`Use the section names exactly as written above (the user's language). The card below lets the user highlight these steps in the map (temporary, nothing is written).`);
+  out.push(`Use the section names exactly as written above (the user's language). The card shown above your reply lets the user highlight these steps in the map (temporary, nothing is written).`);
   return out.join("\n");
 }
 

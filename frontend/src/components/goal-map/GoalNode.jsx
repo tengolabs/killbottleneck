@@ -1,11 +1,11 @@
 import { DENIED_CLASS, deniedTitle } from '@/lib/permissions';
-import { memo, useContext, useMemo } from 'react';
+import { memo, useContext, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { MembersContext, labelForEmail, isFormerMember } from '@/lib/memberLabel';
 import FormerMemberBadge from '@/components/shared/FormerMemberBadge';
 import { isExternalOwner } from '@/lib/externalContacts';
-import { Handle, Position } from '@xyflow/react';
+import { Handle, Position, useStore } from '@xyflow/react';
 import { Plus, Pencil, Trash2, ChevronDown, Loader2, Flag, TrendingUp, AlertTriangle, List, Wand2, Check, Calendar, CalendarClock, CalendarCheck, MessageSquare, Inbox, Unlink, CheckSquare, Timer, Bot, Zap, RotateCw , Paperclip, Handshake, Flame } from 'lucide-react';
 import { useGoalMap } from './GoalMapContext';
 import { useTimer } from '@/lib/TimerContext';
@@ -33,6 +33,8 @@ const aiMenuItems = [
 
 function GoalNode({ id, data, selected }) {
   const { t } = useTranslation('editor');
+  // the badge's explanation: a tooltip (title) never shows on a touch screen, so a tap opens it under the badge
+  const [hrdloVysvetleni, setHrdloVysvetleni] = useState(false);
   useLazyNs('bottleneck'); // texty důvodů hrdel (tooltip) — líný ns, ať se neveze do lite
   const { onAddChild, onEditNode, onDeleteNode, onExpandNode, onToggleCollapse, onCycleStatus, statusCycleNodeIds, statusOwnNodeIds, childCount, collapsed, expandingNodeId, searchQuery, readOnly, publicView, getProgress, myTasksOnly, currentUserEmail, commentCounts, fileCounts, onStashNode, onDetachNode, hasParent, taskStats, onShowNodeTasks, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, activeMapId, direction, compactNode, citelnost, orgMap, processMap, processStepIds, rhythmById, showBottlenecks, bottleneckNodeIds, bottleneckAnalysisMap } = useGoalMap();
   // rytmus opakovaného kroku (ze serveru, vidí ho každý — i čtenář; 21. 10. 2026)
@@ -106,6 +108,25 @@ function GoalNode({ id, data, selected }) {
   // ORGANIZAČNÍ STRUKTURA: uzel = pozice/funkce, ne práce. Vlastní karta —
   // beze stavu, termínů, časomíry a AI; ukazuje držitele a zástupce POZICE.
   // Šířka zůstává 220 px (layout parity server↔FE se nemění).
+  const isBottleneck = bottleneckNodeIds?.has(id);
+  const bottleneckInfo = bottleneckAnalysisMap?.[id];
+  const isPotential = bottleneckInfo?.bottleneckType === 'potential';
+  const hrdloVidet = !!(isBottleneck && (showBottlenecks || bottleneckInfo?.isCritical));
+  // the note is read at screen size: a phone shows a whole map at zoom ~0.4, where text inside a node is ~4 px.
+  // Only an open note follows the zoom (a closed one selects a constant, so zooming re-renders no node).
+  const hrdloMeritko = useStore((s) => (hrdloVysvetleni ? Math.min(3, Math.max(1, 1 / (s.transform[2] || 1))) : 1));
+  // the explanation closes on a tap anywhere else, on Escape, and when the badges are switched off (it must not
+  // pop up again the next time they are switched on)
+  useEffect(() => {
+    if (!hrdloVysvetleni) return undefined;
+    if (!hrdloVidet) { setHrdloVysvetleni(false); return undefined; }
+    const mimo = (e) => { if (!(e.target instanceof Element) || e.target.closest(`[data-hrdlo-uzel="${CSS.escape(id)}"]`) == null) setHrdloVysvetleni(false); };
+    const esc = (e) => { if (e.key === 'Escape') setHrdloVysvetleni(false); };
+    document.addEventListener('pointerdown', mimo, true);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', mimo, true); document.removeEventListener('keydown', esc); };
+  }, [hrdloVysvetleni, hrdloVidet, id]);
+
   if (orgMap) {
     const holderLabel = data.holder ? labelForEmail(members, data.holder) : '';
     const deputyLabel = data.deputy ? labelForEmail(members, data.deputy) : '';
@@ -180,9 +201,6 @@ function GoalNode({ id, data, selected }) {
     );
   }
 
-  const isBottleneck = bottleneckNodeIds?.has(id);
-  const bottleneckInfo = bottleneckAnalysisMap?.[id];
-  const isPotential = bottleneckInfo?.bottleneckType === 'potential';
 
   return (
     <div
@@ -202,27 +220,50 @@ function GoalNode({ id, data, selected }) {
       }`}
       style={nodeStyle}
     >
-      {isBottleneck && (showBottlenecks || bottleneckInfo?.isCritical) && (
-        <div
-          className={`absolute -top-3 -right-2 z-30 flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-4xs font-bold shadow-md ${
-            isPotential ? 'bg-amber-600' : 'bg-rose-600 animate-bounce'
-          }`}
-          title={(bottleneckInfo?.reasons || [])
-            .map((r) => (typeof r === 'string' ? r : t(`bottleneck:${r.key}`, r.days !== undefined ? { ...r, days: t('bottleneck:dnu', { count: r.days }) } : r)))
-            .join(' • ') || t('node.bottleneckBadge')}
-        >
-          {isPotential ? (
-            <AlertTriangle className="w-3 h-3 text-amber-200" />
-          ) : (
-            <Flame className="w-3 h-3 text-amber-300 fill-amber-300" />
-          )}
-          <span>
-            {isPotential
-              ? t('node.potentialBottleneckBadge')
-              : t('node.bottleneckBadge')}
-          </span>
-        </div>
-      )}
+      {hrdloVidet && (() => {
+        const duvody = (bottleneckInfo?.reasons || [])
+          .map((r) => (typeof r === 'string' ? r : t(`bottleneck:${r.key}`, r.days !== undefined ? { ...r, days: t('bottleneck:dnu', { count: r.days }) } : r)));
+        return (
+          <>
+            <button
+              type="button"
+              // nodrag/nopan: a tap on the badge opens its explanation, not the node and not a pan of the canvas
+              className={`nodrag nopan absolute -top-3 -right-2 z-30 flex items-center gap-1 px-2 py-0.5 rounded-full text-white text-4xs font-bold shadow-md ${
+                isPotential ? 'bg-amber-600' : 'bg-rose-600 animate-bounce'
+              }`}
+              title={duvody.join(' • ') || t('node.bottleneckBadge')}
+              aria-expanded={hrdloVysvetleni}
+              onClick={(e) => { e.stopPropagation(); setHrdloVysvetleni((v) => !v); }}
+              onDoubleClick={(e) => e.stopPropagation()}
+              data-testid="uzel-hrdlo-odznak"
+              data-hrdlo-uzel={id}
+            >
+              {isPotential ? (
+                <AlertTriangle className="w-3 h-3 text-amber-200" />
+              ) : (
+                <Flame className="w-3 h-3 text-amber-300 fill-amber-300" />
+              )}
+              <span>
+                {isPotential
+                  ? t('node.potentialBottleneckBadge')
+                  : t('node.bottleneckBadge')}
+              </span>
+            </button>
+            {hrdloVysvetleni && (
+              <div
+                className="nodrag nopan absolute top-4 -right-2 z-40 w-56 rounded-lg border bg-popover text-popover-foreground text-xs font-normal p-2 shadow-lg text-left cursor-default"
+                style={hrdloMeritko !== 1 ? { transform: `scale(${hrdloMeritko})`, transformOrigin: 'top right' } : undefined}
+                onClick={(e) => { e.stopPropagation(); setHrdloVysvetleni(false); }}
+                role="note"
+                data-testid="uzel-hrdlo-vysvetleni"
+                data-hrdlo-uzel={id}
+              >
+                {(duvody.length ? duvody : [t('node.bottleneckBadge')]).map((d, i) => <div key={i}>{d}</div>)}
+              </div>
+            )}
+          </>
+        );
+      })()}
       <Handle type="target" position={isH ? Position.Left : Position.Top} className="!w-2.5 !h-2.5 !bg-primary !border-2 !border-background" />
 
       <div className={`px-3 py-2 flex items-center justify-between ${status.headerBg}`}>

@@ -684,7 +684,7 @@ H.beh(async () => {
     fronta.push(nastroj('create_project', { title: 'Dodávka sad', goal: 'Dodat zboží', outline: [{ title: 'Dodat 105 sad', deadline: den(1), owner: 'me' }, { title: 'Fakturovat', owner: 'Já' }, { title: 'Bez řešitele' }] }));
     rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: cid8, message: '1) Ano, řeším je já — založ projekt' } });
     p = await potvrdPosledni(rr.json.chat.id, 'Založeno.');
-    expect(/přiřazeno: admin@example\.com/.test(p.karta.popis) && !/přiřazeno:.*\bme\b/i.test(p.karta.popis), `karta ukáže e-mail uživatele, ne „me“ (${p.karta.popis})`);
+    expect(/přiřazeno: Petr/.test(p.karta.popis) && !/přiřazeno:.*\bme\b/i.test(p.karta.popis), `karta ukáže jméno uživatele, ne „me“ (${p.karta.popis})`);
     const vysl8 = toolZ(posledniVolani()).map((m) => m.content).join(' ');
     expect(/Assignee: the user on 2 step\(s\); the remaining new steps have none/.test(vysl8), `výsledek zápisu řekne modelu, komu kroky skutečně patří (${vysl8.slice(-160)})`);
     const sady = (await inst.api('GET', `/api/collections/goalmaps/records?filter=(title='Dodávka sad')`, { token: A })).json.items[0];
@@ -702,7 +702,7 @@ H.beh(async () => {
     fronta.push(nastroj('add_nodes', { map_id: 'Dodávka sad', parent_id: 'apex', items: [{ title: 'Další hovor', deadline: den(2), owner: 'me' }] }));
     rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: cid8, message: '1) Ano, řeším je já — přidej do mapy Dodávka sad' } });
     const kAdd = rr.json.chat.messages.flatMap((m) => m.karty || []).filter((x) => x.type === 'akce' && x.stav === 'ceka').pop();
-    expect(!!kAdd && /Přidat do projektu „Dodávka sad“ úkoly: Další hovor · přiřazeno: admin@example\.com/.test(kAdd.popis), `karta add_nodes ukáže řešitele (${kAdd && kAdd.popis})`);
+    expect(!!kAdd && /Přidat do projektu „Dodávka sad“ úkoly: Další hovor · přiřazeno: Petr/.test(kAdd.popis), `karta add_nodes ukáže řešitele (${kAdd && kAdd.popis})`);
     // 12. 11. 2026 (measurement): a write the server REJECTED wrote nothing → the assignee answer stays valid
     // (before: tree rejected for its format, corrected tree then failed "not asked" → the model asked a second time)
     const cid9 = await zeptejResitele();
@@ -724,7 +724,7 @@ H.beh(async () => {
       return { karta, tool };
     };
     let rj = await resimJaTah('Chci naplánovat nový projekt: firemní vánoční večírek, termín 18. 12., řeším to já', [{ title: 'Objednat sál', deadline: den(5), owner: 'me' }]);
-    expect(!!rj.karta && /přiřazeno: admin@example\.com/.test(rj.karta.popis) && !/has not been asked/.test(rj.tool), `„řeším to já“ v textu = odpověď na řešitele → rovnou karta (${rj.karta ? rj.karta.popis : rj.tool.slice(0, 80)})`);
+    expect(!!rj.karta && /přiřazeno: Petr/.test(rj.karta.popis) && !/has not been asked/.test(rj.tool), `„řeším to já“ v textu = odpověď na řešitele → rovnou karta (${rj.karta ? rj.karta.popis : rj.tool.slice(0, 80)})`);
     for (const zprava of ['Chci naplánovat nový projekt: večírek, termín 18. 12., já nevím, kdo to řeší', 'Založ večírek, neřeším to já', 'Založ večírek, řeším to já?', 'Založ projekt z fotky\n\n[Přepis obrázku]\nVečírek\n- řeším to já']) {
       rj = await resimJaTah(zprava, [{ title: 'Objednat sál', deadline: den(5), owner: 'me' }]);
       expect(!rj.karta && /has not been asked/.test(rj.tool), `bez jasného „řeším já“ se dál ptá (${zprava.replace(/\n/g, ' ')})`);

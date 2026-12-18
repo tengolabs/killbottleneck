@@ -231,6 +231,23 @@ H.beh(async () => {
     mrizka: document.querySelector('.gcal-month-grid')?.getBoundingClientRect().width || 0,
   }));
   expect(!uzke.panel && uzke.mrizka > 600, `při 800 px panel skrytý, mřížka ${Math.round(uzke.mrizka)} px`);
+
+  // the calendar's OWN width decides, not the window's: beside the open assistant (window 1152) the calendar had
+  // 670 px, the side panel stayed and the month showed four days (web 18. 12. 2026). A 950 px window is above the
+  // 900 px media query and the calendar in it is under 960 px.
+  console.log('== úzký kalendář v širším okně (vedle asistenta): panel stranou, celý měsíc vidět ==');
+  await page.setViewport({ width: 950, height: 900 });
+  await sleep(800);
+  const uzkyKal = await page.evaluate(() => {
+    const w = document.querySelector('.gcal-wrapper');
+    const panel = document.querySelector('.gcal-sidebar');
+    const g = document.querySelector('.gcal-month-grid');
+    const wr = w ? w.getBoundingClientRect() : null;
+    const gr = g ? g.getBoundingClientRect() : null;
+    return { sirka: wr ? Math.round(wr.width) : 0, panel: panel ? panel.offsetParent !== null : false, mrizkaVpravo: gr ? Math.round(gr.right) : 0, kalVpravo: wr ? Math.round(wr.right) : 0 };
+  });
+  expect(uzkyKal.sirka < 960 && !uzkyKal.panel && uzkyKal.mrizkaVpravo > 0 && uzkyKal.mrizkaVpravo <= uzkyKal.kalVpravo + 1,
+    `kalendář ${uzkyKal.sirka} px: panel stranou, mřížka končí v kalendáři (${uzkyKal.mrizkaVpravo} ≤ ${uzkyKal.kalVpravo})`);
   await page.setViewport({ width: 1400, height: 900 });
   await sleep(400);
 
@@ -316,6 +333,23 @@ H.beh(async () => {
   await page.click('[data-testid="kal-nova-udalost"]');
   await page.waitForSelector('[data-testid="kal-dialog-udalost"]', { timeout: 8000 }).catch(() => {});
   expect(!!(await page.$('[data-testid="kal-dialog-udalost"]')), 'otevřel se dialog nové události');
+  // the event window never gets taller than the screen and the end time stays inside on a phone (web 18. 12. 2026:
+  // at 1152×720 it ran from −94 to 814 px, at 390 px the end time stuck out on the right)
+  const okno = async () => page.$eval('[data-testid="kal-dialog-udalost"]', (el) => {
+    const r = el.getBoundingClientRect();
+    const k = document.querySelector('[data-testid="udalost-konec-cas"]')?.getBoundingClientRect();
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), right: Math.round(r.right), vh: innerHeight, konecVpravo: k ? Math.round(k.right) : 0 };
+  });
+  await page.setViewport({ width: 1152, height: 720 });
+  await sleep(500);
+  const o1 = await okno();
+  expect(o1.top >= 0 && o1.bottom <= o1.vh, `okno události se vejde na výšku 720 (${o1.top}–${o1.bottom})`);
+  await page.setViewport({ width: 390, height: 700 });
+  await sleep(500);
+  const o2 = await okno();
+  expect(o2.top >= 0 && o2.bottom <= o2.vh && o2.konecVpravo > 0 && o2.konecVpravo <= o2.right, `na telefonu se okno vejde a konec události nepřečnívá (${o2.top}–${o2.bottom}, konec ${o2.konecVpravo} ≤ ${o2.right})`);
+  await page.setViewport({ width: 1400, height: 900 });
+  await sleep(500);
   await page.type('[data-testid="udalost-nazev"]', 'Zubař');
   // <input type="time"> psaný klávesnicí závisí na locale prohlížeče (AM/PM) → hodnota přes nativní setter
   await page.$eval('[data-testid="udalost-cas"]', (el) => {

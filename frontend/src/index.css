@@ -206,9 +206,6 @@
 .react-flow__controls button svg {
   fill: currentColor;
 }
-.react-flow__minimap-mask {
-  fill: hsl(var(--background) / 0.6);
-}
 .react-flow__attribution {
   background: transparent;
   color: hsl(var(--muted-foreground));

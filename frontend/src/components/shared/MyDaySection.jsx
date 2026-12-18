@@ -412,7 +412,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
               <p className={`flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide mb-1 ${s.cls}`}>
                 <s.icon className="w-3.5 h-3.5" /> {s.label} ({s.items.length})
               </p>
-              <div className="rounded-lg border bg-background divide-y">
+              <div className="kb-row-host rounded-lg border bg-background divide-y">
                 {s.items.slice(0, PER_SECTION).map((item) => (
                   // Řádek = otevření detailu (button) + lišta akcí VEDLE něj.
                   // Akce nesmí být uvnitř otevíracího tlačítka (vnořené <button>
@@ -434,7 +434,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                         : item.kind === 'idea'
                           ? <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
                           : <CheckSquare className="w-4 h-4 text-muted-foreground shrink-0" />}
-                    <span className="text-sm font-medium truncate">{item.title}</span>
+                    <span className="kb-row-title text-sm font-medium truncate">{item.title}</span>
                     {/* 🔁 opakovaný krok + jeho rytmus (styl Proces, 21. 10. 2026) */}
                     {item.rhythm && (
                       <span data-testid="myday-rhythm" className="inline-flex items-center text-3xs font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 shrink-0 max-w-[160px]">
@@ -475,7 +475,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                       const who = item.assignee_label || (item.external ? t('nav:externalContacts.unknown') : nameOf(item.assignee));
                       return (
                         <span
-                          className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 shrink-0 max-w-[160px]"
+                          className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 min-w-0 max-w-[160px]"
                           title={t('panel.delegatedTo', { email: who })}
                         >
                           <Send className="w-3 h-3 shrink-0" /> <span className="truncate">{who}</span>
@@ -484,15 +484,16 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                     })()}
                     {item.blocks && (
                       <span
-                        className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 shrink-0"
+                        className="inline-flex items-center gap-1 text-3xs font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 min-w-0 max-w-[200px]"
                         title={t('panel.blocksTitle', { node: item.blocks })}
                       >
-                        <TriangleAlert className="w-3 h-3" /> {t('panel.blocks', { node: item.blocks })}
+                        {/* the badge gives way, not the task's title (390 px: the title was down to one letter, 14 Dec 2026) */}
+                        <TriangleAlert className="w-3 h-3 shrink-0" /> <span className="truncate">{t('panel.blocks', { node: item.blocks })}</span>
                       </span>
                     )}
                     <span className="ml-auto flex items-center gap-3 shrink-0">
                       {item.mapTitle && (
-                        <span className="hidden sm:inline-flex items-center gap-1 text-2xs text-muted-foreground max-w-[160px]">
+                        <span className="kb-row-mapa hidden sm:inline-flex items-center gap-1 text-2xs text-muted-foreground max-w-[160px]">
                           <MapIcon className="w-3 h-3 shrink-0" /><span className="truncate">{item.mapTitle}</span>
                         </span>
                       )}

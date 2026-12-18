@@ -387,6 +387,7 @@ export default function AsistentPanel({ lite = false }) {
   }, [location.pathname, panel.uzel]);
 
   const zpravy = (A.chat && A.chat.messages) || [];
+  const hlasPrepsano = !!(zpravy.length && zpravy[zpravy.length - 1].docasna && zpravy[zpravy.length - 1].hlasPrepis);
   // state of every picture card (image_id → ceka|pise|hotovo|chyba|smazano), reported by the cards: the model's
   // sentence of the turn is hidden while all its pictures failed (AsistentZprava, obrazkySelhaly)
   const [stavyObrazku, setStavyObrazku] = useState({});
@@ -693,7 +694,7 @@ export default function AsistentPanel({ lite = false }) {
           {stav === 'vypadek' && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" data-testid="chat-bar-vypadek" />}
         </button>
         <form className="p-2 pt-1 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); odesli(); }}>
-          {hlas.aktivni ? <HlasovkaPruh h={hlas} kompaktni /> : (<>
+          {hlas.aktivni ? <HlasovkaPruh h={hlas} kompaktni prepsano={hlasPrepsano} /> : (<>
           {umiHlas && <HlasovkaTlacitko h={hlas} disabled={A.loading} className="h-9 w-9 shrink-0 border border-input" />}
           <input
             ref={vstupListy}
@@ -959,7 +960,7 @@ export default function AsistentPanel({ lite = false }) {
             }}
             data-testid="chat-form"
           >
-            {hlas.aktivni ? <HlasovkaPruh h={hlas} /> : (<>
+            {hlas.aktivni ? <HlasovkaPruh h={hlas} prepsano={hlasPrepsano} /> : (<>
             {/* mikrofon úplně vlevo a přes celou výšku políčka (Richard 15. 10. 2026, z telefonu) */}
             {umiHlas && <HlasovkaTlacitko h={hlas} disabled={A.loading} className="self-stretch h-auto min-h-[44px] w-11 shrink-0 border border-input" />}
             <Textarea

@@ -180,7 +180,8 @@ function EditorContent({ mapId, personalMap = false }) {
     commentCounts, fileCounts, taskStats, mapTasks, mapTaskCount, setTaskStatsVersion, runningAgentNodes,
   } = useMapCounts({ activeMapId, isPublicView, user, editNodeId });
   const [taskNodeId, setTaskNodeId] = useState(null);
-  const [showBottlenecks, setShowBottlenecks] = useState(false);
+  // ?hrdla=1 — the demo's link from the website opens a project with the bottleneck badges on (DemoEnter.jsx)
+  const [showBottlenecks, setShowBottlenecks] = useState(() => new URLSearchParams(location.search).get('hrdla') === '1');
   // členové + externí kontakty v jednom (kontakty s external:true); reloadMembers
   // po změně adresáře kontaktů (onContactsChanged z OwnerSelect)
   const [members, reloadMembers] = useMembersWithContacts(user);
@@ -1887,6 +1888,9 @@ function EditorContent({ mapId, personalMap = false }) {
                 /* o 30 % menší než výchozí 200×150 (Richard 18. 8.) — na plátně
                    zabírala víc místa, než kolik reálně pomůže */
                 style={{ width: 140, height: 105 }}
+                // the area outside the view in the skin's own colour — React Flow's default light grey made the minimap a pale
+                // rectangle in the dark skins (Midnight, finding from the website 14 Dec 2026); index.css lost to its variable
+                maskColor="hsl(var(--background) / 0.6)"
                 pannable
                 zoomable
               />
@@ -1911,7 +1915,9 @@ function EditorContent({ mapId, personalMap = false }) {
           {rizika && Array.isArray(rizika.items) && rizika.items.length > 0 && (
             <>
               <style data-testid="mapa-rizika-css">{rizika.items.map((it) => `.react-flow__node[data-id="${String(it.node_id).replace(/["\\]/g, '')}"]{outline:3px solid ${barvaRizika(it.druhy)};outline-offset:3px;border-radius:16px;}`).join('\n')}</style>
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl border bg-card shadow-lg text-xs" data-testid="mapa-rizika">
+              {/* under the project title, from the same left edge (TitleStrip: top-2, ~38 px tall) — at top-2 centred it lay
+                  over the title and, wrapped on a phone, over the first cards too (finding from the website, 14 Dec 2026) */}
+              <div style={{ left: railLeft + 48, maxWidth: `calc(100% - ${railLeft + 56}px)` }} className="absolute top-14 z-20 flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 rounded-xl border bg-card shadow-lg text-xs" data-testid="mapa-rizika">
                 <span className="font-medium">{t('rizika.titulek')}</span>
                 {PORADI_DRUHU.filter((d) => (rizika.pocty || {})[d] > 0).map((d) => (
                   <span key={d} className="inline-flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full" style={{ background: BARVY[d] }} />{t(`rizika.${d}`, { n: rizika.pocty[d] })}</span>

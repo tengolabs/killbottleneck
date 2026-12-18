@@ -921,7 +921,8 @@ function ZpravaUzivatele({ zprava, lzeOpravit, onOprav, loading }) {
   const mp = pdf ? zdroj.split(ZNACKA_PDF) : [zdroj];
   const textPdf = mp.length > 1 ? mp.slice(1).join('\n') : '';
   const mh = (mp.length > 1 ? mp[0] : zdroj).split(ZNACKA_HLASU);
-  const prepisHlasu = mh.length > 1 ? mh.slice(1).join('\n') : '';
+  // a waiting voice memo shows the transcript as soon as the server has it (useAsistentChat, hlasPrepis)
+  const prepisHlasu = mh.length > 1 ? mh.slice(1).join('\n') : (zprava.docasna && zprava.hlasPrepis) || '';
   const m = mh[0].split(ZNACKA_PREPISU);
   const doprovod = m.length > 1 ? m[0] : (mp.length > 1 || mh.length > 1 ? mh[0] : zprava.content);
   const prepis = m.length > 1 ? m.slice(1).join('\n') : '';
@@ -938,7 +939,7 @@ function ZpravaUzivatele({ zprava, lzeOpravit, onOprav, loading }) {
       {doprovod && <p className="whitespace-pre-wrap break-words">{doprovod}</p>}
       {hlas && (
         <div className={`${doprovod ? 'mt-1.5 ' : ''}rounded-lg bg-primary-foreground/10 px-2 py-1.5 text-xs`} data-testid="chat-zprava-hlas">
-          <p className="flex items-center gap-1 opacity-90 font-medium mb-0.5"><Mic className="w-3.5 h-3.5 shrink-0" />{hlas.s ? t('voiceNote', { cas: mmss(hlas.s) }) : t('voiceNoteNoTime')}{zprava.docasna ? <span className="opacity-75 font-normal"> · {t('voiceReading')}</span> : null}{zprava.opraveno ? <span className="opacity-75 font-normal" data-testid="chat-prepis-upraveno"> · {t('transcriptEdited')}</span> : null}
+          <p className="flex items-center gap-1 opacity-90 font-medium mb-0.5"><Mic className="w-3.5 h-3.5 shrink-0" />{hlas.s ? t('voiceNote', { cas: mmss(hlas.s) }) : t('voiceNoteNoTime')}{zprava.docasna && !zprava.hlasPrepis ? <span className="opacity-75 font-normal"> · {t('voiceReading')}</span> : null}{zprava.opraveno ? <span className="opacity-75 font-normal" data-testid="chat-prepis-upraveno"> · {t('transcriptEdited')}</span> : null}
             {lzeOpravit && !loading && prepisHlasu && !edit && <TuzkaPrepisu onClick={() => setEdit(true)} />}
           </p>
           {edit && prepisHlasu ? <OpravaPrepisu text={prepisHlasu} onOdeslat={odesliOpravu} onZrusit={() => setEdit(false)} zaneprazdnen={loading} /> : prepisHlasu && (prepisHlasu.length > 600 ? (
@@ -968,6 +969,9 @@ function ZpravaUzivatele({ zprava, lzeOpravit, onOprav, loading }) {
 // are two messages of it). The model writes its sentence before the picture is drawn ("Done, the picture is on the card"),
 // so on a failure the sentence and the follow-ups would contradict the error on the card → hidden; "Try again" that
 // succeeds brings them back (DeepSeek tester 16. 12. 2026).
+// the card types drawn below ('nastroje' is the "Looked into" line above the text) — keep in sync with the render chain
+const VIDITELNE_KARTY = new Set(['otazky', 'akce', 'navrhy', 'relax', 'koncept', 'soubor', 'stranka', 'obrazek', 'dokument', 'skin', 'nastaveni', 'theme', 'pamet', 'rizika', 'otevrit', 'napoveda', 'napad']);
+
 export default function AsistentZprava({ zprava, posledni, odkazDole, loading, onSend, onPotvrd, onRevertSkin, onRevertNastaveni, onKlientSkin, onOdkaz, najdiPdf, ulozPdf, drivejsiOpravy, onOtevriDokument, lzeOpravit, onOprav, extraNavrh, obrazkySelhaly = false, onStavObrazku }) {
   const { t } = useTranslation('asistent');
   if (zprava.role === 'tool') return null;
@@ -976,6 +980,12 @@ export default function AsistentZprava({ zprava, posledni, odkazDole, loading, o
   // all pictures of the turn failed and this message holds nothing but the hidden sentence and chips → no empty bubble
   if (obrazkySelhaly && !jaUzivatel && !odkazDole && !karty.some((k) => k.type !== 'navrhy' && k.type !== 'nastroje')) return null;
   const nahlednuto = karty.filter((k) => k.type === 'nastroje').flatMap((k) => k.jmena || []);
+  // A step of the assistant with nothing to show — no text, no card this panel draws (a write the server refused,
+  // e.g. a booking of a taken van: the step holds only the call) — is no bubble at all. It was an empty grey
+  // bubble between "Looked into" and the questions (found 18. 12. 2026).
+  if (!jaUzivatel && !odkazDole && !nahlednuto.length
+    && !((zprava.content || '').trim() && !obrazkySelhaly)
+    && !karty.some((k) => VIDITELNE_KARTY.has(k.type) && !(k.type === 'navrhy' && obrazkySelhaly))) return null;
   // „Provést vše": když čeká víc akcí naráz (termín + řešitel na pěti uzlech), jednotlivé
   // potvrzení zůstává, ale navrch je jedno tlačítko pro všechny (Richard 29. 9. 2026).
   // Karty vykonávané prohlížečem (oprava PDF) mají vlastní výběr — do dávky nejdou.

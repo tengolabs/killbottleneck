@@ -7,6 +7,30 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.2 — 2026-12-18
+
+**Fixes found while building the website: phone, calendar, assistant**
+
+No migration and no new settings.
+
+- **The bottleneck badge opens on a tap.** On a phone or tablet the tooltip never showed; a tap now opens the
+  reasons under the badge and a tap elsewhere closes them. The **Risks** bar sits under the project title.
+- **My day in a narrow list.** Rows wrap by the width of the list, so a window with the assistant open no longer
+  runs the badges over the actions; a 320 px phone does not scroll sideways.
+- **Calendar beside the assistant.** When the calendar itself is narrow (beside the open assistant) the side
+  panel steps aside as in a narrow window, and the whole week fits.
+- **The event window fits the screen.** It scrolls inside instead of running off the top and bottom; on a phone
+  the day and the time stand one under the other and the end time no longer sticks out.
+- **A shorter notice on a phone.** After ticking a task off, the notice is two lines at the bottom instead of a
+  tall block over the next row. The calendar label in the simplified view stays whole.
+- **The assistant shows a voice memo's transcript at once**, while it is still thinking about the reply.
+- **Names, not e-mails, on the assistant's cards** ("assigned: Lucie Novotná"); the sentence about who gets
+  access to a private project names the person with the exact e-mail.
+- **No empty bubble** after a write the app refused (for example booking a taken van).
+- **Honest counts in the assistant's overview** (projects without processes, the team counted from people), and
+  the risks card appears above the reply, also when you ask from the project list.
+- **Documentation** updated: tapping the bottleneck badge, the risks card, the calendar panel, a taken room or van.
+
 ## v1.18.1 — 2026-12-17
 
 **Fixes from a docs-versus-app check: assistant, My day, calendar, task counts**

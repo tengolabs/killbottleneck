@@ -152,6 +152,23 @@ H.beh(async () => {
   r = await api('GET', '/api/collections/brain_tests/records?perPage=50', { token: await inst.superuser() });
   expect(r.status === 200 && r.json.totalItems === 0, `no brain_tests row exists after the visit (${r.json && r.json.totalItems})`);
 
+  console.log('-- a link from the website straight to a place (18 Dec 2026): one sign-in, project by number --');
+  const num = (await api('GET', `/api/collections/goalmaps/records/${map.id}`, { token: V })).json.project_number;
+  expect(Number(num) > 0, `the demo map has a project number (${num})`);
+  const { page } = await H.browser();
+  let enters = 0;
+  page.on('request', (q) => { if (q.method() === 'POST' && q.url().includes('/api/kb/demo/enter')) enters += 1; });
+  const landsOn = async (from, want) => {
+    await page.goto(`${inst.base}${from}`, { waitUntil: 'domcontentloaded' });
+    return until(() => want.test(page.url().replace(inst.base, '')), 15000);
+  };
+  expect(await landsOn(`/vstup?projekt=${num}&hrdla=1&utm_source=yt`, new RegExp(`^/map/${map.id}\\?(?=.*hrdla=1)(?=.*utm_source=yt)`)),
+    `/vstup?projekt=${num}&hrdla=1 opens that map with the badges on, utm_* kept (${page.url().replace(inst.base, '')})`);
+  expect(enters === 1, `one sign-in per page load (${enters} POST /demo/enter)`);
+  expect(await landsOn('/enter?to=calendar', /^\/kalendar$/), `/enter?to=calendar opens the calendar (${page.url().replace(inst.base, '')})`);
+  expect(await landsOn('/vstup?projekt=9999', /^\/(\?|$)/), `an unknown project number lands on the home page (${page.url().replace(inst.base, '')})`);
+  expect(await landsOn('/enter?to=https://evil.example.org', /^\/(\?|$)/), `an unknown target is the home page, never a foreign address (${page.url().replace(inst.base, '')})`);
+
   console.log('-- entry is rate limited per IP --');
   let last = 200;
   for (let i = 0; i < 25 && last !== 429; i++) last = (await api('POST', '/api/kb/demo/enter')).status;

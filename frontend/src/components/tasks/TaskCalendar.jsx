@@ -72,6 +72,18 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
     const saved = nactiKlic('kb-calendar-sidebar');
     return saved !== null ? saved === 'true' : true;
   });
+  // The calendar's own width, not the window's: beside the open assistant (window 1152) the side panel took
+  // 260 px and the month (700 px at least) showed four days, the rest scrolled away (found 18. 12. 2026). Under
+  // the width both need the side panel goes, as it does in a narrow window (TaskCalendar.css, max-width 900px).
+  const wrapRef = useRef(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 960));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [view, setView] = useState(() => {
     const saved = nactiKlic('kb-calendar-view');
@@ -544,7 +556,7 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
       onDragEnd={dnd.onDragEnd}
       onDragCancel={dnd.onDragCancel}
     >
-    <section className="gcal-wrapper" aria-label={t('v2.title')} data-drag={dnd.aktivni ? 'true' : undefined}>
+    <section ref={wrapRef} className={`gcal-wrapper${narrow ? ' gcal-narrow' : ''}`} aria-label={t('v2.title')} data-drag={dnd.aktivni ? 'true' : undefined}>
       {/* Top Main Navigation Bar (Google Calendar style) */}
       <header className="gcal-topbar">
         <div className="gcal-topbar-left">

@@ -18,8 +18,18 @@ const SLOT_CLASS = "pointer-events-none fixed left-0 bottom-16 z-[100] flex item
 
 // `open` / `onOpenChange` come from use-toast: the cross dismisses through them (the plain <div>
 // has nothing to do with them — the cross used to do nothing at all)
-const one = ({ id, title, description, action, duration: _d, slot, open: _o, onOpenChange, ...props }) => (
-  <Toast key={id} data-testid={slot ? "action-notice" : undefined} className={slot ? "max-w-[420px] p-3 pr-7 sm:p-6 sm:pr-8" : undefined} {...props}>
+// The notice of the last action on a phone is two lines: what happened, then the name of the thing (cut to one
+// line) with "Undo" beside it — no taller than one row of the list. In its narrow place it used to wrap into
+// five lines and lie over two rows of the list (found 18. 12. 2026). From sm up: text on the left, "Undo" right.
+const one = ({ id, title, description, action, duration: _d, slot, open: _o, onOpenChange, ...props }) => (slot ? (
+  <Toast key={id} data-testid="action-notice" className="max-w-[420px] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 space-x-0 p-2.5 pr-7 sm:p-6 sm:pr-8" {...props}>
+    {title && <ToastTitle className="col-span-2 row-start-1 truncate sm:col-span-1 sm:whitespace-normal">{title}</ToastTitle>}
+    {description && <ToastDescription className="col-start-1 row-start-2 truncate sm:whitespace-normal">{description}</ToastDescription>}
+    {action && <div className="col-start-2 row-start-2 sm:row-start-1 sm:row-span-2">{action}</div>}
+    <ToastClose aria-label={i18next.t("common:actions.close")} onClick={() => onOpenChange(false)} />
+  </Toast>
+) : (
+  <Toast key={id} {...props}>
     <div className="grid gap-1">
       {title && <ToastTitle>{title}</ToastTitle>}
       {description && <ToastDescription>{description}</ToastDescription>}
@@ -27,7 +37,7 @@ const one = ({ id, title, description, action, duration: _d, slot, open: _o, onO
     {action}
     <ToastClose aria-label={i18next.t("common:actions.close")} onClick={() => onOpenChange(false)} />
   </Toast>
-);
+));
 
 export function Toaster() {
   const { toasts } = useToast();

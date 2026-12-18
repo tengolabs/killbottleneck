@@ -600,7 +600,8 @@
 .gcal-month-view {
   display: flex;
   flex-direction: column;
-  min-width: 700px;
+  /* 600, not 700: beside the open assistant (window 1152) the calendar has 670 px and the last days scrolled away */
+  min-width: 600px;
   height: 100%;
 }
 
@@ -836,7 +837,7 @@
 .gcal-week-view {
   display: flex;
   flex-direction: column;
-  min-width: 760px;
+  min-width: 640px; /* as the month: the whole week beside the open assistant */
   height: 100%;
 }
 
@@ -1477,6 +1478,11 @@
     display: none;
   }
 }
+
+/* the same when the calendar itself is narrow in a wide window (open assistant): TaskCalendar.jsx, `narrow` */
+.gcal-narrow .gcal-main-layout { grid-template-columns: minmax(0, 1fr); }
+.gcal-narrow .gcal-sidebar,
+.gcal-narrow .gcal-sidebar-toggle { display: none; }
 
 /* Den v týdenním sloupci — jen na mobilu (svislý seznam dnů) */
 .gcal-week-col-day { display: none; }

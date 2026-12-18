@@ -80,7 +80,7 @@ const clickText = async (page, text, sel = 'button, a') => {
       const HS = { 'Content-Type': 'application/json', Authorization: su.token };
       const myId = (auth.record || auth.model || {}).id;
       const mk = (b) => fetch('/api/collections/tasks/records', { method: 'POST', headers: HS, body: JSON.stringify({ map: m.id, node_id: 'n1', owner: myId, owner_email: 'admin@e2e.cz', ...b }) });
-      await mk({ title: 'LITE-DNES', status: 'todo', assignee_email: 'admin@e2e.cz', deadline: today });
+      await mk({ title: 'LITE-DNES – objednat materiál na celou rekonstrukci kuchyně u Nováků', status: 'todo', assignee_email: 'admin@e2e.cz', deadline: today });
       await mk({ title: 'LITE-PO-TERMINU', status: 'todo', assignee_email: 'admin@e2e.cz', deadline: '2026-07-01' });
       await mk({ title: 'LITE-ZADANY', status: 'todo', assignee_email: 'kolega@e2e.cz', deadline: today });
     }, today);
@@ -113,6 +113,9 @@ const clickText = async (page, text, sel = 'button, a') => {
     const notice = await page.evaluate(() => (document.querySelector('[data-testid="action-notice"]') || {}).innerText || '');
     expect(!inList, 'hotový úkol ze seznamu zmizel bez otevírání detailu');
     expect(/Označeno jako hotové/.test(notice) && notice.includes('LITE-DNES'), `hláška říká, CO se stalo a s čím („${notice.replace(/\s+/g, ' ').slice(0, 80)}“)`);
+    // two lines at most, low on the screen: the 230 × 110–150 px notice covered the row under the ticked one (web 18. 12. 2026)
+    const nr = await page.evaluate(() => { const el = document.querySelector('[data-testid="action-notice"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { h: Math.round(r.height), top: Math.round(r.top), vh: innerHeight }; });
+    expect(!!nr && nr.h <= 90 && nr.top >= nr.vh * 0.6, `hláška má nejvýš dva řádky a stojí dole (${nr ? `${nr.h} px, nahoře ${nr.top} z ${nr.vh}` : 'není'})`);
 
     console.log('== omylem odbavené jde vrátit + „Hotovo dnes" ==');
     // Richard 27. 7. 2026: „klikl jsem omylem na hotovo a zmizel mi úkol

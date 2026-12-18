@@ -34,12 +34,14 @@ const whisperHandler = (req, res, telo) => {
 };
 const volaniChatu = [];
 let chatSpadne = 0; // kolikrát má model vrátit 500 (selhání až po přepisu)
+let chatZdrzeni = 0; // ms, než model odpoví (přepis musí být v bublině dřív než odpověď)
 const chatHandler = (req, res, body) => {
   res.setHeader('Content-Type', 'application/json');
   if (req.url.startsWith('/api/tags')) { res.end('{"models":[{"name":"m-a"}]}'); return; }
   volaniChatu.push(JSON.parse(body || '{}'));
   if (chatSpadne > 0) { chatSpadne -= 1; res.statusCode = 500; res.end('{"error":"model spadl"}'); return; }
-  res.end(JSON.stringify({ message: { role: 'assistant', content: 'Mám to, roztřídím.' }, prompt_eval_count: 10, eval_count: 5, done: true }));
+  const odpoved = JSON.stringify({ message: { role: 'assistant', content: 'Mám to, roztřídím.' }, prompt_eval_count: 10, eval_count: 5, done: true });
+  if (chatZdrzeni > 0) setTimeout(() => res.end(odpoved), chatZdrzeni); else res.end(odpoved);
 };
 
 H.beh(async () => {
@@ -111,6 +113,28 @@ H.beh(async () => {
   await page.click('[data-testid="chat-prepis-zrusit"]');
   await sleep(500);
   expect(volaniChatu.length === predOprava + 1 && !(await page.$('[data-testid="chat-prepis-pole"]')) && !/navíc/.test(await page.$eval('[data-testid="chat-zprava-hlas"]', (el) => el.innerText)), 'Zrušit: pole zmizí, nic neodejde, text beze změny');
+
+  console.log('== přepis je v bublině HNED, ne až s odpovědí (web 18. 12. 2026) ==');
+  // the model answers 6 s after the transcript: the bubble must hold the text while the reply is still awaited,
+  // and the field says "Thinking…" (v1.18.1: the bubble said "transcribing…" until the reply came)
+  chatZdrzeni = 6000;
+  await page.click('[data-testid="chat-hlas"]');
+  await cekej('[data-testid="chat-hlas-pruh"]');
+  await sleep(1800);
+  const odpovediPred = await page.$$eval('[data-testid="chat-msg"][data-role="assistant"]', (els) => els.length);
+  await page.click('[data-testid="chat-hlas-odeslat"]');
+  const drivNez = await page.waitForFunction((n) => {
+    const b = [...document.querySelectorAll('[data-testid="chat-zprava-hlas"]')].at(-1);
+    const prepis = b && b.querySelector('[data-testid="chat-zprava-hlas-prepis"]');
+    const odpovedi = document.querySelectorAll('[data-testid="chat-msg"][data-role="assistant"]').length;
+    return prepis && /objednat dřevo/.test(prepis.innerText) && odpovedi === n ? true : null;
+  }, { timeout: 20000 }, odpovediPred).then(() => true).catch(() => false);
+  expect(drivNez, 'přepis hlasovky je v čekající bublině dřív, než přijde odpověď');
+  const pole = drivNez ? await page.$eval('[data-testid="chat-hlas-odesila"]', (el) => el.innerText).catch(() => '') : '';
+  expect(/Přemýšlím/.test(pole), `pole pod tím už nepíše „Přepisuji“, ale „Přemýšlím…“ (${pole.trim()})`);
+  await page.waitForFunction(() => !document.querySelector('[data-testid="chat-thinking"]'), { timeout: 20000 }).catch(() => {});
+  chatZdrzeni = 0;
+  await sleep(500);
 
   console.log('== Zrušit = nic neodejde ==');
   const pred2 = prepisy.length;

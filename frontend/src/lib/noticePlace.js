@@ -2,8 +2,9 @@
 // the bottom edge where it lies over nothing a person can press and — when a window is open —
 // beside that window, not over it (analysis 5 wave 3: the notice covered "Close" of the share window
 // and, on a phone, the controls of the map). Measured when the notice appears; it does not move
-// afterwards. The phone version (lite) does not load this file and keeps the fixed place from
-// components/ui/toaster.jsx (its size limit), until its assistant panel brings this file along.
+// afterwards. The phone version (lite) does not load this file itself and keeps the fixed place from
+// components/ui/toaster.jsx (its size limit) — until the full app or its assistant panel has loaded it once
+// in the tab; from then on lite notices are placed here too.
 import { placer } from '@/lib/undoNotice';
 
 const PRESSABLE = 'button, a[href], input, select, textarea, summary, [role="button"], [role="switch"], [role="tab"], [role="menuitem"]';
@@ -59,7 +60,11 @@ function place(slot) {
     const h = heightAt(Math.round(w));
     for (let y = vh - h - edge; y >= edge; y -= 12) {
       const c = { x, y, w, h };
-      let score = order + (vh - y) / vh; // ties: the earlier column, the lower place
+      // ties: the earlier column (wider), the lower place. On a phone only within the lowest third of the screen:
+      // a full-width notice found its free spot between two rows in the middle of the list and lay over the row
+      // under it (18. 12. 2026) — a narrower one at the bottom edge covers less of what is being read
+      let score = order + (vh - y) / vh;
+      if (phone && y + h < vh * 0.67) score += 10;
       for (const r of pressable) if (overlap(c, r) > 0) score += 1e6;
       for (const r of windows) score += overlap(c, r);
       if (!best || score < best.score) best = { ...c, score };

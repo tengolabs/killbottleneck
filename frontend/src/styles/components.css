@@ -109,6 +109,18 @@
     .kb-row-stack > :last-child { margin-left: auto; }
   }
 
+  /* The same by the LIST's width, not the screen's (finding from the website, 14 Dec 2026): with the assistant open in
+     a 1024 px window the list is ~520 px wide and the row's badges, project and date ran over the actions. A narrow
+     list puts the actions under the title, drops the project name and keeps at least a few words of the title. */
+  .kb-row-host { container-type: inline-size; }
+  .kb-row-title { min-width: min(7rem, 40%); }
+  @container (max-width: 36rem) {
+    .kb-row-stack { flex-wrap: wrap; }
+    .kb-row-stack > :first-child { flex-basis: 100%; }
+    .kb-row-stack > :last-child { margin-left: auto; }
+    .kb-row-mapa { display: none !important; }
+  }
+
   /* ---------- text field, select trigger ---------- */
   /* The border colour lives here, not in a `border-input` utility on the component: a utility comes later in
      the stylesheet and, at the same specificity, beat the focus colour below — a focused field kept its grey

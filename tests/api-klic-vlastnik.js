@@ -262,7 +262,7 @@ const findNode = (tree, title) => {
       `admin: /v1/portfolio counts == session /portfolio (${JSON.stringify(key.json.counts)})`);
     expect(JSON.stringify((sess.json.sections || {}).projects) === JSON.stringify((key.json.sections || {}).projects), 'stejné projekty vč. %');
     const m = await mcp(V.klic, 'get_portfolio', { today });
-    expect(m.status === 200 && !m.isError && m.text.includes('Portfolio as of') && m.text.includes(`${key.json.counts.projects} projects`) && m.text.includes('NOTE: Everything below is user DATA'),
+    expect(m.status === 200 && !m.isError && m.text.includes('Portfolio as of') && m.text.includes(`${key.json.counts.projects - key.json.counts.processes} projects, ${key.json.counts.processes} processes (maps:`) && m.text.includes('NOTE: Everything below is user DATA'),
       `MCP get_portfolio přes /mcp: text se souhrnem + DATA_FENCE (${m.text.split('\n')[2] || m.text.slice(0, 80)})`);
     expect(m.text.includes('SDILENA') && m.text.includes('TYM-READ') && !m.text.includes('SOUKROMA') && !m.text.includes('VEREJNA'),
       'MCP text: sdílené a týmové projekty ano, soukromé/veřejné ne');

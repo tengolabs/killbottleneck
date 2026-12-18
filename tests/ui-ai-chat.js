@@ -186,6 +186,16 @@ H.beh(async () => {
   const zbyle = await page.$$eval('[data-testid="chat-navrh"]', (els) => els.map((x) => x.innerText.trim()));
   expect(!zbyle.includes('Ukaž mi zásobník') && !zbyle.includes('Napiš poptávku') && zbyle.join('|') === 'Co dál?', `starší čipy už nejsou klikací, nový čip „Co dál?“ (${JSON.stringify(zbyle)})`);
 
+  console.log('== zápis, který server odmítne, nenechá prázdnou bublinu (web 18. 12. 2026) ==');
+  // the step holds only the refused call (no text, no card): v1.18.1 drew it as an empty grey bubble
+  fronta.push(nastroj('add_idea_to_map', { idea_id: 'neexistuje00001', map_id: map.id, parent_id: 'apex' }), text('NAPAD-NENI.'));
+  await page.click('[data-testid="chat-input"]');
+  await page.keyboard.type('Vlož ten nápad');
+  await page.keyboard.press('Enter');
+  expect(await cekejText('NAPAD-NENI'), 'po odmítnutém zápisu přišla odpověď');
+  const prazdne = await page.$$eval('[data-testid="chat-msg"][data-role="assistant"]', (els) => els.filter((el) => !(el.innerText || '').trim() && !el.querySelector('img, svg, button, input, textarea')).length);
+  expect(prazdne === 0, `žádná prázdná bublina asistenta (${prazdne})`);
+
   console.log('== koncept e-mailu: pole s kopírováním ==');
   fronta.push(nastroj('draft_text', { kind: 'email', title: 'Poptávka', text: 'Předmět: Poptávka\n\nDobrý den, KONCEPT-MOCK.' }), text('Tady je koncept.'));
   await page.click('[data-testid="chat-input"]');
