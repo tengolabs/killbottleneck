@@ -471,6 +471,10 @@ H.beh(async () => {
   await cekej('[data-testid="relax-vrstva"][data-rozlozeni="nad"]', 5000);
   await page.click('[data-testid="relax-konec"]');
   await page.setViewport({ width: 1400, height: 900 });
+  // The scene closed by its button: the app steps over its history entry a moment later (lib/backLayers.js). A
+  // goto fired before that step lands is taken back by it on a slow machine (/lite → / within 22 ms on Dell2:
+  // "lite: tlačítko Asistent v hlavičce" red 5 of 5). A person cannot load another address that fast.
+  await sleep(1500);
 
   console.log('== lite (zjednodušené zobrazení): relax dělený = scéna nad lite asistentem ==');
   await page.goto(`${inst.base}/lite`, { waitUntil: 'networkidle2' });

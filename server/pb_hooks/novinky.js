@@ -10,6 +10,14 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.3": {
+    cs: [
+      "Bezpečnostní aktualizace: k záznamům, které zůstaly po smazaném účtu (faktury, historie přihlášení, klienti, komentáře), se dostane jen přihlášený člověk.",
+    ],
+    en: [
+      "Security update: records left after a deleted account (invoices, sign-in history, clients, comments) can only be reached by a signed-in person.",
+    ],
+  },
   "v1.18.2": {
     cs: [
       "Odznak úzkého hrdla se na telefonu otevře ťuknutím a pruh Rizika je pod názvem projektu.",

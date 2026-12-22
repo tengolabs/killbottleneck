@@ -7,6 +7,18 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.3 — 2026-12-22
+
+**Security update — please upgrade**
+
+**Upgrade notes:** migration `1797959906_rules_signed_in` runs automatically on start (once). It changes access rules
+only, no data, and there are no new settings. Self-hosters: `git pull && docker compose up -d --build`.
+
+- **Security: records left after a deleted account need signing in.** Invoices, the sign-in history, clients and
+  comments stay when an administrator deletes the account of their author. Such records could be reached through the
+  API without signing in; every access rule now asks for a signed-in person first. Only instances where an account was
+  deleted are affected. Nothing changes for signed-in people.
+
 ## v1.18.2 — 2026-12-18
 
 **Fixes found while building the website: phone, calendar, assistant**
