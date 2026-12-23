@@ -130,6 +130,11 @@ export default function MembershipSection({ billingComplete }) {
             className={`flex flex-col justify-start rounded-lg border p-3 text-left transition-colors ${
               tier === x.tier ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-primary/50'}`}
             data-testid={`plan-${x.tier}`}>
+            {/* the recommended plan is marked only while choosing what to buy, not to somebody who already pays;
+                side by side the other cards keep the same height free, so the prices stay in one row */}
+            {kNakupu && (x.recommended
+              ? <div className="mb-1.5 h-5 self-start rounded-full bg-primary/10 px-2 text-xs leading-5 font-medium text-primary" data-testid={`recommended-${x.tier}`}>{t('membership.recommended')}</div>
+              : <div className="hidden sm:block mb-1.5 h-5" aria-hidden="true" />)}
             <div className="font-medium text-sm">{t(`membership.plan.${x.tier}`)}</div>
             {/* struck-through monthly price on its own line (kept empty for monthly so the cards align) */}
             <div className="mt-1 min-h-5 text-sm text-muted-foreground" data-testid={`was-${x.tier}`}>

@@ -33,6 +33,7 @@ H.beh(async () => {
   for (const e of ['a@e2e.cz', 'b@e2e.cz', 'c@e2e.cz', 'd@e2e.cz']) await inst.register(e);
   const A = await inst.login('a@e2e.cz'); // první = admin
   const uid = async (email) => (await inst.api('GET', '/api/collections/users/records?filter=' + encodeURIComponent(`email="${email}"`), { token: ST })).json.items[0].id;
+  let r2;
   let r = await inst.api('PATCH', `/api/collections/users/records/${await uid('b@e2e.cz')}`, { token: A, body: { role: 'manager' } });
   expect(r.status === 200, 'b je manažer');
   const B = await inst.login('b@e2e.cz');
@@ -405,12 +406,16 @@ H.beh(async () => {
   expect(r.status === 200, 'admin zapsal dnešní firemní akci');
   r = await inst.api('POST', '/api/kb/events/save', { token: B, body: { title: 'Nemoc', day: den(0), end_day: den(1), calendar: NEPRITOMNOSTI, participants: ['d@e2e.cz'] } });
   expect(r.status === 200, 'manažer zapsal dnešní nemoc za d');
+  // an account with the display name only (what sign-up gives) — the line used to print its e-mail (23. 12. 2026)
+  r2 = await inst.api('PATCH', `/api/collections/users/records/${await uid('d@e2e.cz')}`, { token: D, body: { name: 'Dana Krátká', full_name: '' } });
+  expect(r2.status === 200, `d má jen zobrazované jméno (${r2.status})`);
   const mujDenC = (await inst.api('GET', `/api/kb/my-day?today=${den(0)}`, { token: C })).json;
   const evC = (mujDenC.sections && mujDenC.sections.events) || [];
   expect(evC.some((e) => e.title === 'Snídaně s týmem' && e.calendar === 'Firemní' && e.time === '08:30' && e.end_time === '09:00'), `C (nepozvaný) vidí firemní akci v Můj den se jménem kalendáře (${JSON.stringify(evC)})`);
   expect(!evC.some((e) => e.title === 'Nemoc'), 'nepřítomnost kolegy se NEvypisuje mezi událostmi');
   const awayC = (mujDenC.sections && mujDenC.sections.away) || [];
   expect(awayC.length === 1 && awayC[0].email === 'd@e2e.cz' && awayC[0].until === den(1) && awayC[0].title === 'Nemoc', `„Dnes chybí“ = d do ${den(1)} (${JSON.stringify(awayC)})`);
+  expect(awayC[0] && awayC[0].name === 'Dana Krátká', `„Dnes chybí“ říká jméno, ne e-mail (${awayC[0] && awayC[0].name})`);
   const mujDenD = (await inst.api('GET', `/api/kb/my-day?today=${den(0)}`, { token: D })).json;
   expect(((mujDenD.sections && mujDenD.sections.away) || []).some((a) => a.email === 'd@e2e.cz'), 'i d sám sebe vidí v „Dnes chybí“');
   await inst.api('POST', '/api/kb/events/delete', { token: B, body: { id: r.json.event.id } });

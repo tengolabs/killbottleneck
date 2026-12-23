@@ -111,14 +111,27 @@
 
   /* The same by the LIST's width, not the screen's (finding from the website, 14 Dec 2026): with the assistant open in
      a 1024 px window the list is ~520 px wide and the row's badges, project and date ran over the actions. A narrow
-     list puts the actions under the title, drops the project name and keeps at least a few words of the title. */
+     list puts the actions under the title and drops the project name. */
   .kb-row-host { container-type: inline-size; }
-  .kb-row-title { min-width: min(7rem, 40%); }
+  /* A badge never pushes anything out of the row (v1.18.2 kept the title's width and the rest ran past a phone's edge
+     and over "Stuck?" beside the assistant, 23 Dec 2026): what does not fit beside the title goes under it, and the
+     project name gives way before the title does. */
+  /* display lives here, not in a utility on the button — a utility would beat the grid of the narrow list below */
+  .kb-row-open { display: flex; align-items: center; column-gap: 0.75rem; }
+  .kb-row-main { flex: 1 1 0%; min-width: min(12rem, 60%); display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.75rem; }
+  .kb-row-title { max-width: 100%; }
+  .kb-row-badges { display: contents; }
+  .kb-row-badges > * { max-width: 100%; overflow: hidden; white-space: nowrap; }
   @container (max-width: 36rem) {
     .kb-row-stack { flex-wrap: wrap; }
     .kb-row-stack > :first-child { flex-basis: 100%; }
     .kb-row-stack > :last-child { margin-left: auto; }
     .kb-row-mapa { display: none !important; }
+    /* icon | title | date, the badges on their own line across the title and the date */
+    .kb-row-open { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-content: center; row-gap: 0.125rem; }
+    .kb-row-main { display: contents; }
+    .kb-row-badges { display: flex; flex-wrap: wrap; gap: 0.25rem; grid-area: 2 / 2 / 3 / -1; min-width: 0; }
+    .kb-row-badges:empty { display: none; }
   }
 
   /* ---------- text field, select trigger ---------- */

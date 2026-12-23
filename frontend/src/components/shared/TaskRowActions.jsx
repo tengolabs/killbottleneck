@@ -167,8 +167,9 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
           >
             <Star className="w-4 h-4" fill={focusStateOf(user, item) ? 'currentColor' : 'none'} />
           </button>
+          {/* z-40: above the phone version's floating "+" (z-30), which covered the end of an open menu */}
           {focusOpen && (
-            <span className="absolute right-0 top-full mt-1 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
+            <span className="absolute right-0 top-full mt-1 z-40 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
               <span className="px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('rowActions.focusHeading')}
               </span>
@@ -225,7 +226,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
             {state ? <CalendarCheck className="w-4 h-4" /> : <CalendarClock className="w-4 h-4" />}
           </button>
           {open && (
-            <span className="absolute right-0 top-full mt-1 z-30 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
+            <span className="absolute right-0 top-full mt-1 z-40 flex flex-col min-w-[200px] rounded-lg border bg-popover shadow-md py-1">
               {/* Nadpis a patička jsou tu schválně: bez nich si člověk myslí,
                   že mění termín — přesně to nedorozumění tuhle změnu vyvolalo. */}
               <span className="px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">

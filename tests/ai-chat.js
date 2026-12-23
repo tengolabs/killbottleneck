@@ -763,6 +763,18 @@ H.beh(async () => {
     rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Zkus otázku se závorkou navíc' } });
     expect(rr.json.chat.messages[rr.json.chat.messages.length - 1].karty.some((k) => k.type === 'otazky' && k.questions[0].text === 'Závorka navíc?'), 'i jiné pole (ask_user questions) s „]“ navíc se přečte');
     fronta.push(text('Dobře.'));
+    // 23. 12. 2026: „název" closed with a straight quote broke the JSON; the model resent the question cut off at it
+    for (const [lang, otazka, celá] of [
+      ['cs', 'Doporučuji: 1 nápad do projektu „Nový e-shop", 2 nechat. Udělat to takhle?', 'Doporučuji: 1 nápad do projektu „Nový e-shop“, 2 nechat. Udělat to takhle?'],
+      ['en', 'Put 1 idea into “New e-shop", keep 2. Do it?', 'Put 1 idea into “New e-shop”, keep 2. Do it?'],
+    ]) {
+      fronta.length = 0;
+      fronta.push({ tool_calls: [{ function: { name: 'ask_user', arguments: { questions: `[{"text": "${otazka}", "options": ["Ano", "Ne"]}]` } } }] });
+      rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Zkus otázku s uvozovkou' } });
+      const ot = (rr.json.chat.messages[rr.json.chat.messages.length - 1].karty || []).find((k) => k.type === 'otazky');
+      expect(!!ot && ot.questions[0].text === celá && ot.questions[0].options.length === 2, `otázka s rovnou uvozovkou za názvem (${lang}) se přečte celá (${ot && ot.questions[0].text})`);
+    }
+    fronta.push(text('Dobře.'));
     await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: rr.json.chat.id, message: '1) Ano' } });
     fronta.push({ tool_calls: [{ function: { name: 'ask_user', arguments: { questions: JSON.stringify([{ text: 'Chybí závorka?', options: ['Ano', 'Ne'] }]).slice(0, -1) } } }] });
     rr = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Zkus otázku bez poslední závorky' } });

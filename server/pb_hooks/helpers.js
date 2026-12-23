@@ -9794,7 +9794,8 @@ function buildMyDay(app, userId, email, opts) {
     for (const a of E.whoIsAway(app, today, today, ja)) {
       if (!jmena[a.email]) {
         let n = "";
-        try { n = app.findFirstRecordByFilter("users", "email = {:e}", { e: a.email }).getString("full_name"); } catch (err) { n = ""; }
+        // the display name first, like the calendar and the team pickers (lib/memberLabel.js); most accounts have only that one
+        try { const u = app.findFirstRecordByFilter("users", "email = {:e}", { e: a.email }); n = String(u.getString("name") || u.getString("full_name") || "").trim(); } catch (err) { n = ""; }
         jmena[a.email] = { email: a.email, name: n || a.email, until: a.to, title: a.title };
       }
     }

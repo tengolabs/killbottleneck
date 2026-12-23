@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.6": {
+    cs: [
+      "Můj den se na telefonu i vedle otevřeného asistenta vejde na šířku a štítky se nepřekrývají.",
+      "Nabídky u řádku se na telefonu otevírají nad tlačítkem „+“, ne pod ním.",
+      "„Dnes chybí“ ukazuje jméno člověka místo e-mailu.",
+      "Otázka asistenta s uvozovkami dorazí celá a neprovedená karta řekne důvod bez „Error“.",
+    ],
+    en: [
+      "My day fits the width of a phone and the space beside the open assistant, and its badges no longer overlap.",
+      "On a phone, the menus of a row open above the “+” button, not under it.",
+      "“Away today” shows the person's name instead of the e-mail address.",
+      "An assistant's question with quotation marks arrives whole, and a card that was not carried out gives the reason without “Error”.",
+    ],
+  },
   "v1.18.5": {
     cs: [
       "Organizace vypisuje v „Kde to nejvíc stojí“ stejná úzká hrdla jako mapa — i úkol po termínu, na který nic nečeká.",

@@ -34,7 +34,8 @@ async function seed(inst) {
     uzel('n4', 3, { title: 'Zavolat elektrikáři', owner: JA, deadline: den(-3) }),
     uzel('n5', 4, { title: 'Rozpočet koupelny', owner: ON, deadline: den(0) }),
     uzel('n6', 5, { title: 'Úklid po malířích', owner: JA })];
-  const edges = nodes.slice(1).map((n) => ({ id: 'e-' + n.id, source: 'apex', target: n.id }));
+  // n4 (overdue) holds n3 and n6 → its row in My day carries the bottleneck badge
+  const edges = nodes.slice(1).map((n) => ({ id: 'e-' + n.id, source: n.id === 'n3' || n.id === 'n6' ? 'n4' : 'apex', target: n.id }));
   const mapa = (await inst.api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Rekonstrukce bytu', nodes, edges, shared_with_edit: [ON] } })).json;
   const arch = (await inst.api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Stěhování skladu', nodes: [apex], edges: [] } })).json;
   await inst.api('PATCH', `/api/collections/goalmaps/records/${arch.id}`, { token: A, body: { archived: true } }); // create resets the flag
@@ -44,7 +45,7 @@ async function seed(inst) {
   const SU = await inst.superuser();
   for (let i = 0; i < 3; i++) await inst.api('POST', '/api/collections/notifications/records', { token: SU, body: { user: me.id, type: 'task_assigned', text: `tomas@example.com vám přiřadil práci: Úkol ${i + 1}`, map: mapa.id, count: 1, read: i > 1, dedup_key: '' } });
   expect(!!mapa.id && !!arch.id && ev.status === 200, `seed: projekt se 6 úkoly, archivovaný projekt, 2 nápady, událost, 3 zprávy (${mapa.id ? 'ok' : 'chybí mapa'}, ${ev.status})`);
-  return { mapa, arch };
+  return { mapa, arch, A };
 }
 
 // In the page: every visible control under `root` (outside `mimo`) whose press area is under 44 px in either
@@ -129,6 +130,16 @@ H.beh(async () => {
   await jdi(page, '/', 'button[aria-label="Hotovo"]'); await cile('Domů pod horní lištou (320)', null, '[data-app-header]');
   const nazvy = await page.evaluate(() => [...document.querySelectorAll('.kb-row-stack')].filter((r) => r.querySelector('[data-row-done]')).map((r) => Math.round(r.querySelector('span.truncate').getBoundingClientRect().width)));
   expect(nazvy.length >= 3 && nazvy.every((v) => v >= 90), `Můj den na 320 px: název úkolu má v řádku s akcemi místo (šířky ${nazvy.join(', ')} px)`);
+  // a row with the bottleneck badge AND the star: nothing past the row's edge, the page no wider than the phone (v1.18.2–v1.18.4: up to +83 px)
+  const meId = (await inst.api('GET', '/api/collections/users/records?perPage=5', { token: S.A })).json.items.find((u) => u.email === JA).id;
+  await inst.api('PATCH', `/api/collections/users/records/${meId}`, { token: S.A, body: { focus: { [den(0)]: { kind: 'node', id: 'n4', map: S.mapa.id } } } });
+  for (const sirka of [320, 360, 390, 430]) {
+    await page.setViewport({ width: sirka, height: 844, isMobile: true, hasTouch: true });
+    await jdi(page, '/', '[data-testid="myday-hrdlo"]');
+    const m = await page.evaluate(() => ({ stranka: document.documentElement.scrollWidth - innerWidth, okno: document.documentElement.clientWidth, hvezda: !!document.querySelector('[data-focus-badge]'),
+      ven: [...document.querySelectorAll('.kb-row-stack')].flatMap((r) => { const pravy = r.getBoundingClientRect().right; return [...r.querySelectorAll('*')].filter((e) => !e.closest('.truncate') && e.getBoundingClientRect().right > pravy + 0.5).map((e) => (e.textContent || e.tagName).slice(0, 20)); }) }));
+    expect(m.hvezda && m.okno === sirka && m.stranka <= 0 && m.ven.length === 0, `Můj den na ${sirka} px: štítky hrdla a hvězdičky zůstanou v řádku (${JSON.stringify(m)})`);
+  }
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await jdi(page, '/tasks?view=table', '[data-testid="tasks-filter-assignee"]');
   const filtry = await page.evaluate(() => [...document.querySelectorAll('[role="tab"], [data-testid="tasks-filter-assignee"], input[placeholder^="Hledat úkol"], [role="combobox"]')].filter((e) => e.getBoundingClientRect().width > 0 && !e.closest('table') && !e.closest('[data-app-header]')).map((e) => Math.round(e.getBoundingClientRect().height)));

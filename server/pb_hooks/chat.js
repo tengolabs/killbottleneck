@@ -1850,6 +1850,10 @@ function rozbalRetezce(schema, args) {
   return out;
 }
 
+// What the card says after "It did not work — ": the reason alone. "Error:" / "Error 403:" is the mark for the model
+// (it stays in the tool message) and read as an English word in a Czech sentence (demo, 23 Dec 2026).
+function naKartu(text) { return String(text || "").replace(/^Error(?: \d{3})?:\s*/, "").slice(0, 300); }
+
 // JSON.parse plus one repair: a model that sends a tree as a string sometimes closes it with 1–2 brackets
 // too many (measured 12.–13. 11. 2026: all 41 cases of "outline as text" were a valid tree + "}]" or "}").
 // Strips at most MAX_JSON_EXTRA trailing "]", "}" or whitespace characters, one at a time, or adds one missing
@@ -1872,7 +1876,10 @@ function parseJsonLenient(s) {
   for (const konec of ["]", "}", "}]", "]}"]) {
     try { return asObj(JSON.parse(t + konec)); } catch (err) { /* next */ }
   }
-  return undefined;
+  // a typographic quotation closed with a straight quote („New e-shop") ends the JSON string early; the model then
+  // resent the question cut off at that quote (23 Dec 2026). „…" → „…“, and in an English text “…" → “…”
+  const q = t.indexOf("„") >= 0 ? t.replace(/„([^"„“”\\]*)"/g, "„$1“") : t.replace(/“([^"“”\\]*)"/g, "“$1”");
+  return q !== t ? parseJsonLenient(q) : undefined;
 }
 
 // ---------- vykonání nástrojů ----------
@@ -4372,7 +4379,7 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
       stav = "zamitnuto";
     }
     for (const m of msgs) for (const k of (m.karty || [])) {
-      if (k.type === "akce" && k.id === akce.id) { k.stav = stav; k.vysledek = (vysledek.human || vysledek.text).slice(0, 300); if (vysledek.karta) k.odkaz = vysledek.karta; if (vysledek.klient) k.vysledek_klienta = vysledek.klient; }
+      if (k.type === "akce" && k.id === akce.id) { k.stav = stav; k.vysledek = naKartu(vysledek.human || vysledek.text); if (vysledek.karta) k.odkaz = vysledek.karta; if (vysledek.klient) k.vysledek_klienta = vysledek.klient; }
     }
     // the step the model planned after this one — reminded with the result, so it continues instead of re-planning
     // "Do all": the announced step may already be among the cards confirmed together (add_nodes "then I move the

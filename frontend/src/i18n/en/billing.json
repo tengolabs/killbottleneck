@@ -20,6 +20,7 @@
     "hintTrialExpired": "Your trial ended on {{date}}. Choose a plan and payment method — your data and address stay unchanged.",
     "hintTrial": "Your trial runs until {{date}}. Choose a plan and payment method — your data and address stay unchanged.",
     "planLabel": "Plan",
+    "recommended": "Recommended",
     "plan": {
       "ai-unlimited-1": "Unlimited AI · 1 person",
       "ai-unlimited-5": "Unlimited AI · team of up to 5",

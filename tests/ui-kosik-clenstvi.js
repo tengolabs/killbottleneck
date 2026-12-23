@@ -103,6 +103,10 @@ const cena = async (page, tarif) => ({
     let t = await sekce(page);
     expect(/KB Cloud Start/.test(t) && /Neomezená AI · 1 člověk/.test(t) && /Neomezená AI · tým do 5 lidí/.test(t)
       && /Neomezená AI · firma do 12 lidí/.test(t), 'nabídka jako web: Neomezená AI ×3 + KB Cloud Start');
+    const poradi = await page.$$eval('[data-testid^="plan-"]', (els) => els.map((el) => el.dataset.testid));
+    expect(poradi[0] === 'plan-cloud-lite' && poradi.length === 4, `KB Cloud Start je první (${poradi.join(', ')})`);
+    expect(await page.$$eval('[data-testid^="recommended-"]', (els) => els.map((el) => el.innerText).join()) === 'Doporučujeme'
+      && await je(page, 'recommended-cloud-lite'), 'štítek „Doporučujeme“ má jen KB Cloud Start');
     expect(!(await je(page, 'plan-cloud-pro')) && !(await je(page, 'plan-cloud-ai-agent')) && !/KB Cloud Pro|AI Agent/.test(t),
       'Pro a AI Agent schované (jako na webu)');
     expect(!/Privát|(^|[^0-9])(249|290|490) Kč/.test(t), 'žádný Privát ani srpnové ceny (249 / 290 / 490 Kč)');
@@ -184,6 +188,7 @@ const cena = async (page, tarif) => ({
     expect(!(await je(page, 'plan-cloud-lite')), 'aktivní členství: karty tarifů jsou sbalené');
     await klik(page, 'tarify-toggle');
     expect(await je(page, 'plan-cloud-lite'), '„Porovnat a změnit tarif“ karty rozbalí');
+    expect(!(await je(page, 'recommended-cloud-lite')), 'kdo už platí, štítek „Doporučujeme“ nevidí');
     for (const tarif of ['ai-unlimited-1', 'ai-unlimited-5', 'ai-unlimited-12', 'cloud-lite']) {
       await klik(page, `plan-${tarif}`);
       expect(!(await je(page, 'pay-card')) && !(await je(page, 'order-transfer')) && await je(page, 'write-us'),

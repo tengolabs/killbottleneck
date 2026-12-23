@@ -7,6 +7,22 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.6 — 2026-12-23
+
+**My day fits narrow screens, "Away today" says names, the assistant's questions come whole**
+
+**Upgrade notes:** no migration, no new setting.
+
+- **My day on a narrow screen.** On a phone, and beside the open assistant, the badges of a row move under the title when
+  they do not fit next to it and the project name gives way first. The page used to be up to 83 px wider than the phone,
+  and the project, "Stuck?" and the date lay over each other.
+- **The menus of a row** (plan, star) open above the floating "+" of the phone version, not under it.
+- **"Away today" says the person's name** also when the account has only a display name; it printed the e-mail address.
+- **The assistant's question with a quoted word in it** arrives whole; it used to be cut off at the closing quote.
+- **A card the assistant could not carry out** gives the reason in words, without "Error:" or "Error 403:" in front.
+- **Documentation:** the top bar fits a tablet and the narrowest phones, and every page gives the same number of MCP
+  tools (35).
+
 ## v1.18.5 — 2026-12-23
 
 **Leftovers of the whole-app review: the API says no instead of cutting, plans and time entries reach the right people**

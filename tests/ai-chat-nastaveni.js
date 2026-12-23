@@ -579,5 +579,5 @@ H.beh(async () => {
   expect(!!kOrd && /závazná objednávka/.test(kOrd.popis) && /Tengo s\.r\.o\., Dlouhá 1, 11000 Praha/.test(kOrd.detail), `karta objednávky se silným textem a údaji (${kOrd && kOrd.popis} | ${kOrd && kOrd.detail})`);
   fronta.push(text('x'));
   r = await instH.api('POST', '/api/kb/chat/potvrdit', { token: HA, body: { chat_id: chatH.id, action_id: kOrd.id, ok: true } });
-  expect(kartaPodleId(r.json.chat, kOrd.id).stav === 'chyba' && /Error 503/.test(kartaPodleId(r.json.chat, kOrd.id).vysledek), 'bez brány (provider není api) objednávka poctivě selže 503 — stejně jako v UI');
+  expect(kartaPodleId(r.json.chat, kOrd.id).stav === 'chyba' && !/^Error/.test(kartaPodleId(r.json.chat, kOrd.id).vysledek) && kartaPodleId(r.json.chat, kOrd.id).vysledek.length > 5 && toolZ(posledniVolani()).some((m) => /^Error 503/.test(m.content || '')), 'bez brány (provider není api) objednávka poctivě selže 503 — stejně jako v UI');
 }, { nazev: 'AI-CHAT-NASTAVENI' });

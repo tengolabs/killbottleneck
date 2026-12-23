@@ -20,6 +20,7 @@
     "hintTrialExpired": "Zkušební verze skončila {{date}}. Vyberte tarif a způsob platby — data i adresa zůstanou beze změny.",
     "hintTrial": "Zkušební verze běží do {{date}}. Vyberte tarif a způsob platby — data i adresa zůstanou beze změny.",
     "planLabel": "Tarif",
+    "recommended": "Doporučujeme",
     "plan": {
       "ai-unlimited-1": "Neomezená AI · 1 člověk",
       "ai-unlimited-5": "Neomezená AI · tým do 5 lidí",

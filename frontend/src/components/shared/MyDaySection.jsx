@@ -423,7 +423,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                   >
                   <button
                     onClick={() => openItem(item)}
-                    className="kb-tap flex-1 min-w-0 flex items-center gap-3 px-3 py-2 text-left"
+                    className="kb-row-open kb-tap flex-1 min-w-0 px-3 py-2 text-left"
                   >
                     {item.kind === 'node'
                       ? (item.icon
@@ -434,7 +434,10 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                         : item.kind === 'idea'
                           ? <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
                           : <CheckSquare className="w-4 h-4 text-muted-foreground shrink-0" />}
+                    {/* title + badges: the badges go under the title when they do not fit beside it (styles/components.css) */}
+                    <span className="kb-row-main">
                     <span className="kb-row-title text-sm font-medium truncate">{item.title}</span>
+                    <span className="kb-row-badges">
                     {/* 🔁 opakovaný krok + jeho rytmus (styl Proces, 21. 10. 2026) */}
                     {item.rhythm && (
                       <span data-testid="myday-rhythm" className="inline-flex items-center text-3xs font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 shrink-0 max-w-[160px]">
@@ -491,14 +494,16 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
                         <TriangleAlert className="w-3 h-3 shrink-0" /> <span className="truncate">{t('panel.blocks', { node: item.blocks })}</span>
                       </span>
                     )}
-                    <span className="ml-auto flex items-center gap-3 shrink-0">
+                    </span>
+                    </span>
+                    <span className="ml-auto flex items-center gap-3 min-w-0">
                       {item.mapTitle && (
-                        <span className="kb-row-mapa hidden sm:inline-flex items-center gap-1 text-2xs text-muted-foreground max-w-[160px]">
+                        <span className="kb-row-mapa hidden sm:inline-flex items-center gap-1 text-2xs text-muted-foreground min-w-0 max-w-[160px]">
                           <MapIcon className="w-3 h-3 shrink-0" /><span className="truncate">{item.mapTitle}</span>
                         </span>
                       )}
                       {item.deadline && (
-                        <span className={`inline-flex items-center gap-1 text-2xs ${deadlineClass(item)}`}>
+                        <span className={`inline-flex items-center gap-1 text-2xs shrink-0 whitespace-nowrap ${deadlineClass(item)}`}>
                           <Calendar className="w-3 h-3" /> {formatDeadline(item.deadline)}
                         </span>
                       )}
