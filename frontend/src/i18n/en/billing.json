@@ -10,7 +10,8 @@
     "billingZip": "ZIP *",
     "billingEmail": "Invoicing e-mail",
     "saveButton": "Save billing details",
-    "savedButton": "Saved"
+    "savedButton": "Saved",
+    "savedNotLoaded": "The saved details could not be loaded. Reload the page. Save is locked until then, so they are not overwritten with empty ones."
   },
   "membership": {
     "heading": "Plan & payment",
@@ -82,7 +83,7 @@
     "cardUnavailable": "Card payment is coming soon — please use bank transfer (yearly) or contact support@killbottleneck.com.",
     "cardUnavailableNoTransfer": "Card payment is coming soon — choose yearly payment by bank transfer or contact support@killbottleneck.com.",
     "cardUnavailableWrite": "Card payment is coming soon — please write to us at support@killbottleneck.com.",
-    "payerEmail": "When paying by card, use the e-mail you created the instance with — we activate your membership based on it.",
+    "payerEmail": "When paying by card, use the e-mail you created the instance with. A person confirms the payment, usually within a few hours; we will e-mail you as soon as the plan is active.",
     "writeUs": "Write to us",
     "mailSubject": "Plan change: {{plan}} ({{period}}) — instance {{slug}}",
     "ownServerByMail": "We'll arrange the move to your own server with you by e-mail — we set up the server and move your data. In the app, card payment is available for KB Cloud Start and Unlimited AI.",
@@ -114,7 +115,7 @@
     "passwordRelogin": "After changing the password you will be signed out — the old session stops working everywhere on purpose.",
     "data": {
       "heading": "My data",
-      "hint": "Download one file with everything you can see — projects, tasks, comments, the attachment list, the idea stash, time tracking and contacts. From an export file you can bring projects (with rules) and the idea stash back; comments, attachments and shares stay in the file for reading only.",
+      "hint": "Download one file with everything you can see — projects, tasks, comments, the attachment list, the idea stash, time tracking, contacts, your own templates and your conversations with the assistant. From an export file you can bring projects (with rules) and the idea stash back; comments, attachments, shares, templates and conversations stay in the file for reading only.",
       "download": "Download all my data",
       "downloadFailed": "Downloading the data failed, try again in a moment.",
       "upload": "Upload data from an export",
@@ -125,12 +126,35 @@
       "uploadedSkipped": "Projects skipped: {{count}} (organization structure or invalid map).",
       "uploadedDropped": "Assignments to people who are not here: {{count}} cleared.",
       "uploadedDatesCleared": "Dates that were not a real day: {{count}} cleared.",
-      "hintInvoices": "Invoices (PDF) are not in this file — find them in the assistant's Documents → Invoices, also as one download."
+      "hintInvoices": "Invoices (PDF) are not in this file — find them in the assistant's Documents → Invoices, also as one download.",
+      "cutTitle": "The file is not complete",
+      "cutText": "There are too many records, so the oldest ones are missing. This concerns: {{lists}}.",
+      "cut": {
+        "maps": "projects",
+        "comments": "comments",
+        "node_files": "the attachment list",
+        "map_shares": "project shares",
+        "map_changes": "the history of changes",
+        "buffer_nodes": "the idea stash",
+        "events": "calendar events",
+        "node_reminders": "task reminders",
+        "ai_documents": "the assistant's documents",
+        "ai_pages": "the assistant's pages",
+        "time_entries": "tracked time",
+        "external_contacts": "external contacts",
+        "notifications": "notifications",
+        "rule_templates": "rule templates",
+        "templates": "project templates",
+        "ai_chats": "conversations with the assistant",
+        "brain_results": "brain training results",
+        "brain_tests": "brain training tests",
+        "other": "other records"
+      }
     }
   },
   "invoicing": {
     "heading": "Issuing invoices",
-    "hint": "The organization's shared supplier details printed on invoices the assistant issues to your clients. Anyone on the team can issue an invoice; whoever sets their own details in My account invoices with those and gets their own number series.",
+    "hint": "The organization's shared supplier details printed on invoices the assistant issues to your clients. Anyone on the team can issue an invoice; whoever sets their own details in My account invoices with those and gets their own number series. Invoices with the same supplier company ID are numbered together.",
     "name": "Name / company on the invoice *",
     "address": "Address (street, ZIP and city) *",
     "vatPayer": "I charge {{dan}}",
@@ -149,7 +173,7 @@
     "archive": "Issued invoices are in the assistant under Documents → Invoices. The app is not the legal archive — keep the PDFs.",
     "me": {
       "heading": "My invoice details",
-      "hint": "Your own supplier details for the invoices you issue. They take precedence over the organization's shared details and your invoices get their own number series. Without them the shared details from Organization settings apply.",
+      "hint": "Your own supplier details for the invoices you issue. They take precedence over the organization's shared details and your invoices get their own number series; invoices with the same supplier company ID are numbered together. Without them the shared details from Organization settings apply.",
       "own": "Own",
       "usingShared": "Using shared: {{name}}",
       "none": "Not filled in",

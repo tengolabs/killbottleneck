@@ -592,6 +592,7 @@
       "monthly": "Opakování (měsíčně): {{title}}"
     },
     "saveFailed": "Opakování se nepodařilo uložit",
+    "assignerOnly": "Opakování posouvá termín, proto ho zapne nebo změní jen zadavatel ({{email}}).",
     "monthDayBefore": "dne",
     "monthDayAfter": "v měsíci",
     "everyBefore": "každý",

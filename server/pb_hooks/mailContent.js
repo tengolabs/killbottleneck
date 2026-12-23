@@ -164,12 +164,12 @@ function cheer(L, pool, seed, params) {
   if (!n) return "";
   return t(L, "cheer." + pool + "." + require(`${__hooks}/mailStats.js`).pickIndex(n, seed), params);
 }
-// where a My day item opens: a step in its map (with its window), a task in Tasks
+// where a My day item opens: a step in its map (with its window), a task in Tasks; My day itself is on the home page
 function itemUrl(base, it) {
   if (!base) return "";
   if (it.kind === "task") return base + "/tasks?task=" + encodeURIComponent(it.id);
   if (it.mapId) return base + "/map/" + it.mapId + "?node=" + encodeURIComponent(it.nodeId || it.id) + "&open=1";
-  return base + "/my-day";
+  return base + "/";
 }
 const oneLine = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 const appBase = (app) => String(app.settings().meta.appURL || "").replace(/\/+$/, "");
@@ -256,7 +256,7 @@ function dailyMail(app, u, sumar, L, now, ds, art) {
   }
   const visible = groups.filter((g) => g.items.length);
   if (visible.length) blocks.push({ type: "sections", items: visible });
-  if (base) blocks.push({ type: "button", text: t(L, "sumar.funButton"), url: base + "/my-day" });
+  if (base) blocks.push({ type: "button", text: t(L, "sumar.funButton"), url: base + "/" });
   return {
     subject: predmetOrg(app, t(L, "sumar.funSubject", { weekday: t(L, "day.full." + MS.weekday(s.today)), date: fmtDay(L, s.today) })),
     content: {

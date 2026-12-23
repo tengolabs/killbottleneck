@@ -41,6 +41,7 @@ const poli = (h, f) => (h.items || []).filter((i) => i.field === f);
 
     const me = await register('admin@e2e.cz');
     const cizi = await register('cizi@e2e.cz');
+    const nikdo = await register('nikdo@e2e.cz'); // nobody gives this account any work
 
     const nodes = [
       node('apex', { apexText: 'Projekt' }),
@@ -141,13 +142,14 @@ const poli = (h, f) => (h.items || []).filter((i) => i.field === f);
     expect(odCloveka.length > 0, 'změny udělané člověkem zůstávají bez via');
 
     console.log('== VIDITELNOST ==');
-    expect((await zivotopis(cizi.token)).status === 404, 'cizí uživatel se do životopisu nedostane (404)');
+    expect((await zivotopis(cizi.token)).status === 200, 'komu pravidlo předalo úkol, ten životopis vidí (pravidlo ho pustilo do projektu)');
+    expect((await zivotopis(nikdo.token)).status === 404, 'cizí uživatel se do životopisu nedostane (404)');
     expect((await api('GET', `/api/kb/node-history?map=${mapa.id}&node=c1`)).status === 401, 'nepřihlášený dostane 401');
 
     // veřejná mapa: stav ANO, historie NE
     await api('PATCH', `/api/collections/goalmaps/records/${mapa.id}`, { token: me.token, body: { is_public: true } });
     await sleep(200);
-    expect((await zivotopis(cizi.token)).status === 404, 'ani u VEŘEJNÉ mapy životopis cizímu účtu nepatří');
+    expect((await zivotopis(nikdo.token)).status === 404, 'ani u VEŘEJNÉ mapy životopis cizímu účtu nepatří');
 
     console.log('== chybějící parametry ==');
     expect((await api('GET', `/api/kb/node-history?map=${mapa.id}`, { token: me.token })).status === 400, 'bez uzlu 400');

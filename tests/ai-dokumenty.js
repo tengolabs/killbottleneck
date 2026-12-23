@@ -4,7 +4,7 @@
 // nese předmět a adresáta zvlášť, nástroje list_documents / get_document / update_document
 // (předchozí verze → Vrátit), routy /chat/dokument* (vlastník, 404 pro cizí, stropy,
 // přímé CRUD zavřené), nabídka zápisu na konci porady / nočního plánování a návrat
-// dokumentů, když lehký model v hybridu tah předá hlavnímu.
+// dokumentů, když druhý model uprostřed tahu spadne a tah opakuje první.
 //
 // Spuštění: KB_TEST_IMAGE=<image> node product/tests/ai-dokumenty.js
 const H = require('./_harness');
@@ -23,6 +23,7 @@ const mockHandler = (req, res, body) => {
   const b = JSON.parse(body);
   volani.push(b);
   const o = fronta.shift() || text('(fronta prázdná)');
+  if (o.status) { res.statusCode = o.status; res.end('{"error":"boom"}'); return; }
   const message = { role: 'assistant', content: o.content || '' };
   if (o.tool_calls) message.tool_calls = o.tool_calls;
   res.end(JSON.stringify({ message, prompt_eval_count: 111, eval_count: 22, done: true }));
@@ -290,31 +291,28 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Podívej se a uprav dokument', pdf_text: [{ page: 1, text: 'Faktura 100 Kč' }], pdf_name: 'f.pdf', pdf_pages: 1 } });
   expect(r.status === 200 && !karty(r.json.chat, 'akce').length && toolZ(posledniVolani()).some((m) => m.tool_name === 'update_document' && /too long to confirm/.test(m.content)), `dlouhý přepis v tahu s PDF → chyba pro model, tah se neztratí (${r.status})`);
 
-  console.log('== hybrid: lehký model tah předá → jeho dokument se vrátí ==');
-  const instHy = await H.startInstance({ slug: 'dokumenty-hybrid', addHostGateway: true, env: {
+  console.log('== druhý model uprostřed tahu spadne → tah opakuje první a dokument druhého se vrátí ==');
+  const instHy = await H.startInstance({ slug: 'dokumenty-druhy', addHostGateway: true, env: {
     KB_CHAT_PROVIDER: 'ollama', KB_CHAT_URL: mock.base, KB_CHAT_MODEL: 'm-a', KB_UVODNI_MAPA: 0,
-    KB_CHAT_LIGHT_PROVIDER: 'ollama', KB_CHAT_LIGHT_URL: mock.base, KB_CHAT_LIGHT_MODEL: 'm-light', KB_CHAT_HYBRID: 'klasifikator,predani',
+    KB_CHAT_ROZJEZD: '0', KB_CHAT_ROZJEZD_KONCEPTY: 'druhy', KB_CHAT2_PROVIDER: 'ollama', KB_CHAT2_URL: mock.base, KB_CHAT2_MODEL: 'm-b',
   } });
   await instHy.register('hy@example.com', { name: 'Hy' }); const HY = await instHy.login('hy@example.com');
   const pred = volani.length;
-  fronta.push(text('{"zapis": false}'),
-    nastroje(['draft_text', { kind: 'note', title: 'LEHKY-KONCEPT', text: 'lehký' }], ['add_idea_to_map', { idea_id: 'x', map_id: 'y' }]),
-    nastroj('draft_text', { kind: 'note', title: 'HLAVNI-KONCEPT', text: 'hlavní' }), text('Hotovo.'));
-  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { message: 'napiš poznámku a vlož nápad' } });
-  expect(volani.slice(pred).map((v) => v.model).join(',') === 'm-light,m-light,m-a,m-a', `klasifikátor + lehký → předáno hlavnímu (${volani.slice(pred).map((v) => v.model).join(',')})`);
+  fronta.push(nastroj('draft_text', { kind: 'note', title: 'KONCEPT-DRUHEHO', text: 'druhý' }), { status: 500 },
+    nastroj('draft_text', { kind: 'note', title: 'KONCEPT-PRVNIHO', text: 'první' }), text('Hotovo.'));
+  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { message: 'napiš poznámku' } });
+  expect(r.status === 200 && volani.slice(pred).map((v) => v.model).join(',') === 'm-b,m-b,m-a,m-a', `druhý model spadl, tah dokončil první (${r.status}; ${volani.slice(pred).map((v) => v.model).join(',')})`);
   const hyDok = (await instHy.api('GET', '/api/kb/chat/dokumenty', { token: HY })).json.dokumenty.map((x) => x.title);
-  expect(hyDok.join() === 'HLAVNI-KONCEPT', `po předání zůstal jen dokument hlavního modelu (${hyDok.join(' | ')})`);
-  // přepis lehkého modelu se při předání taky vrátí (checkup 1. 10.)
+  expect(hyDok.join() === 'KONCEPT-PRVNIHO', `zůstal jen dokument prvního modelu (${hyDok.join(' | ')})`);
+  // přepis druhého modelu se vrátí taky, i s předchozí verzí (checkup 1. 10.)
   const chatHy = r.json.chat;
   const predHy2 = volani.length;
-  fronta.push(text('{"zapis": false}'),
-    nastroje(['update_document', { document: 'HLAVNI-KONCEPT', text: 'LEHKY-PREPIS' }], ['add_idea_to_map', { idea_id: 'x', map_id: 'y' }]),
-    text('Hotovo.'));
-  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: chatHy.id, message: 'přepiš poznámku a vlož nápad' } });
-  expect(volani.slice(predHy2).map((v) => v.model).join(',') === 'm-light,m-light,m-a', `přepis lehkým → předáno hlavnímu (${volani.slice(predHy2).map((v) => v.model).join(',')})`);
+  fronta.push(nastroj('update_document', { document: 'KONCEPT-PRVNIHO', text: 'PREPIS-DRUHEHO' }), { status: 500 }, text('Hotovo.'));
+  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: chatHy.id, message: 'přepiš poznámku' } });
+  expect(r.status === 200 && volani.slice(predHy2).map((v) => v.model).join(',') === 'm-b,m-b,m-a', `druhý model spadl po přepisu, tah dokončil první (${r.status}; ${volani.slice(predHy2).map((v) => v.model).join(',')})`);
   const hyD = (await instHy.api('GET', '/api/kb/chat/dokumenty', { token: HY })).json.dokumenty[0];
   const hyDet = (await instHy.api('GET', `/api/kb/chat/dokument/${hyD.id}`, { token: HY })).json.dokument;
-  expect(hyDet.text === 'hlavní' && !hyDet.ma_predchozi, `přepis lehkého modelu vrácen i s předchozí verzí (${hyDet.text}, předchozí: ${hyDet.ma_predchozi})`);
+  expect(hyDet.text === 'první' && !hyDet.ma_predchozi, `přepis druhého modelu je vrácený i s předchozí verzí (${hyDet.text}, předchozí: ${hyDet.ma_predchozi})`);
 
   console.log('== EN ==');
   await inst.register('en@example.com', { name: 'Ann', language: 'en' });

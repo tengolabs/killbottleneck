@@ -3,28 +3,16 @@
 // protože faktura nese snímky dodavatele i odběratele. Knihovny (pdf-lib, fontkit, qrcode-generator) a fonty
 // KB Sans (podmnožina Liberation Sans, OFL, public/fonts/pdf/) se načítá líně — statický import je zakázaný (lite-bundle.js).
 import { getLib, nactiFont } from '@/lib/pdf';
+import { filePicture } from '@/lib/filePicture';
 import { sestavFakturu, POPISKY, castka, datum } from './layout.js';
 import { qrMatice, kresliQr } from './qr.js';
 
 export { POPISKY, castka, datum };
 
-async function logoBajty(url) {
-  if (!url) return null;
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const typ = (r.headers.get('content-type') || '').toLowerCase();
-    const b = new Uint8Array(await r.arrayBuffer());
-    if (/png/.test(typ) || (b[0] === 0x89 && b[1] === 0x50)) return { png: b };
-    if (/jpe?g/.test(typ) || (b[0] === 0xff && b[1] === 0xd8)) return { jpg: b };
-    return null; // webp a jiné pdf-lib neumí → bez loga
-  } catch { return null; }
-}
-
 // data = DTO faktury; vrací Uint8Array (hotové PDF). Logo organizace je bonus: chyba načtení = bez loga.
 export async function fakturaPdf(data, { lang = 'cs', logoUrl = '' } = {}) {
   const { PDFLib, fontkit } = await getLib();
-  const [reg, bold, logo] = await Promise.all([nactiFont('KBSans-Regular'), nactiFont('KBSans-Bold'), logoBajty(logoUrl)]);
+  const [reg, bold, logo] = await Promise.all([nactiFont('KBSans-Regular'), nactiFont('KBSans-Bold'), filePicture(logoUrl)]);
   const doc = await PDFLib.PDFDocument.create();
   doc.registerFontkit(fontkit);
   doc.setTitle(`${lang === 'en' ? 'Invoice' : 'Faktura'} ${data.cislo || ''}`);

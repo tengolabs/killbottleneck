@@ -67,6 +67,7 @@
   "rowActions": {
     "done": "Done",
     "doneNote": "Marked as done",
+    "doneNext": "Done. Next due {{date}}",
     "plan": "Plan when to do it",
     "planHeading": "When I want to do it",
     "planKeepsDeadline": "This does not change the due date — edit that in the detail.",
@@ -111,6 +112,8 @@
   },
   "misc": {
     "untitled": "(untitled)",
+    "partFailed": "This part did not load",
+    "reload": "Reload",
     "saveFailed": "Saving failed",
     "loadFailed": "Loading failed.",
     "requestFailed": "The request failed. Please try again.",
@@ -126,9 +129,8 @@
     "reportFilename": "killbottleneck-report",
     "mapFilename": "goal-map",
     "colProject": "Project",
-    "colNode": "Task",
-    "colTask": "Item",
-    "colParentTask": "Parent item",
+    "colTask": "Task",
+    "colParentTask": "Parent task",
     "colStatus": "Status",
     "colAssignee": "Assignee",
     "colDeadline": "Deadline",

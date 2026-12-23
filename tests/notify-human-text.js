@@ -147,6 +147,7 @@ H.beh(async () => {
   console.log('== B2: "N items past due" leads to where the items are ==');
   const O = await makeMap('jana', 'Po termínu', [node('o1', { title: 'Stará A', owner: 'lucie@e2e.cz', deadline: '2026-11-10' }), node('o2', { title: 'Stará B', owner: 'lucie@e2e.cz', deadline: '2026-11-15' }),
     node('o3', { title: 'Emily one', owner: 'emily@e2e.cz', deadline: '2026-11-12' })]);
+  for (const email of ['lucie@e2e.cz', 'emily@e2e.cz']) await inst.api('POST', '/api/kb/share', { token: T.jana, body: { action: 'share', mapId: O.id, email, permission: 'work', quiet: true } }); // the notices count only projects the person sees (S3-08)
   r = await inst.api('POST', '/api/kb/run-deadline-notices', { token: ST });
   l = (await bell('lucie')).filter((n) => n.type === 'deadline');
   e = (await bell('emily')).filter((n) => n.type === 'deadline');

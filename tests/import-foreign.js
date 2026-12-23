@@ -47,12 +47,15 @@ const TRELLO_JSON = {
     { id: 'C2', name: 'Nasadit DNS', desc: '', idList: 'L2', due: null, dueComplete: false, closed: false },
     { id: 'C3', name: 'Stará karta', desc: '', idList: 'L1', due: null, dueComplete: false, closed: true },
     { id: 'C4', name: 'Grafika hotová', desc: '', idList: 'L1', due: '2026-07-20T08:00:00.000Z', dueComplete: true, closed: false },
+    // an archived list keeps its cards open (closed: false) — Trello marks only the list
+    { id: 'C5', name: 'Objednat papír', desc: '', idList: 'L3', due: '2026-06-05T08:00:00.000Z', dueComplete: false, closed: false },
   ],
   checklists: [
     { id: 'K1', idCard: 'C1', checkItems: [
       { name: 'Úvodní stránka', state: 'complete' },
       { name: 'Ceník', state: 'incomplete' },
     ] },
+    { id: 'K2', idCard: 'C5', checkItems: [{ name: 'Vybrat dodavatele', state: 'incomplete' }] },
   ],
 };
 
@@ -122,6 +125,10 @@ const TRELLO_JSON = {
     // apex + 2 listy (zavřený ne) + 3 karty (zavřená ne) + 2 checklist položky
     ok(p.map.nodes.length === 8, `8 uzlů — zavřený list i karta se přeskočily (${p.map.nodes.length})`);
     ok(!nodeByTitle(p, 'Stará karta') && !nodeByTitle(p, 'Archiv listu'), 'archivované věci v mapě nejsou');
+    // analysis 6, F1-09: the cards of an archived list came back as live tasks right under the goal, often overdue
+    ok(!nodeByTitle(p, 'Objednat papír') && !nodeByTitle(p, 'Vybrat dodavatele'), 'a card of an archived list is not there either, nor its checklist');
+    ok(childrenOf(p, 'apex').length === 2, `only the two live lists hang under the goal (${childrenOf(p, 'apex').length})`);
+    ok(r.count === 7, `the number offered to the person is without them (${r.count})`);
     const texty = nodeByTitle(p, 'Napsat texty');
     ok(texty.data.deadline === '2026-08-01' && texty.data.description === 'Úvod + ceník', 'due (jen datum) + popis');
     ok(nodeByTitle(p, 'Nasadit DNS').data.status === 'done', 'karta v listu „Hotovo" → hotovo');

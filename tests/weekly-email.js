@@ -35,8 +35,8 @@ H.beh(async () => {
   const weekAhead = new Date(Date.now() + 7 * 86400000).toISOString();
   const ENV = { KB_UVODNI_MAPA: 0, TZ: 'Europe/Prague', KB_AI_PROVIDER: 'api', KB_AI_URL: gw.base + '/v1/advisor', KB_AI_TOKEN: 'gw_tok' };
 
-  const prepare = async (slug, env, people) => {
-    const inst = await H.startInstance({ slug, addHostGateway: true, env: Object.assign({}, ENV, env) });
+  const prepare = async (slug, env, people, volume) => {
+    const inst = await H.startInstance({ slug, volume, addHostGateway: true, env: Object.assign({}, ENV, env) });
     const su = await inst.superuser();
     await sink.zapoj(inst, su);
     const tok = {}, id = {};
@@ -135,4 +135,25 @@ H.beh(async () => {
   const ab = sink.maily.filter((m) => ['a@example.com', 'b@example.com'].includes(komu(m)));
   expect(r.json.sent === 1 && r2.json.sent === 0 && ab.length === 1, `KB_WEEKLY_EMAIL_MAX=1 → one mail this week, also after another run (${r.json.sent}, ${r2.json.sent}, ${ab.length})`);
   B.inst.stop();
+
+  // Trial or subscription over = the instance is read-only: the work in the overview cannot be ticked off and even the
+  // switch that turns the overview off is refused. Every other e-mail stops there, this one went on (22 Dec 2026, S5-02).
+  console.log('== a locked instance sends no overview ==');
+  const jan = 'jan@example.com';
+  const C = await prepare('weekly-email-lock', {}, [[jan, 'Jan']], true);
+  await map(C.inst, C.tok[jan], jan, 'Open work', 0, [{ deadline: pragueDay(-2) }]);
+  const startAgain = (env) => H.startInstance({ slug: 'weekly-email-lock', volume: true, addHostGateway: true, env: Object.assign({}, ENV, env) }); // the same data
+  for (const [env, what] of [[{ KB_TRIAL_UNTIL: '2020-01-01' }, 'the trial is over'], [{ KB_PREDPLATNE_SKONCILO: 1 }, 'the subscription ended']]) {
+    const locked = await startAgain(env);
+    const off = await locked.api('PATCH', `/api/collections/users/records/${C.id[jan]}`, { token: C.tok[jan], body: { weekly_email_off: true } });
+    r = await run(locked, C.su);
+    await H.sleep(800);
+    expect(off.status === 402 && r.status === 200 && r.json.sent === 0 && mailsTo(jan).length === 0,
+      `${what}: the switch is refused (${off.status}) and no overview goes out (${JSON.stringify(r.json)}, ${mailsTo(jan).length} mails)`);
+  }
+  const paid = await startAgain({});
+  r = await run(paid, C.su);
+  await H.sleep(800);
+  expect(r.json.sent === 1 && mailsTo(jan).length === 1, `unlocked again: the overview of the same work comes (${JSON.stringify(r.json)}, ${mailsTo(jan).length} mails)`);
+  paid.stop();
 }, { nazev: 'WEEKLY-EMAIL' });

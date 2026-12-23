@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { BUFFER_DRAG_MIME } from '@/components/goal-map/BufferPanel';
+import { stepFromIdea } from '@/lib/mapNodes';
 
 // Zásobník nápadů v editoru (F1-07, krok 10): příznak dostupnosti zásobníku
 // (bufferEnabled), vložení nápadu do mapy tlačítkem i drag&drop na plátno
@@ -65,9 +66,7 @@ export function useBufferInsert({
           data: {
             title: item.title,
             status: 'todo',
-            description: item.description || '',
-            color: item.color || '',
-            deadline: item.deadline || '',
+            ...stepFromIdea(item, user?.email),
             nodeType: 'normal',
             goalType: '',
             apexText: '',
@@ -81,7 +80,7 @@ export function useBufferInsert({
       // is confirmed (useMapAutosave → onSaved → buffer.settle); until then it is only hidden here
       buffer.startMove(item, id, activeMapId || '');
     },
-    [rfInstance, setNodes, setEdges, pushHistory, buffer, nodes, edges, direction, activeMapId, toast, t]
+    [user, rfInstance, setNodes, setEdges, pushHistory, buffer, nodes, edges, direction, activeMapId, toast, t]
   );
 
   const handleBufferDragOver = useCallback((e) => {

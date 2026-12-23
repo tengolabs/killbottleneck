@@ -209,6 +209,42 @@ const otevriUzel = async (page, nazev) => page.evaluate((n) => {
     ok(naKarte !== null && naKarte.includes('evidence') && !naKarte.includes('docs.google.com'),
       'na kartě je „evidence", ne dlouhá adresa — kvůli tomu to celé vzniklo');
 
+    console.log('== a calculation in the description: typed, saved, opened again (code analysis 6, F3-04) ==');
+    // the card used to show „3 120 Kč + 2 80 Kč" — two asterisks of a multiplication were read as italics
+    const CALC = 'Dřevo 3 * 120 Kč + 2 * 80 Kč\nviz *důležité* a 5 * 3 * 2 cm';
+    const field = () => page.evaluate(() => document.querySelector('[role="dialog"] #description')?.value ?? null);
+    const edit = async () => {
+      await otevriUzel(page, 'Krok s popisem');
+      await page.waitForSelector('[role="dialog"] [data-popis-psat]', { timeout: 8000 });
+      await sleep(600);
+      await page.click('[role="dialog"] [data-popis-psat]');
+      await page.waitForSelector('[role="dialog"] #description', { timeout: 5000 });
+    };
+    const save = async () => {
+      await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] button')].find((x) => /^(Uložit|Save)$/i.test((x.textContent || '').trim()))?.click());
+      await sleep(2000);
+    };
+    await edit();
+    await page.click('[role="dialog"] #description');
+    await page.keyboard.down('Control'); await page.keyboard.press('KeyA'); await page.keyboard.up('Control');
+    await page.keyboard.type(CALC, { delay: 5 });
+    await page.click('[role="dialog"] [data-popis-nahled]');
+    await sleep(400);
+    const preview = await page.evaluate(() => { const o = document.querySelector('[data-popis-nahled-obsah]'); return { text: (o?.innerText || '').replace(/\s+/g, ' ').trim(), em: [...(o?.querySelectorAll('em, i') || [])].map((x) => x.textContent) }; });
+    ok(preview.text === 'Dřevo 3 * 120 Kč + 2 * 80 Kč viz důležité a 5 * 3 * 2 cm' && preview.em.join('|') === 'důležité', `the preview keeps the asterisks of the calculation and the word stays italic (${preview.text} / ${preview.em.join('|')})`);
+    await save();
+    const kept = ((await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token })).json.nodes || []).find((n) => n.id === 'n1')?.data?.description;
+    ok(kept === CALC, `saved exactly as typed (${JSON.stringify(kept)})`);
+    await page.reload({ waitUntil: 'networkidle2' });
+    await sleep(2500);
+    const card = await page.evaluate(() => [...document.querySelectorAll('.react-flow__node')].find((x) => (x.textContent || '').includes('Krok s popisem'))?.querySelector('[data-popis-uzlu]')?.textContent || '');
+    ok(card === 'Dřevo 3 * 120 Kč + 2 * 80 Kč viz důležité a 5 * 3 * 2 cm', `the card in the map shows the whole calculation (${card})`);
+    await edit();
+    ok(await field() === CALC, 'opened again: the same text');
+    await save();
+    const again = ((await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token })).json.nodes || []).find((n) => n.id === 'n1')?.data?.description;
+    ok(again === CALC, 'and saving it once more changes nothing');
+
     ok(errs.length === 0, `konzole bez chyb (${errs.length ? errs[0].slice(0, 120) : 'čistá'})`);
   } catch (e) {
     fail++;

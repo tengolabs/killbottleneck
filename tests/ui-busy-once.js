@@ -135,6 +135,8 @@ H.beh(async () => {
 
   // ================= 2) Tasks › idea → project =================
   console.log('== 2) Tasks › idea into a project ==');
+  // the page adds the step through the route of the "New task" button, it does not write the whole map
+  const stepAdd = (rq) => rq.method() === 'POST' && /\/api\/kb\/node-add(\?|$)/.test(rq.url());
   const idea = async (title) => (await api('POST', '/api/collections/buffer_nodes/records', { token: T, body: { title, owner: auth.record.id } })).json;
   const steps = async () => ((await getMap(target.id)).nodes || []).filter((n) => n.type === 'goalNode');
   const projectRow = () => page.evaluateHandle(() => [...document.querySelectorAll('[role="dialog"] button')].find((b) => /Cilovy Projekt/.test(b.innerText || '')) || null);
@@ -147,7 +149,7 @@ H.beh(async () => {
   const i1 = await idea('Napad dvojklik');
   expect(!!i1.id, 'an idea in the buffer');
   await openPlace(i1.id);
-  reset(mapPatch);
+  reset(stepAdd);
   await doubleClick((await projectRow()).asElement());
   await sleep(3000);
   let made = (await steps()).filter((n) => n.data.title === 'Napad dvojklik').length;
@@ -156,8 +158,8 @@ H.beh(async () => {
   // b) slow answer
   const i2 = await idea('Napad pomalu');
   await openPlace(i2.id);
-  reset(mapPatch);
-  net.rule = { match: mapPatch, delay: 2000 };
+  reset(stepAdd);
+  net.rule = { match: stepAdd, delay: 2000 };
   let row = await projectRow();
   at = await clickAt(row.asElement());
   await sleep(600);
@@ -171,8 +173,8 @@ H.beh(async () => {
   const i3 = await idea('Napad chyba');
   await openPlace(i3.id);
   await closeToasts();
-  reset(mapPatch);
-  net.rule = { match: mapPatch, status: 500 };
+  reset(stepAdd);
+  net.rule = { match: stepAdd, status: 500 };
   row = await projectRow();
   await clickAt(row.asElement());
   await sleep(1500);
@@ -180,7 +182,7 @@ H.beh(async () => {
   row = await projectRow();
   st = row.asElement() ? await state(row.asElement()) : null;
   expect(red.length >= 1 && !!st && !st.disabled, `after the failure it is said and the list is free again (${JSON.stringify({ red, st })})`);
-  reset(mapPatch);
+  reset(stepAdd);
   await closeToasts();
   if (row.asElement()) await clickAt(row.asElement());
   await sleep(3000);

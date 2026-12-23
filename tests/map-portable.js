@@ -62,6 +62,14 @@ const EDGES = [
       includePeople: false, exportedBy: 'a@example.com' });
     expect(anon.map.nodes.every((n) => !n.data.owner) && !anon.tasks[0].assignee_email && !anon.exported_by,
       'volba „bez jmen" vyprázdní garanty, řešitele i autora exportu');
+    {
+      // the assigner and a pending proposal of another deadline name a person too
+      const withAssigner = NODES.map((x) => (x.id === 'n1' ? { ...x, data: { ...x.data, assignedBy: 'sef@example.com', deadlineChangeRequestedBy: 'a@example.com', deadlineChangeWanted: '2026-09-09', deadlineChangeNote: 'later' } } : x));
+      const an2 = buildMapExport({ map: { title: 'Onboarding' }, nodes: withAssigner, edges: EDGES, tasks: [], includePeople: false, exportedBy: 'a@example.com' });
+      expect(!/@example\.com/.test(JSON.stringify(an2)), 'without names: no e-mail anywhere in the file (assigner, deadline proposal)');
+      const full2 = buildMapExport({ map: { title: 'Onboarding' }, nodes: withAssigner, edges: EDGES, tasks: [], includePeople: true, exportedBy: 'a@example.com' });
+      expect(full2.map.nodes.find((x) => x.id === 'n1').data.assignedBy === 'sef@example.com', 'with names the assigner stays');
+    }
     expect(anon.map.nodes[2].data.executorName === 'n8n smlouvy',
       'jméno agenta zůstává i bez jmen lidí (je to popis procesu)');
     expect(!looksLikeExport({ format: 'neco/jineho', map: { nodes: [] } }), 'cizí formát prekontrolou neprojde');

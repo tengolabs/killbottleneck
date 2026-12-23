@@ -37,12 +37,14 @@ function shift(day, n) {
 // Monday of the week the day is in
 const mondayOf = (day) => shift(day, 1 - weekday(day));
 
-// rows newest first: { day, kind, item_id, to, map, title } → { day: [{ kind, id, map, title }] }
+// rows newest first: { day, kind, item_id, to, map, title, via } → { day: [{ kind, id, map, title }] }
 function doneByDay(rows) {
   const seen = {}, out = {};
   for (const r of rows || []) {
-    const key = r.day + "|" + r.kind + ":" + r.item_id;
+    const key = r.day + "|" + r.kind + ":" + (r.map || "") + ":" + r.item_id;
     if (seen[key]) continue;          // only the item's LAST change that day decides
+    // …made by a person: a recurring task that its rule put back for the next time was done all the same
+    if (r.to !== "done" && /^rule:/.test(r.via || "")) continue;
     seen[key] = true;
     if (r.to !== "done") continue;
     (out[r.day] = out[r.day] || []).push({ kind: r.kind, id: r.item_id, map: r.map || "", title: r.title || "" });
@@ -147,14 +149,39 @@ function loadDone(app, email, today) {
   return doneByDay(rows.map((r) => ({
     day: H.fmtDateLocal(H.parsePbDate(r.getString("created"))),
     kind: r.getString("kind"), item_id: r.getString("item_id"), to: r.getString("to"),
-    map: r.getString("map"), title: r.getString("title"),
+    map: r.getString("map"), title: r.getString("title"), via: r.getString("via"),
   })));
 }
 
-// the current due day of done items (tasks by record, nodes from their map) — for 🎯 and "on time"
+// Where a rule moved the due dates of these steps from, oldest first: { "map:step": [{ day, from }] }. A recurring task
+// has its next due date already when the statistics are counted; the day it was done FOR is what the move started from.
+function movedByRules(app, items) {
+  const H = require(`${__hooks}/helpers.js`);
+  const out = {};
+  const nodes = (items || []).filter((x) => x.kind !== "task" && x.map && x.day);
+  if (!nodes.length) return out;
+  const [y, m, d] = nodes.map((x) => x.day).sort()[0].split("-").map(Number);
+  const since = H.pbDateString(new Date(y, m - 1, d));
+  for (let i = 0; i < nodes.length; i += 40) {
+    const params = { since: since };
+    const parts = nodes.slice(i, i + 40).map((x, k) => { params["m" + k] = x.map; params["i" + k] = x.id; return "(map = {:m" + k + "} && item_id = {:i" + k + "})"; });
+    let rows = [];
+    try {
+      rows = app.findRecordsByFilter("map_changes", 'field = "deadline" && via ~ "rule:%" && created >= {:since} && (' + parts.join(" || ") + ")", "created", ROW_CAP, 0, params) || [];
+    } catch (err) { rows = []; }
+    for (const r of rows) {
+      const key = r.getString("map") + ":" + r.getString("item_id");
+      (out[key] = out[key] || []).push({ day: H.fmtDateLocal(H.parsePbDate(r.getString("created"))), from: r.getString("from") });
+    }
+  }
+  return out;
+}
+
+// the due day of done items (tasks by record, nodes from their map) — for 🎯 and "on time"
 function withDeadlines(app, items) {
   const H = require(`${__hooks}/helpers.js`);
   const maps = {};
+  const moves = movedByRules(app, items);
   const nodeDue = (mapId, id) => {
     if (!(mapId in maps)) {
       maps[mapId] = {};
@@ -166,7 +193,9 @@ function withDeadlines(app, items) {
   };
   return (items || []).map((x) => {
     let due = "";
+    const moved = (moves[x.map + ":" + x.id] || []).find((mv) => mv.day >= x.day);
     if (x.kind === "task") { try { due = app.findRecordById("tasks", x.id).getString("deadline"); } catch (err) { due = ""; } }
+    else if (moved) due = moved.from;
     else if (x.map) due = nodeDue(x.map, x.id);
     return Object.assign({}, x, { deadline: String(due || "").slice(0, 10) });
   });
@@ -205,7 +234,7 @@ function dailyStats(app, user, my, now) {
   // 🎯: something due by yesterday was finished yesterday, and nothing due yesterday is still open
   let allDueDone = false;
   if (countOn(byDay, yesterday) && !open.some((i) => String(i.deadline || "").slice(0, 10) === yesterday)) {
-    allDueDone = withDeadlines(app, byDay[yesterday]).some((x) => x.deadline && x.deadline <= yesterday);
+    allDueDone = withDeadlines(app, byDay[yesterday].map((x) => Object.assign({ day: yesterday }, x))).some((x) => x.deadline && x.deadline <= yesterday);
   }
   const s = {
     today: today, yesterday: yesterday, byDay: byDay, week7: week7,

@@ -38,6 +38,9 @@ export default function NotificationBell() {
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
   const [failed, setFailed] = useState(false);
+  // Controlled: the rows are plain buttons, so the menu does not close by itself when one is picked. Left open under
+  // the window the row opened, it took the next click on the bell as "close" — the bell needed two clicks (c8-13).
+  const [open, setOpen] = useState(false);
   const timerRef = useRef(null);
 
   const load = useCallback(() => {
@@ -73,6 +76,7 @@ export default function NotificationBell() {
   if (!user) return null;
 
   const openItem = (n) => {
+    setOpen(false);
     if (!n.read) {
       base44.entities.Notification.update(n.id, { read: true }).catch(() => {});
       setItems((prev) => prev.map((i) => (i.id === n.id ? { ...i, read: true } : i)));
@@ -100,7 +104,7 @@ export default function NotificationBell() {
   };
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="icon" className="relative" title={t('bell.title')}>
           <Bell className="w-4 h-4" />
@@ -153,7 +157,7 @@ export default function NotificationBell() {
           </div>
         )}
         <button
-          onClick={() => navigate('/notifications')}
+          onClick={() => { setOpen(false); navigate('/notifications'); }}
           className="w-full flex items-center justify-center gap-1 px-3 py-2 border-t text-xs text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
         >
           {t('notify:page.showAll')} <ArrowRight className="w-3 h-3" />

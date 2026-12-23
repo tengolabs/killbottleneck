@@ -76,6 +76,9 @@ async function clovek(browser, inst, email, chyby, { viewport = { width: 1920, h
   return P;
 }
 
-const cekej = (fn, ms = 10000, popis = 'podmínka') => H.waitFor(fn, { timeout: ms, popis }).then(() => true).catch(() => false);
+// An error while asking (the page is just moving to another address and its context is gone) = "not yet", ask again:
+// taken as "no" it turned a suite red although the app did what was expected (regression of 23 Dec 2026)
+const cekej = (fn, ms = 10000, popis = 'podmínka') =>
+  H.waitFor(async () => { try { return await fn(); } catch { return false; } }, { timeout: ms, popis }).then(() => true).catch(() => false);
 
 module.exports = { NODES, EDGES, zalozMapu, mapaZDb, uzel, stav, nazev, clovek, cekej };

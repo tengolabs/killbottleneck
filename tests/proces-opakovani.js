@@ -191,9 +191,9 @@ H.beh(async () => {
 
   console.log('== Můj den: opakovaný krok nese rytmus ==');
   r = await api('GET', `/api/kb/my-day?today=${dnes}`, { token: tok(A) });
-  const vse = [].concat(...Object.values(r.json.sections || {}).filter(Array.isArray));
-  const radekZK = vse.find((x) => x.kind === 'node' && x.id === 'ZK');
-  expect(radekZK && radekZK.rhythm && radekZK.rhythm.freq === 'weekly', `řádek ZK v Můj den má rytmus (${JSON.stringify(radekZK && radekZK.rhythm)})`);
+  // ticked off today and already open for the next date: the task stands in "Done today" and in its next section
+  const kdeZK = Object.entries(r.json.sections || {}).filter(([, l]) => Array.isArray(l)).flatMap(([s, l]) => l.filter((x) => x.kind === 'node' && x.id === 'ZK').map((x) => ({ s, rytmus: (x.rhythm || {}).freq })));
+  expect(kdeZK.length === 2 && kdeZK.some((x) => x.s === 'doneToday') && kdeZK.every((x) => x.rytmus === 'weekly'), `řádek ZK v Můj den má rytmus, v dalším termínu i v Hotovo dnes (${JSON.stringify(kdeZK)})`);
 
   console.log('== přepnutí na projekt: pravidla zůstanou, opakování běží dál ==');
   f = await fresh(map.id);

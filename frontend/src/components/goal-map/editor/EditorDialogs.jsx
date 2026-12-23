@@ -1,5 +1,6 @@
 import i18next from 'i18next';
 import NodeEditDialog from '@/components/shared/NodeEditDialog';
+import { labelForEmail } from '@/lib/memberLabel';
 import RecurrenceSwitch from '@/components/node-dialog/sections/RecurrenceSwitch';
 import RulesDialog from '@/components/rules/RulesDialog';
 import NodeRulesPanel from '@/components/rules/NodeRulesPanel';
@@ -30,7 +31,7 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
   const {
     rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
     taskNodeId, setTaskNodeId, saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
-    shareOpen, setShareOpen, handleAccessChanged,
+    shareOpen, setShareOpen, handleAccessChanged, takeOverOwnWrite,
   } = dialogs;
   return (
     <>
@@ -63,7 +64,8 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
         extraExecutorContent={canEdit && editNode && editNode.type !== 'apexNode' ? (
           <NodeRulesPanel rules={mapRules} nodeId={editNode.id} onOpenRules={openRulesFromNode} />
         ) : undefined}
-        extraAssignmentContent={canEdit && user && activeMapId && !isPublicView && mapKind !== 'org' && editNode && editNode.type !== 'apexNode' ? (
+        // a function of the window's draft: the switch counts from the deadline just picked there, not from the stored one
+        extraAssignmentContent={canEdit && user && activeMapId && !isPublicView && mapKind !== 'org' && editNode && editNode.type !== 'apexNode' ? (s) => (
           <RecurrenceSwitch
             mapId={activeMapId}
             nodeId={editNode.id}
@@ -71,9 +73,14 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
             rules={mapRules}
             onRulesChanged={setMapRules}
             processMap={mapKind === 'process'}
-            deadline={editNode.data?.deadline || ''}
+            deadline={s.deadline}
+            savedDeadline={editNode.data?.deadline || ''}
+            onlyFor={s.canEditDeadline ? '' : labelForEmail(members, s.taskAssigner)}
             childCount={edges.filter((e) => e.source === editNode.id).length}
-            onDeadline={(d) => setNodes((prev) => prev.map((n) => (n.id === editNode.id ? { ...n, data: { ...n.data, deadline: d } } : n)))}
+            onDeadline={(d) => {
+              s.setDeadline(d);
+              setNodes((prev) => prev.map((n) => (n.id === editNode.id ? { ...n, data: { ...n.data, deadline: d } } : n)));
+            }}
           />
         ) : undefined}
         extraBehaviorContent={canEdit && editNode && editNode.type !== 'apexNode' ? (
@@ -118,11 +125,12 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
       <SkinDialog open={skinOpen} onClose={() => setSkinOpen(false)} />
       <ShareDialog
         open={shareOpen}
-        mapId={mapId}
+        // a project just made from a template preview or a draft: the router still calls it "new" (F1-04)
+        mapId={activeMapId || mapId}
         isOwner={isMapOwner}
         orgMembers={members}
         onClose={() => setShareOpen(false)}
-        onMapBumped={(u) => { baseUpdated.current = u; }}
+        onMapBumped={() => takeOverOwnWrite({ duvera: false })}
         onAccessChanged={handleAccessChanged}
       />
     </>

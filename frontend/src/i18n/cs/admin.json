@@ -14,6 +14,7 @@
     "oddilFaktury": "Faktury",
     "oddilAi": "AI",
     "chybiFakturacni": "Chybí fakturační údaje",
+    "savedNotLoaded": "Uložené údaje se nepodařilo načíst. Obnovte stránku. Uložit je do té doby zamčené, aby se nepřepsaly prázdnými.",
     "lidi_one": "{{count}} člověk",
     "lidi_few": "{{count}} lidé",
     "lidi_many": "{{count}} lidí",

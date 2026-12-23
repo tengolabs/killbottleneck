@@ -19,7 +19,7 @@ services:
         # "dev" and the update check is not offered — exactly what we want for
         # work in progress. (Dev repo only: staging deploys go through
         # nasadit-staging.sh, which stamps the number — don't run compose by hand.)
-        KB_VERSION: ${KB_VERSION:-v1.18.3}
+        KB_VERSION: ${KB_VERSION:-v1.18.4}
     # Container name. Override with KB_NAME when running two instances side by
     # side on one host (a hard-coded name made the second stack collide).
     container_name: ${KB_NAME:-killbottleneck}
@@ -158,8 +158,6 @@ services:
       # only the groups the conversation needs (saves tokens); groups = always only the groups;
       # all = every tool on every call.
       KB_CHAT_TOOLS: ${KB_CHAT_TOOLS:-}
-      # Hybrid: a light model for reading/briefings, the main one for writes (KB_CHAT_HYBRID=mode,classifier,handover)
-      KB_CHAT_HYBRID: ${KB_CHAT_HYBRID:-}
       # Card confirmation: app = for simple actions the app replies "Done." without calling the model (default), model = the model always replies
       KB_CHAT_POTVRZENI: ${KB_CHAT_POTVRZENI:-}
       KB_CHAT_MAX_TAHU: ${KB_CHAT_MAX_TAHU:-}
@@ -167,13 +165,6 @@ services:
       # Stable prompt start for models with checkpoint-only prompt cache (Strata): 1 = map list / tool list frozen per conversation
       KB_CHAT_STALY_ZACATEK: ${KB_CHAT_STALY_ZACATEK:-}
       KB_CHAT_STALE_NASTROJE: ${KB_CHAT_STALE_NASTROJE:-}
-      KB_CHAT_LIGHT_PROVIDER: ${KB_CHAT_LIGHT_PROVIDER:-}
-      KB_CHAT_LIGHT_URL: ${KB_CHAT_LIGHT_URL:-}
-      KB_CHAT_LIGHT_MODEL: ${KB_CHAT_LIGHT_MODEL:-}
-      KB_CHAT_LIGHT_TOKEN: ${KB_CHAT_LIGHT_TOKEN:-}
-      KB_CHAT_LIGHT_THINK: ${KB_CHAT_LIGHT_THINK:-}
-      KB_CHAT_LIGHT_NUM_CTX: ${KB_CHAT_LIGHT_NUM_CTX:-}
-      KB_CHAT_LIGHT_OPENAI_EXTRA: ${KB_CHAT_LIGHT_OPENAI_EXTRA:-}
       # Pictures pasted into the assistant (Ctrl+V): transcription on your own model that can SEE
       # images (gpt-oss and qwen 3-bit cannot). Without KB_VISION_PROVIDER pictures are not accepted.
       # Measured and approved 16 Sep 2026: gemma4:26b (dense text and phone notes alike).

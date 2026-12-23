@@ -89,7 +89,10 @@ const PUBLIC_NODE_DATA = ["title", "description", "status", "deadline", "planned
   "positionKind"];
 
 function publicMapDto(m) {
-  const nodes = jsonVal(m, "nodes", []).map((n) => {
+  // Sticky notes stay with the team, they often hold internal remarks (decided by the product owner on 22 Dec 2026).
+  // Their text never left; a visitor used to see empty yellow cards.
+  const notes = {};
+  const nodes = jsonVal(m, "nodes", []).filter((n) => !(n.type === "note" && (notes[n.id] = true))).map((n) => {
     const data = {};
     for (const k of PUBLIC_NODE_DATA) {
       if (n.data && n.data[k] !== undefined) data[k] = n.data[k];
@@ -100,7 +103,7 @@ function publicMapDto(m) {
   // do hrany něco přidá (popisek, poznámka), by to rovnou zveřejnila — přesně
   // to, čemu měl pozitivní whitelist zabránit. Ověřeno reprodukcí: hrana
   // s `label` a `data` se anonymovi vrátila celá. (Kontrolní panel 6. 8. 2026.)
-  const edges = jsonVal(m, "edges", []).map((e) => ({
+  const edges = jsonVal(m, "edges", []).filter((e) => !notes[e.source] && !notes[e.target]).map((e) => ({
     id: e.id, source: e.source, target: e.target,
   }));
   return {
@@ -984,9 +987,10 @@ function pendingNotifications(app, userId, key, minutes) {
 // Takes back an unread notification that the next step made untrue (deleted → restored,
 // invited → removed, archived → restored, done → reopened) — inside the coalescing window only,
 // the same brake that folds repeated events. Returns true when a row went away; the caller then
-// sends nothing for the step that undid it. `accept(extra)` narrows the match.
-function retractPendingNotification(app, email, key, accept) {
-  const minutes = notifyBudget().coalesceMin;
+// sends nothing for the step that undid it. `accept(extra)` narrows the match. `maxAgeMin` = the row
+// may be older than the window: for a notice that asks for something, once nothing is asked any more.
+function retractPendingNotification(app, email, key, accept, maxAgeMin) {
+  const minutes = maxAgeMin || notifyBudget().coalesceMin;
   if (!email || !(minutes > 0)) return false;
   let user;
   try { user = app.findFirstRecordByFilter("users", "email = {:email}", { email: email }); } catch (err) { return false; }
@@ -1008,7 +1012,8 @@ function retractPendingNotification(app, email, key, accept) {
 // are rendered here as well (the caller does not know the recipient's language).
 // kind = a sub-kind inside one type (stored as extra.kind): rows coalesce only within the same
 // kind. onMerge(prev, prevExtra) decides what happens when an unread row about the same thing
-// from the window exists: nothing returned = the default "(×n)"; { drop: true } = the new event
+// from the window exists: nothing returned = the default (the same text again makes "(×n)", a
+// different one is a new row); { drop: true } = the new event
 // undid the previous one, the row goes away; { textKey, params, plurals, lists, parts, extra,
 // counted } = the row is rewritten to the current state (a counter only with `counted`).
 // onlyMerge = the event is worth telling only as a correction of such a row; without one, nothing.
@@ -1069,15 +1074,19 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
         // disappear in "(×2)" of the first invitation (analysis 5).
         const prev = pendingNotifications(app, user.id,
           { type: type, mapId: mapId, nodeId: nodeId, taskId: taskId, eventId: eventId, kind: kind }, B.coalesceMin)[0];
-        if (prev) {
-          const merged = onMerge ? onMerge(prev, jsonVal(prev, "extra", {}) || {}) : null;
-          if (merged && merged.drop) {
-            app.delete(prev);
-            return;
-          }
+        const merged = prev && onMerge ? onMerge(prev, jsonVal(prev, "extra", {}) || {}) : null;
+        if (merged && merged.drop) {
+          app.delete(prev);
+          return;
+        }
+        const rewritten = !!(merged && merged.textKey);
+        let base = prev ? prev.getString("base_text") || prev.getString("text") : "";
+        // Only the SAME message is counted up. A different one about the same thing — the request approved after
+        // it had been declined, another rule's message — is news; it used to disappear in the "(×2)" of the
+        // first one, which then said the opposite of what holds (code analysis 6, S2-04).
+        if (prev && (rewritten || base === text)) {
           let n = Number(prev.get("count")) || 1;
-          let base = prev.getString("base_text") || prev.getString("text");
-          if (merged && merged.textKey) {
+          if (rewritten) {
             base = notifyText(app, lang, merged);
             if (merged.counted) n += 1;
             // the waiting e-mail stays with the row (same time) and learns what the row is about now
@@ -1195,12 +1204,18 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
         try { app.logger().warn("notify: závora e-mailu se neuložila", "type", type, "error", zprava); } catch (e2) { /* log je bonus */ }
       }
     }
-    const sent = sendNotifyMail(app, user, lang, text,
-      { type: type, mapId: mapId, nodeId: nodeId, eventId: eventId, taskId: taskId, extra: rowExtra }, { params: params, lists: lists });
-    if (sent && savedRec) {
-      savedRec.set("emailed", true);   // informativní příznak na řádku
-      try { app.save(savedRec); } catch (err) { /* the flag is informative */ }
-    }
+    const send = () => {
+      const sent = sendNotifyMail(app, user, lang, text,
+        { type: type, mapId: mapId, nodeId: nodeId, eventId: eventId, taskId: taskId, extra: rowExtra }, { params: params, lists: lists });
+      if (!sent || !savedRec) return;
+      try { // on a fresh load: the row may have taken a later notice in meanwhile
+        const row = app.findRecordById("notifications", savedRec.id);
+        row.set("emailed", true);
+        app.save(row);
+      } catch (err) { /* the flag is informative */ }
+    };
+    if (!mailsAfterUnlock) send();
+    else mailsAfterUnlock.push(() => { if (always || !notifyMailCapReached(app, user.id, capDay)) send(); });
     // Uživatel s vypnutou in-app notifikací nemá řádek, na který by se dal
     // příznak zapsat — ale strop se dnes počítá z `mail_budget` výš, takže
     // to nevadí a NEZAKLÁDÁME kvůli tomu falešnou notifikaci (dřív tu byla
@@ -1492,7 +1507,9 @@ function vlastniAiDto(app) {
 // den v měsíci) je stávající termín. Bez `opt` (každý 1., týden bez dnů)
 // beze změny původní výpočet níž.
 // `opt.monthDay` (1–31) = den v měsíci z pravidla; bez něj den termínu.
-function dnesRytmu() {
+// `opt.day` (YYYY-MM-DD) = the day the task was ticked off, when the rule runs later than that (runWaitingRecurrence).
+function dnesRytmu(day) {
+  if (day) return Date.parse(day + "T00:00:00Z");
   const n = new Date();
   return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()); // místní den instance jako UTC půlnoc
 }
@@ -1500,8 +1517,8 @@ function dalsiTermin(base, rec, opt) {
   const every = opt && Number.isInteger(opt.every) && opt.every > 1 ? opt.every : 1;
   const days = opt && rec === "weekly" && Array.isArray(opt.days) && opt.days.length ? opt.days : null;
   const monthDay = opt && rec === "monthly" && Number.isInteger(opt.monthDay) && opt.monthDay >= 1 && opt.monthDay <= 31 ? opt.monthDay : 0;
-  if (every > 1 || days) return dalsiTerminRytmus(base, rec, every, days, monthDay);
-  const today = dnesRytmu();
+  const today = dnesRytmu(opt && opt.day);
+  if (every > 1 || days) return dalsiTerminRytmus(base, rec, every, days, monthDay, today);
   let anchor = base && /^\d{4}-\d{2}-\d{2}$/.test(base) ? new Date(base + "T00:00:00Z") : new Date(today);
   // tvarem validní nesmysl („2026-02-31" → Invalid Date) nebo prehistorická
   // kotva (monthly strop 1200 iterací by vrátil "" a termín tiše smazal)
@@ -1534,8 +1551,7 @@ function dalsiTermin(base, rec, opt) {
   return base || "";
 }
 
-function dalsiTerminRytmus(base, rec, every, days, monthDay) {
-  const today = dnesRytmu();
+function dalsiTerminRytmus(base, rec, every, days, monthDay, today) {
   let anchor = base && /^\d{4}-\d{2}-\d{2}$/.test(base) ? new Date(base + "T00:00:00Z") : new Date(today);
   if (isNaN(anchor.getTime()) || anchor.getUTCFullYear() < 1990) anchor = new Date(today);
   const p2 = (x) => (x < 10 ? "0" + x : "" + x);
@@ -2018,7 +2034,7 @@ const V1_BODY_FIELDS = {
 // tvar pravidla — zrcadlo RULE_TRIGGER / RULE_CONDITION / RULE_ACTION v mcp-tools.js
 const RULE_TRIGGER_FIELDS = ["type", "status", "when", "days", "freq", "weekday", "hour"];
 const RULE_CONDITION_KEYS = ["field", "op", "value"];
-const RULE_ACTION_FIELDS = ["type", "status", "target", "owner", "date", "relative_days", "advance", "every", "days", "month_day", "parent", "items", "to", "message", "agent_name"];
+const RULE_ACTION_FIELDS = ["type", "status", "target", "owner", "date", "relative_days", "advance", "every", "days", "month_day", "parent", "items", "to", "message", "agent_name", "mode"];
 
 // Cizí pojmy, které agenti (naučení na Jiře/Asaně/Todoistu) předpokládají —
 // místo holého „neznámé pole" dostanou náš ekvivalent a opraví se sami
@@ -2253,31 +2269,36 @@ function mapToTree(nodes, edges) {
   return { tree: roots, notes: notes };
 }
 
-// Čekající uzel (waitForChildren), kterému se dokončil celý podstrom → notifikace
-// zodpovědné osobě „můžete začít". Jen přechod blokován→odblokován (opakovaný
-// zápis nedubluje). Sdílí goalmaps update hook i v1 API routy (zápis přes
-// $app.save request hook nespustí) — JEDNA logika pro UI i API.
-function notifyUnblockedTransitions(app, origNodes, origEdges, record, actorEmail) {
-  let origBlocked = {};
-  try {
-    origBlocked = nodesToWaitState(origNodes, origEdges);
-  } catch (err) { /* diff je bonus */ }
-  const nodes = jsonVal(record, "nodes", []);
-  const newBlocked = nodesToWaitState(nodes, jsonVal(record, "edges", []));
+// The steps that wait for their sub-steps and have stopped waiting by this change: { node id: true }.
+function justUnblocked(origNodes, origEdges, nodes, edges) {
+  let before = {}, now = {};
+  try { before = nodesToWaitState(origNodes || [], origEdges || []); } catch (err) { /* the diff is a bonus */ }
+  try { now = nodesToWaitState(nodes, edges); } catch (err) { /* the diff is a bonus */ }
+  const out = Object.create(null); // a step may be called "constructor"
+  for (const n of nodes || []) if (n && (n.data || {}).waitForChildren && before[n.id] && !now[n.id]) out[n.id] = true;
+  return out;
+}
+
+// "You can start" to the solvers of the steps a save has unblocked. Said after the rules, about the project as it is
+// now (`map`): a rule may have finished the step, given it another sub-step or passed it on. `freed` (justUnblocked) and
+// `finished` (the steps done) are taken before the rules: a repeated sub-step its rule has opened again for the next
+// time was finished all the same.
+function notifyUnblocked(app, freed, finished, map, actorEmail) {
+  const nodes = jsonVal(map, "nodes", []);
+  const asFinished = (n) => (finished[n.id] ? Object.assign({}, n, { data: Object.assign({}, n.data, { status: "done" }) }) : n);
+  const blocked = nodesToWaitState(nodes.map(asFinished), jsonVal(map, "edges", []));
   for (const n of nodes) {
     const d = n.data || {};
-    if (!d.waitForChildren || d.status === "done" || !d.owner) continue;
-    if (origBlocked[n.id] && !newBlocked[n.id]) {
-      notify(app, {
-        email: d.owner,
-        actorEmail: actorEmail || "",
-        type: "node_unblocked",
-        mapId: record.id,
-        nodeId: n.id,
-        textKey: "notify.nodeUnblocked",
-        params: { title: d.title || "", project: record.getString("title") },
-      });
-    }
+    if (!freed[n.id] || finished[n.id] || blocked[n.id] || d.status === "done" || !d.owner) continue;
+    notify(app, {
+      email: d.owner,
+      actorEmail: actorEmail || "",
+      type: "node_unblocked",
+      mapId: map.id,
+      nodeId: n.id,
+      textKey: "notify.nodeUnblocked",
+      params: { title: d.title || "", project: map.getString("title") },
+    });
   }
 }
 
@@ -2505,10 +2526,13 @@ function logTaskDeleted(app, record, actorEmail) {
   } catch (err) { /* historie je bonus, mazání kvůli ní padnout nesmí */ }
 }
 
-function notifyOwnerChanges(app, origNodes, record, actorEmail) {
-  const prev = {};
+function notifyOwnerChanges(app, origNodes, record, actorEmail, opts) {
+  const actor = notifyActorOf(app, actorEmail || "", (opts || {}).via);
+  const prev = {}, finished = {};
   for (const n of origNodes || []) {
-    if (n && n.id && n.type !== "note") prev[n.id] = (n.data || {}).owner || "";
+    if (!n || !n.id || n.type === "note") continue;
+    prev[n.id] = (n.data || {}).owner || "";
+    finished[n.id] = (n.data || {}).status === "done";
   }
   const changed = {};
   let any = false;
@@ -2550,14 +2574,14 @@ function notifyOwnerChanges(app, origNodes, record, actorEmail) {
         const d = byId[id].data || {};
         if (d.status === "done") continue;
         const st = { dl: String(known[id].dl || "") !== String(d.deadline || ""), from: String(known[id].dl || ""), brief: String(known[id].brief || "") !== briefMark(d), was: String(known[id].brief || "") };
-        if (st.dl || st.brief) notifyStepChanged(app, record, byId[id], st, { email: actorEmail, param: actorEmail });
+        if (st.dl || st.brief) notifyStepChanged(app, record, byId[id], st, actor);
       }
     }
     any = Object.keys(changed).length > 0;
   } catch (err) {
     try { app.logger().warn("notifyOwnerChanges: restoring after a deletion failed", "map", record.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
   }
-  if (any) notifyAssignedFromNodes(app, record, actorEmail, changed);
+  if (any) notifyAssignedFromNodes(app, record, actor, changed);
   // Komu se práce ODEBRALA nebo PŘEDALA, ten se to musí dozvědět (nález P3-02,
   // změřeno: dřív +0 zpráv). Jen uzly, které dál existují — smazání uzlu je jiná
   // událost. Sám sobě notify() neoznamuje; externí kontakt (pseudo-e-mail) není
@@ -2570,15 +2594,17 @@ function notifyOwnerChanges(app, origNodes, record, actorEmail) {
       if (nowOwner === prev[n.id]) continue;
       // no longer theirs: a still unread "due date moved / brief edited" of that step is replaced by this row
       retractPendingNotification(app, prev[n.id], { type: "node_assigned", mapId: record.id, nodeId: n.id, kind: "changed" });
+      // a finished card a rule passes on along the board: nothing was taken from the one who finished it
+      if (actor.rule && finished[n.id]) continue;
       notify(app, {
         email: prev[n.id],
-        actorEmail: actorEmail,
+        actorEmail: actor.email,
         type: "node_unassigned",
         mapId: record.id,
         nodeId: n.id,
         textKey: nowOwner ? "notify.nodeReassigned" : "notify.nodeUnassigned",
         params: {
-          actor: actorEmail || record.getString("owner_email"),
+          actor: actor.param || record.getString("owner_email"),
           title: d.title || (d.apexText || "").slice(0, 60) || "",
           project: record.getString("title"),
         },
@@ -2645,7 +2671,7 @@ function orgManagerEmails(app) {
 // Posílá se jen při skutečné ZMĚNĚ (nový požadavek nebo jiná poznámka) — autosave
 // mapy by jinak zaplavil správce stejnou hláškou při každém uložení.
 // Sdílí goalmaps create/update hook i v1 API routy ($app.save request hook nespustí).
-function notifyAutomationRequests(app, origNodes, record, actorEmail) {
+function notifyAutomationRequests(app, origNodes, record, actorEmail, opts) {
   const prev = {};
   for (const n of origNodes || []) {
     if (!n || !n.id) continue;
@@ -2664,7 +2690,7 @@ function notifyAutomationRequests(app, origNodes, record, actorEmail) {
 
   const targets = {};
   for (const email of aiManagerEmails(app)) targets[email] = true;
-  const who = actorEmail || record.getString("owner_email");
+  const actor = notifyActorOf(app, actorEmail || record.getString("owner_email"), (opts || {}).via);
   const first = fresh[0];
   // Brzda: kdo cyklí ukládání mapy, by správcům jinak naspamoval notifikace.
   // Dedup klíč drží jednu hlášku na uzel a hodinu (partial UNIQUE index).
@@ -2672,14 +2698,14 @@ function notifyAutomationRequests(app, origNodes, record, actorEmail) {
   for (const email of Object.keys(targets)) {
     notify(app, {
       email: email,
-      actorEmail: actorEmail,
+      actorEmail: actor.rule ? "" : actorEmail,
       type: "ai_request",
       mapId: record.id,
       nodeId: first.id,
       dedupKey: "wish:" + record.id + ":" + first.id + ":" + email + ":" + hourBucket,
       textKey: fresh.length === 1 ? "notify.automationWantedOne" : "notify.automationWanted",
       params: {
-        actor: who,
+        actor: actor.param,
         title: (first.data || {}).title || "",
         project: record.getString("title"),
         count: fresh.length,
@@ -3325,7 +3351,7 @@ function reassignMemberSteps(app, email, target, actorEmail) {
         for (const node of nodes) {
           if (isOpenStepOf(node, em)) node.data = Object.assign({}, node.data, { owner: targetEmail });
         }
-        const saved = v1SaveMapData(app, map, nodes, jsonVal(map, "edges", []), null, false, actorEmail || "", { isOwner: true });
+        const saved = v1SaveMapData(app, map, nodes, jsonVal(map, "edges", []), null, false, actorEmail || "", { isOwner: true, ownersToldByCaller: true });
         if (saved.conflict) return MAP_RETRY;
         if (saved.error) throw new Error(saved.error);
         title = map.getString("title");
@@ -3537,6 +3563,12 @@ function nodeAssigner(origNode) {
 function nodeTitle(o) {
   return (o.data || {}).title || (o.data || {}).apexText || o.id;
 }
+// A task without a due date carries no agreement yet, so whoever may edit it sets the first one.
+function mayChangeDeadline(node, email, isOwner) {
+  if (isOwner || !String(((node || {}).data || {}).deadline || "")) return true;
+  const assigner = nodeAssigner(node);
+  return !!assigner && assigner === String(email || "");
+}
 
 // Změna/smazání existujícího termínu někým jiným než zadavatelem/vlastníkem.
 // První nastavení zůstává volné (uzel bez termínu dohodu nenese). Vrací titulek
@@ -3550,10 +3582,7 @@ function deadlineChangeDenied(origNodes, newNodes, actorEmail, isOwner) {
     if (!od) continue;
     const n = byId[o.id];
     if (!n) continue;
-    if (String((n.data || {}).deadline || "") !== od) {
-      const assigner = nodeAssigner(o);
-      if (!assigner || assigner !== String(actorEmail || "")) return nodeTitle(o);
-    }
+    if (String((n.data || {}).deadline || "") !== od && !mayChangeDeadline(o, actorEmail, isOwner)) return nodeTitle(o);
   }
   return null;
 }
@@ -3571,8 +3600,7 @@ function nodeDeleteDenied(origNodes, newNodes, actorEmail, isOwner) {
     // převod uzlu na poznámku (type "note") = taky odstranění úkolu z modelu
     const kept = byId[o.id];
     if (kept && kept.type !== "note") continue;
-    const assigner = nodeAssigner(o);
-    if (!assigner || assigner !== String(actorEmail || "")) return nodeTitle(o);
+    if (!mayChangeDeadline(o, actorEmail, isOwner)) return nodeTitle(o);
   }
   return null;
 }
@@ -3627,32 +3655,33 @@ function satisfyDeadlineRequests(origNodes, nodes) {
   return { nodes: out, pending };
 }
 
-// Nová/změněná žádost → zadavateli úkolu (assignedBy, fallback vlastník mapy).
-// Dedup drží jednu hlášku na uzel a hodinu (jako u žádostí o automatizaci).
+// A new or changed request → who decides about it (assignerOf). An unread row about a step's request says what is
+// asked for NOW: a changed request replaces it, a withdrawn, declined or granted one takes it back — however old the
+// row is, there is nothing left to decide. There used to be one row per step and hour: the second proposal after a
+// refusal never arrived and a corrected date stayed wrong in the bell (code analysis 6, S2-03). The sub-kind makes
+// the e-mail wait for the end of the coalescing window, so it carries the last date too (see deferMail in notify()).
+const REQUEST_ROW_AGE_MIN = 365 * 24 * 60;
 function notifyDeadlineRequests(app, origNodes, record, actorEmail) {
+  const now = {};
+  for (const n of jsonVal(record, "nodes", [])) if (n && n.id && n.type !== "note") now[n.id] = n.data || {};
   const prev = {};
-  for (const n of origNodes || []) {
-    if (!n || !n.id) continue;
-    const d = n.data || {};
-    prev[n.id] = { wanted: d.deadlineChangeWanted || "", note: d.deadlineChangeNote || "", assigner: d.assignedBy || "" };
-  }
-  const hourBucket = Math.floor(Date.now() / 3600000);
-  for (const n of jsonVal(record, "nodes", [])) {
-    const d = n.data || {};
-    if (n.type === "note" || !d.deadlineChangeWanted) continue;
-    const before = prev[n.id];
-    if (before && before.wanted === d.deadlineChangeWanted && before.note === (d.deadlineChangeNote || "")) continue;
-    const target = d.assignedBy || (before && before.assigner) || record.getString("owner_email");
-    if (!target || target === actorEmail) continue;
+  for (const n of origNodes || []) if (n && n.id) prev[n.id] = n.data || {};
+  const sees = mapAudience(app, record);
+  for (const id of new Set(Object.keys(prev).concat(Object.keys(now)))) {
+    const d = now[id] || {}, od = prev[id] || {};
+    const wanted = d.deadlineChangeWanted || "";
+    if (wanted === (od.deadlineChangeWanted || "") && (!wanted || (d.deadlineChangeNote || "") === (od.deadlineChangeNote || ""))) continue;
+    const owner = record.getString("owner_email");
+    const target = assignerOf(record, sees, d.assignedBy || od.assignedBy);
+    if (od.deadlineChangeWanted) {
+      for (const email of new Set([od.assignedBy, target, owner])) {
+        retractPendingNotification(app, email, { type: "deadline_request", mapId: record.id, nodeId: id, kind: "request" }, null, REQUEST_ROW_AGE_MIN);
+      }
+    }
+    if (!wanted || !target || target === actorEmail) continue;
     notify(app, {
-      email: target,
-      actorEmail: actorEmail,
-      type: "deadline_request",
-      mapId: record.id,
-      nodeId: n.id,
-      dedupKey: "dlreq:" + record.id + ":" + n.id + ":" + target + ":" + hourBucket,
-      textKey: "notify.deadlineRequest",
-      params: { actor: actorEmail || "", title: d.title || "", date: d.deadlineChangeWanted },
+      email: target, actorEmail: actorEmail, type: "deadline_request", mapId: record.id, nodeId: id, kind: "request",
+      textKey: "notify.deadlineRequest", params: { actor: actorEmail || "", title: d.title || "", date: wanted },
     });
   }
 }
@@ -3771,7 +3800,7 @@ function bumpMapVersion(tx, rec, storedUpdated) {
   if (isNaN(d.getTime())) return;
   const next = d.toISOString().replace("T", " ");
   tx.db().newQuery("UPDATE goalmaps SET updated = {:u} WHERE id = {:id}").bind({ u: next, id: rec.id }).execute();
-  rec.set("updated", next);
+  rec.setRaw("updated", next); // `set` silently ignores an autodate field: the writer would keep (and answer) an old version
 }
 const MAP_LOCK_STALE_MS = 60000; // a lock nobody released (cannot happen with `finally`; a restart clears the store anyway)
 const MAP_LOCK_WAIT_MS = 15000;  // waited this long → go on without the lock; the model hook still refuses a stale write
@@ -3783,6 +3812,9 @@ const MAP_WRITE_ATTEMPTS = 4;
 // duration, and this module lives in it) — a nested withMapWrite on the same map (a rule
 // repeating its write from inside a row action) must not wait for itself.
 const mapLocksHeldHere = {};
+// E-mails of the notices written under the lock wait here until it is released: handing one to a slow mail server takes
+// seconds, and nobody else working in the project may wait for that. null = no lock is held, an e-mail goes at once.
+let mailsAfterUnlock = null;
 function withMapWrite(app, mapId, fn) {
   const id = String(mapId || "");
   if (!/^[a-z0-9]{15}$/.test(id)) return fn(); // not a record id → the caller answers 404; no store key for arbitrary text
@@ -3803,6 +3835,8 @@ function withMapWrite(app, mapId, fn) {
     if (Date.now() - t0 > MAP_LOCK_WAIT_MS) break;
     sleep(3);
   }
+  const outermost = !mailsAfterUnlock;
+  if (outermost) mailsAfterUnlock = [];
   try {
     if (held) mapLocksHeldHere[id] = true;
     let out = MAP_RETRY;
@@ -3816,9 +3850,74 @@ function withMapWrite(app, mapId, fn) {
     // grow by one entry per map ever written
     if (held) delete mapLocksHeldHere[id];
     if (held && store.get(key) === mine) store.remove(key);
+    if (outermost) {
+      const mails = mailsAfterUnlock;
+      mailsAfterUnlock = null;
+      for (const send of mails) {
+        try { send(); } catch (err) {
+          try { app.logger().warn("notify: an e-mail after unlocking the project failed", "map", id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+        }
+      }
+    }
   }
 }
 
+// What follows a stored change of a project: ONE list in ONE order for every way of saving it — the editor
+// (the goalmaps update hook), the row actions, the public API / MCP, an agent's callback and a rule. Runs right
+// after the change log, the rules after what this very save did: a rule stores its own change through v1SaveMapData,
+// which comes here again with that change alone, so nothing is told twice and nothing a rule did goes unsaid. Only
+// "you can start" waits for the rules.
+//   o.origNodes, o.origEdges   the graph before the save
+//   o.created                  the save founded the project: it starts no agents, like a copy or an import in the app
+//   o.author, o.via            who made the change; via "rule:<id>" = a rule did, the texts then name the rule
+//   o.satisfied, o.deadlineResolved   the requests this save answered (satisfyAutomationRequests, satisfyDeadlineRequests)
+//   o.ownersToldByCaller       the caller sends the new solvers its own message (steps of a deleted member)
+//   o.queued                   an array the caller sends afterwards (dispatchQueued): the first agent runs this save and its
+//                              rules set off; without it all of them wait for the minute cron
+//   o.agentsByCaller           { node id: true } the caller starts the agent of these steps itself (a rule's run_agent)
+//   o.rulesDepth, o.rulesBudget   the chain of rules this save belongs to
+//   o.passedBy                 the save returns a recurring task with its next due date: who ticked it off
+// A failure of one step never touches the others or the stored project.
+function afterMapSave(app, record, o) {
+  const orig = o.origNodes || [], origEdges = o.origEdges || []; // null = nothing was stored there yet
+  const author = o.author || "", depth = Number(o.rulesDepth) || 0;
+  const person = author.includes("@") ? author : ""; // an agent signs with its name, a rule without an author with "rule:<id>"
+  const byRule = /^rule:/.test(String(o.via || ""));
+  const told = byRule ? "" : person; // what a rule did is nobody's own act: its author is told like everybody else
+  // before a rule changes `record`
+  const nodes = (jsonVal(record, "nodes", []) || []).filter(Boolean), finished = Object.create(null);
+  for (const n of nodes) if ((n.data || {}).status === "done") finished[n.id] = true;
+  const freed = justUnblocked(orig, origEdges, nodes, jsonVal(record, "edges", []) || []);
+  let rulesRan = 0;
+  const steps = {
+    "assignment notifications": () => { if (!o.ownersToldByCaller) notifyOwnerChanges(app, orig, record, author, { via: o.via }); },
+    "work-change notifications": () => notifyWorkChanges(app, orig, record, author, { via: o.via, passedBy: o.passedBy }),
+    "automation request notifications": () => notifyAutomationRequests(app, orig, record, person, { via: o.via }),
+    "automation ready notifications": () => notifyAutomationReady(app, record, o.satisfied, told),
+    "deadline request notifications": () => notifyDeadlineRequests(app, orig, record, person || record.getString("owner_email")),
+    "deadline answers": () => notifyDeadlineRequestResolved(app, record, o.deadlineResolved, person || record.getString("owner_email")),
+    "agents": () => { if (!o.created) triggerReadyAgents(app, orig, freed, record, person || "system", { queued: o.queued, depth: depth, skip: o.agentsByCaller }); },
+    "rules": () => { rulesRan = runAutomationRules(app, orig, origEdges, record, author, { rulesDepth: depth, rulesBudget: o.rulesBudget, queued: o.queued }); },
+    "unblock notifications": () => { if (Object.keys(freed).length) notifyUnblocked(app, freed, finished, rulesRan ? app.findRecordById("goalmaps", record.id) : record, told); },
+  };
+  for (const what of Object.keys(steps)) {
+    try { steps[what](); } catch (err) {
+      try { app.logger().warn("after saving a project: " + what + " failed", "map", record.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
+  }
+}
+// The webhooks of the runs a save queued (up to seconds each): for the caller, once it holds no lock.
+function dispatchQueued(app, queued) {
+  for (const run of queued) {
+    try { dispatchAgentRun(app, run); } catch (err) {
+      try { app.logger().warn("sending an agent run failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
+  }
+}
+
+// opts: isOwner, orgAllowed (guards); share = { by, emails }: the new solvers to be let into the project, with the
+// rights of the account `by`; the rest goes to afterMapSave (via, satisfied, ownersToldByCaller, queued,
+// agentsByCaller, rulesDepth, rulesBudget). Returns { record, shared } (shared = who got in) or { status, error, conflict?, strict? }.
 function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts) {
   const norm = normalizeMapData(nodes, edges, lang);
   // `strict` = refused by normalizeMapData: the strict check of the WHOLE map, stored steps
@@ -3843,6 +3942,7 @@ function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts)
   // vztahu k mapě + actorEmail, jinak by stráže termínu/mazání mlčely.
   const origNodes = jsonVal(map, "nodes", []); // parse JEDNOU (pole má až 5 MB)
   const origEdges = jsonVal(map, "edges", []); // pro diff automatizačních pravidel (node_unblocked)
+  const created = map.isNew();
   // ⚠️ v1 API (a MCP) má org strukturu POUZE KE ČTENÍ — závazné rozhodnutí
   // z v0.30: „klíč nesmí eskalovat, jmenování jen v aplikaci". Bez téhle
   // brány stačilo být vlastníkem org mapy a přes API klíč se do ní dalo
@@ -3904,47 +4004,32 @@ function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts)
   // This writer changed nothing in the graph (a no-op update) and the model hook put the
   // graph stored meanwhile into the record: what now differs from `origNodes` is SOMEBODY
   // ELSE's change, already logged, notified and run through the rules by its own writer.
-  // Nothing of that may happen a second time under this actor — `merged` tells the caller
-  // to skip its own follow-ups too.
-  if (map.get("kb_graph_merged") === true) return { record: map, merged: true };
+  // Nothing of that may happen a second time under this actor.
+  if (map.get("kb_graph_merged") === true) return { record: map, shared: [] };
+  // The new solvers are let in before anybody is told. Through a freshly loaded record: `map` keeps the graph THIS save
+  // stored (what follows compares it with the one before), and a sharing somebody else changed meanwhile stays. Unless
+  // somebody wrote in between, `map` then takes the lists and the version over as its new baseline (a rule saves it again).
+  let shared = [];
+  if (o.share && o.share.emails.some(Boolean)) {
+    try {
+      const fresh = app.findRecordById("goalmaps", map.id), alone = fresh.getString("updated") === map.getString("updated");
+      shared = autoShareAssignees(app, fresh, o.share.by, o.share.emails);
+      if (shared.length && alone) {
+        for (const f of ["shared_with", "shared_with_work"]) map.set(f, fresh.get(f));
+        map.setRaw("updated", fresh.getRaw("updated"));
+        map.postScan();
+      }
+    } catch (err) {
+      try { app.logger().warn("v1SaveMapData: sharing with the new solvers failed", "map", map.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
+  }
   try {
     // opts.via protéká z volajícího: zásah pravidla se do historie musí přiznat
     // jako pravidlo, ne jako jeho autor (viz executeRuleActions)
     logMapChanges(app, map.id, origNodes, finalNodes, actorEmail || "", origEdges, norm.edges, (opts && opts.via) || "");
   } catch (err) { /* historie je bonus, uložení mapy kvůli ní padnout nesmí */ }
-  // opts.afterLog(map): the caller's own follow-ups at the SAME point where the goalmaps update
-  // hook runs them — right after the change log, on the state THIS save stored and before the
-  // rules below write into the same record (the /node-update route mirrors the hook with it).
-  if (typeof o.afterLog === "function") {
-    try { o.afterLog(map); } catch (err) {
-      try { app.logger().warn("v1SaveMapData: the caller's follow-ups failed", "map", map.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
-    }
-  }
-  // a changed / deleted / finished step → the solver or the assigner (the UI path calls it from the update hook)
-  try {
-    notifyWorkChanges(app, origNodes, map, actorEmail || "", { via: (opts && opts.via) || "" });
-  } catch (err) {
-    try { app.logger().warn("v1SaveMapData: work-change notifications failed", "map", map.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
-  }
-  // žádosti o termín: nová žádost → zadavateli; vyřízená → žadateli.
-  // Notifikace až PO úspěšném zápisu a nikdy nesmí shodit uložení.
-  try {
-    notifyDeadlineRequests(app, origNodes, map, stampActor);
-  } catch (err) { /* notifikace je bonus */ }
-  try {
-    notifyDeadlineRequestResolved(app, map, dlRes.pending, stampActor);
-  } catch (err) { /* notifikace je bonus */ }
-  // Automatizační pravidla „když X → udělej Y" — TADY, uvnitř sdíleného
-  // zapisovače, aby platila stejně pro v1 API, MCP, agent-callback i node-status
-  // (STRATEGIE riziko 8: funkce chybějící přes API = Asana). Hloubku řetězu nese
-  // opts.rulesDepth (akce pravidel zapisují tudy s depth+1) a pravidla jsou
-  // bonus — uložení mapy kvůli nim nikdy nesmí spadnout.
-  try {
-    runAutomationRules(app, origNodes, origEdges, map, actorEmail || "", { rulesDepth: o.rulesDepth || 0, rulesBudget: o.rulesBudget });
-  } catch (err) {
-    try { app.logger().warn("v1SaveMapData: vyhodnocení pravidel selhalo", "map", map.id, "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  return { record: map };
+  afterMapSave(app, map, Object.assign({}, o, { origNodes: origNodes, origEdges: origEdges, created: created, author: actorEmail, deadlineResolved: dlRes.pending }));
+  return { record: map, shared: shared };
 }
 
 // Termín úkolu je dohoda se zadavatelem (tasks.owner) a mění se výhradně vědomě
@@ -4067,13 +4152,13 @@ function assignProjectNumber(app, record) {
 // auto_templates. It names the work (the step's title; with more of them the first two and
 // "and N more") and carries the nearest due date; the click opens the step (the one with the
 // nearest due date when there are several).
-function notifyAssignedFromNodes(app, record, actorEmail, onlyIds) {
+function notifyAssignedFromNodes(app, record, actor, onlyIds) { // actor: an address, or what notifyActorOf returns
   try {
     const nodes = jsonVal(record, "nodes", []);
     const byOwner = {};
     for (const n of nodes) {
       const d = n.data || {};
-      if (onlyIds && !onlyIds[n.id]) continue; // v1 add_nodes: jen nově přidané uzly
+      if (onlyIds && !onlyIds[n.id]) continue; // only the newly assigned ones
       if (n.type === "note" || !d.owner) continue;
       const b = (byOwner[d.owner] = byOwner[d.owner] || { titles: [], nearest: null, nodeId: n.id });
       b.titles.push(d.title || d.apexText || "");
@@ -4082,12 +4167,13 @@ function notifyAssignedFromNodes(app, record, actorEmail, onlyIds) {
         b.nodeId = n.id;
       }
     }
-    const who = actorEmail || record.getString("owner_email");
+    const by = actor && typeof actor === "object" ? actor : { email: actor, param: actor };
+    const who = by.param || record.getString("owner_email");
     for (const email of Object.keys(byOwner)) {
       const b = byOwner[email];
       notify(app, {
         email: email,
-        actorEmail: actorEmail,
+        actorEmail: by.email,
         type: "node_assigned",
         mapId: record.id,
         nodeId: b.nodeId,
@@ -4178,6 +4264,14 @@ function mapAudience(app, map) {
   };
 }
 
+// Who decides about a step's due date and hears that its work is done: whoever set the due date — as long as they
+// see the project. After they left (or lost the access) it is the owner of the project, the only one left who can
+// decide; the request and the "done" used to go to nobody (code analysis 6, S2-05). `sees` = mapAudience().
+function assignerOf(map, sees, stamp) {
+  const by = String(stamp || "").trim();
+  return by && sees(by) ? by : map.getString("owner_email");
+}
+
 // One row about ONE changed step of somebody else (due date and / or brief). `st` = what the
 // person does not know yet: { dl, from, brief, was }. Repeated edits inside the coalescing
 // window keep one row with the current state; back at what the person knew = the row goes away.
@@ -4210,8 +4304,13 @@ function notifyStepChanged(app, record, node, st, actor) {
 // from how many changed steps of one solver in one write a single row replaces the rows per step
 const NOTIFY_BULK_FROM = 3;
 
+// opts.passedBy: this write is a recurring task coming back after somebody ticked it off (their address, "" when a rule
+// or an agent did). "Done" stays true then — the assigner hears of every pass — and who ticked it off is not told that
+// the due date moved on: it is the answer to their own click (decided by the product owner on 22 Dec 2026).
 function notifyWorkChanges(app, origNodes, record, actorEmail, opts) {
   if (!String(actorEmail || "")) return; // a system write (handover after a deleted account…) has its own notifications
+  const passedBy = (opts || {}).passedBy;
+  const passed = passedBy !== undefined;
   const actor = notifyActorOf(app, String(actorEmail), (opts || {}).via);
   const project = record.getString("title");
   const sees = mapAudience(app, record);
@@ -4236,23 +4335,24 @@ function notifyWorkChanges(app, origNodes, record, actorEmail, opts) {
     const key = { type: "node_assigned", mapId: record.id, nodeId: n.id };
 
     // ---- done → the assigner (who set the due date; without that stamp the project's owner) ----
-    const assigner = String(d.assignedBy || od.assignedBy || record.getString("owner_email") || "");
-    if (d.owner && assigner && assigner !== d.owner) {
-      if (od.status !== "done" && d.status === "done") {
-        if (sees(assigner) && !ruleCovers(n)) {
+    const finished = od.status !== "done" && d.status === "done";
+    const reopened = od.status === "done" && d.status !== "done" && !passed;
+    if (d.owner && (finished || reopened)) {
+      const assigner = assignerOf(record, sees, d.assignedBy || od.assignedBy);
+      if (assigner && assigner !== d.owner) {
+        // ticked by mistake and reopened: the unread "done" would no longer be true
+        if (reopened) retractPendingNotification(app, assigner, Object.assign({}, key, { kind: "done" }));
+        else if (sees(assigner) && !ruleCovers(n)) {
           notify(app, Object.assign({}, key, {
             email: assigner, actorEmail: actor.email, kind: "done",
             textKey: "notify.stepDone", params: { actor: actor.param, title: titleOf(d), project: project },
           }));
         }
-      } else if (od.status === "done" && d.status !== "done") {
-        // ticked by mistake and reopened: the unread "done" would no longer be true
-        retractPendingNotification(app, assigner, Object.assign({}, key, { kind: "done" }));
       }
     }
 
     // ---- somebody else's open work changed (the same solver before and after) ----
-    if (!d.owner || d.owner !== (od.owner || "") || d.owner === actor.email) continue;
+    if (!d.owner || d.owner !== (od.owner || "") || d.owner === actor.email || d.owner === passedBy) continue;
     if (od.status === "done" && d.status === "done") continue;
     let dl = String(od.deadline || "") !== String(d.deadline || "");
     // the solver asked for this very change: "your request has been resolved" already says it
@@ -5323,8 +5423,10 @@ function runAutoTemplates(app, opts) {
   // later (code analysis 4, S8-06; Richard 17 Nov 2026: catch up, one occurrence at most).
   const lastScheduled = (mode, day) => {
     if (mode === "weekly") {
-      if (!(day >= 1 && day <= 7)) return "";
-      return addDaysStr(now, -((dow - day + 7) % 7));
+      // A day outside 1–7 was saved by the window after a switch from "every month" (until v1.18.3); the card of the
+      // template shows it as Monday, so Monday it is — it used to be skipped for ever (analysis 6, F4-04).
+      const weekDay = day >= 1 && day <= 7 ? day : 1;
+      return addDaysStr(now, -((dow - weekDay + 7) % 7));
     }
     if (mode === "monthly") {
       if (!(day >= 1)) return "";
@@ -5830,6 +5932,21 @@ function notifyAgentFailure(app, mapId, nodeId, owner, project, agentName, reaso
   }
 }
 
+// Kdo smí agenta spustit. Prázdný seznam = kdokoli z instance (výchozí stav).
+// U řetězeného běhu (spouští ho callback předchozího agenta, actor = "system") i u
+// pravidla bez autora ("rule:<id>") se ptáme na GARANTA uzlu — je to člověk odpovědný
+// za ten krok, takže přes řetěz ani přes pravidlo nejde obejít omezení, které platí pro lidi.
+function agentAllows(agent, actorEmail, owner) {
+  let list = [];
+  try {
+    const raw = JSON.parse(agent.getString("allowed_emails") || "[]");
+    list = Array.isArray(raw) ? raw.filter(Boolean).map((x) => String(x).toLowerCase()) : [];
+  } catch (err) { /* poškozený seznam = nikoho neomezujeme */ }
+  if (!list.length) return true;
+  const who = (actorEmail && String(actorEmail).includes("@") ? actorEmail : (owner || "")).toLowerCase();
+  return !!who && list.includes(who);
+}
+
 // ZAŘAZENÍ běhu do fronty — rychlé, BEZ HTTP. Ověří guard proti dvojímu spuštění,
 // dohledá agenta v registru a založí záznam ve stavu `pending`. Vrací run nebo null.
 // Token se schválně NEgeneruje tady: vzniká až při odeslání, takže plaintext nikdy
@@ -5856,23 +5973,6 @@ function queueAgentRun(app, map, node, actorEmail, opts) {
     agent = app.findFirstRecordByFilter("ai_agents", "name = {:n}", { n: agentName });
   } catch (err) { /* v registru není — řešíme níž */ }
 
-  // Kdo smí agenta spustit. Prázdný seznam = kdokoli z instance (výchozí stav).
-  // U řetězeného běhu (spouští ho callback předchozího agenta, actor = "system")
-  // se ptáme na GARANTA uzlu — je to člověk odpovědný za ten krok, takže přes
-  // řetěz nejde obejít omezení, které platí pro lidi.
-  const allowedFor = (rec) => {
-    let list = [];
-    try {
-      const raw = JSON.parse(rec.getString("allowed_emails") || "[]");
-      list = Array.isArray(raw) ? raw.filter(Boolean).map((x) => String(x).toLowerCase()) : [];
-    } catch (err) { /* poškozený seznam = nikoho neomezujeme */ }
-    if (!list.length) return true;
-    // ne-e-mailový aktér ("system", "rule:<id>") → rozhoduje GARANT uzlu, stejně
-    // jako u řetězeného běhu — přes pravidlo nejde obejít omezení platné pro lidi
-    const who = (actorEmail && String(actorEmail).includes("@") ? actorEmail : (d.owner || "")).toLowerCase();
-    return !!who && list.includes(who);
-  };
-
   // Jméno vykonavatele, které NEODPOVÍDÁ žádnému zaregistrovanému agentovi, je
   // LEGITIMNÍ stav, ne selhání: uzel dokumentuje externí či teprve plánovanou
   // automatizaci („Hermes, kterého teprve vytvořím", nebo „n8n backup" mimo KB).
@@ -5890,7 +5990,7 @@ function queueAgentRun(app, map, node, actorEmail, opts) {
     return null;
   }
 
-  if (!allowedFor(agent)) {
+  if (!agentAllows(agent, actorEmail, d.owner)) {
     notifyAgentFailure(app, map.id, node.id, d.owner, map.getString("title"), agent.getString("name"),
       i18n.t(null, "err.agentNotAllowed", { name: agent.getString("name") }), d.title);
     return null;
@@ -5930,6 +6030,19 @@ function queueAgentRun(app, map, node, actorEmail, opts) {
 //  - CELÉ je to v try/catch: nedostupný n8n nikdy nesmí shodit uložení mapy
 function dispatchAgentRun(app, run) {
   const i18n = require(`${__hooks}/i18n.js`);
+  // A run goes out ONCE. The request that queued it and the minute cron may both hold it: a slow mail server keeps the
+  // request past the 20 seconds after which the cron takes over. Whoever takes the row first sends it; the new `started`
+  // keeps the cron away while the agent is being called.
+  const token = "kbr_" + $security.randomString(40);   // PŘECHOD: staré fmr_ dál platí
+  try {
+    const taken = app.db().newQuery("UPDATE agent_runs SET token_hash = {:t}, attempt = attempt + 1, started = {:s} WHERE id = {:id} AND status = 'pending' AND attempt = {:a}")
+      .bind({ t: $security.sha256(token), s: nowUtcString(), id: run.id, a: run.getInt("attempt") }).execute();
+    if (Number(taken.rowsAffected()) !== 1) return false;
+    run = app.findRecordById("agent_runs", run.id);
+  } catch (err) { // it stays queued: the cron tries again, the watchdog ends it
+    try { app.logger().warn("agent_run: the run could not be taken for sending", "run", run.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    return false;
+  }
   let agent = null, map = null;
   try {
     agent = app.findRecordById("ai_agents", run.getString("agent"));
@@ -5943,16 +6056,26 @@ function dispatchAgentRun(app, run) {
     owner = (n && n.data && n.data.owner) || "";
   } catch (err) { /* garant je bonus */ }
 
+  // Only this very attempt can end as failed. An automation may report its result and still hold the webhook past the
+  // timeout, or the run may be out again by then: the stored token is used up (or another one) and nobody hears "failed".
   const failRun = (reason) => {
+    let closed = false;
     try {
-      run.set("status", "failed");
-      run.set("result", reason);
-      run.set("finished", nowUtcString());
-      run.set("token_hash", "");
-      app.save(run);
-    } catch (e2) { /* i zápis selhání je best-effort */ }
-    notifyAgentFailure(app, run.getString("map"), nodeId, owner, project, run.getString("agent_name"), reason,
-      run.getString("node_title"));
+      app.runInTransaction((tx) => {
+        const now = tx.findRecordById("agent_runs", run.id);
+        if (now.getString("status") !== "pending" || now.getString("token_hash") !== run.getString("token_hash")) return;
+        now.set("status", "failed");
+        now.set("result", reason);
+        now.set("finished", nowUtcString());
+        now.set("token_hash", "");
+        tx.save(now);
+        closed = true;
+      });
+    } catch (e2) { closed = false; /* it stays queued: the cron tries again, the watchdog ends it */ }
+    if (closed) {
+      notifyAgentFailure(app, run.getString("map"), nodeId, owner, project, run.getString("agent_name"), reason,
+        run.getString("node_title"));
+    }
     return false;
   };
 
@@ -5966,15 +6089,6 @@ function dispatchAgentRun(app, run) {
   // ověřuje, by byl chráněný nulově a kdokoli by mu uměl požadavek zfalšovat.
   const secret = agent.getString("secret");
   if (!secret) return failRun(i18n.t(null, "err.agentNoSecret"));
-
-  const token = "kbr_" + $security.randomString(40);   // PŘECHOD: staré fmr_ dál platí
-  try {
-    run.set("token_hash", $security.sha256(token));
-    run.set("attempt", (run.getInt("attempt") || 0) + 1);
-    app.save(run);
-  } catch (err) {
-    return failRun(i18n.t(null, "err.agentUnreachableGeneric"));
-  }
 
   const base = publicBaseUrl(app);
   if (!base || /^https?:\/\/(localhost|127\.0\.0\.1|\[?::1\]?)(:|\/|$)/i.test(base)) {
@@ -6056,13 +6170,6 @@ function dispatchAgentRun(app, run) {
   }
 }
 
-// Zařadit a rovnou odeslat (jedno volání, používá se u nahrání přílohy).
-function startAgentRun(app, map, node, actorEmail) {
-  const run = queueAgentRun(app, map, node, actorEmail);
-  if (!run) return false;
-  return dispatchAgentRun(app, run);
-}
-
 // Odeslání běhů, které zůstaly zařazené (strop na jedno uložení mapy, restart
 // serveru mezi zařazením a odesláním, …). Volá cron agent_run_dispatch á minutu.
 // Bere jen `pending` starší než 20 s, ať nezávodí s odesláním, které právě probíhá.
@@ -6100,21 +6207,16 @@ function dispatchQueuedAgentRuns(app) {
 
 // „Uzel je na řadě" → spustit jeho automatizaci. Dvě cesty, obě řízené diffem
 // PŘED/PO uložení mapy, takže platí stejně pro UI i pro v1 API:
-//   a) uzel s waitForChildren se PRÁVĚ odblokoval (dokončil se celý podstrom)
+//   a) uzel s waitForChildren se PRÁVĚ odblokoval (dokončil se celý podstrom) = `freed` (justUnblocked)
 //   b) uzel PRÁVĚ přešel do stavu in_progress (ruční „teď se to dělá"; zároveň
 //      jediná cesta, jak zopakovat selhaný běh — guard pustí další, protože
 //      předchozí už není pending/running)
 // Uzly s executorKind 'human' se neřeší vůbec.
-// opts.queued (an array): the runs are only QUEUED and pushed into it — the caller sends them
-// itself with dispatchAgentRun once it holds no lock (the /node-update route); what is over
-// MAX_INLINE is left to the cron, as without the option.
-function triggerReadyAgents(app, origNodes, origEdges, record, actorEmail, opts) {
-  let origBlocked = {};
-  try {
-    origBlocked = nodesToWaitState(origNodes, origEdges);
-  } catch (err) { /* diff je bonus */ }
+// The runs are only QUEUED here. opts.queued (an array) collects the first MAX_INLINE of a request, rules included:
+// the caller sends them (dispatchQueued) once it holds no lock; the rest is sent by the minute cron.
+// opts.depth = the depth of the chain of rules, opts.skip = { node id: true } steps to leave alone.
+function triggerReadyAgents(app, origNodes, freed, record, actorEmail, opts) {
   const nodes = jsonVal(record, "nodes", []);
-  const newBlocked = nodesToWaitState(nodes, jsonVal(record, "edges", []));
   const prevStatus = {};
   for (const n of origNodes || []) if (n && n.id) prevStatus[n.id] = (n.data || {}).status || "";
 
@@ -6123,31 +6225,23 @@ function triggerReadyAgents(app, origNodes, origEdges, record, actorEmail, opts)
   // (callback agenta A spouští agenta B) by se držené spojení sčítalo přes celý
   // proces. Zbytek zůstane zařazený a odešle ho cron agent_run_dispatch.
   const MAX_INLINE = 3;
-  let started = 0;
-  let inline = 0;
+  const o = opts || {};
   for (const n of nodes) {
     const d = n.data || {};
     const kind = normalizeExecutorKind(d.executorKind);
     // bez názvu není co spouštět — „ano, dělá to stroj, neevidujeme jaký" je
     // legitimní stav a nesmí generovat hlášky o selhání
     if (n.type === "note" || kind !== "automation" || !d.executorName || d.status === "done") continue;
-    const unblocked = d.waitForChildren && origBlocked[n.id] && !newBlocked[n.id];
+    if (o.skip && o.skip[n.id]) continue;
     const justStarted = d.status === "in_progress" && prevStatus[n.id] !== "in_progress";
-    if (!unblocked && !justStarted) continue;
+    if (!freed[n.id] && !justStarted) continue;
     try {
-      const run = queueAgentRun(app, record, n, actorEmail);
-      if (!run) continue;
-      started++;
-      if (inline < MAX_INLINE) {
-        inline++;
-        if (opts && Array.isArray(opts.queued)) opts.queued.push(run);
-        else dispatchAgentRun(app, run);
-      }
+      const run = queueAgentRun(app, record, n, actorEmail, { depth: o.depth || 0 });
+      if (run && o.queued && o.queued.length < MAX_INLINE) o.queued.push(run);
     } catch (err) {
       try { app.logger().warn("agent_run: spuštění selhalo", "node", n.id, "error", String(err)); } catch (e2) { /* log je bonus */ }
     }
   }
-  return started;
 }
 
 // Dohledání běhu podle tokenu, který killBottleneck poslal agentovi. Agent nemá účet,
@@ -6339,20 +6433,30 @@ function logRuleRun(app, data) {
 
 // Rozbitá konfigurace → vlastníkovi mapy JEDNOU. Flag resetuje editace pravidla
 // (routa save) a první úspěšný běh.
+// The author hears of it as well (S3-01): the rule runs with the author's rights, so they are usually the one who can
+// tell what is wrong — as long as they still see the project.
 function ruleBroken(app, rule, map, reason) {
   try {
     rule.set("last_error", String(reason || "").slice(0, 1000));
     if (!rule.getBool("error_notified")) {
       rule.set("error_notified", true);
-      notify(app, {
-        email: map.getString("owner_email"),
-        actorEmail: "",
-        type: "rule_broken",
-        mapId: map.id,
-        textKey: "notify.ruleBroken",
-        params: { rule: rule.getString("name"), project: map.getString("title"), reason: String(reason || "").slice(0, 200) },
-        dedupKey: "rulebroken:" + rule.id, // pojistka i proti souběhu dvou cest
-      });
+      const owner = map.getString("owner_email");
+      const author = rule.getString("created_by");
+      let authorSees = false;
+      if (author && author !== owner) {
+        try { authorSees = userSeesMap(app, map, app.findFirstRecordByFilter("users", "email = {:e}", { e: author }).id, author); } catch (err) { /* the author is gone */ }
+      }
+      for (const email of authorSees ? [owner, author] : [owner]) {
+        notify(app, {
+          email: email,
+          actorEmail: "",
+          type: "rule_broken",
+          mapId: map.id,
+          textKey: "notify.ruleBroken",
+          params: { rule: rule.getString("name"), project: map.getString("title"), reason: String(reason || "").slice(0, 200).replace(/[.\s]+$/, "") },
+          dedupKey: "rulebroken:" + rule.id + (email === owner ? "" : ":author"), // pojistka i proti souběhu dvou cest
+        });
+      }
     }
     app.save(rule);
   } catch (err) {
@@ -6476,6 +6580,8 @@ function executeRuleActions(app, map, rule, node, depth, budget) {
   // saved: a refused write (the map changed meanwhile, S3-01) is repeated once by the
   // caller on a fresh load, and the repetition must not notify or queue a second time.
   const later = [];
+  const newSolvers = [];
+  const agentsByRule = Object.create(null); // steps whose agent the rule names itself (run_agent): it wins over the step's own one, when it can run
 
   const needTarget = (type) => {
     if (!target) throw new Error("action " + type + " needs a node scope"); // validace save to nepustí; obrana do hloubky
@@ -6535,7 +6641,7 @@ function executeRuleActions(app, map, rule, node, depth, budget) {
         if (ro.error) { skips.push({ type: a.type, reason: ro.error }); continue; }
         owner = ro.owner;
       }
-      if ((tn.data || {}).owner !== owner) { tn.data = Object.assign({}, tn.data, { owner: owner }); changed = true; }
+      if ((tn.data || {}).owner !== owner) { tn.data = Object.assign({}, tn.data, { owner: owner }); changed = true; newSolvers.push(owner); }
       done.push({ type: a.type, owner: owner, node: tn.id });
     } else if (a.type === "set_deadline") {
       const rt = resolveActionNode(a);
@@ -6544,7 +6650,7 @@ function executeRuleActions(app, map, rule, node, depth, budget) {
       let date = "";
       if (a.advance !== undefined) {
         // opakování: další výskyt od PŮVODNÍHO termínu cíle (rytmus), viz dalsiTermin
-        date = dalsiTermin(String((tn.data || {}).deadline || ""), String(a.advance), { every: a.every, days: a.days, monthDay: a.month_day });
+        date = dalsiTermin(String((tn.data || {}).deadline || ""), String(a.advance), { every: a.every, days: a.days, monthDay: a.month_day, day: budget && budget.day });
       } else if (a.relative_days !== undefined) {
         const days = Math.trunc(Number(a.relative_days));
         if (!Number.isFinite(days) || days < 0 || days > 3650) throw new Error("set_deadline: invalid relative_days");
@@ -6713,21 +6819,7 @@ function executeRuleActions(app, map, rule, node, depth, budget) {
       changed = true;
       relayout = true; // dokumentovaný vedlejší efekt — stejné chování jako v1 add_nodes
       done.push({ type: a.type, count: conv.count, parent: parent.id });
-      // The new assignees get the project shared as collaborators, like after v1 add_nodes —
-      // otherwise the step is theirs, but they cannot open the project and My day does not
-      // show it (S2-03). With the rights of the rule's AUTHOR: who may not share by hand
-      // does not share through a rule either. First in `later`, ahead of the notifications.
-      const subOwners = conv.nodes.map((n) => String((n.data || {}).owner || "")).filter(Boolean);
-      if (subOwners.length) {
-        later.unshift(() => {
-          try {
-            const author = app.findFirstRecordByFilter("users", "email = {:e}", { e: authorEmail });
-            autoShareAssignees(app, map, author, subOwners);
-          } catch (err) {
-            try { app.logger().warn("rule create_subnodes: sharing with the assignees failed", "rule", rule.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
-          }
-        });
-      }
+      for (const n of conv.nodes) newSolvers.push(n.data.owner);
     } else if (a.type === "notify") {
       const d = (node && node.data) || {};
       let emails = [];
@@ -6790,6 +6882,10 @@ function executeRuleActions(app, map, rule, node, depth, budget) {
       // owneru uzlu, který mohl set_owner v témže běhu přepsat
       const entry = { type: a.type, agent: agentName, queued: false };
       done.push(entry);
+      try {
+        const agent = app.findFirstRecordByFilter("ai_agents", "name = {:n} && enabled = true", { n: agentName });
+        if (agentAllows(agent, authorActor, (tn.data || {}).owner)) agentsByRule[tn.id] = true;
+      } catch (err) { /* not in the register */ }
       later.push(() => {
         const run = queueAgentRun(app, map, tn, authorActor, { agentName: agentName, depth: depth + 1 });
         if (run) agentRunId = run.id;
@@ -6804,9 +6900,17 @@ function executeRuleActions(app, map, rule, node, depth, budget) {
     // via: v životopisu cíle se zásah PŘIZNÁ jako pravidlo. actorEmail zůstává
     // autor pravidla (autorizace i notifikace na něm stojí), ale historie by
     // bez tohohle tvrdila, že u cíle klikal člověk.
-    const saved = v1SaveMapData(app, map, nodes, edges, null, relayout, authorActor, { isOwner: authorIsOwner, rulesDepth: depth + 1, rulesBudget: budget, via: "rule:" + rule.id });
+    // Who gets work from the rule is let into the project like after v1 add_nodes, otherwise the step is theirs but they
+    // cannot open it and My day does not show it (S2-03) — with the rights of the rule's AUTHOR: who may not share by
+    // hand does not share through a rule either.
+    let by = null;
+    if (newSolvers.some(Boolean)) try { by = app.findFirstRecordByFilter("users", "email = {:e}", { e: authorEmail }); } catch (err) { /* the author is gone → nobody is let in */ }
+    const saved = v1SaveMapData(app, map, nodes, edges, ruleLang(app, map), relayout, authorActor, { isOwner: authorIsOwner, rulesDepth: depth + 1, rulesBudget: budget, via: "rule:" + rule.id,
+      share: { by: by, emails: newSolvers }, queued: budget.queued, agentsByCaller: agentsByRule,
+      // a recurring task coming back: who ticked it off ("" = a rule or an agent did), for notifyWorkChanges
+      passedBy: recurrenceOfRecord(rule) ? (depth ? "" : String(budget.by || "")) : undefined });
     // a refused write (the map changed meanwhile, S3-01) is marked: it is not a broken rule
-    if (saved.error) throw new Error("save failed: " + saved.error + (saved.conflict ? " [" + MAP_CONFLICT_MARK + "]" : ""));
+    if (saved.error) throw new Error(saved.error + (saved.conflict ? " [" + MAP_CONFLICT_MARK + "]" : ""));
   }
   for (const f of later) f();
   return { done: done, skips: skips, agentRunId: agentRunId, lang: skips.length ? ruleLang(app, map) : "" };
@@ -6856,7 +6960,7 @@ function ruleRunOutcome(res) {
   return { status: "ok", detail: skips.length ? doneTypes + "; " + skippedWord + ": " + skipTxt : doneTypes, actionsDone: actionsDone };
 }
 
-// SDÍLENÝ vyhodnocovač diffových triggerů — stejný podpis jako triggerReadyAgents.
+// SDÍLENÝ vyhodnocovač diffových triggerů.
 // opts.rulesDepth  = hloubka řetězu (0 = přímá lidská/agentní změna)
 // opts.triggerOverride = { type: "file_uploaded", nodeId } — cesty bez map-diffu
 // Vrací počet spuštěných pravidel. NIKDY nesmí vyhodit — všechna rizika chytá
@@ -6867,7 +6971,9 @@ function runAutomationRules(app, origNodes, origEdges, record, actorEmail, opts)
   const depth = Number(o.rulesDepth) || 0;
   // budget spuštění je sdílený objekt napříč CELÝM řetězem jednoho uložení
   // (ne per-úroveň) — jinak by 10×10×10 přes hloubku 3 pustilo 1000 exekucí
-  const budget = o.rulesBudget || { n: 0 };
+  // (it carries opts.queued down the chain as well: the agent runs the caller sends, see afterMapSave)
+  // (`by` = whose change started the chain, see passedBy in executeRuleActions)
+  const budget = o.rulesBudget || { n: 0, queued: o.queued, by: String(actorEmail || "") };
   let rules = [];
   try {
     rules = app.findRecordsByFilter("automation_rules", "map = {:m} && enabled = true", "created", 200, 0, { m: record.id });
@@ -6891,11 +6997,7 @@ function runAutomationRules(app, origNodes, origEdges, record, actorEmail, opts)
       events.push({ rule: r, node: node, type: trig.type });
     }
   } else {
-    const edges = allEdges;
-    let origBlocked = {};
-    try { origBlocked = nodesToWaitState(origNodes || [], origEdges || []); } catch (err) { /* diff je bonus */ }
-    let newBlocked = {};
-    try { newBlocked = nodesToWaitState(nodes, edges); } catch (err) { /* diff je bonus */ }
+    const freed = justUnblocked(origNodes, origEdges, nodes, allEdges);
     const origById = {};
     const prevStatus = {};
     for (const n of origNodes || []) if (n && n.id) { origById[n.id] = true; prevStatus[n.id] = (n.data || {}).status || ""; }
@@ -6923,9 +7025,7 @@ function runAutomationRules(app, origNodes, origEdges, record, actorEmail, opts)
           }
           const want = String(trig.status || "");
           if (want && want !== String(d.status || "")) continue;
-        } else { // node_unblocked — přesně diff z triggerReadyAgents
-          if (!(d.waitForChildren && origBlocked[n.id] && !newBlocked[n.id])) continue;
-        }
+        } else if (!freed[n.id]) continue; // node_unblocked
         events.push({ rule: r, node: n, type: trig.type });
       }
     }
@@ -6955,7 +7055,10 @@ function runAutomationRules(app, origNodes, origEdges, record, actorEmail, opts)
         depth: depth, actor: actorEmail || "",
       };
       if (budget.n >= MAX_RULE_FIRINGS_PER_SAVE) {
-        logRuleRun(app, Object.assign({}, base, { status: "skipped", detail: ruleText(app, record, "saveCap", { n: MAX_RULE_FIRINGS_PER_SAVE }) }));
+        const waits = !!ev.node && !!recurrenceOfRecord(ev.rule);
+        const row = Object.assign({}, base, { status: "skipped", detail: ruleText(app, record, waits ? "saveCapLater" : "saveCap", { n: MAX_RULE_FIRINGS_PER_SAVE }) });
+        // (a row of the same task may be waiting already: then this one is a plain line of the history)
+        if (!waits || !logRuleRun(app, Object.assign({}, row, { dedupKey: RECURRENCE_WAITS + ev.rule.id + ":" + ev.node.id }))) logRuleRun(app, row);
         continue;
       }
       budget.n++;
@@ -6974,6 +7077,50 @@ function runAutomationRules(app, origNodes, origEdges, record, actorEmail, opts)
       }
     } catch (err) {
       try { app.logger().warn("automation_rules: vyhodnocení selhalo", "rule", ev.rule.id, "error", String(err)); } catch (e2) { /* log je bonus */ }
+    }
+  }
+  return fired;
+}
+
+// Recurring tasks ticked off over the cap of one save come back here, in the hourly pass, at most ten in a project
+// (S3-06): the cap stays, but nothing else would ever run their rule again and they would stay done for good.
+// What waits is the row in the history of runs — its dedup_key names the rule and the task until it is made up for.
+// The next due date is counted from the day of the tick (the pass may come after midnight).
+const RECURRENCE_WAITS = "recurrence-waits:";
+function runWaitingRecurrence(app) {
+  let rows = [];
+  try { rows = app.findRecordsByFilter("rule_runs", "dedup_key ~ {:k}", "created", 500, 0, { k: RECURRENCE_WAITS + "%" }); } catch (err) { return 0; }
+  const inMap = {};
+  let fired = 0;
+  for (const row of rows) {
+    const mapId = row.getString("map");
+    if ((inMap[mapId] || 0) >= MAX_RULE_FIRINGS_PER_SAVE) continue;
+    const settled = () => { row.set("dedup_key", ""); app.save(row); };
+    try {
+      let rule = null, map = null;
+      try { rule = app.findRecordById("automation_rules", row.getString("rule")); map = app.findRecordById("goalmaps", mapId); } catch (err) { settled(); continue; }
+      if (map.getBool("archived")) continue;
+      const node = jsonVal(map, "nodes", []).find((n) => n && n.id === row.getString("node_id"));
+      // opened again by hand, or it does not repeat any more
+      if (!node || (node.data || {}).status !== "done" || !recurrenceOfRecord(rule)) { settled(); continue; }
+      inMap[mapId] = (inMap[mapId] || 0) + 1;
+      const base = { rule: rule, mapId: map.id, nodeId: node.id, nodeTitle: (node.data || {}).title, triggerType: row.getString("trigger_type"), depth: 0, actor: row.getString("actor") };
+      const budget = { n: 1, by: row.getInt("depth") ? "" : row.getString("actor"), day: fmtDateLocal(parsePbDate(row.getString("created"))) };
+      try {
+        const res = executeRuleActionsRetry(app, map, rule, node, 0, budget);
+        const out = ruleRunOutcome(res);
+        logRuleRun(app, Object.assign({}, base, { status: out.status, actionsDone: out.actionsDone, detail: out.detail }));
+        settled();
+        fired++;
+      } catch (err) {
+        const reason = String(err && err.message || err);
+        logRuleRun(app, Object.assign({}, base, { status: "failed", detail: reason }));
+        if (isMapConflict(err)) continue; // somebody is writing right now → the next pass
+        settled();
+        ruleBroken(app, rule, map, reason);
+      }
+    } catch (err) {
+      try { app.logger().warn("rule_schedule: a waiting recurrence failed", "run", row.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
     }
   }
   return fired;
@@ -7005,7 +7152,7 @@ function runScheduledRules(app, opts) {
   // STRÁNKOVÁNÍ: bez něj by pravidlo č. 501 na instanci tiše NIKDY neběželo
   // (nález panelu). Řadíme podle neměnného `created`, takže zápisy last_fired
   // během běhu offset neposunou.
-  let fired = 0;
+  let fired = runWaitingRecurrence(app);
   const PAGE = 500;
   for (let offset = 0; ; offset += PAGE) {
     let batch = [];
@@ -7621,6 +7768,19 @@ function runDeadlineNotices(app, opts) {
       add(assignee, t.getString("deadline"), { taskId: t.id, mapId: mapId || null }, t.getString("planned_on"));
     });
 
+  // Who does not see the project (any more) is not told about the work in it: the same check as My day, so both say one
+  // number (S3-08). The account and its named shares are read once per run — two queries per person, not per project.
+  const people = {};
+  const sees = (m, email) => {
+    if (!people[email]) {
+      try {
+        people[email] = { id: app.findFirstRecordByFilter("users", "email = {:e}", { e: email }).id, shareRows: shareRowsFor(app, email) };
+      } catch (err) { people[email] = { id: "" }; } // no such account: nobody to tell
+    }
+    const p = people[email];
+    return !!p.id && userSeesMap(app, m, p.id, email, { includePublic: true, shareRows: p.shareRows });
+  };
+
   // 2) uzly map s garantem a termínem (uzly nemají DB identitu — projít JSON map)
   eachPage("goalmaps", "archived = false", "created", null, (m) => {
     for (const n of jsonVal(m, "nodes", [])) {
@@ -7629,10 +7789,13 @@ function runDeadlineNotices(app, opts) {
       // externí garant: upozornění zadavateli uzlu (razítko assignedBy),
       // bez razítka vlastníkovi mapy — někdo ten termín hlídat musí
       if (isExternalOwner(d.owner)) {
-        const target = String(d.assignedBy || m.getString("owner_email") || "").trim();
+        // … the owner of the project also when the assigner no longer sees it (S3-08)
+        const by = String(d.assignedBy || "").trim();
+        const target = by && sees(m, by) ? by : m.getString("owner_email").trim();
         if (target) add(target, String(d.deadline), { mapId: m.id, nodeId: n.id }, d.plannedOn || d.pinnedOn, byEmailExt);
         continue;
       }
+      if (!sees(m, String(d.owner))) continue;
       // uzel má plán pod `plannedOn`, starší mapy pod `pinnedOn` (dřív „připnout“)
       add(d.owner, String(d.deadline), { mapId: m.id, nodeId: n.id }, d.plannedOn || d.pinnedOn);
     }
@@ -7726,9 +7889,11 @@ function minusMinutes(day, time, min) {
 const MAX_EVENTS_PER_USER = 2000;
 
 // When an event's reminder fires ("YYYY-MM-DD HH:MM", local): day+time minus the lead; an all-day event in the
-// morning, at the hour of deadline notices. One function for the runner and for saving an event (KB-07).
+// morning, at the hour of deadline notices — of its day, or earlier by the whole days of the lead ("the day before" =
+// 1440 min; until 22 Dec 2026 it came on the day itself). One function for the runner and for saving an event (KB-07).
 function eventFireAt(day, time, beforeMin) {
-  return time ? minusMinutes(day, time, Number(beforeMin) || 0) : String(day) + " " + pad2(deadlineHour()) + ":00";
+  if (time) return minusMinutes(day, time, Number(beforeMin) || 0);
+  return dayMinusDays(day, Math.floor((Number(beforeMin) || 0) / 1440)) + " " + pad2(deadlineHour()) + ":00";
 }
 
 function reminderCatchupHours() {
@@ -7803,6 +7968,10 @@ function runReminders(app, opts) {
         }
         const ownerId = ev.getString("owner");
         const ids = [ownerId].concat(ev.get("participants") || []);
+        // an all-day event says when it is from the day of sending (a late run after an outage must not say "tomorrow")
+        const ahead = time ? 0 : require(`${__hooks}/events-api.js`).dayDiff(today, day);
+        const allDayKey = ahead === 0 ? "notify.reminderEventAllDay" : ahead === 1 ? "notify.reminderEventAllDayTomorrow"
+          : ahead > 1 ? "notify.reminderEventAllDayIn" : "notify.reminderEventAllDayPast";
         for (const uid of ids) {
           const email = emailOf(uid);
           if (!email) continue;
@@ -7812,8 +7981,9 @@ function runReminders(app, opts) {
             actorEmail: "",
             type: "reminder",
             eventId: ev.id,
-            textKey: time ? "notify.reminderEvent" : "notify.reminderEventAllDay",
+            textKey: time ? "notify.reminderEvent" : allDayKey,
             params: { title: ev.getString("title"), day: day, time: time, place: ev.getString("place") ? " — " + ev.getString("place") : "" },
+            plurals: ahead > 1 ? { inDays: { count: ahead, key: "inDays" } } : {},
             dedupKey: "rem:ev:" + ev.id + ":" + fireAt + ":" + uid,
             // pozvaný dostane e-mail jen po vlastním zaškrtnutí (viz notifyChannels)
             bezVychozihoEmailu: uid !== ownerId,
@@ -8515,6 +8685,13 @@ function recurrenceOfRule(r) {
   if (st !== 1 || dl !== 1 || rs > 1) return null;
   return Object.assign({}, rhythm, { reset: rs === 1 });
 }
+// the same for a stored rule (a record of automation_rules)
+function recurrenceOfRecord(r) {
+  return recurrenceOfRule({
+    node_id: r.getString("node_id"), enabled: r.getBool("enabled"),
+    trigger: ruleJson(r, "trigger", {}), conditions: ruleJson(r, "conditions", []), actions: ruleJson(r, "actions", []),
+  });
+}
 
 // Přepnutí stylu mapy (/checkup 29. 10. 2026 — dřív jen v editoru a asistentovi, tiše): na proces dostanou
 // čistá opakovací pravidla obnovu podkroků (reset_subtree), zpátky na projekt ji ztratí — tvar pravidla
@@ -8528,10 +8705,7 @@ function prepniObnovuPodkroku(app, mapId, naProces) {
   let n = 0;
   for (const r of rows) {
     const actions = ruleJson(r, "actions", []);
-    const rh = recurrenceOfRule({
-      node_id: r.getString("node_id"), enabled: r.getBool("enabled"),
-      trigger: ruleJson(r, "trigger", {}), conditions: ruleJson(r, "conditions", []), actions: actions,
-    });
+    const rh = recurrenceOfRecord(r);
     if (!rh || rh.reset === !!naProces) continue;
     r.set("actions", naProces ? actions.concat([{ type: "reset_subtree" }]) : actions.filter((a) => a.type !== "reset_subtree"));
     try { app.save(r); n++; } catch (err) {
@@ -8559,10 +8733,7 @@ function recurrenceByMaps(app, mapIds) {
       rows = app.findRecordsByFilter("automation_rules", "enabled = true && node_id != '' && (" + parts.join(" || ") + ")", "created", 50 * chunk.length, 0, params);
     } catch (err) { rows = []; }
     for (const r of rows) {
-      const rh = recurrenceOfRule({
-        node_id: r.getString("node_id"), enabled: r.getBool("enabled"),
-        trigger: ruleJson(r, "trigger", {}), conditions: ruleJson(r, "conditions", []), actions: ruleJson(r, "actions", []),
-      });
+      const rh = recurrenceOfRecord(r);
       if (!rh) continue;
       const m = (out[r.getString("map")] = out[r.getString("map")] || {});
       if (!m[r.getString("node_id")]) m[r.getString("node_id")] = rh;
@@ -8589,7 +8760,9 @@ function processHealth(app, mapRec, opts) {
     const st = {
       id: n.id, title: d.title || String(d.apexText || "").slice(0, 60), rhythm: rec[n.id],
       deadline: deadline, status: d.status || "todo",
-      late: dm.place({ deadline: deadline, done: (d.status || "todo") === "done" }).overdue,
+      // the status does not matter: a tick moves the due date on, so a date in the past = this pass is missing,
+      // also when the task stayed done because its rule did not run (S3-01, S3-06)
+      late: dm.place({ deadline: deadline, done: false }).overdue,
       last_at: "", runs30: 0, runs90: 0, late90: 0,
     };
     steps.push(st);
@@ -8665,19 +8838,22 @@ function minuteLimitHit(store, key, max) {
 // nebo odkaz — soubory se nebalí), pravidla, záznam změn, sdílení. Mimo mapy:
 // zásobník nápadů, měření času, externí kontakty (vlastní privátní + veřejné),
 // notifikace (vlastní), šablony pravidel, členové (bezpečná podmnožina jako
-// /members) a nastavení organizace.
+// /members) a nastavení organizace. Since S3-07 also the person's own project templates,
+// their conversations with the assistant (only the words of both sides), what it remembers,
+// and the names of the clients used in the file.
 //
 // Stropy platí NA MAPU a přiznávají se v `truncated` (která kolekce, u které
 // mapy); selhaný dotaz se přiznává v `errors` — export, který mlčky vynechá
 // část dat, je horší než žádný. Funguje i po vypršení zkušebky (GET).
+// A list at its limit loses its OLDEST rows and the app names it to the person (lib/exportAll.js).
 function buildExport(app, userId, email, opts) {
   const o = opts || {};
-  const MAP_LIMIT = 500, PER_MAP = 2000, ROWS = 2000, CHANGES_PER_MAP = 1000;
+  const MAP_LIMIT = 500, PER_MAP = 2000, ROWS = 2000, CHANGES_PER_MAP = 1000, CHATS = 500, CHAT_CHARS = 5000000;
   const truncated = {};
   const errors = [];
   const stamp = nowUtcString();
-  const rowsOf = (coll, filter, params, limit, sort) => {
-    try { return app.findRecordsByFilter(coll, filter, sort || "", limit, 0, params); } catch (err) {
+  const rowsOf = (coll, filter, params, limit, sort, offset) => {
+    try { return app.findRecordsByFilter(coll, filter, sort || "", limit, offset || 0, params); } catch (err) {
       if (!errors.includes(coll)) errors.push(coll);
       try { app.logger().warn("export: dotaz selhal", "coll", coll, "error", String(err)); } catch (e2) { /* log je bonus */ }
       return [];
@@ -8688,6 +8864,8 @@ function buildExport(app, userId, email, opts) {
     if (rows.length >= limit) (truncated[coll] = truncated[coll] || []).push(mapId);
     return rows;
   };
+  // a list is READ from the newest row (at its limit the oldest fall out) and WRITTEN from the oldest, as it always was
+  const oldestFirst = (rows) => Array.from(rows).reverse();
 
   // mapy: dotaz je zrcadlo userSeesMap bez veřejných cizích; nejnovější napřed,
   // ať při stropu odpadnou nejstarší
@@ -8718,16 +8896,16 @@ function buildExport(app, userId, email, opts) {
       const d = ruleDto(r);
       return { name: d.name, node_id: d.node_id, trigger: d.trigger, conditions: d.conditions, actions: d.actions, enabled: d.enabled, created_by: d.created_by, last_fired: d.last_fired };
     });
-    const comments = perMap("comments", "goalmap", m.id, PER_MAP, "created").map((c) => ({
+    const comments = oldestFirst(perMap("comments", "goalmap", m.id, PER_MAP, "-created")).map((c) => ({
       node_id: c.getString("node_id"), text: c.getString("text"), author_email: c.getString("author_email"), created: c.getString("created"),
     }));
-    const files = perMap("node_files", "map", m.id, PER_MAP, "created").map((f) => ({
+    const files = oldestFirst(perMap("node_files", "map", m.id, PER_MAP, "-created")).map((f) => ({
       node_id: f.getString("node_id"), name: f.getString("name"), size: f.get("size"), owner_email: f.getString("owner_email"), created: f.getString("created"),
       url: f.getString("url") || "",
       // soubor se NEBALÍ — jen cesta, kterou si přihlášený stáhne přes /api/files (chráněný soubor, token souboru)
       file: f.getString("file") ? `/api/files/node_files/${f.id}/${f.getString("file")}` : "",
     }));
-    const shares = perMap("map_shares", "map", m.id, PER_MAP, "created").map((sh) => ({ email: sh.getString("email"), permission: sh.getString("permission") }));
+    const shares = oldestFirst(perMap("map_shares", "map", m.id, PER_MAP, "-created")).map((sh) => ({ email: sh.getString("email"), permission: sh.getString("permission") }));
     const changes = perMap("map_changes", "map", m.id, CHANGES_PER_MAP, "-created").map((r) => ({
       kind: r.getString("kind"), item_id: r.getString("item_id"), title: r.getString("title"), field: r.getString("field"),
       from: r.getString("from"), to: r.getString("to"), actor_email: r.getString("actor_email"), created: r.getString("created"),
@@ -8753,9 +8931,9 @@ function buildExport(app, userId, email, opts) {
   const own = (coll, sort, mapper) => {
     const rows = rowsOf(coll, "owner = {:u}", { u: userId }, ROWS, sort);
     if (rows.length >= ROWS) truncated[coll] = true;
-    return rows.map(mapper);
+    return oldestFirst(rows).map(mapper);
   };
-  const buffer = own("buffer_nodes", "created", (b) => ({
+  const buffer = own("buffer_nodes", "-created", (b) => ({
     title: b.getString("title"), description: b.getString("description"), color: b.getString("color"),
     deadline: b.getString("deadline"), planned_on: b.getString("planned_on"), created: b.getString("created"),
   }));
@@ -8771,46 +8949,82 @@ function buildExport(app, userId, email, opts) {
       const d = E.calendarDto(c, ja, app);
       return { name: d.name, kind: d.kind, color: d.color, description: d.description, write_access: d.write_access, needs_approval: d.needs_approval, visibility: d.visibility, members: d.members };
     });
-    const rows = rowsOf("events", 'owner = {:u} || participants.id ?= {:u} || calendar != ""', { u: userId }, ROWS, "day,time");
+    const rows = rowsOf("events", 'owner = {:u} || participants.id ?= {:u} || calendar != ""', { u: userId }, ROWS, "-day,-time");
     if (rows.length >= ROWS) truncated.events = true;
     // stejná pravidla jako listEvents: skrytý/archivovaný kalendář pryč; zamítnutá nepřítomnost
     // jen žadateli, dotyčnému a správci (poznámka k rozhodnutí je důvěrná — eventDto ji odstíní)
     const spravce = ja ? jeAdminNeboManazer(ja) : false;
-    eventsOut = rows.filter((ev) => { const c = ev.getString("calendar"); return !c || (kal[c] && !kal[c].getBool("archived")); })
+    eventsOut = oldestFirst(rows).filter((ev) => { const c = ev.getString("calendar"); return !c || (kal[c] && !kal[c].getBool("archived")); })
       .filter((ev) => ev.getString("status") !== "rejected" || spravce || ev.getString("owner") === userId || (ev.get("participants") || []).indexOf(userId) >= 0)
       .map((ev) => { const d = E.eventDto(app, ev, ja || userId, null, kal); delete d.mine; delete d.can_edit; delete d.calendar; return d; });
   } catch (err) { /* kolekce chybí u starší instance */ }
-  const nodeReminders = own("node_reminders", "day,time", (rm) => ({
+  const nodeReminders = own("node_reminders", "-day,-time", (rm) => ({
     map: rm.getString("map"), node_id: rm.getString("node_id"), offset_days: Number(rm.get("offset_days")) || 0,
     time: rm.getString("time"), day: rm.getString("day"), fired_at: rm.getString("fired_at"), created: rm.getString("created"),
   }));
   // dokumenty asistenta (1. 10. 2026) — soukromé e-maily, poznámky, sumáře; obsah, který uživatel upravuje
-  const documents = rowsOf("ai_documents", "user = {:u}", { u: userId }, ROWS, "created").map((d) => ({
+  const documents = oldestFirst(rowsOf("ai_documents", "user = {:u}", { u: userId }, ROWS, "-created")).map((d) => ({
     kind: d.getString("kind"), title: d.getString("title"), text: d.getString("text"), email_to: d.getString("email_to"),
     email_subject: d.getString("email_subject"), map: d.getString("map"), created: d.getString("created"), updated: d.getString("updated"),
   }));
   if (documents.length >= ROWS) truncated.ai_documents = true;
   // stránky asistenta (14. 10. 2026) — HTML, které si uživatel nechal napsat; sdílecí token NE (tajemství, jde obnovit)
-  const pages = rowsOf("ai_pages", "user = {:u}", { u: userId }, ROWS, "created").map((p) => ({
+  const pages = oldestFirst(rowsOf("ai_pages", "user = {:u}", { u: userId }, ROWS, "-created")).map((p) => ({
     title: p.getString("title"), html: p.getString("html"), brief: p.getString("zadani"), status: p.getString("stav"),
     team_visible: !!p.get("team_visible"), shared: !!p.getString("share_token"), map: p.getString("map"), created: p.getString("created"), updated: p.getString("updated"),
   }));
   if (pages.length >= ROWS) truncated.ai_pages = true;
-  const timeEntries = own("time_entries", "started", (t) => ({
+  const timeEntries = own("time_entries", "-started", (t) => ({
     id: t.id, label: t.getString("label"), note: t.getString("note"), started: t.getString("started"), ended: t.getString("ended"),
     duration_min: t.get("duration_min"), map: t.getString("map"), node_id: t.getString("node_id"), task: t.getString("task"), client: t.getString("client"),
   }));
   // kontakty CELÉ (e-mail, poznámka) — jen viditelné: veřejné a vlastní privátní
-  const contacts = rowsOf("external_contacts", "private = false || owner = {:u}", { u: userId }, ROWS, "name").map((c) => ({
+  const contacts = rowsOf("external_contacts", "private = false || owner = {:u}", { u: userId }, ROWS, "-created").map((c) => ({
     id: c.id, name: c.getString("name"), email: c.getString("email"), note: c.getString("note"), private: c.getBool("private"),
     owner_email: c.getString("owner_email"), pseudo_email: extPseudoEmail(c.id),
-  }));
+  })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   if (contacts.length >= ROWS) truncated.external_contacts = true;
   const notifications = rowsOf("notifications", "user = {:u}", { u: userId }, ROWS, "-created").map((n) => ({
     type: n.getString("type"), text: n.getString("text"), read: n.getBool("read"), map: n.getString("map"), task: n.getString("task"), node_id: n.getString("node_id"), created: n.getString("created"),
   }));
   if (notifications.length >= ROWS) truncated.notifications = true;
-  const ruleTemplates = rowsOf("rule_templates", "id != ''", {}, ROWS, "created").map(ruleTemplateDto);
+  const ruleTemplates = oldestFirst(rowsOf("rule_templates", "id != ''", {}, ROWS, "-created")).map(ruleTemplateDto);
+  if (ruleTemplates.length >= ROWS) truncated.rule_templates = true;
+  // project templates the person made, personal and team ones; those of colleagues are in the colleagues' own files
+  const templates = own("templates", "-created", (s) => ({
+    title: s.getString("title"), description: s.getString("description"), category: s.getString("category"), goal: s.getString("goal"),
+    kind: s.getString("map_kind"), visibility: s.getString("visibility"), steps: jsonVal(s, "ai_nodes", []) || [], rules: jsonVal(s, "rules", []) || [],
+    number_format: s.getString("number_format"), next_number: Number(s.get("next_number")) || 0, number_year: Number(s.get("number_year")) || 0,
+    auto_create: s.getString("auto_create"), auto_day: Number(s.get("auto_day")) || 0, created: s.getString("created"), updated: s.getString("updated"),
+  }));
+  // Conversations with the assistant: only what the person wrote and what it answered. Cards, tool results, waiting actions
+  // and the context of a message stay out: they quote other people's work as it was then. One conversation may take 200 kB
+  // and the whole file is put together in memory → small pages and a limit on the text (500 full ones took 650 MB of it).
+  const conversations = [];
+  let room = CHAT_CHARS;
+  for (let from = 0, page = 10; from < CHATS && room > 0; from += page) {
+    const rows = rowsOf("ai_chats", "user = {:u}", { u: userId }, page, "-updated", from);
+    for (const c of rows) {
+      if (room <= 0) break;
+      const messages = (jsonVal(c, "messages", []) || []).filter((z) => z && (z.role === "user" || z.role === "assistant") && String(z.content || "").trim())
+        .map((z) => ({ role: z.role, text: String(z.content), created: String(z.ts || "") }));
+      room -= messages.reduce((a, z) => a + z.text.length, 0);
+      conversations.push({ title: c.getString("title"), created: c.getString("created"), updated: c.getString("updated"), messages: messages });
+    }
+    if (rows.length < page) break;
+  }
+  if (conversations.length >= CHATS || room <= 0) truncated.ai_chats = true;
+  // what the assistant remembers: about the person and about the projects of this file (a note to a project the person
+  // no longer sees stays out, as in the app)
+  const inFile = {};
+  for (const m of mapsOut) inFile[m.map.id] = true;
+  const memory = rowsOf("ai_memory", "user = {:u}", { u: userId }, ROWS, "-updated")
+    .map((r) => ({ map: r.getString("map"), text: r.getString("text"), updated: r.getString("updated") })).filter((r) => r.text && (!r.map || inFile[r.map]));
+  // projects and tracked time carry only the id of a client → its name (billing details and unused clients stay out)
+  const clientIds = {};
+  for (const id of mapsOut.map((m) => m.map.client).concat(timeEntries.map((z) => z.client))) if (id) clientIds[id] = true;
+  let clients = [];
+  try { clients = app.findRecordsByIds("clients", Object.keys(clientIds)).map((c) => ({ id: c.id, name: c.getString("name") })); } catch (err) { errors.push("clients"); }
   // brain training results (15 Nov 2026) — personal activity data, so the export carries them too (checkup: missing)
   const brainResults = rowsOf("brain_results", "user = {:u}", { u: userId }, ROWS, "-started").map((b) => ({
     game: b.getString("game"), level: b.get("level"), started: b.getString("started"), finished: b.getString("finished"),
@@ -8855,9 +9069,13 @@ function buildExport(app, userId, email, opts) {
     external_contacts: contacts,
     notifications: notifications,
     rule_templates: ruleTemplates,
+    templates: templates,
+    conversations: conversations,
+    assistant_memory: memory,
+    clients: clients,
     brain_results: brainResults,
     brain_tests: brainTests,
-    counts: { maps: mapsOut.length, tasks: sum("tasks"), comments: sum("comments"), files: sum("files"), changes: sum("changes"), buffer_nodes: buffer.length, events: eventsOut.length, calendars: calendarsOut.length, node_reminders: nodeReminders.length, documents: documents.length, pages: pages.length, time_entries: timeEntries.length, external_contacts: contacts.length, notifications: notifications.length },
+    counts: { maps: mapsOut.length, tasks: sum("tasks"), comments: sum("comments"), files: sum("files"), changes: sum("changes"), buffer_nodes: buffer.length, events: eventsOut.length, calendars: calendarsOut.length, node_reminders: nodeReminders.length, documents: documents.length, pages: pages.length, time_entries: timeEntries.length, external_contacts: contacts.length, notifications: notifications.length, templates: templates.length, conversations: conversations.length },
     truncated: Object.keys(truncated).length ? truncated : null,
     errors: errors.length ? errors : null,
   };
@@ -9473,6 +9691,8 @@ function buildMyDay(app, userId, email, opts) {
   // než „done", takže při původních 100 by se u pilného dne nejstarší odbavená
   // práce ze seznamu utrhla.
   const doneToday = [];
+  // a step's id is unique only inside its project (projects founded through the API like to use the same ones)
+  const itemKey = (kind, mapId, id) => kind + ":" + (kind === "node" ? mapId + ":" : "") + id;
   try {
     const rows = app.findRecordsByFilter(
       "map_changes",
@@ -9481,8 +9701,10 @@ function buildMyDay(app, userId, email, opts) {
     );
     const seen = {};
     for (const r of rows) {
-      const key = r.getString("kind") + ":" + r.getString("item_id");
+      const key = itemKey(r.getString("kind"), r.getString("map"), r.getString("item_id"));
       if (seen[key]) continue;      // o položce rozhoduje jen její POSLEDNÍ změna
+      // a rule that reopens the task is not a change of mind (a recurring task comes back by itself)
+      if (r.getString("to") !== "done" && /^rule:/.test(r.getString("via"))) continue;
       seen[key] = true;
       if (r.getString("to") !== "done") continue;   // naposledy vrácená = není hotová
       const mid = r.getString("map");
@@ -9499,17 +9721,26 @@ function buildMyDay(app, userId, email, opts) {
   // co je hotové. Co je vidět jako otevřená práce, nesmí zároveň svítit jako
   // odbavené: pro člověka je jedna věc na dvou místech seznamu „mám to tam 2×".
   // Aktuální stav položky je autorita, deník jen doplňuje KDY se to stalo.
-  const otevreneKlice = {};
+  const otevreneKlice = {}; // key → the open item
   const klicOtevrene = (it) => (
     // delegovaná položka je pořád uzel/úkol, jen v jiné sekci — deník o ní vede
     // záznam pod svým druhem, tak ho tu musíme dorovnat
-    (it.kind === "delegated" ? (it.isNode ? "node" : "task") : it.kind) + ":" + it.id
+    itemKey(it.kind === "delegated" ? (it.isNode ? "node" : "task") : it.kind, it.mapId, it.id)
   );
   for (const list of [buckets.overdue, buckets.today, buckets.tomorrow, buckets.week,
     buckets.blocking, laterOut, noDateOut, stuck, delegated]) {
-    for (const it of list || []) otevreneKlice[klicOtevrene(it)] = true;
+    for (const it of list || []) otevreneKlice[klicOtevrene(it)] = it;
   }
-  const doneOut = doneToday.filter((it) => !otevreneKlice[it.kind + ":" + it.id]);
+  // A recurring task is the exception: ticked off, it is open again under its next due date, and it belongs to both
+  // lists (decided by the product owner on 22 Dec 2026). The next due date lies after the day of the tick; a task whose
+  // date somebody has put back is simply open.
+  const openAgain = doneToday.filter((it) => it.kind === "node" && otevreneKlice[klicOtevrene(it)]);
+  const rhythms = openAgain.length ? recurrenceByMaps(app, openAgain.map((it) => it.mapId).filter((id, i, a) => a.indexOf(id) === i)) : {};
+  for (const it of openAgain) {
+    const rhythm = (rhythms[it.mapId] || {})[it.id];
+    if (rhythm && String(otevreneKlice[klicOtevrene(it)].deadline || "") > fmtDateLocal(parsePbDate(it.when))) it.rhythm = rhythm;
+  }
+  const doneOut = doneToday.filter((it) => it.rhythm || !otevreneKlice[klicOtevrene(it)]);
 
   // Dnešní UDÁLOSTI (zubař, telekonference…) — vlastní i ty, kam mě pozvali.
   // Nejsou práce (nezapočítávají se do counts), jen řádky s časem nad seznamem;
@@ -10315,15 +10546,15 @@ function zrusApiKlice(app, userId) {
   return n;
 }
 
-module.exports = { clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
-  notifyWorkChanges, notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
+module.exports = { afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
+  notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
   zrusApiKlice,
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,
   instanceDay, userDay, withUserDay, dayFromRequest, shiftDay, USER_DAY_HEADER, dayMath,
-  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, notifyUnblockedTransitions, notifyOwnerChanges, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, notifyAutomationReady, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
-  buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, startAgentRun, queueAgentRun, dispatchAgentRun, dispatchQueuedAgentRuns, triggerReadyAgents, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
-  stampDeadlineRequesters, satisfyDeadlineRequests, notifyDeadlineRequests, notifyDeadlineRequestResolved,
+  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
+  buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, nodeAssigner, mayChangeDeadline, recurrenceOfRecord, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, queueAgentRun, dispatchQueuedAgentRuns, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
+  stampDeadlineRequesters, satisfyDeadlineRequests,
   billingNacti, billingKompletni,
   runAutomationRules, runScheduledRules, ruleConditionsMatch, rulesDisabled,
   mapEditAccess, mapShareAdminAccess, validateRuleInput, ruleDto, ruleRunDto, ruleTemplateDto,

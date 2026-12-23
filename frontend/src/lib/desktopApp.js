@@ -13,7 +13,7 @@ const STROP_ULOZENI_MS = 3000;
 // Rám → „ulož, co máš“. Ukladače (useMapAutosave) se přihlásí přes událost
 // `kb-desktop-flush` voláním e.detail.wait(promise) — událost vzniká TADY, ve světě
 // stránky, takže detail je pro ně čitelný (z preloadu by nebyl).
-async function ulozRozdelane(kbDesktop) {
+export async function ulozRozdelane() {
   const cekam = [];
   window.dispatchEvent(new CustomEvent('kb-desktop-flush', {
     detail: { wait: (p) => { cekam.push(Promise.resolve(p).catch(() => {})); } },
@@ -22,7 +22,6 @@ async function ulozRozdelane(kbDesktop) {
     Promise.all(cekam),
     new Promise((hotovo) => { setTimeout(hotovo, STROP_ULOZENI_MS); }),
   ]);
-  kbDesktop.flushDone();
 }
 
 // Přechod uvnitř webu bez znovunačtení (BrowserRouter reaguje na popstate).
@@ -48,7 +47,7 @@ async function otevriNotifikaci(kbDesktop) {
 export function initDesktopApp() {
   const kbDesktop = window.kbDesktop;
   if (!kbDesktop || kbDesktop.api < 1) return;
-  window.addEventListener('kb-desktop-flush-request', () => { ulozRozdelane(kbDesktop); });
+  window.addEventListener('kb-desktop-flush-request', () => { ulozRozdelane().then(() => kbDesktop.flushDone()); });
   window.addEventListener('kb-desktop-open', () => { otevriNotifikaci(kbDesktop); });
   kbDesktop.supportsFlush();
 }

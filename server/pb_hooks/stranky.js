@@ -141,7 +141,7 @@ function sAutory(app, dtos) {
     if (d.mine) continue;
     if (!(d.owner in jmena)) {
       // null = the author's account was deleted (a shared page stays — decision 11 Nov 2026)
-      try { jmena[d.owner] = String(app.findRecordById("users", d.owner).getString("name") || "").trim(); } catch (err) { jmena[d.owner] = null; }
+      try { { const au = app.findRecordById("users", d.owner); jmena[d.owner] = String(au.getString("name") || au.getString("full_name") || "").trim(); } } catch (err) { jmena[d.owner] = null; }
     }
     d.owner_name = jmena[d.owner] || "";
     if (jmena[d.owner] === null) d.owner_former = true; // the client shows "former member"
@@ -357,7 +357,7 @@ function doplnChat(app, ids, chatId) {
     } catch (err) { /* smazaná mezitím */ }
   }
 }
-// Hybrid: lehký model tah předal hlavnímu → nové stránky lehkého smazat, přepisy vrátit
+// The second model failed and the first one repeats the turn → its new pages are deleted, its rewrites put back
 function vratitTah(app, zmeny) {
   for (const z of (zmeny || []).slice().reverse()) {
     try {
@@ -738,7 +738,7 @@ function napsat(app, e, body) {
     } finally {
       stats.calls += 1; stats.in += s.in || 0; stats.out += s.out || 0; stats.cached += s.cached || 0;
       stats.model = s.model || cfg.model || ""; if (!stats.modely.includes(stats.model)) stats.modely.push(stats.model);
-      stats.volani.push({ model: stats.model, provider: cfg.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, tier: "heavy", druh: "stranka", vlastni: !!cfg.vlastni }); // vlastní model = 0 kreditů (kredity.js)
+      stats.volani.push({ model: stats.model, provider: cfg.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, druh: "stranka", vlastni: !!cfg.vlastni }); // vlastní model = 0 kreditů (kredity.js)
       krokRec.ms = Date.now() - krokRec.od;
     }
     return out;

@@ -61,10 +61,13 @@ async function waitHealthy() {
             data: { title: 'Vrchol', status: 'todo', owner: MAJITEL.email } },
           { id: 'n1', type: 'goalNode', position: { x: 0, y: 200 },
             data: { title: 'Krok', status: 'done', owner: KOLEGA, automationRequestedBy: KOLEGA } },
+          { id: 'listek', type: 'note', position: { x: 300, y: 0 }, width: 200, height: 120,
+            data: { text: 'Pozor, v pátek zavřeno', color: '#fef9c3' } },
         ],
         // hrana schválně nese i to, co by se ven dostat NESMĚLO
         edges: [{ id: 'e1', source: 'root', target: 'n1',
-                  label: `garant ${KOLEGA}`, data: { poznamka: 'tel 777123456' } }],
+                  label: `garant ${KOLEGA}`, data: { poznamka: 'tel 777123456' } },
+                { id: 'e2', source: 'root', target: 'listek' }],
       },
     });
     const mapId = mapa.json.id;
@@ -82,6 +85,9 @@ async function waitHealthy() {
     expect(text.includes('"e1"'), 'hrany se posílají (mapa se má vykreslit celá)');
     expect(!text.includes('777123456') && !text.includes('garant'),
       'z hran jdou ven jen id/source/target — žádné popisky ani data');
+    // sticky notes stay with the team: neither the text nor an empty card, nor a link leading nowhere
+    expect(!text.includes('zavřeno') && !text.includes('"listek"') && !text.includes('"note"'),
+      `žlutý lísteček ve veřejné mapě vůbec není (${(pub.json.map.nodes || []).map((n) => n.type)}; hrany ${(pub.json.map.edges || []).map((e) => e.id)})`);
 
     console.log('== komentáře veřejné mapy anonym NEVIDÍ ==');
     // ⚠️ Tenhle test dřív hlídal jen kolekci `goalmaps`, takže díru v `comments`
@@ -131,6 +137,7 @@ async function waitHealthy() {
 
     console.log('== majitel vidí svá data dál ==');
     const vlastni = await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token });
+    expect(JSON.stringify(vlastni.json).includes('Pozor, v pátek zavřeno'), 'a svůj lísteček má v mapě dál');
     expect(vlastni.status === 200 && JSON.stringify(vlastni.json).includes(KOLEGA),
       'přihlášený majitel vidí sdílení i garanty (nic se mu neschovalo)');
 

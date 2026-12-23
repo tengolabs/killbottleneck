@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
-import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 
 // the full-page spinner — also the Suspense fallback in App.jsx (one copy for both)
 export const PageSpinner = () => (
@@ -23,14 +22,7 @@ export default function ProtectedRoute({ fallback = <PageSpinner />, unauthentic
     return fallback;
   }
 
-  if (authError) {
-    if (authError.type === 'user_not_registered') {
-      return <UserNotRegisteredError />;
-    }
-    return unauthenticatedElement;
-  }
-
-  if (!isAuthenticated) {
+  if (authError || !isAuthenticated) {
     return unauthenticatedElement;
   }
 

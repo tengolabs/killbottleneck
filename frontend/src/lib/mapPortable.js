@@ -20,7 +20,9 @@ export const EXPORT_FORMATY_PRIJIMANE = [EXPORT_FORMAT, 'flowmap.map/1'];
 // Jména automatizací zůstávají — je to popis procesu, ne osobní údaj.
 const stripPeople = (nodes) => nodes.map((n) => (n.type === 'note'
   ? n
-  : { ...n, data: { ...n.data, owner: '', automationRequestedBy: '' } }));
+  // the assigner and a pending proposal of another deadline name a person too
+  : { ...n, data: { ...n.data, owner: '', automationRequestedBy: '', ...(n.data && n.data.assignedBy ? { assignedBy: '' } : {}),
+    ...(n.data && n.data.deadlineChangeRequestedBy ? { deadlineChangeRequestedBy: '', deadlineChangeWanted: '', deadlineChangeNote: '' } : {}) } }));
 
 // Bez osob v PRAVIDLECH (checkup 15. 8.): e-mail se pozná podle „@" — role
 // (node_owner, map_owner, zástupci, position:<id>) ho nemají a zůstávají.

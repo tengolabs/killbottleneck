@@ -639,12 +639,11 @@ H.beh(async () => {
   expect(r.status === 200 && /Opravit lis/.test(tymA.content || ''), `správce (admin) týmovou poradu spustí (${r.status})`);
   expect(!/Revize|Po termínu A|Hotové A/.test(tymA.content || ''), 'ani správci se jeho vlastní soukromá mapa (Revize) do týmové porady nedostane');
 
-  console.log('== hybrid: úvodní tah zásobníku i nového projektu hlavnímu modelu; odpověď na otázky hlavnímu ==');
-  // hybrid instance má i přepis hlasovek (podvržený Whisper v OpenAI tvaru) — pro kontrolu voleb po hlasovce níž
+  console.log('== kolikrát se model volá: úvod od aplikace = ani jednou, tah = jednou ==');
+  // tahle instance má i přepis hlasovek (podvržený Whisper v OpenAI tvaru) — pro kontrolu voleb po hlasovce níž
   const whisper = await H.httpMock((req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ text: 'web dílny, fotky výrobků a ceník na web' })); });
-  const instHy = await H.startInstance({ slug: 'balicky-hybrid', addHostGateway: true, env: {
+  const instHy = await H.startInstance({ slug: 'balicky-hlas', addHostGateway: true, env: {
     KB_CHAT_PROVIDER: 'ollama', KB_CHAT_URL: mock.base, KB_CHAT_MODEL: 'm-a', KB_UVODNI_MAPA: 0, KB_AI_MAX_PER_HOUR: 600,
-    KB_CHAT_LIGHT_PROVIDER: 'ollama', KB_CHAT_LIGHT_URL: mock.base, KB_CHAT_LIGHT_MODEL: 'm-light', KB_CHAT_HYBRID: 'rezim,klasifikator',
     KB_TRANSCRIBE_PROVIDER: 'openai', KB_TRANSCRIBE_URL: whisper.base + '/v1/audio/transcriptions', KB_TRANSCRIBE_MODEL: 'whisper-1',
   } });
   await instHy.register('hy@example.com', { name: 'Hy' });
@@ -653,15 +652,15 @@ H.beh(async () => {
   let od = volani.length;
   fronta.push(text('Zásobník je prázdný.'));
   await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'trideni', message: '', target: { zdroj: 'zasobnik' } } });
-  expect(modely(od) === 'm-a', `zásobník: první tah hlavní model (${modely(od)})`);
+  expect(modely(od) === 'm-a', `zásobník: první tah = jedno volání modelu (${modely(od)})`);
   od = volani.length;
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'nocni', message: '' } });
   expect(modely(od) === '' && posledniA(r.json.chat).uvod === true, `noční plánování: úvod od aplikace, žádný model (${modely(od) || 'nic'})`);
   od = volani.length;
   fronta.push(nastroj('ask_user', { questions: [{ text: 'Doporučuji: 1 do zásobníku. Udělat to takhle?', options: ['Ano, udělej to tak', 'Chci to jinak – ptej se dál', 'Vše do zásobníku'] }] }));
   await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, message: 'koupit ponožky' } });
-  expect(modely(od) === 'm-a', `podklady po úvodu od aplikace = hlavní model, bez klasifikátoru (${modely(od)})`);
-  // přes „Pošlu…“: aplikace odpoví sama („Sem s tím“, bez otázky) → podklady pořád hlavnímu modelu, bez klasifikátoru
+  expect(modely(od) === 'm-a', `podklady po úvodu od aplikace = jedno volání modelu (${modely(od)})`);
+  // přes „Pošlu…“: aplikace odpoví sama („Sem s tím“, bez otázky) → teprve podklady jdou modelu
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'trideni', message: '' } });
   const volbaHy = ((((posledniA(r.json.chat).karty || []).find((k) => k.type === 'otazky') || {}).questions || [{}])[0].options || [])[0] || '';
   od = volani.length;
@@ -670,15 +669,15 @@ H.beh(async () => {
   od = volani.length;
   fronta.push(nastroj('ask_user', { questions: [{ text: 'Doporučuji: 1 do zásobníku. Udělat to takhle?', options: ['Ano, udělej to tak', 'Chci to jinak – ptej se dál', 'Vše do zásobníku'] }] }));
   await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, message: 'koupit ponožky' } });
-  expect(modely(od) === 'm-a', `podklady po „Sem s tím“ od aplikace = hlavní model, bez klasifikátoru (${modely(od)})`);
+  expect(modely(od) === 'm-a', `podklady po „Sem s tím“ od aplikace = jedno volání modelu (${modely(od)})`);
   od = volani.length;
   fronta.push(nastroj('ask_user', triOtazky));
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'novy_projekt', message: '', target: { cil: 'Web dílny' } } });
-  expect(modely(od) === 'm-a', `nový projekt: doplňující otázky k cíli klade hlavní model (${modely(od)})`);
+  expect(modely(od) === 'm-a', `nový projekt: doplňující otázky k cíli = jedno volání modelu (${modely(od)})`);
   od = volani.length;
   fronta.push(text('Navrhuji strom.'));
   await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, message: '1) Do měsíce\n2) Pro zákazníky\n3) Nic\n4) Stručná – 5–7 bodů' } });
-  expect(modely(od) === 'm-a', `nový projekt: strom po odpovědích hlavní model (${modely(od)})`);
+  expect(modely(od) === 'm-a', `nový projekt: strom po odpovědích = jedno volání modelu (${modely(od)})`);
   od = volani.length;
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'revize', message: '' } });
   expect(modely(od) === '' && posledniA(r.json.chat).uvod === true, `revize: přehled od aplikace, žádný model (${modely(od) || 'nic'})`);
@@ -686,7 +685,7 @@ H.beh(async () => {
   od = volani.length;
   fronta.push(text('Týden byl klidný.'));
   await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, message: 'Co dál?' } });
-  expect(modely(od) === 'm-a', `revize: první tah modelu po přehledu = hlavní model, bez klasifikátoru (${modely(od)})`);
+  expect(modely(od) === 'm-a', `revize: první tah modelu po přehledu = jedno volání modelu (${modely(od)})`);
   od = volani.length;
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'priprava', message: '' } });
   const volbaPrHy = ((((posledniA(r.json.chat).karty || []).find((k) => k.type === 'otazky') || {}).questions || [{}])[0].options || [])[0] || '';
@@ -694,20 +693,19 @@ H.beh(async () => {
   od = volani.length;
   fronta.push(text('Podklady.'));
   await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, message: '1) ' + volbaPrHy } });
-  expect(modely(od) === 'm-a', `příprava: odpověď na otázku = hlavní model (${modely(od)})`);
+  expect(modely(od) === 'm-a', `příprava: odpověď na otázku = jedno volání modelu (${modely(od)})`);
 
-  console.log('== hybrid: příprava „S člověkem → jméno“ hlavnímu modelu; po hlasovce v přípravě bez „Založit nový projekt“ ==');
-  // příprava na schůzku: „S člověkem – napíšu jméno“ → aplikace čeká → jméno. První tah MODELU patří hlavnímu
-  // modelu i tady (dřív šel přes klasifikátor lehkému — ten podklady připravoval hůř)
+  console.log('== příprava „S člověkem → jméno“; po hlasovce v přípravě bez „Založit nový projekt“ ==');
+  // příprava na schůzku: „S člověkem – napíšu jméno“ → aplikace čeká → jméno → první tah modelu
   await instHy.register('hy2@example.com', { name: 'Hynek' });
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'priprava', message: '' } });
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, message: '1) S člověkem – napíšu jméno' } });
   od = volani.length;
   fronta.push(text('Podklady k Hynkovi.'));
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, message: 'Hynek' } });
-  expect(modely(od) === 'm-a' && posledniA(r.json.chat).content === 'Podklady k Hynkovi.', `příprava: jméno po čekací odpovědi aplikace → hlavní model, bez klasifikátoru (${modely(od)})`);
+  expect(modely(od) === 'm-a' && posledniA(r.json.chat).content === 'Podklady k Hynkovi.', `příprava: jméno po čekací odpovědi aplikace → jedno volání modelu (${modely(od)})`);
   // hlasovka v přípravě: k otázce modelu se „Založit nový projekt“ NEpřidává (tam se netřídí)
-  fronta.push(text('{"zapis": true}'), nastroj('ask_user', { questions: [{ text: 'Co k tomu přidat?', options: ['Body z projektu Dílna', 'Nic, stačí'] }] })); // další tah v hybridu: nejdřív klasifikátor
+  fronta.push(nastroj('ask_user', { questions: [{ text: 'Co k tomu přidat?', options: ['Body z projektu Dílna', 'Nic, stačí'] }] }));
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, audio_base64: Buffer.concat([Buffer.from('OggS\0\x02'), Buffer.alloc(600, 3)]).toString('base64'), audio_s: 5 } });
   const qPr = ((karty(r.json.chat, 'otazky').at(-1) || {}).questions || [{}])[0].options || [];
   expect(r.status === 200 && qPr.join('|') === 'Body z projektu Dílna|Nic, stačí', `příprava po hlasovce: volby beze změny, bez „Založit nový projekt“ (${qPr.join(' | ')})`);
@@ -725,7 +723,7 @@ H.beh(async () => {
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: r.json.chat.id, audio_base64: OGG, audio_s: 9 } });
   const qh = (karty(r.json.chat, 'otazky').at(-1) || {}).questions || [];
   expect(r.status === 200 && qh.length === 4 && !qh[0].options.includes('Založit nový projekt') && /Jak podrobný/.test(qh[3].text), `nový projekt po hlasovce: volby první otázky beze změny; podrobnost ve formuláři nezvolil → přidá se k otázkám (${qh.length} otázky | ${qh[0] && qh[0].options.join(' | ')})`);
-  fronta.push(text('{"zapis": true}'), nastroj('ask_user', otazkyPoHlasu)); // běžný chat v hybridu: nejdřív klasifikátor
+  fronta.push(nastroj('ask_user', otazkyPoHlasu));
   r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { audio_base64: OGG, audio_s: 9 } });
   const qb = (karty(r.json.chat, 'otazky').at(-1) || {}).questions || [];
   expect(r.status === 200 && qb[0] && qb[0].options.includes('Založit nový projekt') && qb.length === 3, `běžný chat po hlasovce: „Založit nový projekt“ se přidá jako dřív (${qb[0] && qb[0].options.join(' | ')})`);

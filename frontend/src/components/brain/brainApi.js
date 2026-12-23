@@ -62,7 +62,7 @@ export const TESTS = [
 ];
 export const TEST_IDS = TESTS.map((x) => x.id);
 export const testMeta = (id) => TESTS.find((x) => x.id === id) || null;
-export const TESTS_VERSION = 1; // bump when tests.html / tests-items.js change
+export const TESTS_VERSION = 2; // bump when tests.html / tests-items.js change
 export const BIG5_DIMS = ['E', 'A', 'C', 'S', 'O'];
 export const WORK_ROLES = ['planner', 'driver', 'finisher', 'connector', 'explorer', 'critic'];
 export const WORK_AXES = ['pace', 'together', 'pressure', 'motive'];

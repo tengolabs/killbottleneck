@@ -1,5 +1,6 @@
 {
   "title": "Tohle nejde vrátit",
+  "titleSignIn": "Přihlášení se změnilo",
   "label": {
     "stash": "Odložit",
     "revoke": "Zrušit klíč",
@@ -14,7 +15,10 @@
     "discard": "Zahodit",
     "disconnect": "Odpojit",
     "useTemplate": "Použít šablonu",
-    "keep": "Ponechat"
+    "turnOff": "Vypnout",
+    "keep": "Ponechat",
+    "loadAgain": "Načíst znovu",
+    "copyFirst": "Nejdřív zkopírovat"
   },
   "ask": {
     "project": "Smazat projekt „{{name}}“?",
@@ -26,6 +30,7 @@
     "sharedWith_other": "sdílení s {{count}} lidmi",
     "taskStash": "Odložit úkol „{{name}}“ do zásobníku? Zůstane z něj název, popis a termín — řešitel, stav a komentáře se ztratí. Podřízené úkoly zůstanou v projektu a odpojí se.",
     "comment": "Smazat komentář „{{name}}“?",
+    "repetitionOff": "Vypnout opakování úkolu „{{name}}“? Zpátky ho zapne jen zadavatel ({{email}}) nebo vlastník projektu.",
     "keyRevoke": "Zrušit API klíč „{{name}}“? Integrace, které klíč používají, přestanou fungovat.",
     "keyRotate": "Vydat nový API klíč místo „{{name}}“? Starý klíč hned přestane platit — integrace, které ho používají, přestanou fungovat, dokud jim nedáte nový.",
     "unshare": "Odebrat přístup k tomuto projektu? {{name}} o něj přijde a dostane o tom oznámení.",
@@ -62,7 +67,8 @@
     "useTemplate_one": "Použít šablonu „{{name}}“? Založí se projekt a {{count}} člověk hned dostane oznámení o přidělených úkolech ({{steps}}). Smazáním projektu se to nevrátí.",
     "useTemplate_few": "Použít šablonu „{{name}}“? Založí se projekt a {{count}} lidé hned dostanou oznámení o přidělených úkolech ({{steps}}). Smazáním projektu se to nevrátí.",
     "useTemplate_many": "Použít šablonu „{{name}}“? Založí se projekt a {{count}} člověka hned dostane oznámení o přidělených úkolech ({{steps}}). Smazáním projektu se to nevrátí.",
-    "useTemplate_other": "Použít šablonu „{{name}}“? Založí se projekt a {{count}} lidí hned dostane oznámení o přidělených úkolech ({{steps}}). Smazáním projektu se to nevrátí."
+    "useTemplate_other": "Použít šablonu „{{name}}“? Založí se projekt a {{count}} lidí hned dostane oznámení o přidělených úkolech ({{steps}}). Smazáním projektu se to nevrátí.",
+    "signInChanged": "Načíst tuhle kartu znovu? V jiné kartě tohoto prohlížeče se někdo odhlásil nebo přihlásil pod jiným účtem. Text, který tu máte rozepsaný a neuložený, si nejdřív zkopírujte."
   },
   "done": {
     "projectDeleted": "Projekt „{{name}}“ smazán",

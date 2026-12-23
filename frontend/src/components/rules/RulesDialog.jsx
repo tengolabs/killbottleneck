@@ -1,3 +1,4 @@
+import { fmtDateTimeShort } from '@/lib/locale';
 import { sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useCallback } from 'react';
 import { askDelete } from '@/lib/appDialogs';
@@ -260,7 +261,7 @@ export default function RulesDialog({ open, mapId, nodes, edges, members, mapAcc
                         {run.rule_name || '—'}{run.node_title ? ` · ${run.node_title}` : ''}
                         {run.status !== 'ok' && run.detail ? ` — ${run.detail}` : run.detail ? ` → ${run.detail}` : ''}
                       </span>
-                      <span className="text-muted-foreground shrink-0">{String(run.created || '').slice(0, 16)}</span>
+                      <span className="text-muted-foreground shrink-0">{run.created ? fmtDateTimeShort(run.created) : ''}</span>
                     </div>
                   ))}
                 </div>

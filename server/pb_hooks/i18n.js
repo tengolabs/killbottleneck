@@ -111,6 +111,7 @@ const PLURALS = {
   // the participle follows the number of deleted tasks, never the gender of the person
   deletedWord: { cs: ["smazán", "smazány", "smazány"], en: ["deleted", "deleted"] },
   minute: { cs: ["minuty", "minut", "minut"], en: ["minute", "minutes"] },
+  inDays: { cs: ["za {n} den", "za {n} dny", "za {n} dní"], en: ["in {n} day", "in {n} days"] },
   // the tail of "Máte N úkolů po termínu…": how many of them the person has planned
   // (accusative after "máte": 1 naplánovaný / 2–4 naplánované / 5+ naplánovaných)
   overduePlanned: {
@@ -696,6 +697,19 @@ const STRINGS = {
     cs: "Připomínka: „{title}“ dnes ({day}){place}",
     en: "Reminder: \"{title}\" today ({day}){place}",
   },
+  "notify.reminderEventAllDayTomorrow": {
+    cs: "Připomínka: „{title}“ zítra ({day}){place}",
+    en: "Reminder: \"{title}\" tomorrow ({day}){place}",
+  },
+  "notify.reminderEventAllDayIn": {
+    cs: "Připomínka: „{title}“ {inDays} ({day}){place}",
+    en: "Reminder: \"{title}\" {inDays} ({day}){place}",
+  },
+  // sent late (the instance was down), the day is over already
+  "notify.reminderEventAllDayPast": {
+    cs: "Připomínka: „{title}“ ({day}){place}",
+    en: "Reminder: \"{title}\" ({day}){place}",
+  },
   "notify.reminderNode": {
     cs: "Připomínka: „{title}“ v projektu „{map}“ má termín {deadline}",
     en: "Reminder: \"{title}\" in project \"{map}\" is due {deadline}",
@@ -884,6 +898,7 @@ const STRINGS = {
   "ruleRun.conditionsGone": { cs: "podmínky už neplatí (mapa se změnila za běhu pravidla)", en: "the conditions no longer hold (the map changed while the rule was running)" },
   "ruleRun.chainCut": { cs: "řetěz pravidel přerušen (pojistka proti smyčce, hloubka {depth})", en: "rule chain interrupted (loop guard, depth {depth})" },
   "ruleRun.saveCap": { cs: "strop spuštění na jedno uložení ({n}, vč. řetězu)", en: "cap of rule runs per save ({n}, including the chain)" },
+  "ruleRun.saveCapLater": { cs: "strop spuštění na jedno uložení ({n}, vč. řetězu) — úkol se vrátí do hodiny", en: "cap of rule runs per save ({n}, including the chain) — the task comes back within the hour" },
   "ruleRun.passCap": { cs: "strop {n} běhů na průchod — zbylých {left} úkolů dožene další hodina", en: "cap of {n} runs per pass — the remaining {left} tasks follow in the next hour" },
   "err.mapNotFound": { cs: "Mapa nebyla nalezena.", en: "Map not found." },
   // project archiving and ownership (feature analysis 5 Nov 2026: silent 200 for non-owners, cascade on account deletion)
@@ -1063,6 +1078,10 @@ const STRINGS = {
   "err.deadlineOwnerOnly": {
     cs: "Termín úkolu „{title}\" smí změnit jen zadavatel nebo vlastník projektu.",
     en: "Only the task assigner or project owner can change the due date of \"{title}\".",
+  },
+  "err.recurrenceAssignerOnly": {
+    cs: "Opakování úkolu „{title}\" může zapnout nebo změnit jen ten, kdo zadal jeho termín, nebo vlastník projektu.",
+    en: "Only the person who set the due date of \"{title}\" or the project owner can turn its repetition on or change it.",
   },
   "err.nodeDeleteAssignerOnly": {
     cs: "Úkol „{title}\" má zadání s termínem — odstranit ho smí jen zadavatel nebo vlastník projektu.",
@@ -1319,6 +1338,18 @@ const STRINGS = {
   "err.chatEditNone": { cs: "Opravit jde jen přepis poslední hlasovky nebo fotky.", en: "Only the transcript of the last voice note or photo can be corrected." },
   "err.chatEditDone": { cs: "Z této zprávy už něco vzniklo (potvrzená změna, dokument nebo poznámka). Opravu napište jako další zprávu.", en: "Something was already created from this message (a confirmed change, a document or a note). Send the correction as a new message." },
   "err.chatActionNotFound": { cs: "Akce už nečeká na potvrzení.", en: "This action is no longer waiting for confirmation." },
+  // the card's target is gone by the time the user confirms (chat-targets.js); {what} = chat.target.*
+  "err.chatTargetGone": { cs: "{what} už neexistuje, nebo k tomu už nemáte přístup. Nic se nezměnilo.", en: "{what} no longer exists, or you no longer have access to it. Nothing was changed." },
+  "chat.target.map": { cs: "Projekt", en: "The project" },
+  "chat.target.step": { cs: "Úkol", en: "The task" },
+  "chat.target.rule": { cs: "Pravidlo", en: "The rule" },
+  "chat.target.template": { cs: "Šablona pravidla", en: "The rule template" },
+  "chat.target.event": { cs: "Událost", en: "The event" },
+  "chat.target.calendar": { cs: "Kalendář", en: "The calendar" },
+  "chat.target.reminder": { cs: "Připomínka", en: "The reminder" },
+  "chat.target.idea": { cs: "Nápad", en: "The idea" },
+  "chat.target.document": { cs: "Dokument", en: "The document" },
+  "chat.target.page": { cs: "Stránka", en: "The page" },
   "err.chatMemoryTooLong": { cs: "Paměť je příliš dlouhá (max {max} znaků).", en: "The memory is too long (max {max} characters)." },
   // dokumenty asistenta (30. 9. 2026)
   "err.docNotFound": { cs: "Dokument nenalezen.", en: "Document not found." },

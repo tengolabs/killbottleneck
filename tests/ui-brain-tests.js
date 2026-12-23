@@ -181,6 +181,62 @@ H.beh(async () => {
   await page.click('[data-testid="chat-input"]'); await page.keyboard.type('Otevři mi test pracovního stylu'); await page.keyboard.press('Enter');
   expect(await cekej('[data-testid="brain-vrstva"][data-zalozka="tests"]', 10000) && fronta.length === pred2, 'the imperative opens the Tests tab without the model');
 
+  console.log('== a test in progress survives a look at it (code analysis 6, F3-05) ==');
+  // Opening the test and leaving from its first screen used to save an empty record over the answers: the third time there
+  // was only "Start". Closing the zone's test, F5 and closing the tab all go through the same `pagehide`.
+  const meId = (await inst.api('POST', '/api/collections/users/auth-refresh', { token: A })).json.record.id;
+  const saved = (id) => page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ? `${v.values.filter((x) => x != null).length} of ${v.n}` : 'nothing'; }, `brain-test-${id}:${meId}`);
+  const openTest = async (id) => {
+    await klik(`[data-testid="brain-test-zacit-${id}"]`);
+    await cekej(`[data-testid="brain-vrstva"][data-test="${id}"][data-nacteno="1"]`, 15000);
+    const f = testFrame();
+    await f.waitForFunction(() => !document.getElementById('introOv').hidden, { timeout: 5000 });
+    return f;
+  };
+  const leaveTest = async () => { await klik('[data-testid="brain-konec"]'); await cekej('[data-testid="brain-testy"]', 5000); await sleep(300); };
+  const startButton = (f) => f.$eval('#startBtn', (e) => e.textContent.trim());
+  const answer = async (f, count) => {
+    for (let i = 0; i < count; i++) {
+      await f.evaluate(() => { const card = document.getElementById('sectionOv'); if (card && !card.hidden) document.getElementById('sectionBtn').click(); });
+      const at = await f.$eval('#qnum', (e) => e.textContent);
+      await f.evaluate(() => document.querySelector('#body [data-v]').click());
+      await f.waitForFunction((x) => document.getElementById('qnum').textContent !== x, { timeout: 5000 }, at);
+    }
+  };
+  await page.click('[data-testid="brain-zalozka-testy"]').catch(() => {});
+  for (const [id, n] of [['big5', 50], ['eq', 44], ['work', 38]]) {
+    let f = await openTest(id);
+    await f.click('#startBtn');
+    await answer(f, 6);
+    await leaveTest();
+    expect(await saved(id) === `6 of ${n}`, `${id}: closed after six answers (${await saved(id)})`);
+    f = await openTest(id);
+    const second = await startButton(f);
+    await leaveTest(); // only looked
+    f = await openTest(id);
+    expect(second === `Pokračovat (7/${n})` && await startButton(f) === second && await saved(id) === `6 of ${n}`, `${id}: looked at it and left → it still offers to continue (${second} → ${await startButton(f)}, ${await saved(id)})`);
+    await f.click('#startBtn');
+    expect(await f.$eval('#qnum', (e) => e.textContent) === `7/${n}`, `${id}: and continues with the seventh question`);
+    await leaveTest();
+  }
+  {
+    // the same in the other language: started and left without an answer
+    const other = await page.browser().newPage();
+    const url = (lang) => `${inst.base}/brain/tests.html?test=big5&lang=${lang}&u=${meId}`;
+    await other.goto(url('en'), { waitUntil: 'load' });
+    await other.click('#startBtn');
+    await sleep(300);
+    await other.goto(url('cs'), { waitUntil: 'load' });
+    expect(await startButton(other) === 'Pokračovat (7/50)', `started in English and left without an answer: the Czech answers are still there (${await startButton(other)})`);
+    await other.reload({ waitUntil: 'load' });
+    expect(await startButton(other) === 'Pokračovat (7/50)', 'and after F5 on the first screen too');
+    await other.$eval('#restartBtn', (b) => b.click());
+    await other.goto(url('cs'), { waitUntil: 'load' });
+    expect(await startButton(other) === 'Začít', `"Start again" still means starting again (${await startButton(other)})`);
+    await other.close();
+  }
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('brain-test-')).forEach((k) => localStorage.removeItem(k)));
+
   console.log('== phone width: no horizontal scrolling on the list and the result ==');
   await page.setViewport({ width: 360, height: 760 });
   await page.click('[data-testid="brain-zalozka-testy"]');

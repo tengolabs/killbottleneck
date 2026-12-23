@@ -97,6 +97,8 @@ export default function TemplatesSection() {
           // vestavěná pravidla (kanban šablony) — bez nich by mapa z galerie
           // vznikla NĚMÁ (Richardův nález 15. 8.: „nic to nedělá")
           rules: template.rules || [],
+          // the kind of the project: without it a template of a process made an ordinary project
+          map_kind: template.map_kind || '',
         },
       },
     });

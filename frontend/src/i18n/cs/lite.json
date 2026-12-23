@@ -73,6 +73,7 @@
     "title": "Kalendář na týden",
     "today": "Dnes",
     "tomorrow": "Zítra",
+    "away": "Chybí",
     "empty": "Příštích 7 dní nic v kalendáři a nikdo nechybí.",
     "hint": "Klepnutím otevřete detail v celé aplikaci; zapisovat umí i asistent."
   }

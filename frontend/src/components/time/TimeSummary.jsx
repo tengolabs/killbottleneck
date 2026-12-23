@@ -21,7 +21,7 @@ export const formatMinutes = (min) => {
 // Odpracovaný čas „dnes / tento týden" + rozpad po projektech a klientech.
 // Agregace v JS z posledních záznamů (owner-only přes RLS). Běžící stopky se
 // započtou po zastavení. onStats hlásí data nahoru pro PNG export dashboardu.
-export default function TimeSummary({ maps = [], onStats }) {
+export default function TimeSummary({ maps = [], onStats, onEntrySaved }) {
   const { t } = useTranslation('tasks');
   const { running } = useTimer();
   const [entries, setEntries] = useState([]);
@@ -96,7 +96,7 @@ export default function TimeSummary({ maps = [], onStats }) {
         </div>
       )}
 
-      <TimeEntryDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={load} maps={maps} />
+      <TimeEntryDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={() => { load(); if (onEntrySaved) onEntrySaved(); }} maps={maps} />
     </div>
   );
 }

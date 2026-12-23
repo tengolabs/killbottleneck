@@ -74,7 +74,7 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
   const dlWanted = dlReqLocal ? dlReqLocal.wanted : (node?.data?.deadlineChangeWanted || '');
   const dlNote = dlReqLocal ? dlReqLocal.note : (node?.data?.deadlineChangeNote || '');
   const dlBy = dlReqLocal ? dlReqLocal.by : (node?.data?.deadlineChangeRequestedBy || '');
-  const dlAction = async (body, localAfter, okKey) => {
+  const dlAction = async (body, localAfter) => {
     setDlReqBusy(true);
     try {
       await pb.send('/api/kb/deadline-requests', { method: 'POST', body: { mapId, nodeId: node.id, ...body } });
@@ -85,7 +85,9 @@ export function useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDea
           deadlineChangeWanted: localAfter.wanted || '', deadlineChangeNote: localAfter.note || '', deadlineChangeRequestedBy: localAfter.by || '',
         });
       }
-      toast({ title: t(okKey) });
+      // No toast on success: the window itself shows the outcome right where the person clicked ("You proposed …"),
+      // and the toast lay over Save and Cancel of the window for its whole life (the callers' third argument,
+      // the text of that toast, is not read any more).
     } catch (e) {
       notifyFailure(t('nodeDialog.dlRequestFailed'), e);
     }

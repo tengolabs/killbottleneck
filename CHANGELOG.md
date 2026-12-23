@@ -7,6 +7,139 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.4 — 2026-12-23
+
+**Fixes from a review of the whole app: work of two people on one map, repeating tasks, exports, invoices, the assistant**
+
+**Upgrade notes:** no schema migration, no new setting. A few things behave differently; worth knowing before you upgrade:
+
+- *Repetition moves the due date*, so on a task that has one it can be turned on or changed only by the person who set the
+  due date or by the project owner. Everybody else sees the switch locked with the name of the person who may change it.
+- *The person who assigned a repeating task gets "done" after every pass.* A daily process with many steps means many notices.
+- *Weekly templates saved with an impossible day* never created a project; they now create it on Mondays, as their card says.
+- *A new invoice number continues after all invoices of the same year with the same company ID*, not only after your own.
+- *The e-mail about a request for another due date* leaves ten minutes later, with the last date asked for.
+- *The assistant runs on one model.* The second, "light" one is gone (`KB_CHAT_HYBRID`, `KB_CHAT_LIGHT_*`), and so is the
+  measuring run `KB_CHAT2_STIN`. Leftover variables do no harm.
+- *Integrations:* an unknown address under `/api/kb/` answers 404 (JSON) instead of 200 with HTML.
+
+### Projects and the map
+
+- **Sharing no longer overwrites a colleague's work.** After you invited somebody (or picked a solver without access), your
+  next save could put back the old version of a step your colleague had changed in the meantime, without a word.
+- **Delete and Backspace remove exactly what the bin on the card does.** A step that may not be deleted used to lose its
+  lines and stayed hanging loose with its subtasks; after a collapsed step hidden lines stayed in the database and its
+  subtasks could not be connected elsewhere.
+- **A settled request no longer comes back.** An automation somebody had wished for or a due date somebody had asked to
+  change returned to the map with your next edit, although it had been dealt with. And whoever set a due date in somebody
+  else's project can correct it at once, without reloading.
+- **Due date and repetition in one go.** The repetition counts from the day picked in the window. It used to take the saved
+  due date or today, so a task due on Thursday came back every Tuesday.
+- **Projects from the template gallery** can be shared at once (the window said "Map not found" until a reload), a process
+  stays a process, and its repeating steps have a solver, so they show in My day.
+- **Saving a template.** The day shown in the window is the day that is saved, and "Overwrite" keeps the description and
+  the category of the template.
+- **Project overview.** One sticky note or a loose card was enough for "Progress by pillar" to show the whole project as
+  one line without a name. It shows the steps under the goal again, and the split by owner adds up to the number of tasks.
+- **Import from Trello** leaves out cards of archived lists; they used to appear as live tasks right under the goal.
+- **Sticky notes in a public map.** A visitor saw empty yellow cards in their place. The text never left the server; now
+  neither do the cards.
+- **The Share window on a small phone** fits the screen: its body scrolls, the cross and Close stay, the permission buttons
+  wrap and the switches are no longer behind the right edge.
+- **The step window opened from Tasks.** Its bottom buttons wrap instead of sticking out to the left. The notice "Request
+  sent", which lay over Save and Cancel, is gone; the window shows the proposal itself with "Withdraw".
+- **Calculations in a description.** "3 * 120 + 2 * 80" was shown as "3 120 + 2 80", because the asterisks were taken for
+  italics. An asterisk is now a mark only where it touches the text it encloses.
+
+### Tasks and My day
+
+- **A repeating task you tick off** says when it comes back ("Done. Next due Tue, Dec 29") instead of offering an "Undo"
+  that put back the status but not the due date. The pass counts in "Done today", and you are no longer told that a rule
+  has moved the due date of your own task.
+- **More than ten repeating tasks ticked off at once.** The first ten came back, the rest stayed done for good. The rest now
+  comes back within an hour, and the run health of a process counts a step stuck like that as overdue.
+- **An empty list tells the truth.** When nothing matches the filter, the page says so and offers "Clear the filter" instead
+  of claiming that you have no tasks yet; while projects are loading, it shows that.
+- **The CSV export has data again**, one line per task that matches the filter (it contained only the header), and the
+  project report has its "Overdue" part back. The search in Tasks and in the calendar reads descriptions too.
+- **An idea put into a project keeps its plan, due date and colour.** If it had a plan or a due date, you are its solver and
+  it stays in your My day.
+- **The stopwatch keeps what you are writing.** Going to another window and back no longer wipes the note, the project and
+  the client you have just filled in.
+
+### Rules and automation
+
+- **The same things happen after every save**, whether a step was changed in the map, from a list, by the assistant, through
+  the API or by a rule: notices, "Task is ready", automation and repetition. A task handed over by a rule is announced to
+  both people and the new solver gets access to the project with the rights of the rule's author.
+- **An automation that reported its work done no longer ends as "failed"** because its webhook answered only at the end.
+- **The author of a rule that fails is told** as well, not only the project owner, and in words.
+- **The rule "offer the assistant" can be created through the API, MCP and the assistant**, not only by clicking.
+- **Saving does not wait for the mail server.** With a slow one, the next person's save waited several seconds.
+
+### The assistant
+
+- **"Yes, do it" changes exactly the thing the card was about.** The card remembered only the name; when that project was
+  deleted in the meantime, the change could land on another one with a similar name. Now nothing is changed and the card
+  says why.
+- **Without credits** a waiting card can be refused, and simple changes that need no model (delete, move, mark done, comment,
+  calendar events) can be confirmed.
+- **On a phone, closing the assistant keeps** the message you are writing, the attachment, the recording and the answer on
+  its way.
+- **A late answer leaves you where you are.** If you open another conversation while waiting, the finished answer no longer
+  pulls you back and your next message no longer lands in the old one.
+- **After a confirmed action** it no longer offers the leftover options of the question you have just answered.
+
+### Invoices, time and files
+
+- **No two invoices of the same company with the same number.** Two colleagues who filled in the same company each got
+  number 1 of the year with the same payment reference. Issued invoices are not renumbered.
+- **A company logo in WebP is in the files too**: invoice, PDF, Word and PowerPoint were made without it, and nothing said so.
+- **PowerPoint:** the logo and the pictures keep their shape and longer text fits above the footer.
+- **Personality tests:** looking at a test in progress and leaving again no longer deletes the answers.
+
+### Notices and calendar
+
+- **A request for another due date gets through.** After a refusal, a second proposal within the hour never reached the
+  person who decides; a corrected date stayed wrong in the bell and a withdrawn request stayed there. The unread notice now
+  shows the last date and goes away with the request.
+- **"Approved" no longer hides under "declined (×2)".** Two different messages about one thing within ten minutes were
+  counted into the first one: the opposite decision, or the message of a second rule. Only the same message is counted now.
+- **When the person who assigned the work has left** the project or the company, "done" and requests for another due date
+  go to the project owner. They went to nobody.
+- **"The day before" for an all-day event** comes the morning before. The lead time was ignored and the reminder came on the
+  day itself, saying "today".
+- **The morning notice counts only tasks in projects you can open**, the same number as My day.
+- **The button in the morning e-mail** opens My day; it led to "Page Not Found". Older e-mails work too.
+- **The bell needs one click** after a notification that opens the event window; its menu used to stay open under it.
+
+### Sign-in and settings
+
+- **Settings that failed to load can no longer be saved empty.** After a short outage an administrator saw an empty form with
+  an active Save button; one click wiped the supplier on invoices, turned off AI for the whole company or cleared its look.
+- **Two tabs, two people.** When somebody else signed in in another tab of the same browser, the first one went on showing
+  you, but what you did there was stored under their name; after a sign-out it showed only zeros. The first tab now starts
+  again as whoever is signed in. A change waiting in a map is stored first, under your name, and if you have text open,
+  the app asks you to copy it before it reloads.
+- **One error no longer empties the whole app.** A mistake while drawing one part, or a part that could not be downloaded,
+  left a blank screen with no word and no button. Now only that page or the assistant panel gives way to a sentence and
+  a "Reload" button.
+- **A reload in the middle of the sign-in check** no longer signs you out.
+- **A map open while your password changed elsewhere.** The app now recognises that the sign-in is gone, takes you to the
+  sign-in page and back to the map, instead of repeating a save that cannot succeed.
+- **A window closed by its own button on a slow device** no longer takes you one page back.
+- **"Download all my data" keeps the newest records.** With more than 2,000 records of one kind the last months were missing
+  and nothing said so. Now the oldest are left out and the app names the lists that are not complete. The file also has your
+  own project templates, your conversations with the assistant, what it remembers and the names of your clients.
+
+### Small things
+
+- A page shared with the team names its author also when the account has only a full name; the phone calendar shows names of
+  the people who are away and no longer says "Away today" at other days (`GET /away` has `name` next to `email`).
+- The export "without names" also drops the assigner and a pending proposal of another due date. The log of rule runs shows
+  your local time. A time entry written from the time summary appears in the list right away. In Mental maths, Enter after
+  the last answer no longer starts a new round.
+
 ## v1.18.3 — 2026-12-22
 
 **Security update — please upgrade**

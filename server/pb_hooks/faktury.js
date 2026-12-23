@@ -484,9 +484,15 @@ function dto(rec, cely) {
 // číslo = prefix + rok + pořadí na 4 místa (20260001); řada na instanci a rok (serie "") NEBO na uživatele s vlastním
 // profilem (serie = id), bez děr: MAX+1 v transakci,
 // unikátní index chytí souběh (druhé okno) → opakovat (max 3×)
-function dalsiCislo(tx, year, serie) {
+// S5-03 (22 Dec 2026): the number also follows every invoice of that year issued under the same company ID, whatever the
+// series — two colleagues with their own details of one company both got 20260001 with the same variable symbol. The index
+// cannot see across series; two people confirming at once are safe because PocketBase runs write transactions one by one.
+// The ID is compared without spaces, dashes and leading zeros; without a company ID the series stays on its own.
+function dalsiCislo(tx, year, serie, ico) {
   const row = new DynamicModel({ m: 0 });
-  tx.db().newQuery("SELECT IFNULL(MAX(number), 0) AS m FROM invoices WHERE year = {:y} AND serie = {:s}").bind({ y: year, s: String(serie || "") }).one(row);
+  const plain = (x) => `LTRIM(REPLACE(REPLACE(UPPER(${x}), ' ', ''), '-', ''), '0')`;
+  tx.db().newQuery(`SELECT IFNULL(MAX(number), 0) AS m FROM invoices WHERE year = {:y} AND (serie = {:s} OR (${plain("{:i}")} != ''
+    AND ${plain("CASE WHEN json_valid(supplier) THEN json_extract(supplier, '$.ico') END")} = ${plain("{:i}")}))`).bind({ y: year, s: String(serie || ""), i: String(ico || "") }).one(row);
   return Number(row.m) + 1;
 }
 const slozCislo = (prefix, year, n) => `${prefix || ""}${year}${String(n).padStart(4, "0")}`;
@@ -557,7 +563,7 @@ function vystav(app, auth, data, opt) {
         if (overit && N.otisk !== String(o.otisk || "")) { jiny = true; return; }
         const n2 = N.navrh;
         const year = Number(n2.issued.slice(0, 4));
-        const n = dalsiCislo(tx, year, n2.serie);
+        const n = dalsiCislo(tx, year, n2.serie, n2.supplier.ico);
         const r = new Record(col);
         r.set("user", auth.id);
         r.set("serie", n2.serie);

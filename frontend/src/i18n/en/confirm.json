@@ -1,5 +1,6 @@
 {
   "title": "This cannot be undone",
+  "titleSignIn": "Your sign-in has changed",
   "label": {
     "stash": "Stash for later",
     "revoke": "Revoke key",
@@ -14,7 +15,10 @@
     "discard": "Discard",
     "disconnect": "Disconnect",
     "useTemplate": "Use template",
-    "keep": "Keep"
+    "turnOff": "Turn off",
+    "keep": "Keep",
+    "loadAgain": "Load again",
+    "copyFirst": "Copy it first"
   },
   "ask": {
     "project": "Delete project “{{name}}”?",
@@ -26,6 +30,7 @@
     "sharedWith_other": "sharing with {{count}} people",
     "taskStash": "Stash task “{{name}}” for later? Its name, description and due date stay — the assignee, status and comments are lost. Subtasks stay in the project and get detached.",
     "comment": "Delete comment “{{name}}”?",
+    "repetitionOff": "Turn off the recurrence of “{{name}}”? Only the assigner ({{email}}) or the project owner can turn it back on.",
     "keyRevoke": "Revoke API key “{{name}}”? Integrations that use the key will stop working.",
     "keyRotate": "Issue a new API key in place of “{{name}}”? The old key stops working at once — integrations that use it will stop until you give them the new one.",
     "unshare": "Remove access to this project? {{name}} will lose it and will be notified.",
@@ -62,7 +67,8 @@
     "useTemplate_one": "Use template “{{name}}”? A project is created and {{count}} person is notified at once about the tasks assigned to them ({{steps}}). Deleting the project does not take that back.",
     "useTemplate_few": "Use template “{{name}}”? A project is created and {{count}} people are notified at once about the tasks assigned to them ({{steps}}). Deleting the project does not take that back.",
     "useTemplate_many": "Use template “{{name}}”? A project is created and {{count}} people are notified at once about the tasks assigned to them ({{steps}}). Deleting the project does not take that back.",
-    "useTemplate_other": "Use template “{{name}}”? A project is created and {{count}} people are notified at once about the tasks assigned to them ({{steps}}). Deleting the project does not take that back."
+    "useTemplate_other": "Use template “{{name}}”? A project is created and {{count}} people are notified at once about the tasks assigned to them ({{steps}}). Deleting the project does not take that back.",
+    "signInChanged": "Load this tab again? Someone signed out or signed in with another account in a different tab of this browser. First copy any text you have typed here and not saved yet."
   },
   "done": {
     "projectDeleted": "Project “{{name}}” deleted",

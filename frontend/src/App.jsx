@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import AppDialogs from "@/components/shared/AppDialogsHost"
 import { Route, Routes, Navigate } from 'react-router-dom';
@@ -10,7 +10,7 @@ import PurposeGate from '@/components/shared/PurposeGate';
 import AgentSetupGate from '@/components/shared/AgentSetupGate';
 import { TimerProvider } from '@/lib/TimerContext';
 import { useTranslation } from 'react-i18next';
-import UserNotRegisteredError from '@/components/UserNotRegisteredError';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import ScrollToTop from './components/ScrollToTop';
 import DocumentTitle from '@/components/shared/DocumentTitle';
 import ProtectedRoute, { PageSpinner as Spinner } from '@/components/ProtectedRoute';
@@ -71,8 +71,9 @@ const HomeOrLite = () => {
 // hlavního balíku (ten se veze i do lite) tak nepřibývá nic než tenhle obal.
 // Zjednodušené zobrazení (4. 10. 2026, Richard: „asistenta tam potřebujeme"): panel se
 // montuje AŽ po klepnutí na tlačítko v hlavičce lite (A.liteOpen) — chunk panelu ani
-// jazykový balík asistenta nesmí jet se studeným /lite (tests/lite-bundle.js). Zavřený
-// = odmontovaný; rozhovor je na serveru a po dalším klepnutí se vrátí tentýž.
+// jazykový balík asistenta nesmí jet se studeným /lite (tests/lite-bundle.js).
+// Since 22 Dec 2026 it then stays mounted until the person leaves lite: closed it draws nothing, but it keeps the
+// message being written, the attachment, the voice memo and the reply it waits for (closing used to throw them away).
 const AsistentHost = ({ children }) => {
   const { user } = useAuth();
   const A = useAsistent();
@@ -82,7 +83,8 @@ const AsistentHost = ({ children }) => {
   // bez panelu Dokumentů (nová karta nezná otevřenou stránku → ukazoval prázdné Dokumenty) a bez relaxu (klik-test 25. 10. 2026)
   const strankaOkno = location.pathname.startsWith('/stranka/');
   const zobrazit = !!user && !lite && !strankaOkno;
-  const liteOtevren = lite && !!user && A.liteOpen;
+  const liteMounted = useRef(false);
+  liteMounted.current = lite && !!user && (liteMounted.current || A.liteOpen);
   const odsun = zobrazit ? A.odsun : 0; // šířku a práh 640 px počítá kontext (čtou ho i horní lišty)
   const naLevo = A.side === 'left'; // panel on the left (10 Nov 2026) → content shifts right instead of left
   // odchod z lite (odkaz z karty do mapy, karta „celá aplikace") → příště v lite nenaskočí panel sám
@@ -90,9 +92,13 @@ const AsistentHost = ({ children }) => {
   useEffect(() => { if (!lite && A.liteOpen && setLiteOpen) setLiteOpen(false); }, [lite, A.liteOpen, setLiteOpen]);
   return (
     <>
-      <div style={odsun ? (naLevo ? { paddingLeft: odsun } : { paddingRight: odsun }) : undefined} className="transition-[padding]">{children}</div>
-      {zobrazit && <Suspense fallback={null}><AsistentPanel /></Suspense>}
-      {liteOtevren && <Suspense fallback={null}><AsistentPanel lite /></Suspense>}
+      <div style={odsun ? (naLevo ? { paddingLeft: odsun } : { paddingRight: odsun }) : undefined} className="transition-[padding]">
+        <ErrorBoundary at={location.pathname}>{children}</ErrorBoundary>
+      </div>
+      <ErrorBoundary side at={location.pathname}>
+        {zobrazit && <Suspense fallback={null}><AsistentPanel /></Suspense>}
+        {liteMounted.current && <Suspense fallback={null}><AsistentPanel lite /></Suspense>}
+      </ErrorBoundary>
       {/* zamčený relax po F5: tmavý závoj z hlavního balíku zakryje mapu, než dojede chunk vrstvy */}
       {/* okno stránky /stranka/:id (Otevřít z panelu Stránek v nové kartě) relax nekreslí — stav pauzy je
           v localStorage, takže by akvárium zakrylo i novou kartu (klik-test 25. 10. 2026); zámek s PINem platí dál */}
@@ -110,15 +116,11 @@ const AsistentHost = ({ children }) => {
 };
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isLoadingPublicSettings, authError } = useAuth();
+  const { isLoadingAuth, isLoadingPublicSettings } = useAuth();
 
   // Show loading spinner while checking app public settings or auth
   if (isLoadingPublicSettings || isLoadingAuth) {
     return <Spinner />;
-  }
-
-  if (authError?.type === 'user_not_registered') {
-    return <UserNotRegisteredError />;
   }
 
   return (

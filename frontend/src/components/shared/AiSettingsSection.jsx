@@ -33,6 +33,7 @@ export default function AiSettingsSection() {
   const [transcribeModel, setTranscribeModel] = useState('');
   const [source, setSource] = useState('db');
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false); // "no AI" after a failed read must not be saved (F4-07)
   const [saving, runSave] = useBusy();
   const [saved, setSaved] = useState(false);
   const [testing, runTest] = useBusy();
@@ -61,7 +62,7 @@ export default function AiSettingsSection() {
         setVisionOk(!!d.vision_ok);
         setVisionEnv(!!d.vision_env);
       })
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -129,6 +130,7 @@ export default function AiSettingsSection() {
         {t('aiSettings.description')}
         {source === 'env' && t('aiSettings.envNotice')}
       </p>
+      {loadFailed && <p className="text-xs text-destructive mb-3" data-testid="ai-not-loaded">{t('admin:userAdmin.savedNotLoaded')}</p>}
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 mb-4">
         {PROVIDERS.map((p) => (
@@ -260,7 +262,7 @@ export default function AiSettingsSection() {
       )}
 
       <div className="flex items-center gap-2 mt-4">
-        <Button onClick={handleSave} disabled={saving}>
+        <Button onClick={handleSave} disabled={saving || loadFailed}>
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? <Check className="w-4 h-4" /> : null}
           {saved ? t('aiSettings.saved') : t('common:actions.save')}
         </Button>

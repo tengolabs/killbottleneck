@@ -10,7 +10,8 @@
     "billingZip": "PSČ *",
     "billingEmail": "E-mail pro faktury",
     "saveButton": "Uložit fakturační údaje",
-    "savedButton": "Uloženo"
+    "savedButton": "Uloženo",
+    "savedNotLoaded": "Uložené údaje se nepodařilo načíst. Obnovte stránku. Uložit je do té doby zamčené, aby se nepřepsaly prázdnými."
   },
   "membership": {
     "heading": "Členství a platba",
@@ -82,7 +83,7 @@
     "cardUnavailable": "Platba kartou se připravuje — zatím prosím převodem (roční) nebo napište na support@killbottleneck.com.",
     "cardUnavailableNoTransfer": "Platba kartou se připravuje — zvolte roční platbu převodem nebo napište na support@killbottleneck.com.",
     "cardUnavailableWrite": "Platba kartou se připravuje — napište nám prosím na support@killbottleneck.com.",
-    "payerEmail": "Při platbě kartou použijte e-mail, se kterým jste instanci zakládali — podle něj vám členství aktivujeme.",
+    "payerEmail": "Při platbě kartou použijte e-mail, se kterým jste instanci zakládali. Platbu potvrzuje člověk, obvykle do pár hodin; jakmile bude tarif aktivní, přijde vám e-mail.",
     "writeUs": "Napsat nám",
     "mailSubject": "Změna tarifu: {{plan}} ({{period}}) — instance {{slug}}",
     "ownServerByMail": "Přechod na vlastní server s vámi domluvíme e-mailem — připravíme server a data přestěhujeme. Kartou jde v aplikaci zaplatit KB Cloud Start a Neomezená AI.",
@@ -114,7 +115,7 @@
     "passwordRelogin": "Po změně hesla vás aplikace odhlásí — je to schválně, staré přihlášení přestává platit všude.",
     "data": {
       "heading": "Moje data",
-      "hint": "Stáhnete jeden soubor se vším, co vidíte — projekty, úkoly, komentáře, seznam příloh, zásobník, měření času i kontakty. Ze souboru z exportu jde zpátky nahrát projekty (s pravidly) a zásobník nápadů; komentáře, přílohy a sdílení zůstávají v souboru jen ke čtení.",
+      "hint": "Stáhnete jeden soubor se vším, co vidíte — projekty, úkoly, komentáře, seznam příloh, zásobník, měření času, kontakty, svoje šablony i rozhovory s asistentem. Ze souboru z exportu jde zpátky nahrát projekty (s pravidly) a zásobník nápadů; komentáře, přílohy, sdílení, šablony a rozhovory zůstávají v souboru jen ke čtení.",
       "download": "Stáhnout všechna moje data",
       "downloadFailed": "Stažení dat se nepodařilo, zkuste to za chvíli.",
       "upload": "Nahrát data z exportu",
@@ -125,12 +126,35 @@
       "uploadedSkipped": "Přeskočeno projektů: {{count}} (organizační struktura nebo neplatná mapa).",
       "uploadedDropped": "Přiřazení lidem, kteří tu nejsou: {{count}} vyprázdněno.",
       "uploadedDatesCleared": "Data, která nebyla skutečným dnem: {{count}} vymazáno.",
-      "hintInvoices": "Faktury (PDF) v tomto souboru nejsou — najdete je v Dokumentech asistenta → Faktury, i ke stažení všech najednou."
+      "hintInvoices": "Faktury (PDF) v tomto souboru nejsou — najdete je v Dokumentech asistenta → Faktury, i ke stažení všech najednou.",
+      "cutTitle": "Soubor není úplný",
+      "cutText": "Záznamů je příliš mnoho, ty nejstarší v něm chybí. Týká se to: {{lists}}.",
+      "cut": {
+        "maps": "projekty",
+        "comments": "komentáře",
+        "node_files": "seznam příloh",
+        "map_shares": "sdílení projektů",
+        "map_changes": "historie změn",
+        "buffer_nodes": "zásobník nápadů",
+        "events": "události v kalendáři",
+        "node_reminders": "připomínky k úkolům",
+        "ai_documents": "dokumenty asistenta",
+        "ai_pages": "stránky asistenta",
+        "time_entries": "odpracovaný čas",
+        "external_contacts": "externí kontakty",
+        "notifications": "oznámení",
+        "rule_templates": "šablony pravidel",
+        "templates": "šablony projektů",
+        "ai_chats": "rozhovory s asistentem",
+        "brain_results": "výsledky tréninku mozku",
+        "brain_tests": "testy v tréninku mozku",
+        "other": "další záznamy"
+      }
     }
   },
   "invoicing": {
     "heading": "Vystavování faktur",
-    "hint": "Společné údaje dodavatele organizace, které se tisknou na faktury vystavené asistentem vašim klientům. Fakturu vystaví kdokoli z týmu; kdo si v Můj účet nastaví vlastní údaje, fakturuje na ně a má vlastní číselnou řadu.",
+    "hint": "Společné údaje dodavatele organizace, které se tisknou na faktury vystavené asistentem vašim klientům. Fakturu vystaví kdokoli z týmu; kdo si v Můj účet nastaví vlastní údaje, fakturuje na ně a má vlastní číselnou řadu. Faktury se stejným IČO dodavatele se číslují společně.",
     "name": "Jméno / firma na faktuře *",
     "address": "Adresa (ulice, PSČ a město) *",
     "vatPayer": "Jsem plátce {{dan}}",
@@ -149,7 +173,7 @@
     "archive": "Vystavené faktury najdete v asistentovi v Dokumentech → Faktury. Aplikace není zákonný archiv dokladů — PDF si ukládejte.",
     "me": {
       "heading": "Moje údaje na faktury",
-      "hint": "Vlastní údaje dodavatele pro faktury, které vystavíte vy. Mají přednost před společnými údaji organizace a vaše faktury dostanou vlastní číselnou řadu. Bez nich platí společné údaje ze Správy organizace.",
+      "hint": "Vlastní údaje dodavatele pro faktury, které vystavíte vy. Mají přednost před společnými údaji organizace a vaše faktury dostanou vlastní číselnou řadu; faktury se stejným IČO dodavatele se číslují společně. Bez nich platí společné údaje ze Správy organizace.",
       "own": "Vlastní",
       "usingShared": "Používám společné: {{name}}",
       "none": "Nevyplněno",

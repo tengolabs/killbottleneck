@@ -73,6 +73,7 @@
     "title": "Calendar for the week",
     "today": "Today",
     "tomorrow": "Tomorrow",
+    "away": "Away",
     "empty": "Nothing in the calendar for the next 7 days and nobody is away.",
     "hint": "Tap to open the detail in the full app; the assistant can add entries too."
   }

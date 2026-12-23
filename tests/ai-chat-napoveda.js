@@ -55,7 +55,7 @@ H.beh(async () => {
   }
 
   const schemaHelp = volani.flatMap((v) => v.tools || []).find((t) => t.function.name === 'help');
-  expect(schemaHelp && Object.keys(schemaHelp.function.parameters.properties).join() === 'query', 'schéma help má jen query (filtr page lehký model zneužíval — ostře 5. 10.)');
+  expect(schemaHelp && Object.keys(schemaHelp.function.parameters.properties).join() === 'query', 'schéma help má jen query (filtr page si model vymýšlel — ostře 5. 10.)');
 
   console.log('== d) systémová zpráva ==');
   const sys = systemZ(posledniVolani());
@@ -105,28 +105,4 @@ H.beh(async () => {
   fronta.push(nastroj('help', { query: 'xyzzy qwerty' }), text('…'));
   r = await chatuj(A, { message: 'Je na xyzzy qwerty nějaký návod?', context: { route: '/' } });
   expect(/nápověda nic nenašla/.test((toolZ(posledniVolani()).pop() || { content: '' }).content) && !karta(r.json.chat, 'napoveda'), 'nic nenalezeno → poctivá hláška, bez karty');
-
-  console.log('== f) hybrid: otázka na ovládání jde hlavnímu modelu bez klasifikátoru ==');
-  const instH = await H.startInstance({ slug: 'chat-napoveda-h', addHostGateway: true, env: Object.assign({}, ENV, { KB_CHAT_LIGHT_PROVIDER: 'ollama', KB_CHAT_LIGHT_URL: mock.base, KB_CHAT_LIGHT_MODEL: 'm-light', KB_CHAT_HYBRID: 'rezim,klasifikator' }) });
-  await instH.register('h@example.com', { name: 'Hana' });
-  const HT = await instH.login('h@example.com');
-  let pocet = volani.length;
-  fronta.push(text('x'));
-  r = await instH.api('POST', '/api/kb/chat', { token: HT, body: { message: 'Jak se přepíná tmavý motiv?', context: { route: '/' } } });
-  expect(r.status === 200 && volani.length - pocet === 1 && posledniVolani().model === 'm-a' && jmenaNastroju(posledniVolani()).includes('help'), `otázka „jak se…“ → rovnou hlavní model m-a s help, bez volání klasifikátoru (${volani.length - pocet} volání, ${posledniVolani().model})`);
-  pocet = volani.length;
-  fronta.push(text('{"zapis": false}'), text('x'));
-  r = await instH.api('POST', '/api/kb/chat', { token: HT, body: { message: 'Co mám dnes dělat?', context: { route: '/' } } });
-  expect(r.status === 200 && volani.length - pocet === 2 && posledniVolani().model === 'm-light', `běžná otázka → klasifikátor + lehký model jako dřív (${volani.length - pocet} volání, ${posledniVolani().model})`);
-  // stav projektu (klik-test 6. 10. 2026: lehký model si v souhrnu vymyslel hotové kroky) → rovnou hlavní model
-  for (const q of ['Jak je na tom projekt Dílna?', 'Co mi v Dílně hoří?', 'How is the Workshop project going?']) {
-    pocet = volani.length;
-    fronta.push(text('x'));
-    r = await instH.api('POST', '/api/kb/chat', { token: HT, body: { message: q, context: { route: '/' } } });
-    expect(r.status === 200 && volani.length - pocet === 1 && posledniVolani().model === 'm-a', `„${q}“ → rovnou hlavní model m-a bez klasifikátoru (${volani.length - pocet} volání, ${posledniVolani().model})`);
-  }
-  pocet = volani.length;
-  fronta.push(text('{"zapis": false}'), text('x'));
-  r = await instH.api('POST', '/api/kb/chat', { token: HT, body: { message: 'Co dál?', context: { route: '/' } } });
-  expect(r.status === 200 && volani.length - pocet === 2 && posledniVolani().model === 'm-light', `„Co dál?“ zůstává lehkému modelu (${volani.length - pocet} volání, ${posledniVolani().model})`);
 }, { nazev: 'AI-CHAT-NAPOVEDA' });

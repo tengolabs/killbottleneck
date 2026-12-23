@@ -17,7 +17,7 @@
 // prvním volání (modulová proměnná; goja i node drží require cache), index zůstává bez nich.
 //
 // Ostře 5. 10. 2026 (DeepSeek + gpt-oss): model si dotaz přepisuje do žargonu („e-maily upozornění nastavení“ místo
-// „aby mi chodily e-maily“) a lehký model si vymýšlel filtr stránky („Nastavení“, „Nápady“) → hledá se dotazem modelu
+// „aby mi chodily e-maily“) a menší model si vymýšlel filtr stránky („Nastavení“, „Nápady“) → hledá se dotazem modelu
 // I původní větou uživatele (sjednocení podle URL, vyšší skóre vyhrává) a žádný filtr stránky není.
 //
 // Bez `__hooks` na top-levelu → jde require-ovat i z holého node (unit test napoveda-index.js).

@@ -1,7 +1,7 @@
 import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
 import i18next from 'i18next';
 import { base44 } from '@/api/base44Client';
-import { pb, AUTH_CHECK_EVENT } from '@/api/pb';
+import { pb, AUTH_CHECK_EVENT, signInChangedElsewhere } from '@/api/pb';
 import { forgetKbConfig } from '@/hooks/useKbConfig';
 import { LANGS, setLang } from '@/lib/lang';
 import { syncSkin } from '@/lib/theme';
@@ -16,7 +16,7 @@ const AuthContext = createContext();
 
 // Left for the sign-in page: it says WHY the person is looking at it again.
 export const SESSION_ENDED_KEY = 'kb-session-ended';
-const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password', '/enter', '/vstup'];
+export const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password', '/enter', '/vstup'];
 // how old a successful verification may be before coming back to the tab asks again
 const REVERIFY_AFTER_MS = 10 * 60 * 1000;
 const refused = (error) => error?.status === 401 || error?.status === 403;
@@ -144,8 +144,17 @@ export const AuthProvider = ({ children }) => {
   };
   useEffect(() => () => { clearTimeout(retry.current.timer); }, []);
 
+  // Another tab signed out or signed in as somebody else (they share one sign-in): what is on this page belongs to the
+  // previous person, so it starts again — as whoever is signed in now, or at the sign-in page (F4-03). Only another
+  // PERSON counts, never a renewed sign-in of the same one, so two tabs cannot keep reloading each other. A hidden tab
+  // starts again when somebody looks at it (onReturn); a sign-out does not wait for that.
+  const followOtherTab = () => {
+    if (!signInChangedElsewhere() || (document.hidden && pb.authStore.token)) return;
+    import('@/lib/otherTab').then((m) => m.startAgain(endSession)).catch(() => window.location.reload());
+  };
+
   const verifySession = () => {
-    if (!signedIn.current) return null;
+    if (!signedIn.current || signInChangedElsewhere()) return null; // it would ask about (and could clear) somebody else's sign-in
     if (!verifying.current) {
       verifying.current = base44.auth.me()
         .then((fresh) => {
@@ -173,12 +182,15 @@ export const AuthProvider = ({ children }) => {
     // or one confirmed long ago (a tab left open past the token's validity)
     const onReturn = () => {
       if (document.visibilityState === 'hidden') return;
+      followOtherTab();
       if (unverified.current || Date.now() - verifiedAt.current > REVERIFY_AFTER_MS) verifySession();
     };
     window.addEventListener(AUTH_CHECK_EVENT, onRefused);
     window.addEventListener('online', onReturn);
     document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('storage', followOtherTab); // raised by the browser only in the other tabs
     return () => {
+      window.removeEventListener('storage', followOtherTab);
       window.removeEventListener(AUTH_CHECK_EVENT, onRefused);
       window.removeEventListener('online', onReturn);
       document.removeEventListener('visibilitychange', onReturn);

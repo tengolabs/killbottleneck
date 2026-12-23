@@ -326,13 +326,14 @@ function whoIsAway(app, from, to, user) {
   const ids = new Set();
   for (const r of rows) { ids.add(r.getString("owner")); for (const p of r.get("participants") || []) ids.add(p); }
   const emaily = {};
-  for (const u of usersByIds(app, Array.from(ids))) emaily[u.id] = u.getString("email");
+  const jmenaLidi = {};
+  for (const u of usersByIds(app, Array.from(ids))) { emaily[u.id] = u.getString("email"); jmenaLidi[u.id] = String(u.getString("name") || u.getString("full_name") || "").trim(); }
   const out = [];
   for (const r of rows) {
     const away = (r.get("participants") || []).length ? r.get("participants") : [r.getString("owner")];
     for (const uid of away) {
       if (!emaily[uid]) continue;
-      out.push({ email: emaily[uid], from: r.getString("day"), to: r.getString("end_day") || r.getString("day"),
+      out.push({ email: emaily[uid], name: jmenaLidi[uid] || "", from: r.getString("day"), to: r.getString("end_day") || r.getString("day"),
         title: r.getString("title"), calendar: kal[r.getString("calendar")].getString("name"), event_id: r.id });
     }
   }
@@ -1241,7 +1242,7 @@ function deleteNodeReminder(app, user, id, lang) {
 module.exports = {
   EVENT_FIELDS, CALENDAR_FIELDS, CALENDAR_KINDS, NODE_REMINDER_FIELDS, TIME_RE, DAY_RE, MAX_PARTICIPANTS, MAX_REMIND_MIN, MAX_OFFSET_DAYS,
   MAX_EVENTS_BATCH, rozborDavky, createEventsBatch, deleteSeries,
-  validDay, validateEvent, checkEventRange, resolveParticipants, eventDto, findEvent, saveEvent, listEvents, deleteEvent, leaveEvent,
+  validDay, dayDiff, validateEvent, checkEventRange, resolveParticipants, eventDto, findEvent, saveEvent, listEvents, deleteEvent, leaveEvent,
   kalendareMapa, kalendarZaznam, kalendarUdalosti, kalendarViditelny, calendarDto, listCalendars, saveCalendar, smiZapisovat, pravaUdalosti,
   najdiKolizi, rozsahUdalosti, whoIsAway, listAway, decideAbsence, deleteCalendar, zalozVychoziKalendare, MAX_EVENTS_LIST,
   nodeReminderDto, saveNodeReminder, listNodeReminders, deleteNodeReminder,

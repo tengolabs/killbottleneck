@@ -186,15 +186,24 @@ async function patchNodeDataLegacy(mapId, nodeId, patch, nodePatch, volby) {
 }
 
 // Each action returns { target, patch } — the caller moves its own state by it without another request.
+// For a step also `node` = the step as the server left it: the rules of the project have already run, so
+// a recurring task ticked off is open again there, with its next due date (see nextDueAfter).
 const applyTask = async (target, patch) => {
   await base44.entities.Task.update(target.id, patch);
   return { target, patch };
 };
 
 const applyNode = async (target, patch) => {
-  await patchNodeData(target.mapId, target.nodeId, patch);
-  return { target, patch };
+  const saved = await patchNodeData(target.mapId, target.nodeId, patch);
+  return { target, patch, node: saved.node || (saved.nodes || []).find((n) => n.id === target.nodeId) || null };
 };
+
+// "Done" on a task that comes back by itself: its next due date, else ''. Putting only the status back
+// would undo nothing there — the due date has moved on, the plan and the sub-steps were cleared.
+export function nextDueAfter(res, item) {
+  const d = res?.node?.data;
+  return d && d.status !== 'done' && d.deadline && d.deadline !== (item.deadline || '') ? d.deadline : '';
+}
 
 const applyIdea = async (target, patch) => {
   await base44.entities.BufferNode.update(target.id, patch);

@@ -469,7 +469,8 @@ function keyPress(k) {
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (S.phase === 'idle' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return startRound(); }
-  if (S.phase === 'ended' && e.key === 'Enter') { e.preventDefault(); return newGame(S.level); }
+  // the Enter of the last answer often lands just after the time ran out: it must not throw the result away
+  if (S.phase === 'ended' && e.key === 'Enter') { e.preventDefault(); if (Date.now() - (S.endedAt || 0) < 1500) return; return newGame(S.level); }
   if (e.key === 'Enter') { e.preventDefault(); keyPress('⏎'); }
   else if (e.key === 'Backspace') { e.preventDefault(); keyPress('⌫'); }
   else if (e.key === '-') { e.preventDefault(); keyPress('−'); }
@@ -521,6 +522,7 @@ function tick() {
 function endRound(won, durationMs) {
   if (S.phase === 'ended') return;
   S.phase = 'ended'; clearInterval(S.timer); S.timer = 0; S.locked = true;
+  S.endedAt = Date.now();
   $('endScore').textContent = S.ok; $('endDetail').textContent = T.detail(S.ok, S.bad);
   el.end.classList.remove('hidden');
   if (won) { sfx.win(); confetti(); } else sfx.boom();

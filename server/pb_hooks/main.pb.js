@@ -794,8 +794,8 @@ onRecordUpdate((e) => {
       H.bumpMapVersion(tx, e.record, stored);
       // What this record object now holds IS the stored row: make it the baseline for its
       // next save (a save does not refresh `original()` by itself; a rule writing right
-      // after the save that triggered it, or autoShareAssignees after add_nodes, would
-      // otherwise be compared with the state from before their own first write).
+      // after the save that triggered it would otherwise be compared with the state from
+      // before that save).
       e.record.postScan();
     });
   } finally {
@@ -845,7 +845,7 @@ onRecordCreate((e) => {
   assignProjectNumber(e.app, e.record);
   e.next();
   // the stored row is now the baseline of this record object for its next save (the same
-  // reason as in the update hook above: create_map → autoShareAssignees saves it again)
+  // reason as in the update hook above)
   e.record.postScan();
 }, "goalmaps");
 
@@ -935,7 +935,7 @@ onRecordCreateRequest((e) => {
 
 // goalmaps: pole sdílení smí měnit jen vlastník (sdílený editor edituje jen obsah)
 onRecordUpdateRequest((e) => {
-  const { jsonVal, validateMapData, strukturaZhorsena, notifyUnblockedTransitions, notifyOwnerChanges, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, notifyAutomationReady, triggerReadyAgents, normalizeNodeShapes, logMapChanges, apexRemoved, deadlineChangeDenied, nodeDeleteDenied, stampAssignedBy, stampDeadlineRequesters, satisfyDeadlineRequests, notifyDeadlineRequests, notifyDeadlineRequestResolved, runAutomationRules, jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, syncShares } = require(`${__hooks}/helpers.js`);
+  const { jsonVal, validateMapData, strukturaZhorsena, satisfyAutomationRequests, stampAutomationRequesters, normalizeNodeShapes, logMapChanges, apexRemoved, deadlineChangeDenied, nodeDeleteDenied, stampAssignedBy, stampDeadlineRequesters, satisfyDeadlineRequests, jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, syncShares, afterMapSave, dispatchQueued } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const orig = e.record.original();
@@ -1137,67 +1137,18 @@ onRecordUpdateRequest((e) => {
   } catch (err) {
     try { e.app.logger().warn("goalmaps update: zápis do záznamníku změn selhal", "error", String(err)); } catch (e2) { /* log je bonus */ }
   }
-  // čekající uzel, kterému se PRÁVĚ dokončil celý podstrom → notifikace „můžete
-  // začít" — sdílená logika s v1 API (helpers.notifyUnblockedTransitions)
-  try {
-    notifyUnblockedTransitions(e.app, origNodes, origEdges, e.record, e.auth ? e.auth.email() : "");
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: notifikace odblokování selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  // nově přiřazený garant uzlu v existující mapě → souhrnná notifikace
-  try {
-    notifyOwnerChanges(e.app, origNodes, e.record, e.auth ? e.auth.email() : "");
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: notifikace přiřazení selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  // somebody else's step changed (due date, brief), was deleted, or assigned work is done → the
-  // solver / the assigner, under the assignment switch (helpers.notifyWorkChanges, shared with v1SaveMapData)
-  try {
-    require(`${__hooks}/helpers.js`).notifyWorkChanges(e.app, origNodes, e.record, e.auth ? e.auth.email() : "");
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: work-change notifications failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
-  }
   // the project went to the archive (or back) → one row for everybody with open steps in it
   if (e.record.getBool("archived") !== orig.getBool("archived")) {
     try {
-      require(`${__hooks}/helpers.js`).notifyMapArchived(e.app, e.record, e.auth ? e.auth.email() : "", e.record.getBool("archived"));
+      require(`${__hooks}/helpers.js`).notifyMapArchived(e.app, e.record, actorEmail, e.record.getBool("archived"));
     } catch (err) {
       try { e.app.logger().warn("goalmaps update: archive notifications failed", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
     }
   }
-  // nový požadavek na automatizaci → správcům AI agentů
-  try {
-    notifyAutomationRequests(e.app, origNodes, e.record, e.auth ? e.auth.email() : "");
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: notifikace požadavku na automatizaci selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  // splněný požadavek → žadateli „u tvého cíle už automatizace běží"
-  try {
-    notifyAutomationReady(e.app, e.record, satisfied, e.auth ? e.auth.email() : "");
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: notifikace splněného požadavku selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  // žádosti o změnu termínu: nová → zadavateli, vyřízená změnou → žadateli
-  try {
-    notifyDeadlineRequests(e.app, origNodes, e.record, actorEmail);
-    notifyDeadlineRequestResolved(e.app, e.record, deadlineResolved, actorEmail);
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: notifikace žádosti o termín selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  // uzel s AI/cron vykonavatelem právě přišel na řadu → zavolat jeho webhook
-  try {
-    triggerReadyAgents(e.app, origNodes, origEdges, e.record, e.auth ? e.auth.email() : "");
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: spuštění agenta selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  // automatizační pravidla „když X → udělej Y" — UI cesta jde přes e.next(),
-  // ne přes v1SaveMapData, proto se vyhodnocovač volá i tady (hloubka 0);
-  // stejný diff origNodes/origEdges jako triggerReadyAgents
-  try {
-    runAutomationRules(e.app, origNodes, origEdges, e.record, e.auth ? e.auth.email() : "", { rulesDepth: 0 });
-  } catch (err) {
-    try { e.app.logger().warn("goalmaps update: vyhodnocení pravidel selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
+  // notifications, agents and rules — the list shared with every other way of saving a project
+  const queued = [];
+  afterMapSave(e.app, e.record, { origNodes: origNodes, origEdges: origEdges, author: actorEmail, satisfied: satisfied, deadlineResolved: deadlineResolved, queued: queued });
+  dispatchQueued(e.app, queued);
 }, "goalmaps");
 
 // notifications: záznam vytváří výhradně server, uživatel na něm smí odškrtnout
@@ -1625,23 +1576,26 @@ onRecordCreateRequest((e) => {
   e.record.set("owner_email", e.auth.email());
   e.next();
   try {
-    const { jsonVal, startAgentRun, normalizeExecutorKind, runAutomationRules } = require(`${__hooks}/helpers.js`);
+    const { jsonVal, queueAgentRun, dispatchQueued, normalizeExecutorKind, runAutomationRules } = require(`${__hooks}/helpers.js`);
+    const queued = []; // like after saving a project: queue, let the rules work, send at the end
     const map = e.app.findRecordById("goalmaps", e.record.getString("map"));
     const node = jsonVal(map, "nodes", []).find((n) => n.id === e.record.getString("node_id"));
     const d = (node && node.data) || {};
     // Jen NAHRANÝ soubor spouští automatizaci. Přidání odkazu je poznámka —
     // tiše rozjet běh agenta, který stejně nedostane data, by bylo překvapení.
     if (!url && node && normalizeExecutorKind(d.executorKind) === "automation" && d.executorName && d.status !== "done") {
-      // guard uvnitř startAgentRun nepustí druhý běh, dokud ten první neskončí —
+      // guard uvnitř queueAgentRun nepustí druhý běh, dokud ten první neskončí —
       // při nahrání několika souborů za sebou tedy poběží jeden běh a agent si
       // aktuální seznam příloh doptá přes /api/flowmap/agent-files
-      startAgentRun(e.app, map, node, e.auth.email());
+      const run = queueAgentRun(e.app, map, node, e.auth.email());
+      if (run) queued.push(run);
     }
     // pravidla s triggerem „příloha nahrána" — stejná hranice jako výše:
     // jen skutečný soubor, odkaz je poznámka (žádný map-diff → triggerOverride)
     if (!url && node) {
-      runAutomationRules(e.app, null, null, map, e.auth.email(), { rulesDepth: 0, triggerOverride: { type: "file_uploaded", nodeId: node.id } });
+      runAutomationRules(e.app, null, null, map, e.auth.email(), { rulesDepth: 0, triggerOverride: { type: "file_uploaded", nodeId: node.id }, queued: queued });
     }
+    dispatchQueued(e.app, queued);
   } catch (err) {
     try { e.app.logger().warn("node_files: spuštění automatizace po nahrání selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
   }
@@ -2184,6 +2138,13 @@ function kbRoute(method, cesta, handler, ...middleware) {
   routerAdd(method, "/api/flowmap" + cesta, handler, ...middleware);
 }
 
+// An unknown address under the API answers 404 in JSON. Without this it fell through to the app's pages: a client
+// with a typo in the address got "200 OK" and the HTML of the home page (whole-app analysis 5, c11-7). Exact routes
+// win over the wildcard.
+["GET", "POST", "PATCH", "PUT", "DELETE"].forEach((m) => {
+  kbRoute(m, "/{kbUnknown...}", (e) => e.json(404, { error: "not found", path: e.request.url.path }));
+});
+
 kbRoute("POST", "/run-auto-templates", (e) => {
   if (!e.hasSuperuserAuth()) {
     return e.json(404, { error: "Not found." }); // neprozrazovat existenci routy
@@ -2321,6 +2282,10 @@ const odhlasitNavratHandler = (e) => {
 };
 kbRoute("GET", "/navrat/odhlasit", odhlasitNavratHandler);
 kbRoute("POST", "/navrat/odhlasit", odhlasitNavratHandler);
+
+// The morning e-mails sent before 22 Dec 2026 have their main button on /my-day, a page the app never had. My day is on
+// the home page (in the simplified view "/" leads on to /lite), so the old address leads there.
+routerAdd("GET", "/my-day", (e) => e.redirect(302, "/"));
 
 // ruční refresh vlastního sumáře („Aktualizovat" na dashboardu /tasks) —
 // přegeneruje a přepíše dnešní záznam přihlášeného uživatele
@@ -2558,6 +2523,8 @@ kbRoute("GET", "/export", (e) => {
   e.response.header().set("Cache-Control", "private, no-store");
   e.response.header().add("Vary", "Authorization");
   e.response.header().set("Content-Disposition", `attachment; filename="killbottleneck-export-${data.exported_at.slice(0, 10)}.json"`);
+  // the lists cut at their limit — the app saves the file without reading it and tells the person from here (S3-07)
+  if (data.truncated) e.response.header().set("X-KB-Export-Truncated", Object.keys(data.truncated).join(","));
   return e.json(200, data);
 }, $apis.requireAuth());
 
@@ -2807,7 +2774,7 @@ kbRoute("POST", "/chat/oprav", (e) => {
 
 kbRoute("POST", "/chat/potvrdit", (e) => {
   const { userLang } = require(`${__hooks}/i18n.js`);
-  const { chatPotvrdit, chatCfg, chatBrzda, chatChyba } = require(`${__hooks}/chat.js`);
+  const { chatPotvrdit, chatCfg, chatBrzda, chatChyba, answerNeedsNoModel } = require(`${__hooks}/chat.js`);
   const L = userLang(e.auth);
   const body = e.requestInfo().body || {};
   const c = chatCfg(e, body, L);
@@ -2817,7 +2784,12 @@ kbRoute("POST", "/chat/potvrdit", (e) => {
     const ch = C.nactiChat($app, e.auth, body.chat_id);
     if (ch && C.chatBezi($app, ch.id)) { const x = chatChyba(e, C.chybaBezi(L), L); return e.json(x.status, x.body); }
   }
-  const b = chatBrzda(e, L, null, c.cfg);
+  let b = chatBrzda(e, L, null, c.cfg);
+  // out of the weekly credits: what needs no model still goes through, and the app says why the assistant stops here
+  if (b && b.body.code === "ai_kvota" && answerNeedsNoModel($app, e.auth, body, c.cfg)) {
+    c.cfg.withoutModel = b.body.error;
+    b = chatBrzda(e, L, null, c.cfg, { noQuota: true });
+  }
   if (b) return e.json(b.status, b.body);
   let vysledek;
   try {
@@ -3729,8 +3701,8 @@ kbRoute("POST", "/advisor", (e) => {
 }, $apis.requireAuth());
 
 // správa sdílení — věrná replika Base44 funkce shareMap (owner-only).
-// Každá mutující akce vrací `updated`, aby si editor posunul base_updated
-// a další autosave nespadl na falešný 409 (routa ukládá mimo request hook).
+// Every changing action returns `updated` as the signal "the version moved, look at the map again" — the editor
+// must never take it as known without the content behind it, or it overwrites a colleague (analysis 6, F1-01).
 // Transfer of project ownership (feature analysis 5 Nov 2026: the server only knew a
 // bare PATCH of `owner` with no button; deleting the account then cascaded to its
 // projects). The owner, or an administrator who ALREADY has access to the project under
@@ -4240,8 +4212,7 @@ kbRoute("POST", "/share", (e) => {
         try { $app.logger().warn("share: notifikace sdílení selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
       }
     }
-    // `updated` vracíme, aby si editor mohl posunout base_updated a další uložení
-    // mapy (owner+termín uzlu) nespadlo na 409 „mapa změněna" po tomto sdílení
+    // `updated` = the signal for the editor to look at the map again (see the note above the route)
     return e.json(200, Object.assign(
       { success: true, updated: map.getString("updated"), member: { email: email, full_name: fullName, permission: perm, registered: registrovan } },
       registrovan ? (zalozeni || {}) : pozvatBezUctu(email)
@@ -4369,7 +4340,7 @@ kbRoute("POST", "/share-invite/claim", (e) => {
 // na uzlu úkol jako řešitel. Kdo dostal práci, musí ji umět odškrtnout —
 // rozhodnuto Richardem 20. 8. 2026 (do té doby to uměl jen „spolupracovník").
 kbRoute("POST", "/node-status", (e) => {
-  const { jsonVal, v1SaveMapData, notifyUnblockedTransitions, triggerReadyAgents, mapAccessLevel, nodeIsMine } = require(`${__hooks}/helpers.js`);
+  const { jsonVal, v1SaveMapData, mapAccessLevel, nodeIsMine } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const info = e.requestInfo().body || {};
@@ -4395,11 +4366,10 @@ kbRoute("POST", "/node-status", (e) => {
   } catch (err) {
     return e.json(404, { error: t(L, "err.mapNotFound") });
   }
-  // what follows the write (notifications, agent webhooks — up to seconds) runs AFTER the
-  // lock is released, so it never holds up the other people ticking in the same map
-  let potom = null;
+  // agent runs queued by the save; their webhooks (up to seconds) go out AFTER the lock is released
+  let queued = [];
   const out = HW.withMapWrite($app, String(info.mapId || ""), () => {
-  potom = null;
+  queued = [];
   let map;
   try {
     map = $app.findRecordById("goalmaps", String(info.mapId || ""));
@@ -4437,29 +4407,15 @@ kbRoute("POST", "/node-status", (e) => {
   const newNodes = origNodes.map((n) => (n.id === node.id
     ? Object.assign({}, n, { data: Object.assign({}, n.data || {}, { status: status }) })
     : n));
-  // sdílený zapisovač: normalizace, stráže, razítka, uložení i záznamník změn
-  const saved = v1SaveMapData($app, map, newNodes, origEdges, L, false, email, { isOwner: canEditMap && isOwner });
+  // the shared writer: shape, guards, stamps, the change log and everything that follows a save
+  const saved = v1SaveMapData($app, map, newNodes, origEdges, L, false, email, { isOwner: canEditMap && isOwner, queued: queued });
   if (saved.conflict) return HW.MAP_RETRY;
   if (saved.error) return e.json(saved.status, { error: saved.error });
-  // zrcadlo update hooku pro dění po uložení (hooky se u $app.save nespustí);
-  // `merged` = this request changed nothing and took over somebody else's graph → no follow-ups for it
-  if (!saved.merged) potom = () => {
-  try {
-    notifyUnblockedTransitions($app, origNodes, origEdges, map, email);
-  } catch (err) {
-    try { $app.logger().warn("node-status: notifikace odblokování selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  try {
-    triggerReadyAgents($app, origNodes, origEdges, map, email);
-  } catch (err) {
-    try { $app.logger().warn("node-status: spuštění agenta selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  };
   return { ok: true, updated: map.getString("updated") };
   });
   if (out === HW.MAP_RETRY) return e.json(409, { error: t(L, "err.mapConflict") });
   if (out && out.ok === true) {
-    if (potom) potom();
+    HW.dispatchQueued($app, queued);
     return e.json(200, { success: true, status: status, updated: out.updated });
   }
   return out;
@@ -4485,10 +4441,8 @@ kbRoute("POST", "/node-status", (e) => {
 //    answers 409 with code "expected_mismatch" and the current value (the calendar's due-date drag).
 // A NEW status is one of todo / in_progress / done for everybody (the PATCH of the record stores
 // whatever it is sent; this route does not).
-// What the update hook does after a save and the shared writer does not is mirrored here, at the
-// same point of the save (opts.afterLog): the notifications, and the agent runs are QUEUED there
-// (before the rules, as in the hook — a rule starting another agent on the same step finds the
-// run already open); their webhooks are sent after the lock of the map is released.
+// What follows the save (notifications, agents, rules) is the shared writer's (helpers.afterMapSave); the
+// agent runs are only QUEUED there, their webhooks are sent after the lock of the map is released.
 // Every refusal carries a `code`: a client talking to an older server tells "no such route"
 // (PocketBase's bare 404) from an answer of this route.
 kbRoute("POST", "/node-update", (e) => {
@@ -4598,18 +4552,11 @@ kbRoute("POST", "/node-update", (e) => {
     const saved = H.v1SaveMapData($app, map, newNodes, newEdges, L, false, email, {
       isOwner: canEditMap && isOwner,
       orgAllowed: canEditMap && isOrg ? true : undefined,
-      // mirror of the update hook AFTER the write, in its order and on the state this save
-      // stored (the rules that follow write into the same record)
-      afterLog: (rec) => {
-        try { H.notifyUnblockedTransitions($app, origNodes, origEdges, rec, email); } catch (err) { warn("unblock notifications", err); }
-        try { H.notifyOwnerChanges($app, origNodes, rec, email); } catch (err) { warn("assignment notifications", err); }
-        try { H.notifyAutomationRequests($app, origNodes, rec, email); } catch (err) { warn("automation request notifications", err); }
-        try { H.notifyAutomationReady($app, rec, satisfied, email); } catch (err) { warn("automation ready notifications", err); }
-        try { H.triggerReadyAgents($app, origNodes, origEdges, rec, email, { queued: queued }); } catch (err) { warn("queueing the agents", err); }
-      },
+      satisfied: satisfied,
+      queued: queued,
     });
     if (saved.conflict) {
-      // nothing was stored, so afterLog did not run; the next round starts clean anyway
+      // nothing was stored; the next round starts clean
       return H.MAP_RETRY;
     }
     // The shared writer is strict about the WHOLE stored map (see `strict` there), the update hook
@@ -4621,9 +4568,7 @@ kbRoute("POST", "/node-update", (e) => {
   });
   if (out === H.MAP_RETRY) return e.json(409, { error: t(L, "err.mapConflict"), code: "map_conflict" });
   if (out && out.ok === true) {
-    for (const run of queued) {
-      try { H.dispatchAgentRun($app, run); } catch (err) { warn("sending an agent run", err); }
-    }
+    H.dispatchQueued($app, queued);
     return e.json(200, Object.assign({ success: true, updated: out.updated, node: out.node }, out.removed ? { removed: true } : {}));
   }
   return out;
@@ -4637,8 +4582,7 @@ kbRoute("POST", "/node-update", (e) => {
 // The step is built the way the client built it (the same defaults, the parent's colour), the
 // tree is laid out by the server's twin of the client's layout (helpers.js layoutTreeServer, held
 // equal by tests/layout-parity.js) in the style the client would have used, and the save goes
-// through the shared writer with the update hook's follow-ups mirrored exactly as in
-// /node-update above. The "edit" level only — the PATCH of the record allowed nobody else.
+// through the shared writer as in /node-update above. The "edit" level only — the PATCH of the record allowed nobody else.
 // Answers the stored step and its link; the client re-reads the project for the new positions.
 kbRoute("POST", "/node-add", (e) => {
   const H = require(`${__hooks}/helpers.js`);
@@ -4737,13 +4681,8 @@ kbRoute("POST", "/node-add", (e) => {
     const saved = H.v1SaveMapData($app, map, nodes, edges, L, false, email, {
       isOwner: isOwner,
       orgAllowed: isOrg ? true : undefined,
-      afterLog: (rec) => {
-        try { H.notifyUnblockedTransitions($app, origNodes, origEdges, rec, email); } catch (err) { warn("unblock notifications", err); }
-        try { H.notifyOwnerChanges($app, origNodes, rec, email); } catch (err) { warn("assignment notifications", err); }
-        try { H.notifyAutomationRequests($app, origNodes, rec, email); } catch (err) { warn("automation request notifications", err); }
-        try { H.notifyAutomationReady($app, rec, satisfied, email); } catch (err) { warn("automation ready notifications", err); }
-        try { H.triggerReadyAgents($app, origNodes, origEdges, rec, email, { queued: queued }); } catch (err) { warn("queueing the agents", err); }
-      },
+      satisfied: satisfied,
+      queued: queued,
     });
     if (saved.conflict) return H.MAP_RETRY;
     if (saved.error) return e.json(saved.status, { error: saved.error, code: saved.strict ? "legacy_save" : "refused" });
@@ -4753,9 +4692,7 @@ kbRoute("POST", "/node-add", (e) => {
   });
   if (out === H.MAP_RETRY) return e.json(409, { error: t(L, "err.mapConflict"), code: "map_conflict" });
   if (out && out.ok === true) {
-    for (const run of queued) {
-      try { H.dispatchAgentRun($app, run); } catch (err) { warn("sending an agent run", err); }
-    }
+    H.dispatchQueued($app, queued);
     return e.json(200, { success: true, updated: out.updated, nodeId: out.nodeId, node: out.node, edge: out.edge });
   }
   return out;
@@ -6565,7 +6502,7 @@ kbRoute("GET", "/agent-file/{id}", (e) => {
 // Bez requireAuth: volá ho n8n, autentizuje se JEDNORÁZOVÝM tokenem běhu.
 // Token platí pro jeden uzel a jedno ohlášení — uniklý token nikam jinam nepustí.
 kbRoute("POST", "/agent-callback", (e) => {
-  const { jsonVal, v1SaveMapData, notifyUnblockedTransitions, triggerReadyAgents,
+  const { jsonVal, v1SaveMapData,
     notify, aiManagerEmails, nowUtcString } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const L = null; // volající je stroj — hlášky v defaultním jazyce
@@ -6622,13 +6559,13 @@ kbRoute("POST", "/agent-callback", (e) => {
   if (run.getString("token_hash") !== claim) return e.json(409, { error: t(L, "err.runAlreadyClosed") });
 
   let map = null, node = null;
-  let potom = null; // follow-ups of the write (notifications, the next agent's webhook) — run after the lock is released
+  let queued = []; // the next agents' runs — their webhooks are sent after the lock is released
   // The node is ticked as one row action on a FRESH load of the map, repeated when the
   // write is refused (finding S3-01, helpers.withMapWrite) — the callback used to put
   // back whatever a person changed in the map while it was being handled.
   const HW = require(`${__hooks}/helpers.js`);
   const zapis = HW.withMapWrite($app, run.getString("map"), () => {
-  map = null; node = null; potom = null;
+  map = null; node = null; queued = [];
   try {
     map = $app.findRecordById("goalmaps", run.getString("map"));
     node = jsonVal(map, "nodes", []).find((n) => n.id === run.getString("node_id"));
@@ -6647,7 +6584,7 @@ kbRoute("POST", "/agent-callback", (e) => {
         ? Object.assign({}, n, { data: Object.assign({}, n.data, { status: "done" }) })
         : n));
       const saved = v1SaveMapData($app, map, nodes, origEdges, L, false, run.getString("agent_name") || "AI",
-        { rulesDepth: run.getInt("depth") || 0 }); // hloubka řetězu pravidel platí i přes HTTP (S1-03)
+        { rulesDepth: run.getInt("depth") || 0, queued: queued }); // hloubka řetězu pravidel platí i přes HTTP (S1-03)
       if (saved.conflict) return HW.MAP_RETRY;
       if (saved.error) {
         // uzel se nedokončil → běh NENÍ „done": garant by dostal „hotovo" nad
@@ -6656,22 +6593,6 @@ kbRoute("POST", "/agent-callback", (e) => {
         status = "failed";
         result = ((result ? result + " | " : "") + String(saved.error)).slice(0, 4000);
       }
-      // `merged` = the node was already done and somebody else's graph was taken over → no follow-ups for it
-      if (!saved.error && !saved.merged) potom = () => {
-        // TOHLE je řetěz ze zadání: dokončený uzel odblokuje navazující a jeho
-        // garant dostane „můžete začít". Request hooky se u $app.save nespustí,
-        // proto ručně — a stejně tak se rozjede případná navazující automatizace.
-        try {
-          notifyUnblockedTransitions($app, origNodes, origEdges, map, "");
-        } catch (err) {
-          try { $app.logger().warn("agent-callback: notifikace odblokování selhala", "run", run.id, "error", String(err)); } catch (e2) { /* log je bonus */ }
-        }
-        try {
-          triggerReadyAgents($app, origNodes, origEdges, map, "system");
-        } catch (err) {
-          try { $app.logger().warn("agent-callback: navazující automatizace selhala", "run", run.id, "error", String(err)); } catch (e2) { /* log je bonus */ }
-        }
-      };
     }
 
   } catch (err) {
@@ -6681,7 +6602,7 @@ kbRoute("POST", "/agent-callback", (e) => {
   }
   return null;
   });
-  if (zapis !== HW.MAP_RETRY && potom) potom();
+  if (zapis !== HW.MAP_RETRY) HW.dispatchQueued($app, queued);
   if (zapis === HW.MAP_RETRY) {
     // refused on every round — the node is not done, so the run is not "done" either (S8-04)
     try { $app.logger().warn("agent-callback: the map kept changing, the node was not marked done", "run", run.id); } catch (e2) { /* log is a bonus */ }
@@ -7075,7 +6996,7 @@ kbRoute("POST", "/v1/tasks/{id}", tasksGonePost);
 // založení mapy ze stromu: {title, tree:[{title, description?, deadline?, owner?,
 // status?, wait_for_children?, children?}], description?, apex_text?}
 kbRoute("POST", "/v1/maps", (e) => {
-  const { apiKeyAuth, treeItemsToNodes, v1SaveMapData, notifyAssignedFromNodes, notifyAutomationRequests, stampAutomationRequesters, autoShareAssignees, mapToTree, jsonVal } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, treeItemsToNodes, v1SaveMapData, stampAutomationRequesters, mapToTree, jsonVal } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
@@ -7124,23 +7045,13 @@ kbRoute("POST", "/v1/maps", (e) => {
   rec.set("series_year", 0);
   rec.set("project_number", 0); // přidělí model hook onRecordCreate
   rec.set("kind", info.kind === "process" ? "process" : ""); // org mapu zakládá jen /api/kb/org-map
-  const saved = v1SaveMapData($app, rec, nodes, edges, a.lang, true, a.user.email(), { isOwner: true, via: a.via });
+  // řešitelé dostanou mapu nasdílenou jako spolupracovníci (work) — jinak by dostali zprávu o práci, kterou v Můj den nevidí
+  const saved = v1SaveMapData($app, rec, nodes, edges, a.lang, true, a.user.email(), { isOwner: true, via: a.via,
+    share: { by: a.user, emails: conv.nodes.map((n) => n.data.owner) } });
   if (saved.error) return e.json(saved.status, { error: saved.error });
-  // řešitelé dostanou mapu nasdílenou jako spolupracovníci (work) — jinak by
-  // dostali zprávu o práci, kterou v Můj den nevidí; PŘED notifikací, ať odkaz vede
-  let shared = [];
-  try {
-    shared = autoShareAssignees($app, rec, a.user, conv.nodes.map((n) => (n.data || {}).owner));
-  } catch (err) {
-    try { $app.logger().warn("v1 create_map: auto-sdílení řešitelům selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  notifyAssignedFromNodes($app, rec, a.user.getString("email"));
-  try { notifyAutomationRequests($app, [], rec, a.user.getString("email")); } catch (err) {
-    try { $app.logger().warn("v1 create_map: notifikace požadavku na automatizaci selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
   const tr = mapToTree(jsonVal(rec, "nodes", []), jsonVal(rec, "edges", []));
   // `shared` = komu se mapa právě nasdílela (work); prázdné i když aktér sdílet nesmí
-  return e.json(200, { id: rec.id, title: title, kind: info.kind === "process" ? "process" : "project", updated: rec.getString("updated"), shared: shared, tree: tr.tree });
+  return e.json(200, { id: rec.id, title: title, kind: info.kind === "process" ? "process" : "project", updated: rec.getString("updated"), shared: saved.shared, tree: tr.tree });
 });
 
 // přidání podstromu: {parent_id?, items:[...], base_updated?} — bez parent_id se
@@ -7179,7 +7090,7 @@ kbRoute("POST", "/v1/maps/{id}", (e) => {
 });
 
 kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
-  const { apiKeyAuth, v1WritableMap, treeItemsToNodes, v1SaveMapData, notifyAssignedFromNodes, notifyAutomationRequests, stampAutomationRequesters, autoShareAssignees, mapToTree, jsonVal } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, v1WritableMap, treeItemsToNodes, v1SaveMapData, stampAutomationRequesters, mapToTree, jsonVal } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
@@ -7225,30 +7136,19 @@ kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
   // žadatele o automatizaci plní VÝHRADNĚ server (zrcadlo goalmaps hooků) — bez
   // toho zůstalo pole prázdné a splněné přání se nemělo komu oznámit
   const stampedNodes = stampAutomationRequesters(nodes, nodes.concat(conv.nodes), a.user.getString("email"));
-  const saved = v1SaveMapData($app, map, stampedNodes, edges.concat(conv.edges, newEdges), a.lang, true, a.user.email(), { isOwner: w.isOwner, via: a.via });
+  const queued = [];
+  const saved = v1SaveMapData($app, map, stampedNodes, edges.concat(conv.edges, newEdges), a.lang, true, a.user.email(), { isOwner: w.isOwner, via: a.via,
+    share: { by: a.user, emails: conv.nodes.map((n) => n.data.owner) }, queued: queued });
   if (saved.error) return e.json(saved.status, { error: saved.error });
-  const onlyIds = {};
-  conv.nodes.forEach((n) => { onlyIds[n.id] = true; });
-  // noví řešitelé → spolupracovníci mapy (work), PŘED notifikací o práci
-  let shared = [];
-  try {
-    shared = autoShareAssignees($app, map, a.user, conv.nodes.map((n) => (n.data || {}).owner));
-  } catch (err) {
-    try { $app.logger().warn("v1 add_nodes: auto-sdílení řešitelům selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  notifyAssignedFromNodes($app, map, a.user.getString("email"), onlyIds);
-  // `nodes` = stav PŘED přidáním, takže se notifikují jen nově vzniklá zadání
-  try { notifyAutomationRequests($app, nodes, map, a.user.getString("email")); } catch (err) {
-    try { $app.logger().warn("v1 add_nodes: notifikace požadavku na automatizaci selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  return e.json(200, { updated: map.getString("updated"), added_ids: conv.nodes.map((n) => n.id), shared: shared,
+  H.dispatchQueued($app, queued);
+  return e.json(200, { updated: map.getString("updated"), added_ids: conv.nodes.map((n) => n.id), shared: saved.shared,
     tree: mapToTree(jsonVal(map, "nodes", []), jsonVal(map, "edges", [])).tree });
 });
 
 // úprava uzlu: allowlist polí; status done může odblokovat čekající uzel →
 // notifikace jako z UI. Pozice se NEMĚNÍ (žádný relayout).
 kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
-  const { apiKeyAuth, v1WritableMap, nodeIsMine, autoShareAssignees, v1SaveMapData, notifyUnblockedTransitions, notifyOwnerChanges, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, notifyAutomationReady, triggerReadyAgents, jsonVal } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, v1WritableMap, nodeIsMine, v1SaveMapData, satisfyAutomationRequests, stampAutomationRequesters, jsonVal } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
@@ -7351,55 +7251,17 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
   } catch (err) {
     try { $app.logger().warn("v1 update_node: srovnání požadavků na automatizaci selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
   }
-  const saved = v1SaveMapData($app, map, finalNodes, origEdges, a.lang, false, a.user.email(), { isOwner: w.isOwner, via: a.via });
+  const newOwner = info.owner !== undefined && d.owner !== String((origNodes[idx].data || {}).owner || "") ? d.owner : "";
+  const queued = [];
+  const saved = v1SaveMapData($app, map, finalNodes, origEdges, a.lang, false, a.user.email(), { isOwner: w.isOwner, via: a.via,
+    satisfied: satisfied, share: { by: a.user, emails: [newOwner] }, queued: queued });
   if (saved.error) return e.json(saved.status, { error: saved.error });
-  // A no-op update that took over the graph somebody else stored meanwhile (saved.merged):
-  // the difference from `origNodes` is THEIR change, already notified and run through the
-  // rules by their own request — the follow-ups below must find nothing to do.
-  if (saved.merged) {
-    origNodes.splice(0, origNodes.length, ...jsonVal(map, "nodes", []));
-    origEdges.splice(0, origEdges.length, ...jsonVal(map, "edges", []));
-  }
-  // nový řešitel → spolupracovník mapy (work), PŘED notifikací o přiřazení
-  let shared = [];
-  if (info.owner !== undefined && d.owner && d.owner !== String((origNodes[idx].data || {}).owner || "")) {
-    try {
-      shared = autoShareAssignees($app, map, a.user, [d.owner]);
-    } catch (err) {
-      try { $app.logger().warn("v1 update_node: auto-sdílení řešiteli selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
-    }
-  }
-  try {
-    notifyUnblockedTransitions($app, origNodes, origEdges, map, a.user.getString("email"));
-  } catch (err) {
-    try { $app.logger().warn("v1 update_node: notifikace odblokování selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  // zrcadlo goalmaps update hooku — přes API klíč se request hooky nespustí
-  try {
-    notifyOwnerChanges($app, origNodes, map, a.user.getString("email"));
-  } catch (err) {
-    try { $app.logger().warn("v1 update_node: notifikace přiřazení selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  try {
-    notifyAutomationRequests($app, origNodes, map, a.user.getString("email"));
-  } catch (err) {
-    try { $app.logger().warn("v1 update_node: notifikace požadavku na automatizaci selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  try {
-    notifyAutomationReady($app, map, satisfied, a.user.getString("email"));
-  } catch (err) {
-    try { $app.logger().warn("v1 update_node: notifikace splněného požadavku selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
-  try {
-    triggerReadyAgents($app, origNodes, origEdges, map, a.user.getString("email"));
-  } catch (err) {
-    try { $app.logger().warn("v1 update_node: spuštění agenta selhalo", "error", String(err)); } catch (e2) { /* log je bonus */ }
-  }
+  H.dispatchQueued($app, queued);
   // číst z ULOŽENÝCH dat: satisfyAutomationRequests mohlo přání shodit až po
   // sestavení `d`, takže objekt v paměti už nemusí odpovídat tomu, co je v DB
   const stored = jsonVal(map, "nodes", []).find((n) => n.id === nodeId) || node;
   const sd = stored.data || {};
-  return e.json(200, { updated: map.getString("updated"), shared: shared,
+  return e.json(200, { updated: map.getString("updated"), shared: saved.shared,
     node: { id: stored.id, title: stored.type === "apexNode" ? (sd.apexText || sd.title) : sd.title,
       status: sd.status, deadline: sd.deadline, planned_on: sd.plannedOn || sd.pinnedOn || "", owner: sd.owner,
       executor_kind: sd.executorKind || "human", executor_name: sd.executorName || "",
@@ -7409,7 +7271,7 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
 // smazání uzlu VČETNĚ podstromu (reorganizace map přes AI); vrchol (apex) mazat
 // nejde a mazání celé mapy přes API neexistuje (jen člověk v UI) — Richard 25.7.
 kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}/delete", (e) => {
-  const { apiKeyAuth, v1WritableMap, v1SaveMapData, notifyUnblockedTransitions, jsonVal } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, v1WritableMap, v1SaveMapData, jsonVal } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
@@ -7445,13 +7307,10 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}/delete", (e) => {
   }
   const keptNodes = nodes.filter((n) => !toDelete[n.id]);
   const keptEdges = edges.filter((ed) => !toDelete[ed.source] && !toDelete[ed.target]);
-  const saved = v1SaveMapData($app, map, keptNodes, keptEdges, a.lang, false, a.user.email(), { isOwner: w.isOwner, via: a.via });
+  const queued = [];
+  const saved = v1SaveMapData($app, map, keptNodes, keptEdges, a.lang, false, a.user.email(), { isOwner: w.isOwner, via: a.via, queued: queued });
   if (saved.error) return e.json(saved.status, { error: saved.error });
-  // smazání posledního nehotového podstromu může odblokovat čekající uzel —
-  // stejná notifikace jako z UI (update hook)
-  try {
-    notifyUnblockedTransitions($app, nodes, edges, map, a.user.getString("email"));
-  } catch (err) { /* notifikace nesmí shodit smazání */ }
+  H.dispatchQueued($app, queued);
   return e.json(200, { updated: map.getString("updated"), deleted_count: Object.keys(toDelete).length });
 });
 

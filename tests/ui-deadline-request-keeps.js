@@ -70,6 +70,9 @@ H.beh(async () => {
   console.log('== Tasks page: request, change something else in the same dialog, save → the request stays ==');
   const A = await zaloz('Žádost z Úkolů');
   const otevriZUkolu = async (title) => {
+    // like a person: the previous dialog is gone and the row carries the title (the database knows a saved title a moment
+    // before the page does; on a loaded machine the click came too early, regression of 23 Dec 2026)
+    await ceka(() => P.page.evaluate((t) => !document.querySelector('[role="dialog"]') && [...document.querySelectorAll('tr')].some((r) => (r.innerText || '').includes(t)), title), 'the row on the page');
     const btn = await P.page.evaluateHandle((t) => {
       const row = [...document.querySelectorAll('tr')].find((r) => (r.innerText || '').includes(t));
       return row ? [...row.querySelectorAll('button')].find((b) => (b.getAttribute('title') || '').startsWith('Upravit úkol')) || null : null;

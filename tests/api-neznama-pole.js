@@ -167,6 +167,23 @@ H.beh(async () => {
   expect(r.status === 400 && /force/.test(errOf(r)), `delete s neznámým polem → 400, uzel zůstal (${r.status})`);
   expect(!!findNode((await v1(A, `/maps/${mapId}`)).json.tree, 'Krok 2'), 'uzel po odmítnutém delete existuje');
 
+  // "offer the assistant" needs `mode`, but the strict list of fields did not know it: with it "unknown fields", without
+  // it "mode must be…" — no such rule could be made through the API, MCP or the assistant (S3-05, 22 Dec 2026)
+  await novyKlic(A);
+  console.log('== v1 rules — the action offer_assistant ==');
+  const offer = { name: 'Nabídni zápis', trigger: rule.trigger, actions: [{ type: 'offer_assistant', mode: 'po_schuzce', to: 'map_owner' }] };
+  r = await v1(A, `/maps/${mapId}/rules`, offer);
+  const kept = (((r.json || {}).rule || {}).actions || [])[0] || {};
+  expect(r.status === 200 && kept.type === 'offer_assistant' && kept.mode === 'po_schuzce' && kept.to === 'map_owner', `offer_assistant with mode → 200 and the rule keeps it (${r.status} ${errOf(r) || JSON.stringify(kept)})`);
+  r = await v1(A, `/maps/${mapId}/rules`, Object.assign({}, offer, { actions: [{ type: 'offer_assistant', mode: 'kava' }] }));
+  expect(r.status === 400 && /offer_assistant\.mode must be one of/.test(errOf(r)) && /rozbor/.test(errOf(r)), `an unknown mode → 400 with the list (${errOf(r).slice(0, 120)})`);
+  const made = (await inst.api('POST', '/api/kb/rules/save', { token: A.token, body: Object.assign({ map: mapId }, offer, { name: 'Z aplikace' }) })).json.rule || {};
+  r = await v1(A, `/maps/${mapId}/rules/${made.id}`, { name: 'Přejmenované', node_id: made.node_id, trigger: made.trigger, conditions: made.conditions, actions: made.actions });
+  const renamed = ((await v1(A, `/maps/${mapId}/rules`)).json.rules || []).find((x) => x.id === made.id) || {};
+  expect(!!made.id && r.status === 200 && renamed.name === 'Přejmenované' && JSON.stringify(renamed.actions) === JSON.stringify(made.actions), `a rule made in the app can be renamed through the API (${r.status} ${errOf(r)}; ${renamed.name})`);
+  r = await v1(A, '/rule-templates', { name: 'Šablona s asistentem', trigger: offer.trigger, actions: offer.actions });
+  expect(r.status === 200, `a rule template with it → 200 (${r.status} ${errOf(r)})`);
+
   // ---------------------------------------------------------------- MCP HTTP
   await novyKlic(A);
   console.log('== MCP /mcp (HTTP) — katalog a neznámé argumenty ==');
@@ -189,6 +206,16 @@ H.beh(async () => {
   expect(m.err && m.err.code === -32602 && /outline\[0\]\.due_date/.test(m.err.message) && /deadline/.test(m.err.message), `create_map due_date → -32602 + nápověda deadline (${String(m.err && m.err.message).slice(0, 120)})`);
   m = await mcp(A, 'create_rule', { map_id: mapId, name: 'R', trigger: { type: 'node_created', foo: 1 }, actions: [{ type: 'notify', to: 'map_owner' }] });
   expect(m.err && m.err.code === -32602 && /trigger\.foo/.test(m.err.message), `create_rule trigger.foo → -32602 (${String(m.err && m.err.message).slice(0, 120)})`);
+  m = await mcp(A, 'create_rule', { map_id: mapId, name: 'Z MCP', trigger: offer.trigger, actions: offer.actions });
+  expect(!m.err && !m.isError && ((await v1(A, `/maps/${mapId}/rules`)).json.rules || []).some((x) => x.name === 'Z MCP' && x.actions[0].mode === 'po_schuzce'), `create_rule offer_assistant → the rule exists (${(m.err && m.err.message) || m.text.slice(0, 120)})`);
+  // every field the catalogue offers must pass the strict check of the server ("allowed: …" in its answer)
+  const cr = (tools.find((t) => t.name === 'create_rule') || { inputSchema: { properties: {} } }).inputSchema.properties;
+  for (const [what, schema, send] of [['trigger', cr.trigger, { trigger: { type: 'node_created', foo: 1 } }], ['conditions', (cr.conditions || {}).items, { conditions: [{ foo: 1 }] }], ['actions', (cr.actions || {}).items, { actions: [{ type: 'notify', foo: 1 }] }]]) {
+    const offered = Object.keys((schema || {}).properties || {});
+    const allowed = ((errOf(await v1(A, `/maps/${mapId}/rules`, Object.assign({}, rule, send))).match(/allowed: ([^)]*)\)/) || [])[1] || '').split(', ');
+    const refused = offered.filter((k) => !allowed.includes(k));
+    expect(offered.length > 1 && !refused.length, `${what}: the server accepts all ${offered.length} fields of the catalogue (refused: ${refused.join(', ') || 'none'})`);
+  }
   m = await mcp(A, 'update_node', { map_id: mapId, node_id: k2.id, status: 'hotovo' });
   expect(m.err && m.err.code === -32602 && /status/.test(m.err.message), 'hodnota mimo enum dál -32602 (S9-03)');
   m = await mcp(A, 'update_node', { map_id: mapId, node_id: k2.id, planned_on: day(0) });
@@ -231,6 +258,8 @@ H.beh(async () => {
     expect(/-32602/.test(JSON.stringify(s)) && /labels/.test(JSON.stringify(s)), 'stdio vnořené labels → -32602');
     s = await rpc('tools/call', { name: 'update_node', arguments: { map_id: mapId, node_id: k2.id, planned_on: day(1) } });
     expect(s.result && !s.result.isError && /Node updated/.test(JSON.stringify(s.result)), `stdio update_node planned_on zítra → OK (${JSON.stringify(s).slice(0, 100)})`);
+    s = await rpc('tools/call', { name: 'create_rule', arguments: { map_id: mapId, name: 'Ze stdio', trigger: offer.trigger, actions: offer.actions } });
+    expect(s.result && !s.result.isError && ((await v1(A, `/maps/${mapId}/rules`)).json.rules || []).some((x) => x.name === 'Ze stdio' && x.actions[0].mode === 'po_schuzce'), `stdio create_rule offer_assistant → the rule exists (${JSON.stringify(s).slice(0, 160)})`);
     s = await rpc('tools/call', { name: 'get_map', arguments: { map_id: mapId } });
     expect(new RegExp(`plan: ${day(1)}`).test(JSON.stringify(s)), 'stdio get_map ukazuje plan');
   } finally {

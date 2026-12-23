@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.4": {
+    cs: [
+      "Úkoly: export do CSV má zase data, hledání najde i slovo v popisu a prázdný výsledek nabídne „Zrušit filtr“.",
+      "Opakovaný úkol po odškrtnutí řekne, kdy se vrátí. Opakování u termínu od někoho jiného změní jen ten, kdo termín zadal, nebo vlastník projektu.",
+      "Sdílení projektu už nepřepíše práci kolegy a klávesa Delete maže přesně to, co koš na kartě.",
+      "Asistent v telefonu si po zavření nechá rozepsanou zprávu, přílohu i hlasovku a pozdní odpověď vás nevrací do starého rozhovoru.",
+      "Nápad vložený do projektu si nechá termín i plán a zůstane v Mém dni.",
+    ],
+    en: [
+      "Tasks: the CSV export has data again, the search finds words in descriptions and an empty result offers “Clear the filter”.",
+      "A repeating task you tick off says when it comes back. Repetition of a due date set by somebody else can be changed only by that person or the project owner.",
+      "Sharing a project no longer overwrites a colleague's work, and the Delete key removes exactly what the bin on the card does.",
+      "On a phone, the assistant keeps the message you are writing, the attachment and the recording after it is closed, and a late answer no longer pulls you back to the old conversation.",
+      "An idea put into a project keeps its due date and plan and stays in My day.",
+    ],
+  },
   "v1.18.3": {
     cs: [
       "Bezpečnostní aktualizace: k záznamům, které zůstaly po smazaném účtu (faktury, historie přihlášení, klienti, komentáře), se dostane jen přihlášený člověk.",

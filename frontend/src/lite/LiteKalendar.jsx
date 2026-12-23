@@ -58,7 +58,7 @@ export default function LiteKalendar() {
             <div className="bg-card border-y">
               {kdo.length > 0 && (
                 <p className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground border-b" data-testid={`lite-kal-pryc-${d}`}>
-                  <Plane className="w-3.5 h-3.5 shrink-0" /> <span><span className="font-semibold">{t('today.away')}:</span> {Array.from(new Set(kdo)).join(', ')}</span>
+                  <Plane className="w-3.5 h-3.5 shrink-0" /> <span><span className="font-semibold">{i === 0 ? t('today.away') : t('calendar.away')}:</span> {Array.from(new Set(kdo)).join(', ')}</span>
                 </p>
               )}
               {items.map((ev) => {

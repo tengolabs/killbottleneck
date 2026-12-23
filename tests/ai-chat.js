@@ -922,28 +922,6 @@ H.beh(async () => {
   expect(!!kNe && /Založit nový projekt „Kotelna“/.test(kNe.popis) && !ptalSeZnovu, `„Ne, nechat bez řešitele“ → owner none → karta projektu rovnou, bez druhé otázky (${kNe && kNe.popis} | znovu=${ptalSeZnovu})`);
   r = await inst.api('POST', '/api/kb/chat/potvrdit', { token: A, body: { chat_id: chatT.id, action_id: kNe.id, ok: false } });
   for (const mp of (await inst.api('GET', '/api/collections/goalmaps/records?filter=' + encodeURIComponent('title="Dodávky"'), { token: A })).json.items) await inst.api('DELETE', `/api/collections/goalmaps/records/${mp.id}`, { token: A });
-  // balíček + hybrid: úvodní tah lehkému, tah po výzvě (položky) HLAVNÍMU bez klasifikátoru (Richard 30. 9. 2026: jen balíčkové konverzace)
-  const instHy = await H.startInstance({ slug: 'chat-hybrid-balicek', addHostGateway: true, env: {
-    KB_CHAT_PROVIDER: 'ollama', KB_CHAT_URL: mock.base, KB_CHAT_MODEL: 'm-a', KB_UVODNI_MAPA: 0,
-    KB_CHAT_LIGHT_PROVIDER: 'ollama', KB_CHAT_LIGHT_URL: mock.base, KB_CHAT_LIGHT_MODEL: 'm-light', KB_CHAT_HYBRID: 'rezim,klasifikator',
-  } });
-  await instHy.register('hy@example.com', { name: 'Hy' }); const HY = await instHy.login('hy@example.com');
-  let predHy = volani.length;
-  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'nocni', message: '' } });
-  const chatHy = r.json.chat;
-  expect(volani.length === predHy, `úvod balíčku skládá aplikace — žádný model (${volani.slice(predHy).map((v) => v.model).join(',') || 'nic'})`);
-  predHy = volani.length;
-  fronta.push(nastroj('ask_user', { questions: [{ text: 'Doporučuji: 1 do zásobníku. Udělat to takhle?', options: ['Ano, udělej to tak', 'Chci to jinak – ptej se dál', 'Vše do zásobníku'] }] }));
-  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: chatHy.id, message: 'koupit ponožky' } });
-  expect(volani.slice(predHy).map((v) => v.model).join(',') === 'm-a', `tah po výzvě = hlavní model, bez klasifikátoru (${volani.slice(predHy).map((v) => v.model).join(',')})`);
-  // rozbor není balíček: tah po první odpovědi jde přes klasifikátor (lehký rozhodne)
-  predHy = volani.length;
-  fronta.push(nastroj('ask_user', { questions: [{ text: 'Který projekt?', options: ['A', 'B'] }] }));
-  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { mode: 'rozbor', message: '' } });
-  const chatRz = r.json.chat; predHy = volani.length;
-  fronta.push(text('{"zapis": false}'), text('Rozumím.'));
-  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { chat_id: chatRz.id, message: 'jen se ptám' } });
-  expect(volani.slice(predHy).map((v) => v.model).join(',') === 'm-light,m-light', `rozbor (ne balíček) → klasifikátor + lehký (${volani.slice(predHy).map((v) => v.model).join(',')})`);
   // úklid po scénáři: projekt a nápad pryč, ať další kontroly (počet nápadů = 1, seznam map v systému) sedí jako dřív
   for (const mp of (await inst.api('GET', '/api/collections/goalmaps/records?filter=' + encodeURIComponent('title="Oslava"'), { token: A })).json.items) await inst.api('DELETE', `/api/collections/goalmaps/records/${mp.id}`, { token: A });
   for (const bn of (await inst.api('GET', '/api/collections/buffer_nodes/records?filter=' + encodeURIComponent('title="koupit ponožky"'), { token: A })).json.items) await inst.api('DELETE', `/api/collections/buffer_nodes/records/${bn.id}`, { token: A });

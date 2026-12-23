@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { loadKbConfig } from '@/hooks/useKbConfig';
+import { useKbConfig } from '@/hooks/useKbConfig';
+import { lockOf } from '@/hooks/useWriteLock';
 import { downloadAllMyData } from '@/lib/exportAll';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
@@ -28,7 +28,7 @@ export default function TrialBanner() {
   const { toast } = useToast();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [stav, setStav] = useState(null);
+  const { config } = useKbConfig(); // cannot be read → no strip
 
   // „Vybrat tarif": SPRÁVCE jde do košíku ve Správě organizace (Richard
   // 8. 8. 2026 — tarif se nově vybírá a platí PŘÍMO v aplikaci); člen na
@@ -40,23 +40,10 @@ export default function TrialBanner() {
     }
     : { href: cenik(i18n.language), target: '_blank', rel: 'noopener noreferrer' };
 
-  useEffect(() => {
-    let zivy = true;
-    loadKbConfig()
-      .then((cfg) => {
-        if (!zivy) return;
-        if (cfg?.subscription_ended) { setStav({ vyprselo: true, predplatne: true, zbyva: 0, konec: null }); return; }
-        if (!cfg?.trial_until) return;
-        const konec = new Date(cfg.trial_until + 'T23:59:59Z');
-        const zbyva = Math.ceil((konec - Date.now()) / 86400000);
-        setStav({ vyprselo: !!cfg.trial_expired, zbyva, konec: cfg.trial_until });
-      })
-      .catch(() => { /* config nejde načíst → pruh prostě není */ });
-    return () => { zivy = false; };
-  }, []);
-
-  if (!stav) return null;
-  if (!stav.vyprselo && stav.zbyva > DNI_PRED) {
+  const zamek = lockOf(config);
+  if (!zamek && !config?.trial_until) return null;
+  const zbyva = zamek ? 0 : Math.ceil((new Date(config.trial_until + 'T23:59:59Z') - Date.now()) / 86400000);
+  if (!zamek && zbyva > DNI_PRED) {
     // mimo posledních 7 dní: členy neobtěžovat, správce ale musí mít přehled
     if (user?.role !== 'admin') return null;
     return (
@@ -65,7 +52,7 @@ export default function TrialBanner() {
         className="flex items-center justify-center gap-2 px-4 py-1 text-xs border-b shrink-0 bg-muted/40 text-muted-foreground"
       >
         <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>{t('trial.remaining', { count: stav.zbyva })}</span>
+        <span>{t('trial.remaining', { count: zbyva })}</span>
         <a {...cta} className="underline underline-offset-2 whitespace-nowrap">
           {t('trial.cta')}
         </a>
@@ -73,7 +60,7 @@ export default function TrialBanner() {
     );
   }
 
-  const vyprselo = stav.vyprselo;
+  const vyprselo = !!zamek;
   const Ikona = vyprselo ? Lock : Clock;
   return (
     <div
@@ -86,12 +73,10 @@ export default function TrialBanner() {
     >
       <Ikona className="w-4 h-4 shrink-0" aria-hidden="true" />
       <span className="font-medium">
-        {vyprselo
-          ? t(stav.predplatne ? 'subscription.ended' : 'trial.expired')
-          : t('trial.remaining', { count: Math.max(stav.zbyva, 0) })}
+        {vyprselo ? t(zamek) : t('trial.remaining', { count: Math.max(zbyva, 0) })}
       </span>
       <a {...cta} className="underline underline-offset-2 font-semibold whitespace-nowrap">
-        {t(stav.predplatne ? 'subscription.cta' : 'trial.cta')}
+        {t(zamek === 'subscription.ended' ? 'subscription.cta' : 'trial.cta')}
       </a>
       {/* po vypršení je cesta k datům hned v pruhu — slib „data zůstanou k exportu" (P2-03) */}
       {vyprselo && (

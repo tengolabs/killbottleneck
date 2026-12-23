@@ -7,7 +7,7 @@
 // lokálních modelů) jsou v kredity-ceny.json — JEDINÝ zdroj i pro cloud/admin/app.py a testy.
 // VŠECHNA volání se účtují „jako bychom je kupovali“ za ceny AKI — i lokální modely na vlastním hardwaru:
 // Richard 5. 10. 2026 („vše jako koupeno — ano“): co odvede náš hardware, je naše viditelná rezerva, ne sleva
-// rozdávaná automaticky. Zahozený pokus lehkého modelu (+predano), chybový tah a potvrzení karty bez modelu (#app)
+// rozdávaná automaticky. Chybový tah a potvrzení karty bez modelu (#app)
 // se nepočítají (práce, kterou uživatel nedostal). Kredity se počítají při zápisu řádku
 // (ai_chat_log.kredity) z rozpadu po voláních (ai_chat_log.volani); součty jsou pak jen SUM(kredity).
 // Historie do 4. 10. 2026: 1 kredit = „ranní porada“ (2 410/454 tokenů, Kosmik ×2, 0,0764 Kč) — skutečná
@@ -49,7 +49,7 @@ function jeLokalni(model, provider) { // eslint-disable-line no-unused-vars
 const sazba = (model, provider) => SAZBA_AKI; // eslint-disable-line no-unused-vars
 // kredity jednoho volání modelu
 function kredityVolani(v) {
-  if (!v || v.zahozeno || v.vlastni) return 0; // vlastní model zákazníka: výkon platí on
+  if (!v || v.vlastni) return 0; // vlastní model zákazníka: výkon platí on
   const r = sazba(v.model, v.provider);
   const tin = Number(v.in) || 0, tc = Math.min(tin, Number(v.cached) || 0);
   return ((tin - tc) * r.in + tc * r.cache + (Number(v.out) || 0) * r.out) / KREDIT_KC;

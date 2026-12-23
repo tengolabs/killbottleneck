@@ -183,6 +183,8 @@ H.beh(async () => {
   // ručně upravené pravidlo (podmínka navíc) — přepínač i nástroj na něj nesahají
   await inst.api('POST', '/api/kb/rules/save', { token: A, body: { map: map.id, name: 'Vlastní opakování', node_id: 's3', trigger: { type: 'node_status_changed', status: 'in_progress' }, conditions: [], actions: [{ type: 'set_deadline', advance: 'weekly' }] } });
   await chybaBezKarty(A, { map_id: 'Úklid dílny', node_id: 'Objednat čisticí prostředky', freq: 'daily' }, /manually edited rule "Vlastní opakování"/, 'ručně upravené pravidlo → chyba s radou update_rule');
+  // opakování posouvá termín → u kroku s termínem od někoho jiného ho editorka nezapne (S3-01)
+  await chybaBezKarty(B, { map_id: 'Úklid dílny', node_id: 'Vysát podlahu', freq: 'daily' }, /due date of this step was set by admin@example\.com/, 'editorka u cizího termínu → chyba, kdo to smí');
   await inst.register('cizi@example.com');
   const C = await inst.login('cizi@example.com');
   await chybaBezKarty(C, { map_id: map.id, node_id: 's2', freq: 'daily' }, /not found or not accessible|only editors/, 'cizí uživatel mapu nevidí → chyba');

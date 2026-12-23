@@ -34,6 +34,7 @@ import { notifyFailure } from '@/lib/notifyFailure';
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
 const NEW = '__new__';
+const NEW_TEXTS = { description: '', category: 'procesy' };
 
 // Uložení aktuální mapy jako šablony organizace. Termíny uzlů se převedou
 // na „dny od startu" (počítáno ode dneška) — šablona je tak opakovatelná.
@@ -50,6 +51,10 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
   const [autoCreate, setAutoCreate] = useState(''); // '' | weekly | monthly
   const [autoDay, setAutoDay] = useState(1);
   const [myTemplates, setMyTemplates] = useState([]);
+  const [filled, setFilled] = useState(NEW_TEXTS); // what the chosen target filled in — a text changed since is the person's own
+  // The day the window shows is the day that is saved: "every month, on the 15th" switched to "every week" shows
+  // Monday, but day 15 was saved and such a project was never created (analysis 6, F4-04).
+  const day = autoDay >= 1 && autoDay <= (autoCreate === 'weekly' ? 7 : 31) ? autoDay : 1;
   const f = useDialogForm({ open, onClose, onError: (e) => notifyFailure(t('saveTemplate.saveFailed'), e) });
 
   useEffect(() => {
@@ -58,6 +63,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
     setDescription('');
     setCategory('procesy');
     setTarget(NEW);
+    setFilled(NEW_TEXTS);
     setVisibility('org');
     setNumbering(false);
     setAutoCreate('');
@@ -98,9 +104,10 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
         // task_seeds zrušeny 17. 8. 2026 (slovník): řešitel + lhůta žijí na uzlech
         task_seeds: [],
         auto_create: autoCreate,
-        auto_day: autoCreate ? autoDay : 0,
+        auto_day: autoCreate ? day : 0,
         map_kind: mapKind === 'process' ? 'process' : '',
-        ...(tplRules.length ? { rules: tplRules } : {}),
+        // always, also empty: a kept rule of the overwritten template would land on a different step
+        rules: tplRules,
       };
       if (target === NEW) {
         await base44.entities.Template.create(payload);
@@ -151,18 +158,20 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
                 value={target}
                 onValueChange={(v) => {
                   setTarget(v);
+                  const tpl = myTemplates.find((x) => x.id === v);
+                  const own = tpl ? { description: tpl.description || '', category: tpl.category || NEW_TEXTS.category } : NEW_TEXTS;
+                  if (description === filled.description) setDescription(own.description);
+                  if (category === filled.category) setCategory(own.category);
+                  setFilled(own);
                   if (v === NEW) {
                     setNumbering(false);
                     setAutoCreate('');
                     setAutoDay(1);
-                  } else {
-                    const tpl = myTemplates.find((x) => x.id === v);
-                    if (tpl) {
-                      setVisibility(tpl.visibility === 'personal' ? 'personal' : 'org');
-                      setNumbering(!!tpl.number_format);
-                      setAutoCreate(tpl.auto_create || '');
-                      setAutoDay(tpl.auto_day || 1);
-                    }
+                  } else if (tpl) {
+                    setVisibility(tpl.visibility === 'personal' ? 'personal' : 'org');
+                    setNumbering(!!tpl.number_format);
+                    setAutoCreate(tpl.auto_create || '');
+                    setAutoDay(tpl.auto_day || 1);
                   }
                 }}
               >
@@ -256,7 +265,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
             {autoCreate === 'weekly' && (
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">{t('saveTemplate.weeklyPrefix')}</span>
-                <Select value={String(autoDay >= 1 && autoDay <= 7 ? autoDay : 1)} onValueChange={(v) => setAutoDay(Number(v))}>
+                <Select value={String(day)} onValueChange={(v) => setAutoDay(Number(v))}>
                   <SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {WEEKDAYS.map((d) => (
@@ -270,7 +279,7 @@ export default function SaveTemplateDialog({ open, mapTitle, mapKind = '', rules
             {autoCreate === 'monthly' && (
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">{t('saveTemplate.monthlyPrefix')}</span>
-                <Select value={String(autoDay >= 1 && autoDay <= 31 ? autoDay : 1)} onValueChange={(v) => setAutoDay(Number(v))}>
+                <Select value={String(day)} onValueChange={(v) => setAutoDay(Number(v))}>
                   <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
                   <SelectContent className="max-h-60">
                     {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (

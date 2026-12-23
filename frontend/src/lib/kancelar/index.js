@@ -4,6 +4,7 @@
 // importují i tento modul líně (import('@/lib/kancelar')). Čisté generátory (prezentacePdf, pranicko, dokumentPdf,
 // pptx, dokumentDocx) dostávají knihovny injektované → tytéž funkce jedou v node testech.
 import { getLib, nactiFont } from '@/lib/pdf';
+import { filePicture, pngOrJpg } from '@/lib/filePicture';
 import { parsujOsnovu } from './osnova.js';
 import { sestavPrezentaciPdf } from './prezentacePdf.js';
 import { sestavPranicko, SABLONY, rozmer } from './pranicko.js';
@@ -27,27 +28,10 @@ export function akcentSkinu(zaloha = '#2563eb') {
 async function aiObrazky(data, zakladna = '') {
   const out = {};
   await Promise.all((data.obrazky || []).filter((o) => o && o.stav === 'hotovo' && o.url).map(async (o) => {
-    const b = await obrazekBajty(String(zakladna || '').replace(/\/$/, '') + o.url);
+    const b = await filePicture(String(zakladna || '').replace(/\/$/, '') + o.url);
     if (b) out[o.slot || ''] = b;
   }));
   return out;
-}
-async function obrazekBajty(url) {
-  if (!url) return null;
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const typ = (r.headers.get('content-type') || '').toLowerCase();
-    const b = new Uint8Array(await r.arrayBuffer());
-    return rozpoznejObrazek(b, typ);
-  } catch { return null; }
-}
-// png / jpg podle hlavičky (webp a jiné pdf-lib neumí → null)
-export function rozpoznejObrazek(b, typ = '') {
-  if (!b || !b.length) return null;
-  if (/png/.test(typ) || (b[0] === 0x89 && b[1] === 0x50)) return { png: b };
-  if (/jpe?g/.test(typ) || (b[0] === 0xff && b[1] === 0xd8)) return { jpg: b };
-  return null;
 }
 async function vlozObrazek(doc, o) {
   if (!o) return null;
@@ -80,7 +64,7 @@ async function novyDoc(titul) {
 // opts = { lang, barva, logoUrl, org: {name}, fotka: Uint8Array|null }
 export async function prezentacePdf(data, opts = {}) {
   const { PDFLib, doc, fonty } = await novyDoc(data.title);
-  const logo = await vlozObrazek(doc, opts.logo !== false ? await obrazekBajty(opts.logoUrl) : null);
+  const logo = await vlozObrazek(doc, opts.logo !== false ? await filePicture(opts.logoUrl) : null);
   const os = parsujOsnovu(data.text); if (!os.titul) os.titul = data.title || ''; if (!os.podtitul && data.meta && data.meta.subtitle) os.podtitul = data.meta.subtitle;
   const obrazky = {};
   for (const [slot, b] of Object.entries(await aiObrazky(data, opts.zakladna))) { const o = await vlozObrazek(doc, b); if (o) obrazky[slot] = o; }
@@ -91,7 +75,7 @@ export async function prezentacePdf(data, opts = {}) {
 export async function prezentacePptx(data, opts = {}) {
   const [{ default: PptxGenJS }, { sestavPrezentaciPptx }] = await Promise.all([import('pptxgenjs'), import('./pptx.js')]);
   const os = parsujOsnovu(data.text); if (!os.titul) os.titul = data.title || ''; if (!os.podtitul && data.meta && data.meta.subtitle) os.podtitul = data.meta.subtitle;
-  const logo = opts.logo !== false ? await obrazekBajty(opts.logoUrl) : null;
+  const logo = opts.logo !== false ? await filePicture(opts.logoUrl) : null;
   const obrazky = Object.fromEntries(Object.entries(await aiObrazky(data, opts.zakladna)).map(([slot, b]) => [slot, dataUrl(b)]));
   const pptx = sestavPrezentaciPptx(PptxGenJS, { osnova: os, barva: opts.barva, logoDataUrl: dataUrl(logo), lang: opts.lang, autor: opts.org && opts.org.name, obrazky });
   return pptx.write({ outputType: 'blob' });
@@ -99,7 +83,7 @@ export async function prezentacePptx(data, opts = {}) {
 export async function pranickoPdf(data, opts = {}) {
   const { PDFLib, doc, fonty } = await novyDoc(data.title);
   const meta = { ...(data.meta || {}), color: opts.barva || (data.meta && data.meta.color), lang: opts.lang || (data.meta && data.meta.lang) };
-  const [logo, fotka] = await Promise.all([vlozObrazek(doc, meta.logo !== false ? await obrazekBajty(opts.logoUrl) : null), vlozObrazek(doc, rozpoznejObrazek(opts.fotka))]);
+  const [logo, fotka] = await Promise.all([vlozObrazek(doc, meta.logo !== false ? await filePicture(opts.logoUrl) : null), vlozObrazek(doc, pngOrJpg(opts.fotka))]);
   const obrazek = fotka ? null : await vlozObrazek(doc, (await aiObrazky(data, opts.zakladna))[''] || null);
   let qr = null; let kresliQr = null;
   if (meta.link) { const Q = await import('@/lib/faktura/qr.js'); qr = await Q.qrMatice(meta.link); kresliQr = Q.kresliQr; }
@@ -109,13 +93,13 @@ export async function pranickoPdf(data, opts = {}) {
 }
 export async function dokumentPdf(data, opts = {}) {
   const { PDFLib, doc, fonty } = await novyDoc(data.title);
-  const logo = await vlozObrazek(doc, await obrazekBajty(opts.logoUrl));
+  const logo = await vlozObrazek(doc, await filePicture(opts.logoUrl));
   sestavDokumentPdf({ doc, rgb: PDFLib.rgb, fonty, data, org: opts.org || {}, logo, barva: opts.barva, lang: opts.lang });
   return doc.save();
 }
 export async function dokumentDocx(data, opts = {}) {
   const [D, { sestavDokumentDocx }] = await Promise.all([import('docx'), import('./dokumentDocx.js')]);
-  const logo = await obrazekBajty(opts.logoUrl);
+  const logo = await filePicture(opts.logoUrl);
   const d = sestavDokumentDocx(D, { data, org: opts.org || {}, logoBytes: logo ? (logo.png || logo.jpg) : null, logoTyp: logo && logo.jpg ? 'jpg' : 'png', barva: opts.barva, lang: opts.lang });
   return D.Packer.toBlob(d);
 }

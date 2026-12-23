@@ -67,6 +67,7 @@
   "rowActions": {
     "done": "Hotovo",
     "doneNote": "Označeno jako hotové",
+    "doneNext": "Hotovo. Další termín {{date}}",
     "plan": "Naplánovat, kdy to řešit",
     "planHeading": "Kdy to chci řešit",
     "planKeepsDeadline": "Termín se tím nemění — ten se upravuje v detailu.",
@@ -111,6 +112,8 @@
   },
   "misc": {
     "untitled": "(bez názvu)",
+    "partFailed": "Tahle část se nenačetla",
+    "reload": "Obnovit",
     "saveFailed": "Uložení se nepovedlo",
     "loadFailed": "Načtení se nepovedlo.",
     "requestFailed": "Nepovedlo se to. Zkuste to prosím znovu.",
@@ -126,9 +129,8 @@
     "reportFilename": "killbottleneck-report",
     "mapFilename": "mapa-cilu",
     "colProject": "Projekt",
-    "colNode": "Úkol",
-    "colTask": "Položka",
-    "colParentTask": "Nadřazená položka",
+    "colTask": "Úkol",
+    "colParentTask": "Nadřazený úkol",
     "colStatus": "Stav",
     "colAssignee": "Přiřazeno",
     "colDeadline": "Termín",

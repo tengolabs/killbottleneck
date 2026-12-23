@@ -34,6 +34,8 @@ const closedByBack = new Set(); // layers we told to close because back popped t
 let eatCount = 0; // guards to eat, collected in one microtask (several layers closing in one render)
 let eatPending = false; // our own history.go(-n) is on its way
 let eatN = 0; // … and how many guards it eats
+let eatLate = null; // { idx, depth }: that go did not arrive in time — where it lands when it does (see onPop)
+let stepLate = null; // the same for our step over a stale guard (step())
 let pushedWhileEating = null; // the app navigated before that go arrived (a dialog closed, then the page changed)
 let swallow = null; // { key, steps, max }: our forward() steps undoing such a go (see onPop)
 let restoring = false; // our forward() putting back the guard of a layer that refused to close
@@ -72,7 +74,10 @@ function refreshEntry() {
 function step(forward) {
   stepping = true;
   clearTimeout(stepTimer);
-  stepTimer = setTimeout(() => { stepping = false; settle(); }, 600);
+  // late on a busy device, not lost: remembered like eatLate — read as the person's back from a stale guard it was
+  // carried on with one more back and the page the person went back to was skipped
+  const target = { idx: pageIdx, depth: curDepth + (forward ? 1 : -1) };
+  stepTimer = setTimeout(() => { stepping = false; stepLate = target; settle(); }, 600);
   if (forward) window.history.forward(); else window.history.back();
 }
 
@@ -91,8 +96,12 @@ function eatGuards() {
   eatN = n;
   pushedWhileEating = null;
   clearTimeout(timer);
-  // a step that never arrives (blocked by the browser) must not freeze the module
-  timer = setTimeout(() => { eatPending = false; pushedWhileEating = null; swallow = null; settle(); }, 1000);
+  // A step that never arrives (blocked by the browser) must not freeze the module. But on a busy device it may
+  // only be LATE: remember where it lands. Forgotten, the late arrival read as the person's back from a stale
+  // guard and was "carried on" with a real back — the page left by itself (the lite view fell back to Home right
+  // after its start; found by the regression before v1.17.0).
+  const target = { idx: pageIdx, depth: curDepth - n };
+  timer = setTimeout(() => { eatPending = false; pushedWhileEating = null; swallow = null; eatLate = target; settle(); }, 1000);
   window.history.go(-n);
 }
 
@@ -165,6 +174,18 @@ function onPop(e) {
     settle();
     return;
   }
+  if (eatLate) {
+    // our own go(-n) arriving after we stopped waiting for it: the page stays, nothing closes, no step is added
+    const late = eatLate;
+    eatLate = null;
+    if (samePage && late.idx === idx && d === late.depth) {
+      e.stopImmediatePropagation();
+      curDepth = d;
+      refreshEntry();
+      settle(); // a layer opened meanwhile gets its guard now
+      return;
+    }
+  }
   if (restoring) {
     restoring = false;
     clearTimeout(timer);
@@ -197,7 +218,9 @@ function onPop(e) {
   curDepth = d;
   refreshEntry();
   const wasStale = prev > guarded();
-  if (stepping) {
+  const late = stepLate;
+  stepLate = null;
+  if (stepping || (late && late.idx === idx && late.depth === d)) {
     // our step over a stale guard landed; keep going while still on one
     clearTimeout(stepTimer);
     stepping = false;
@@ -230,6 +253,8 @@ export function installBackLayers() {
     const r = origPush.call(this, state, title, url);
     if (eatPending) pushedWhileEating = keyOf(state);
     if (swallow) swallow.key = keyOf(state);
+    eatLate = null; // a new page: a late step of ours no longer lands where we expected
+    stepLate = null;
     pageIdx = idxOf(state);
     pageState = withoutMark(state);
     pageHref = window.location.href;

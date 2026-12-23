@@ -14,6 +14,7 @@
     "oddilFaktury": "Invoices",
     "oddilAi": "AI",
     "chybiFakturacni": "Billing details are missing",
+    "savedNotLoaded": "The saved details could not be loaded. Reload the page. Save is locked until then, so they are not overwritten with empty ones.",
     "lidi_one": "{{count}} person",
     "lidi_few": "{{count}} people",
     "lidi_many": "{{count}} people",

@@ -68,6 +68,18 @@ export async function addNodeToMap(mapId, parentNodeId, title, data = {}) {
   return addNodeToMapLegacy(mapId, parentNodeId, title, data);
 }
 
+// A step made from an idea of the buffer: what it takes over. An idea that had a plan or a deadline
+// becomes a step of the person who inserts it, so it stays in their My day (the server shows a step
+// there only to its assignee); an idea without both has no assignee. The owner's decision, Dec 2026
+// (F2-05). The assistant does the same: server/pb_hooks/chat-spolecne.js, napadNaPolozku.
+export const stepFromIdea = (idea, email) => ({
+  description: idea.description || '',
+  color: idea.color || '',
+  deadline: idea.deadline || '',
+  plannedOn: idea.planned_on || '',
+  owner: idea.deadline || idea.planned_on ? email || '' : '',
+});
+
 // What addNodeToMap answered, laid into the steps and links a caller holds.
 export function mergeAddedNode(map, saved) {
   if (saved.nodes) return { ...map, nodes: saved.nodes, edges: saved.edges };

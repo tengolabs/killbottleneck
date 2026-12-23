@@ -238,7 +238,7 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Ahoj' } });
   const jmena = (v) => ((v && v.tools) || []).map((t) => t.function.name);
   expect(jmena(volani[predV]).includes('create_rule') && jmena(volani[predV]).includes('pdf_replace_text') && jmena(volani[predV]).includes('create_project'), `T9: gpt-4o-mini dostal všechny nástroje i bez klíčových slov (${jmena(volani[predV]).length})`);
-  for (const [model, popis] of [['qwen-mock', 'qwen'], ['gpt-oss-20b', 'gpt-oss (lehký model v cloudu)']]) {
+  for (const [model, popis] of [['qwen-mock', 'qwen'], ['gpt-oss-20b', 'gpt-oss']]) {
     await nastav(model);
     predV = volani.length;
     fronta.push({ content: 'Ahoj.' });

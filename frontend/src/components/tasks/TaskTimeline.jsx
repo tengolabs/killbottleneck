@@ -24,6 +24,7 @@ import { intlLocale, fmtDate } from '@/lib/locale';
 import { getInitials, getDeadlineStatus, formatDeadline } from '@/lib/nodeMeta';
 import { isoTyden, klicTydne, parsujDen, klicDne } from '@/lib/kalendar';
 import { useTodayKey } from '@/hooks/useTodayKey';
+import { hledaciText } from '@/hooks/useTaskFilters';
 
 // Pomocné funkce pro lokální manipulaci s daty bez posunu časových pásem
 const parseDateLocal = (str) => {
@@ -163,7 +164,7 @@ export default function TaskTimeline({
           const nodeTasks = mapTasks.filter((tk) => tk.node_id === node.node_id);
 
           const matches =
-            (!lowerSearch || (node.title || '').toLowerCase().includes(lowerSearch)) &&
+            (!lowerSearch || (node.title || '').toLowerCase().includes(lowerSearch) || hledaciText(node.description).includes(lowerSearch)) &&
             (statusFilter === '__all__' || node.status === statusFilter) &&
             (assigneeFilter === '__all__' || node.assignee_email === assigneeFilter);
 

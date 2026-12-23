@@ -592,6 +592,7 @@
       "monthly": "Recurrence (monthly): {{title}}"
     },
     "saveFailed": "Couldn't save the recurrence",
+    "assignerOnly": "Recurrence moves the due date, so only the assigner ({{email}}) can turn it on or change it.",
     "monthDayBefore": "on day",
     "monthDayAfter": "of the month",
     "everyBefore": "every",

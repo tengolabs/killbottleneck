@@ -153,7 +153,10 @@ H.beh(async () => {
   await sleep(800);
   expect(!(await page.$('[data-testid="relax-vrstva"]')) && !(await page.$('[data-testid="relax-zavoj"]')), 'běžící relax okno stránky NEzakrývá (vrstva se na /stranka/:id nekreslí)');
   expect(!(await page.$('[data-testid="chat-panel"]')) && !(await page.$('[data-testid="chat-dokumenty"]')), 'okno stránky je bez asistenta i panelu Dokumentů (jen čtení a sdílení)');
-  await page.goto(`${inst.base}/map/${map.id}`, { waitUntil: 'networkidle2' });
+  // 'load', not 'networkidle2': with the relax scene (an iframe) starting during the navigation Chrome on a slower
+  // machine never reports the network idle — for the main frame or the scene — although nothing is loading
+  // (Dell2: timeout 3 of 3, the page complete, 0 requests in 5 s). The wait for the layer below is the check.
+  await page.goto(`${inst.base}/map/${map.id}`, { waitUntil: 'load' });
   expect(await cekej('[data-testid="relax-vrstva"]', 15000), 'kontrola stavu: tentýž relax se v mapě kreslí (stav v localStorage platí)');
   await page.evaluate((k) => localStorage.removeItem(k), `kb-relax:${uidA}`);
   await page.goto(`${inst.base}${href}`, { waitUntil: 'networkidle2' });

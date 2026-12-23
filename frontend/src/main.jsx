@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from '@/App.jsx'
+import ErrorBoundary from '@/components/ErrorBoundary'
 import '@/index.css'
 import { i18nReady } from '@/i18n'
 import { initTheme } from '@/lib/theme'
@@ -62,7 +63,7 @@ if (!isNativeShell() && !isDesktopShell() && 'serviceWorker' in navigator) {
 // na jeden malý chunk; motiv (initTheme výš) je aplikovaný okamžitě.
 const vykresli = () => {
   ReactDOM.createRoot(document.getElementById('root')).render(
-    <App />
+    <ErrorBoundary><App /></ErrorBoundary>
   )
 }
 // .catch je tu POVINNÝ: první render nově čeká na stažení jazykového balíku,

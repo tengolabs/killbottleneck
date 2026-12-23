@@ -15,7 +15,8 @@ const expect = (c, m) => (c ? (pass++, console.log(`  ✅ ${m}`)) : (fail++, con
 // B: due 11 Dec, finished 11 Dec. A: due 11 Dec, still open, planned for 12 Dec (sits under "today").
 const rec = (o) => ({ id: o.id, getString: (k) => (o[k] === undefined ? '' : String(o[k])) });
 const app = {
-  findRecordsByFilter: (c) => (c === 'map_changes'
+  // the due dates moved by a rule are asked for apart (mailStats.js, movedByRules): there are none here
+  findRecordsByFilter: (c, filter) => (c === 'map_changes' && !/field = "deadline"/.test(filter)
     ? [rec({ id: 'c1', created: '2026-12-11 15:00:00.000Z', kind: 'node', item_id: 'b', to: 'done', map: 'm1', title: 'B' })] : []),
   findRecordById: (c, id) => {
     if (c === 'goalmaps' && id === 'm1') return rec({ id: 'm1', title: 'Projekt', nodes: JSON.stringify([

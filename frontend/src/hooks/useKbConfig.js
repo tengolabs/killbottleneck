@@ -15,6 +15,7 @@ let cached = null;
 const listeners = new Set();
 
 function publish(cfg) {
+  if (cached && JSON.stringify(cached) === JSON.stringify(cfg)) return; // asked again, nothing new → nothing is redrawn
   cached = cfg;
   for (const fn of listeners) fn(cfg);
 }
@@ -40,6 +41,27 @@ export function invalidateKbConfig() {
   cached = null;
   return loadKbConfig().catch(() => null);
 }
+
+// The lock of a hosted instance changes under an open app: a trial runs out, the provider unlocks it after the
+// payment (a person confirms it, so possibly hours later). The app read the config once, so until a reload it went
+// on refusing what the server had long allowed and offered "Pay by card" again (code analysis 6, F4-01). A trial or
+// a locked instance therefore asks again on every return to the app, any other hosted one only when the live channel
+// reconnects (= the server has restarted; api/pb.js). An own server never asks twice — there is nothing to change.
+const RECHECK_GAP_MS = 5000;
+let askedAt = 0;
+let planned = 0;
+function recheck(ev) {
+  const waits = cached?.trial_until || cached?.subscription_ended;
+  if (planned || document.hidden || !(waits || (cached?.hosted && ev.type === 'kb-native-resume'))) return;
+  // several signals at once are one question; one that comes too early is asked at the end of the gap, not dropped
+  planned = setTimeout(() => {
+    planned = 0;
+    askedAt = Date.now();
+    loadKbConfig({ fresh: true }).catch(() => { /* offline → what we know stays */ });
+  }, Math.max(0, askedAt + RECHECK_GAP_MS - Date.now()));
+}
+// `visibilitychange` bubbles to the window; `focus` covers a payment made in another window next to this one
+if (typeof window !== 'undefined') ['visibilitychange', 'focus', 'kb-native-resume'].forEach((n) => window.addEventListener(n, recheck));
 
 // Jen zapomenout (odhlášení) — bez dalšího dotazu.
 export function forgetKbConfig() {

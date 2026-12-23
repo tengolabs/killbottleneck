@@ -21,11 +21,20 @@ const SLOT_CLASS = "pointer-events-none fixed left-0 bottom-16 z-[100] flex item
 // The notice of the last action on a phone is two lines: what happened, then the name of the thing (cut to one
 // line) with "Undo" beside it — no taller than one row of the list. In its narrow place it used to wrap into
 // five lines and lie over two rows of the list (found 18. 12. 2026). From sm up: text on the left, "Undo" right.
+// Without "Undo" a long title takes both lines and the name gives way: "Done. Next due Tue, Dec 29" is there for its
+// end, and cut to one line it lost the date on every common phone.
 const one = ({ id, title, description, action, duration: _d, slot, open: _o, onOpenChange, ...props }) => (slot ? (
   <Toast key={id} data-testid="action-notice" className="max-w-[420px] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 space-x-0 p-2.5 pr-7 sm:p-6 sm:pr-8" {...props}>
-    {title && <ToastTitle className="col-span-2 row-start-1 truncate sm:col-span-1 sm:whitespace-normal">{title}</ToastTitle>}
-    {description && <ToastDescription className="col-start-1 row-start-2 truncate sm:whitespace-normal">{description}</ToastDescription>}
-    {action && <div className="col-start-2 row-start-2 sm:row-start-1 sm:row-span-2">{action}</div>}
+    {action ? (<>
+      {title && <ToastTitle className="col-span-2 row-start-1 truncate sm:col-span-1 sm:whitespace-normal">{title}</ToastTitle>}
+      {description && <ToastDescription className="col-start-1 row-start-2 truncate sm:whitespace-normal">{description}</ToastDescription>}
+      <div className="col-start-2 row-start-2 sm:row-start-1 sm:row-span-2">{action}</div>
+    </>) : (
+      <div className="col-span-2 max-h-[2.625rem] space-y-0.5 overflow-hidden sm:max-h-none">
+        {title && <ToastTitle className="line-clamp-2 sm:line-clamp-none">{title}</ToastTitle>}
+        {description && <ToastDescription className="truncate sm:whitespace-normal">{description}</ToastDescription>}
+      </div>
+    )}
     <ToastClose aria-label={i18next.t("common:actions.close")} onClick={() => onOpenChange(false)} />
   </Toast>
 ) : (

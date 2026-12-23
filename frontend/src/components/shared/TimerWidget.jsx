@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { useAuth } from '@/lib/AuthContext';
@@ -35,11 +35,17 @@ export default function TimerWidget() {
   const [busy, setBusy] = useState(false);
 
   // výběry předvyplnit z běžícího záznamu; číselníky až při otevření popoveru
+  // Coming back to the tab re-reads the entry (TimerContext): a field the person has changed stays as it
+  // is, an untouched one follows the server. `filled` = what the form got from the entry last time.
+  const filled = useRef(null);
   useEffect(() => {
-    if (!open || !running) return;
-    setNote(running.note || '');
-    setMapId(running.map_id || '');
-    setClientId(running.client_id || '');
+    if (!open || !running) { filled.current = null; return; }
+    const was = filled.current?.id === running.id ? filled.current : null;
+    const now = { id: running.id, note: running.note || '', map: running.map_id || '', client: running.client_id || '' };
+    filled.current = now;
+    setNote((v) => (was && v !== was.note ? v : now.note));
+    setMapId((v) => (was && v !== was.map ? v : now.map));
+    setClientId((v) => (was && v !== was.client ? v : now.client));
     listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived != true', fields: 'id,title,archived,client' })
       .then((list) => setMaps((list || []).filter((m) => !m.archived)))
       .catch(() => {});

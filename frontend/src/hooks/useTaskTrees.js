@@ -63,6 +63,7 @@ export function useTaskTrees({
           inProcess: m.kind === 'process',   // styl Proces: „cíl procesu“ / „krok procesu“ + rytmus
           icon: d.icon || '',
           title: d.title || (d.apexText || '').slice(0, 60) || t('common:misc.untitled'),
+          description: d.description || '', // the search reads it (useTaskFilters → matchesFilters)
           status: d.status || 'todo',
           deadline: d.deadline || '',
           plannedOn: d.plannedOn || d.pinnedOn || '',
@@ -163,5 +164,5 @@ export function useTaskTrees({
     });
   }, [buffer.items, bufferVisible, deadlineFilter, search, todayKey]);
 
-  return { activeMaps, archivedMapIds, topLevel, nodeTrees, boardNodeItems, calendarItems, bufferItems };
+  return { activeMaps, archivedMapIds, topLevel, rawTrees, nodeTrees, boardNodeItems, calendarItems, bufferItems };
 }

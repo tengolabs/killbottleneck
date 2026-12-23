@@ -86,33 +86,31 @@ const MAX_NAPADU = 30;      // add_ideas: položek najednou
 // Režimy rozhovoru (průvodci). Balíčky = „připravené balíčky“ (Richard 30. 9. 2026: ranní porada, noční
 // plánování, další přibudou): dostávají rovnou nástroje projekt+obrazek a tah po výzvě jde hlavnímu modelu.
 // JEDEN registr (analýza kódu 2: whitelist režimů byl na ~8 místech) — nový režim = řádek tady + kickoff,
-// titulek a prompt v P (cs/en). balicek = třídicí konverzace (nástroje projekt+obrazek, tah po výzvě hlavnímu
-// modelu); skupiny = skupiny nástrojů navíc.
+// titulek a prompt v P (cs/en). balicek = třídicí konverzace (nástroje projekt+obrazek); skupiny = skupiny nástrojů navíc.
 const REZIM = {
   porada: { balicek: true, skupiny: ["tym"] },   // ranní porada čte get_portfolio
   nocni: { balicek: true, skupiny: [] },
   rozbor: { balicek: false, skupiny: [] },
   // AI blok (fáze C, 1. 10. 2026): převod starého Poradce do asistenta
   trideni: { balicek: true, skupiny: [] },               // roztřídit poznámky / zásobník
-  // 3 otázky + rozsah + celý strom (nahrazuje Navrhnout s AI i Mapu z textu). První tah (3 doplňující otázky k cíli)
-  // patří hlavnímu modelu: lehký (gpt-oss, 1. 10. 2026 ostře) se ve 4 z 6 běhů zeptal znovu na cíl, který už dostal
-  novy_projekt: { balicek: true, skupiny: ["projekt"], prvniTah: "heavy" },
+  // 3 otázky + rozsah + celý strom (nahrazuje Navrhnout s AI i Mapu z textu)
+  novy_projekt: { balicek: true, skupiny: ["projekt"] },
   po_schuzce: { balicek: true, skupiny: ["udalosti", "tym"] }, // zápis ze schůzky → úkoly lidem + e-mail účastníkům (fáze D)
-  revize: { balicek: true, skupiny: ["tyden"], prvniTah: "heavy" }, // týdenní revize: přehled skládá aplikace (prehledTydne); kdyby selhal, čte a doporučuje hlavní model
+  revize: { balicek: true, skupiny: ["tyden"] }, // týdenní revize: přehled skládá aplikace (prehledTydne); kdyby selhal, čte a doporučuje model
   // fáze E: příprava na schůzku (projekt / člověk / událost → podklady, kalendář, e-mail)
-  priprava: { balicek: false, skupiny: ["udalosti", "tym", "schuzka"], prvniTah: "heavy" }, // otázku „Na jakou schůzku…“ klade aplikace (pripravaUvod)
+  priprava: { balicek: false, skupiny: ["udalosti", "tym", "schuzka"] }, // otázku „Na jakou schůzku…“ klade aplikace (pripravaUvod)
   // týmová porada JEN pro správce/vedoucí: role se kontroluje na startu, v každém tahu i při potvrzení; povolené
   // nástroje se vynucují při nabídce, v pojistce i při vykonání; bez osobní paměti, soukromých map a kontextu
   // přehled týmu skládá aplikace (prehledTymu) z týchž dat jako get_team_work
   // schválení nepřítomnosti (Richard 14. 10. 2026): správce/manažer posoudí žádost s asistentem — kdo další chybí,
   // firemní akce v období, otevřená práce dotyčného s termínem → sumář + doporučení → Schválit / Zamítnout / Probrat.
   // Roli hlídá start (chatRun) a decide_absence (overZapis); target = událost (ne mapa), proto NE vedouci (ten target zahazuje)
-  nepritomnost: { balicek: false, skupiny: ["udalosti", "tym", "schuzka"], prvniTah: "heavy" }, // schuzka = get_person_work (otevřená práce dotyčného)
-  tymova_porada: { balicek: false, skupiny: ["tym", "tymporada"], prvniTah: "heavy", vedouci: true,
+  nepritomnost: { balicek: false, skupiny: ["udalosti", "tym", "schuzka"] }, // schuzka = get_person_work (otevřená práce dotyčného)
+  tymova_porada: { balicek: false, skupiny: ["tym", "tymporada"], vedouci: true,
     nastroje: ["get_team_work", "list_people", "get_map", "update_node", "draft_text", "ask_user", "suggest_next"] },
   // kancelář (14. 10. 2026): prezentace / přání / pozvánka / plakát / diplom — formulář skládá aplikace (formularKancelare),
-  // pak hlavní model s nástroji draft_presentation / draft_card (+ dokumenty: úprava osnovy v dalších tazích)
-  kancelar: { balicek: false, skupiny: ["kancelar", "dokumenty"], prvniTah: "heavy" },
+  // pak model s nástroji draft_presentation / draft_card (+ dokumenty: úprava osnovy v dalších tazích)
+  kancelar: { balicek: false, skupiny: ["kancelar", "dokumenty"] },
 };
 // Rozsah nového projektu — pravidla 1:1 ze schváleného generátoru Poradce (7. 8. 2026)
 const ROZSAH = {
@@ -174,19 +172,14 @@ function chatAiConfig(app, modelOverride) {
   // Bez KB_CHAT_OPENAI_EXTRA se DĚDÍ z obecné konfigurace (KB_AI_OPENAI_EXTRA) — do
   // 27. 9. 2026 to tady přepsal null a DeepSeek@AKI v asistentovi myslel bez stropu (S2-03).
   cfg.extra = extraJson(env("CHAT_OPENAI_EXTRA")) || cfg.extra || null;
-  // Hybrid (14. 9. 2026): lehký model (KB_CHAT_LIGHT_*) obslouží čtení, porady a
-  // koncepty; hlavní model zápisy. KB_CHAT_HYBRID = strategie oddělené čárkou:
-  //   rezim        režimy porada/rozbor jdou lehkému modelu
-  //   klasifikator lehký model nejdřív rozhodne „je to zápis?“ (jedno krátké volání)
-  //   predani      lehký model začne; jakmile chce zapisovat, tah se předá hlavnímu
   // Potvrzení karty (5. 10. 2026, rozhodnutí Richarda 4. 10.): u jednoduchých akcí dopoví aplikace („Hotovo.“ + čipy) bez volání
   // modelu — ušetří 1–2 volání (≈ 13k tokenů každé) na každý zápis. KB_CHAT_POTVRZENI=model = původní chování (model dopovídá vždy).
   cfg.potvrzeni = String(env("CHAT_POTVRZENI") || "app").toLowerCase() === "model" ? "model" : "app";
   if (cfg.vlastni) {
-    // vlastní model zákazníka: hybrid (lehký model), rozjezd (druhý model) i myšlení/pole navíc z env patří NAŠÍ
+    // vlastní model zákazníka: rozjezd (druhý model) i myšlení/pole navíc z env patří NAŠÍ
     // sestavě a nesou náš token → nic z toho; celý tah jde na jeho model. Timeout kratší: Cloudflare Tunnel
     // utne odpověď po ~100 s, čekat 300 s by byla jen delší nejistota.
-    cfg.think = false; cfg.numCtx = 0; cfg.extra = vl.extra || null; cfg.tier = "heavy"; cfg.timeout = VLASTNI_TIMEOUT_S;
+    cfg.think = false; cfg.numCtx = 0; cfg.extra = vl.extra || null; cfg.timeout = VLASTNI_TIMEOUT_S;
     return cfg;
   }
   // stable prompt start (12. 11. 2026): map list frozen per conversation, changes as notes (mapyStav) — for hybrid
@@ -195,14 +188,6 @@ function chatAiConfig(app, modelOverride) {
   // stable tool list (12. 11. 2026): tool groups opened mid-conversation arrive as a message at the END (note on the user
   // message / open_tools result) instead of rewriting the tool list at the start. KB_CHAT_STALE_NASTROJE / KB_CHAT2_STALE_NASTROJE.
   cfg.staleNastroje = String(env("CHAT_STALE_NASTROJE") || "") === "1";
-  const strategie = String(env("CHAT_HYBRID") || "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
-  const lp = String(env("CHAT_LIGHT_PROVIDER") || "").toLowerCase();
-  if (strategie.length && ["ollama", "openai"].includes(lp)) {
-    cfg.hybrid = strategie;
-    cfg.lehky = { provider: lp, url: env("CHAT_LIGHT_URL") || "", model: env("CHAT_LIGHT_MODEL") || "", token: env("CHAT_LIGHT_TOKEN") || "",
-      think: parseThink(env("CHAT_LIGHT_THINK") || "low"), numCtx: Number(env("CHAT_LIGHT_NUM_CTX") || 0) || 0, extra: extraJson(env("CHAT_LIGHT_OPENAI_EXTRA")), tier: "light" };
-  }
-  cfg.tier = "heavy";
   // Rozjezd (Richard 10. 10. 2026): první tahy rozhovoru dělá rychlý cloudový model (na první odpověď uživatel nesmí čekat, jinak
   // to vypne), od KB_CHAT_ROZJEZD-tého tahu přebírá druhý hlavní model (KB_CHAT2_*, typicky lokální Qwen — 0 Kč za tah) — ale jen
   // když má volný slot (KB_CHAT2_SLOTS_URL = /slots llama-serveru; bez adresy se slot nehlídá). Obsazeno → tah zůstane u prvního
@@ -212,12 +197,11 @@ function chatAiConfig(app, modelOverride) {
     // KB_CHAT_ROZJEZD_CO = vse | cteni (zápisy zůstávají prvnímu modelu — Richard 10. 10. 2026: „jen některé úkoly“)
     // KB_CHAT2_JEDEN=1 → druhý model obsluhuje v jednu chvíli JEDEN rozhovor (zápůjčka na KB_CHAT2_JEDEN_MIN minut od posledního tahu)
     // KB_CHAT2_TOOLS=all (výchozí) → druhý model dostane všechny nástroje: prompt se mezi tahy nemění → cache (a předehřátí) drží
-    // KB_CHAT2_STIN=1 → /chat/predehrat vrátí i celou odpověď druhého modelu (porovnání s prvním na živém rozhovoru; nic se neukládá)
     cfg.rozjezd = { po: Number(roz), slots: env("CHAT2_SLOTS_URL") || "", co: String(env("CHAT_ROZJEZD_CO") || "vse").toLowerCase() === "cteni" ? "cteni" : "vse",
-      jeden: String(env("CHAT2_JEDEN") || "") === "1", jedenMin: Number(env("CHAT2_JEDEN_MIN") || 0) || 10, stin: String(env("CHAT2_STIN") || "") === "1",
+      jeden: String(env("CHAT2_JEDEN") || "") === "1", jedenMin: Number(env("CHAT2_JEDEN_MIN") || 0) || 10,
       koncepty: String(env("CHAT_ROZJEZD_KONCEPTY") || "prvni").toLowerCase() !== "druhy", // výchozí: koncepty textů píše první model
       druhy: { provider: p2, url: env("CHAT2_URL") || "", model: env("CHAT2_MODEL") || "", token: env("CHAT2_TOKEN") || "", think: parseThink(env("CHAT2_THINK")),
-        numCtx: Number(env("CHAT2_NUM_CTX") || 0) || 0, extra: extraJson(env("CHAT2_OPENAI_EXTRA")) || null, tier: "heavy", druhy: true,
+        numCtx: Number(env("CHAT2_NUM_CTX") || 0) || 0, extra: extraJson(env("CHAT2_OPENAI_EXTRA")) || null, druhy: true,
         stalyZacatek: String(env("CHAT2_STALY_ZACATEK") || "") === "1", staleNastroje: String(env("CHAT2_STALE_NASTROJE") || "") === "1",
         nastroje: ["all", "historie", "skupiny"].indexOf(String(env("CHAT2_TOOLS") || "all").toLowerCase()) >= 0 ? String(env("CHAT2_TOOLS") || "all").toLowerCase() : "all" } };
     // KB_CHAT2_TOOLS: all = všechny nástroje (stabilní prompt ~24k tok.) · historie = skupiny podle klíčových slov jen ze STARŠÍCH zpráv
@@ -243,7 +227,7 @@ function druhyHlavni(app, auth, cfg, rec, stats, text) {
 }
 // zpráva, která chce TEXT pro lidi (e-mail, dopis, zpráva, SMS, body k hovoru/poradě, oznámení, pozvánka, nabídka jako text) — čeština = první model
 const KONCEPT_KLICE = /\b(e-?mail\w*|mail\w*|dopis\w*|sms|zpravu (pro|zakaznik\w*|dodavatel\w*|tymu|kolegovi)|body k (telefon\w*|hovoru|porad\w*|schuzc\w*|jednani)|podklady (k|pro|na)|oznamen\w*|pozvank\w*|omluv\w*|pod[e]kovan\w*|napis(te)? (mi )?(text|zpravu|odpoved|nabidku|dopis|e-?mail)|koncept\w*|draft|letter|write (me )?(an? )?(email|message|note|reply)|talking points)\b/i;
-// zpráva, která chce ZMĚNIT data (stejný význam jako klasifikátor hybridu, jen bez modelu): hotovo/udělám/naplánuj/připomeň/přidej/založ/smaž/pozvi/přejmenuj/archivuj/přepni/potvrď
+// zpráva, která chce ZMĚNIT data (pozná se podle slov, bez modelu): hotovo/udělám/naplánuj/připomeň/přidej/založ/smaž/pozvi/přejmenuj/archivuj/přepni/potvrď
 const ZAPIS_KLICE = /\b(hotovo|hotove|vyrizen|zavolal|poslal|udelam|udelame|vyresim|naplanuj|naplanovat|presun|pripomen|pripominku|dej (mi )?vedet|upozorni|pravidlo|pridej|pridat|vloz|zaloz|zalozit|vytvor|smaz|smazat|odstran|prejmenuj|zmen|nastav|pozvi|pozvat|archivuj|obnov|prepni|potvrd|ano,? udelej|udelej to|zapis|zapsat|ulozit do (mapy|projektu))\b/i;
 // Jeden člověk na druhém modelu v jednu chvíli (Richard 10. 10. 2026: „vždy jen jeden souběžný člověk“): zápůjčka v $app.store —
 // drží ji uživatel, který na druhém modelu naposled mluvil, do vypršení (minuty od posledního tahu); cizí živá zápůjčka → první model.
@@ -268,7 +252,7 @@ function volnySlot(url) {
   } catch (err) { return false; }
 }
 
-// Přepis obrázku (16. 9. 2026): vlastní model, protože hlavní i lehký chat model
+// Přepis obrázku (16. 9. 2026): vlastní model, protože model asistenta
 // obrázky vidět nemusí (gpt-oss ani qwen 3bit neumí). KB_VISION_* = naše karta,
 // KB_VISION_ZALOHA_* = záloha, když karta nestíhá. Bez KB_VISION_PROVIDER se obrázky
 // NEPŘIJÍMAJÍ — poslat fotku modelu, který ji nevidí, by dalo vymyšlený přepis.
@@ -344,7 +328,7 @@ function overObrazek(b64, maxBajtu, L) {
   return mime;
 }
 // Přepis obrázku do textu — běží PŘED smyčkou nástrojů, takže obrázek nejde modelu
-// v každém kole znovu (smyčka posílá celou historii až 8×) a lehký model ho nedostane.
+// v každém kole znovu (smyčka posílá celou historii až 8×).
 function prepisObrazek(L, b64, mime, doprovod, stats) {
   const { llmVision } = require(`${__hooks}/llm.js`);
   const s = {};
@@ -509,59 +493,6 @@ function zkratPdf(m) {
   m.pdf = Object.assign({}, m.pdf, { orez: true });
 }
 
-// Volba modelu pro tah (hybrid). Návaznost: odpověď na otázky/karty hlavního
-// modelu zůstává u hlavního; pokračování po potvrzení drží tier poslední odpovědi.
-function zvolCfg(app, auth, L, cfg, rec, text, stats) {
-  if (!cfg.hybrid || !cfg.lehky) return cfg;
-  const { jsonVal } = require(`${__hooks}/helpers.js`);
-  const S = cfg.hybrid;
-  const lehky = Object.assign({}, cfg.lehky, { predani: S.includes("predani"), podrobneChyby: cfg.podrobneChyby, modelOverride: false, sessionAuth: cfg.sessionAuth || "" }); // token uživatele i lehkému modelu (nástroje nastavení)
-  const msgs = jsonVal(rec, "messages", []);
-  const posledniA = msgs.slice().reverse().find((m) => m.role === "assistant");
-  // nezodpovězená otázka hlavního modelu → odpověď patří jemu (karta akce ne: po
-  // potvrzení/zamítnutí je další zpráva nový požadavek a třídí se znovu)
-  const cekalo = !!(posledniA && (posledniA.karty || []).some((k) => k.type === "otazky"));
-  let tier, duvod;
-  // pokračování po potvrzení/zamítnutí karty = jen krátké „hotovo, co dál“: strategie
-  // `pokracovani` ho dává lehkému modelu (zápis chce → predani hlavnímu)
-  if (!text) { tier = S.includes("pokracovani") || (posledniA && posledniA.tier === "light") ? "light" : "heavy"; duvod = "pokracovani"; }
-  else if (cekalo && posledniA.tier !== "light") { tier = "heavy"; duvod = "navaznost"; }
-  else if (S.includes("rezim") && !posledniA && jeRezim(rec.getString("mode"))) {
-    // jen úvodní tah režimu; režim je vlastnost celého rozhovoru. Roztřídit zásobník třídí hned v prvním
-    // tahu (list_ideas → doporučení) → hlavní model
-    const m0 = rec.getString("mode");
-    tier = REZIM[m0].prvniTah === "heavy" || (m0 === "trideni" && (jsonVal(rec, "target", null) || {}).zdroj === "zasobnik") ? "heavy" : "light"; duvod = "rezim";
-  }
-  // balíček: tah hned po výzvě (fotka / seznam nápadů / „nic nemám“) = třídění s doporučením → hlavní model,
-  // i když klasifikátor nevidí zápis (Richard 30. 9. 2026: jen pro balíčkové konverzace)
-  // (úvod od aplikace se nepočítá: po něm je to první tah modelu, u starších rozhovorů první tah po výzvě modelu)
-  else if (S.includes("rezim") && jeBalicek(rec.getString("mode")) && msgs.filter((m) => m.role === "assistant" && !m.uvod).length === (msgs.some((m) => m.uvod) ? 0 : 1)) { tier = "heavy"; duvod = "rezim-trideni"; }
-  // režim s prvním tahem pro hlavní model (příprava, týmová porada): platí i po čekací odpovědi aplikace
-  // („S člověkem – napíšu jméno“ → „Jana“) — dokud model v rozhovoru ještě neodpověděl
-  else if (S.includes("rezim") && jeRezim(rec.getString("mode")) && REZIM[rec.getString("mode")].prvniTah === "heavy" && !msgs.some((m) => m.role === "assistant" && !m.uvod)) { tier = "heavy"; duvod = "rezim"; }
-  // otázka na ovládání („jak se přepíná…“, „kde najdu…“) → hlavní model bez klasifikátoru: lehký (gpt-oss, ostře 5. 10. 2026)
-  // si k help přidával vymyšlený filtr stránky a u „How do I switch to the dark theme?“ místo vysvětlení motiv rovnou přepnul
-  else if (S.includes("klasifikator") && SKUPINY_KLICE.napoveda.test(bezDiakritiky(text))) { tier = "heavy"; duvod = "napoveda"; }
-  // otázka na stav projektu („jak je na tom…“, „co hoří“, „kde to vázne“) → hlavní model: lehký (gpt-oss, klik-test 6. 10. 2026)
-  // přečetl mapu správně, ale v souhrnu si vymyslel hotové kroky („objednání dřeva je splněno“ u kroku 8 dní po termínu)
-  else if (S.includes("klasifikator") && STAV_PROJEKTU.test(bezDiakritiky(text))) { tier = "heavy"; duvod = "stav"; }
-  else if (S.includes("klasifikator")) { tier = klasifikuj(lehky, L, text, posledniA ? String(posledniA.content || "").slice(0, 300) : "", stats) ? "heavy" : "light"; duvod = "klasifikator"; }
-  else { tier = "light"; duvod = "vychozi"; }
-  stats.tier = tier; stats.duvod = duvod;
-  return tier === "light" ? lehky : cfg;
-}
-function klasifikuj(lehky, L, text, pred, stats) {
-  const { llmChat } = require(`${__hooks}/llm.js`);
-  const s = {};
-  try {
-    const r = llmChat(lehky, P[L].klasifikator.system, dosad(P[L].klasifikator.user, { text: text.slice(0, 1500), pred: pred || "—" }), { json: true, numPredict: 600, lang: L, stats: s, think: "low", temperature: 0 });
-    stats.calls += 1; stats.in += s.in || 0; stats.out += s.out || 0; stats.klas = 1;
-    (stats.volani = stats.volani || []).push({ model: s.model || lehky.model || "", provider: lehky.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, druh: "klas" });
-    const m = String(r || "").match(/\{[\s\S]*\}/);
-    const j = m ? JSON.parse(m[0]) : {};
-    return !!j.zapis;
-  } catch (err) { stats.klas = "chyba"; return true; } // při nejistotě hlavní model
-}
 function parseThink(v) {
   const t = String(v || "").toLowerCase();
   if (t === "true" || t === "1") return true;
@@ -767,6 +698,8 @@ const P = {
     coDal: "Co dál?",
     cipPrezentace: "Udělat z toho prezentaci",
     hotovoApp: "Hotovo.",
+    nechanoApp: "Dobře, neprovedu to.",
+    nepovedloApp: "Nepovedlo se to, důvod je na kartě.",
     pozvankaProjekt: "Založit i projekt s přípravou",
     pozvankaNe: "Ne, díky",
     dokNazev: { note: "Poznámka", email: "E-mail", summary: "Sumář", meeting: "Podklady na schůzku", call: "Body k telefonátu", other: "Dokument" },
@@ -811,10 +744,6 @@ const P = {
         prazdny: "V týmových a sdílených projektech teď nikdo nemá otevřenou práci.",
         otazka: "Co s tím uděláme?", predat: "Navrhni předání", nic: "Nic, díky",
       },
-    },
-    klasifikator: {
-      system: "Jsi třídič požadavků pro asistenta plánovací aplikace killBottleneck. Vrať {\"zapis\": true}, když má asistent ZMĚNIT DATA V MAPÁCH PROJEKTŮ: označit úkol hotový/vyřízený („hotovo“, „poslal jsem“, „zavolal jsem“), naplánovat kdy se úkol bude dělat („udělám zítra“, „vyřeším v pondělí“, „naplánuj na středu“), připomenutí nebo pravidlo („dej mi vědět, až…“, „připomeň mi“, „vypni pravidlo“), vložit nápad/uzel do projektu, zařadit zásobník, založit projekt, přejmenovat uzel, změnit vlastníka, potvrdit navržený zápis („ano, udělej to“), NEBO ZMĚNIT ÚČET ČI ORGANIZACI (jméno, jazyk, upozornění, pozvání člena, role, zástupce, název firmy, nastavení AI, kredity, agenti, org struktura).\nVrať {\"zapis\": false}, když jde o ČTENÍ NEBO TEXT: přehled dne, stav projektu, porada, rozbor, rada, otázka, shrnutí, KONCEPT TEXTU (e-mail, body k telefonátu, body k poradě — text se jen ukáže, nic se v mapě nemění), poznámka do paměti asistenta („ulož si“, „pamatuj si“), nápad do zásobníku („dej si do zásobníku“), vzhled aplikace (motiv, skin, čitelnost, zjednodušené zobrazení), dotaz, jaké má nastavení.\nPříklady: „Napiš mi e-mail dodavatelům“ → false · „Hotovo, zavolal jsem jí“ → true · „Co mám dnes na práci?“ → false · „Tohle vyřeším v pondělí“ → true · „Ulož si k projektu, že rozhoduje Petr“ → false · „Když bude hotový krok X, dej mi vědět“ → true · „Přepni mě na angličtinu“ → true · „Dej tmavý režim“ → false · „Pozvi petra@firma.cz“ → true · „Přidej Petra do projektu Kuchyň“ → true · „Kdo vidí projekt Kuchyň?“ → false · „Archivuj projekt Kuchyň“ → true · „Smaž pravidlo Hotovo“ → true.\nOdpověz jen JSON.",
-      user: "Předchozí odpověď asistenta: {pred}\nZpráva uživatele: {text}",
     },
     titulekRezim: { porada: "Ranní porada {datum}", nocni: "Noční plánování {datum}", rozbor: "Rozbor: {cil}", trideni: "Třídění poznámek {datum}", trideniZasobnik: "Třídění zásobníku {datum}", novy_projekt: "Nový projekt: {cil}", novy_projektBez: "Nový projekt {datum}", po_schuzce: "Po schůzce {datum}", revize: "Týdenní revize {datum}", priprava: "Příprava na schůzku {datum}", pripravaCil: "Příprava: {cil}", tymova_porada: "Týmová porada {datum}", kancelar: "Kancelář {datum}", nepritomnost: "Nepřítomnost: {cil}" },
     pdf: {
@@ -1023,6 +952,8 @@ const P = {
     coDal: "What next?",
     cipPrezentace: "Turn this into a presentation",
     hotovoApp: "Done.",
+    nechanoApp: "All right, I will not do it.",
+    nepovedloApp: "It did not work, the card says why.",
     pozvankaProjekt: "Also create a project for the preparation",
     pozvankaNe: "No, thanks",
     dokNazev: { note: "Note", email: "E-mail", summary: "Summary", meeting: "Meeting material", call: "Call points", other: "Document" },
@@ -1061,10 +992,6 @@ const P = {
         prazdny: "Nobody has open work in the team and shared projects right now.",
         otazka: "What shall we do about it?", predat: "Suggest handovers", nic: "Nothing, thanks",
       },
-    },
-    klasifikator: {
-      system: "You triage requests for the killBottleneck planning assistant. Return {\"zapis\": true} when the assistant must CHANGE DATA IN PROJECT MAPS: mark a task done (\"done\", \"I sent it\", \"I called her\"), plan when a task will be worked on (\"I'll do it tomorrow\", \"on Monday\", \"plan it for Wednesday\"), a reminder or rule (\"let me know when…\", \"remind me\", \"disable the rule\"), put an idea/node into a project, sort the idea buffer, create a project, rename a node, change an owner, confirm a proposed write (\"yes, do it\"), OR CHANGE THE ACCOUNT OR ORGANIZATION (name, language, notifications, inviting a member, roles, deputy, organization name, AI settings, credits, agents, org structure).\nReturn {\"zapis\": false} for READING OR TEXT: today's overview, project status, briefing, breakdown, advice, a question, a summary, a TEXT DRAFT (e-mail, call points, meeting points — only shown, nothing changes in the map), a note into the assistant's memory (\"remember that\"), an idea into the buffer (\"put into the buffer\"), app appearance (theme, skin, readability, simplified view), asking what the settings are.\nExamples: \"Write an e-mail to the suppliers\" → false · \"Done, I called her\" → true · \"What's on my plate today?\" → false · \"I'll handle this on Monday\" → true · \"Remember that Petr decides\" → false · \"When step X is done, let me know\" → true · \"Switch me to English\" → true · \"Dark mode please\" → false · \"Invite petra@firm.com\" → true · \"Add Petr to the Kitchen project\" → true · \"Who sees the Kitchen project?\" → false · \"Archive the Kitchen project\" → true · \"Delete the rule Done\" → true.\nAnswer only JSON.",
-      user: "Previous assistant reply: {pred}\nUser message: {text}",
     },
     titulekRezim: { porada: "Morning briefing {datum}", nocni: "Evening planning {datum}", rozbor: "Breakdown: {cil}", trideni: "Sorting notes {datum}", trideniZasobnik: "Sorting the buffer {datum}", novy_projekt: "New project: {cil}", novy_projektBez: "New project {datum}", po_schuzce: "After the meeting {datum}", revize: "Weekly review {datum}", priprava: "Meeting prep {datum}", pripravaCil: "Prep: {cil}", tymova_porada: "Team meeting {datum}", kancelar: "Office {datum}", nepritomnost: "Time off: {cil}" },
     pdf: {
@@ -1430,8 +1357,6 @@ for (const n of NASTROJE) NASTROJ[n.name] = n;
 // Výběr je z celého okna rozhovoru (monotónní → prefix promptu drží cache llama-serveru).
 // KB_CHAT_TOOLS=all vypne výběr (měření A/B). Pojistka ve smyčce: model zavolá
 // nenabídnutý známý nástroj → skupina se přidá a volání se zopakuje.
-// otázky na stav projektu jdou v hybridu rovnou hlavnímu modelu (viz zvolCfg); „Co mám dnes dělat?“ a „Co dál?“ sem nepatří
-const STAV_PROJEKTU = /jak (je|jsme|jsi|jste|to je|na tom je) na tom|jak to (vypada|jde|stoji|pokracuje|dopad)|jak (se )?(dari|vede|pokracuj|vyvij)|co [^?.!\n]{0,30}(hori|vazne|stoji|brzdi|je po terminu|zbyva)|kde (jsme|to vazne|jsme skoncili)|uzk\w* (hrdl|mist)|stav(u)? projektu|v jakem (je )?stavu|how (is|are|'s|s) [^?.!\n]{0,40}(going|doing|coming along|looking)|what('s| is) (the )?(status|state) of|status of|where (are|do) we stand|what('s| is) (overdue|burning|stuck|blocking)|bottleneck/i;
 const SKUPINY_KLICE = {
   // relax (14. 10. 2026): únava, přetížení, pauza, odpočinek, akvárium / úl — text je bez diakritiky (bezDiakritiky)
   relax: /relax|odpocin|odpocat|odpocinek|\bpauz|prestavk|\bunav|vycerp|vyhor|nemuzu (uz|dal)|uz nemuzu|toho (je |mam )?moc|akvari|rybick|vcel(?!k)|mraven|\bbreaks?\b(?! ?(down|up|it|the|this|out))|\brest\b(?! of)|tired|exhaust|burn(ed|t)? ?out|overwhelm|too much (work|to do|on my plate|going on)/i,
@@ -1953,7 +1878,7 @@ function parseJsonLenient(s) {
 // ---------- vykonání nástrojů ----------
 // Vrací { text } pro model + volitelně { karta } pro UI. Chyby se vrací jako text
 // „Error: …" — model je má vysvětlit, ne aby spadlo celé kolo.
-// `ktx` = {chatId, dok: [{id, novy, pred, predPredchozi}]} — dokumenty tohoto tahu (doplnění id rozhovoru, návrat při předání v hybridu)
+// `ktx` = {chatId, dok: [{id, novy, pred, predPredchozi}]} — dokumenty tohoto tahu (doplnění id rozhovoru, návrat, když tah po pádu druhého modelu opakuje první)
 function vykonej(app, auth, L, name, args, ktx) {
   const H = require(`${__hooks}/helpers.js`);
   const M = require(`${__hooks}/mcp-tools.js`);
@@ -2185,7 +2110,8 @@ function vykonej(app, auth, L, name, args, ktx) {
       return sDocasnymKlicem(app, auth, (v1) => {
         const m = v1("GET", `/v1/maps/${encodeURIComponent(mid)}`);
         if (m.status !== 200) return { text: chybaV1(m) };
-        const body = { items: [napadNaPolozku(idea)], base_updated: m.json.updated };
+        const item = napadNaPolozku(idea, auth.email());
+        const body = { items: [item], base_updated: m.json.updated };
         if (pid) body.parent_id = pid;
         const r = v1("POST", `/v1/maps/${encodeURIComponent(mid)}/nodes`, body);
         if (r.status !== 200) return { text: chybaV1(r) };
@@ -2193,7 +2119,7 @@ function vykonej(app, auth, L, name, args, ktx) {
         const added = (r.json.added_ids || []).join(", ");
         // název nápadu do výsledku: menší model si plete id nápadů a pak by tvrdil,
         // že vložil něco jiného, než co karta ukázala (staging 13. 9. 2026)
-        return { text: `Idea "${idea.getString("title")}" moved into map "${m.json.title}"${pid ? " under the chosen parent" : " under the apex"} as node ${added || "(added)"}. It was removed from the buffer.`, karta: { type: "vysledek", map_id: mid, map_title: m.json.title, node_id: (r.json.added_ids || [])[0] || "" } };
+        return { text: `Idea "${idea.getString("title")}" moved into map "${m.json.title}"${pid ? " under the chosen parent" : " under the apex"} as node ${added || "(added)"}. It was removed from the buffer.${item.deadline ? ` Deadline ${item.deadline}.` : ""}${item.planned_on ? ` Planned for ${item.planned_on}.` : ""}${vetaResitelu([item], auth.email())}`, karta: { type: "vysledek", map_id: mid, map_title: m.json.title, node_id: (r.json.added_ids || [])[0] || "" } };
       });
     }
     case "create_project": {
@@ -2244,7 +2170,7 @@ function vykonej(app, auth, L, name, args, ktx) {
         if (!rec) return { text: `Error: idea "${id}" not found in the user's buffer (use list_ideas; pass the id or the exact title).` };
         if (!ideas.some((x) => x.id === rec.id)) ideas.push(rec);
       }
-      const tree = ideas.map(napadNaPolozku).concat(Array.isArray(a.outline) ? a.outline : []);
+      const tree = ideas.map((rec) => napadNaPolozku(rec, auth.email())).concat(Array.isArray(a.outline) ? a.outline : []);
       return sDocasnymKlicem(app, auth, (v1) => {
         const r = v1("POST", "/v1/maps", { title: title, tree: tree });
         if (r.status !== 200) return { text: chybaV1(r) };
@@ -2475,10 +2401,11 @@ function chybaDuplicityNapadu(app, auth, ideaRef, mapRef, parentRef) {
 // Strom nových uzlů na kartu (fáze C, 1. 10. 2026): náhled CELÉHO stromu před založením — nahrazuje náhled
 // starého Poradce. Řádky {u: úroveň, t: název, d: termín, o: řešitel, p: plán, k: popis}, nejvýš 200. Popis je na kartě
 // od 1. 10. 2026 (klik-test: AI dala měřitelné cíle do popisu kroků a před potvrzením nebyly vidět).
-function stromKarty(items, napadyNazvy) {
+function stromKarty(items, napady) {
   const out = [];
-  for (const t of (napadyNazvy || [])) if (out.length < 200) { const r = { u: 0, t: ocisti(t, 120), z: 1 }; const ik = ikonaPodleNazvu(t); if (ik) r.i = ik; out.push(r); }
-  const projdi = (arr, u) => { for (const it of (Array.isArray(arr) ? arr : [])) { if (!it || !it.title || out.length >= 200) continue; const r = { u: u, t: ocisti(it.title, 120) }; if (it.icon) r.i = ikonaUzlu(it.icon); if (it.deadline) r.d = String(it.deadline).slice(0, 10); if (it.owner) r.o = ocisti(it.owner, 80); if (it.planned_on) r.p = String(it.planned_on).slice(0, 10); if (it.description) r.k = ocisti(it.description, 240); out.push(r); projdi(it.children, u + 1); } };
+  const radek = (it, u) => { const r = { u: u, t: ocisti(it.title, 120) }; if (it.icon) r.i = ikonaUzlu(it.icon); if (it.deadline) r.d = String(it.deadline).slice(0, 10); if (it.owner) r.o = ocisti(it.owner, 80); if (it.planned_on) r.p = String(it.planned_on).slice(0, 10); return r; };
+  for (const it of (napady || [])) if (out.length < 200) out.push(Object.assign(radek(it, 0), { z: 1 }));
+  const projdi = (arr, u) => { for (const it of (Array.isArray(arr) ? arr : [])) { if (!it || !it.title || out.length >= 200) continue; const r = radek(it, u); if (it.description) r.k = ocisti(it.description, 240); out.push(r); projdi(it.children, u + 1); } };
   projdi(items, 0);
   return out;
 }
@@ -2595,7 +2522,7 @@ function textCekani(app, L) {
 }
 function zpravaUvodu(text, otazky, cekani) {
   const id = "uvod_" + $security.randomString(10);
-  const m = { role: "assistant", content: text, ts: new Date().toISOString(), karty: [], tier: "heavy", uvod: true };
+  const m = { role: "assistant", content: text, ts: new Date().toISOString(), karty: [], uvod: true };
   if (otazky && otazky.length) {
     m.karty.push({ type: "otazky", toolCallId: id, questions: otazky });
     m.toolCalls = [{ id: id, name: "ask_user", args: { questions: otazky } }];
@@ -2755,7 +2682,7 @@ function cekaciOdpoved(msgs, text) {
   const pa = msgs.slice().reverse().find((m) => m.role === "assistant");
   if (!pa || !pa.cekani) return null;
   if (String(text || "").replace(/^\s*1\)\s*/, "").trim() !== pa.cekani.volba) return null;
-  return { role: "assistant", content: pa.cekani.text, ts: new Date().toISOString(), karty: [{ type: "navrhy", items: pa.cekani.navrhy || [pa.cekani.nic] }], tier: "heavy", uvod: true };
+  return { role: "assistant", content: pa.cekani.text, ts: new Date().toISOString(), karty: [{ type: "navrhy", items: pa.cekani.navrhy || [pa.cekani.nic] }], uvod: true };
 }
 
 // Nový projekt s AI bez cíle (tlačítko v AI bloku): první krok = formulář jako u dřívějšího Poradce — cíl (příklady
@@ -2767,7 +2694,7 @@ function formularNovehoProjektu(app, L) {
   const questions = [{ text: F.cil.text, options: F.cil.options.slice() }, { text: P[L].rozsahOtazka.text, options: P[L].rozsahOtazka.options.slice() }];
   const id = "formular_" + $security.randomString(10);
   return { role: "assistant", content: dosad(F.text, { podklady: podkladyText(L, visionAiConfig(app).length > 0, hlasDostupny(app)) }), ts: new Date().toISOString(),
-    karty: [{ type: "otazky", toolCallId: id, questions: questions }], toolCalls: [{ id: id, name: "ask_user", args: { questions: questions } }], tier: "heavy", uvod: true };
+    karty: [{ type: "otazky", toolCallId: id, questions: questions }], toolCalls: [{ id: id, name: "ask_user", args: { questions: questions } }], uvod: true };
 }
 // Vždy musí být na co kliknout (Richard 1. 10. 2026): tah bez otázky, karty k potvrzení i čipů dostane čip. Když
 // uživatel právě klikl na jednu volbu otázky (asistent teď čeká na fotku / zápis / nápady), nabídnou se OSTATNÍ volby
@@ -2776,7 +2703,9 @@ function zalozniVolby(msgs, L) {
   const pu = msgs.map((m) => m.role).lastIndexOf("user");
   // tah, který něco vytvořil (dokument, paměť, nápad, provedená změna), rozhodnutí vyřídil → zbylé volby
   // téže otázky („Ne, díky“ po uloženém zápisu) už nedávají smysl
-  const vzniklo = msgs.slice(pu + 1).some((m) => (m.karty || []).some((k) => KARTY_ZAPISU.includes(k.type) || k.type === "vysledek"));
+  // a confirmed action card counts too: after "Done." the leftover options of the question ("No, leave it without an
+  // owner") made no sense
+  const vzniklo = msgs.slice(pu + 1).some((m) => (m.karty || []).some((k) => KARTY_ZAPISU.includes(k.type) || k.type === "vysledek" || (k.type === "akce" && k.stav === "hotovo")));
   if (vzniklo) return [P[L].coDal];
   const odpoved = pu >= 0 ? String(msgs[pu].content || "").replace(/^\s*1\)\s*/, "").trim() : "";
   const predtim = pu > 0 ? msgs.slice(0, pu).reverse().find((m) => m.role === "assistant" && (m.karty || []).some((k) => k.type === "otazky")) : null;
@@ -2957,6 +2886,9 @@ function overZapisZaklad(app, auth, name, a) {
 
 
 
+// the ideas of create_project_from_ideas as the steps they become (what the card shows = what is written)
+const napadyKarty = (app, auth, ids) => (Array.isArray(ids) ? ids : []).map((i) => { const r = napadZaznam(app, auth, i); return r ? napadNaPolozku(r, auth.email()) : { title: String(i), icon: ikonaPodleNazvu(String(i)) }; });
+
 // Druhý řádek karty: o jaký uzel jde — poznámka modelu (když se o úkolu mluvilo
 // jinak, než se jmenuje) + kde v mapě visí + začátek popisu. Richard 13. 9.:
 // „Označit „Domluvit termín instalace s kanceláří“ jako hotové — přijde mi, že
@@ -2979,8 +2911,19 @@ function detailAkce(app, auth, L, name, a) {
   if (["create_project", "create_project_from_ideas", "add_nodes"].includes(name)) {
     const s = [];
     const projdi = (items) => { for (const it of Array.isArray(items) ? items : []) { if (it && it.deadline) s.push(uvoz(ocisti(it.title, 80), L) + " " + (L === "en" ? "deadline " : "termín ") + datumKratce(it.deadline, L)); if (it) projdi(it.children); } };
+    if (name === "create_project_from_ideas") projdi(napadyKarty(app, auth, a.idea_ids));
     projdi(a.outline || a.items);
     return s.join(" · ").slice(0, 600);
+  }
+  // an idea put into a project: what comes along with it has to be seen before it is confirmed
+  if (name === "add_idea_to_map") {
+    const it = napadyKarty(app, auth, [a.idea_id])[0];
+    const en = L === "en";
+    return [
+      it.deadline && (en ? "deadline " : "termín ") + datumKratce(it.deadline, L),
+      it.planned_on && (en ? "plan " : "plán ") + datumKratce(it.planned_on, L),
+      it.owner && (en ? "assignee " : "řešitel ") + jmenaLidi(app, auth)(it.owner),
+    ].filter(Boolean).join(" · ");
   }
   if (name === "create_event") return ocisti(a.note, 200);
   if (name === "update_event" && a.note !== undefined) return ocisti(a.note, 200);
@@ -3120,7 +3063,7 @@ function popisAkce(app, auth, L, name, a) {
       const n = (a.idea_ids || []).length;
       const jm = (a.idea_ids || []).slice(0, 4).map(nazevNapadu).join(", ");
       // řešitelé v osnově dostanou novou mapu (i s kroky ze soukromých nápadů) → přiznat jako u create_project
-      const lide = vlastniciStromu(a.outline);
+      const lide = vlastniciStromu(napadyKarty(app, auth, a.idea_ids).concat(Array.isArray(a.outline) ? a.outline : []));
       const jmL = jmenaLidi(app, auth);
       const kdo = lide.length ? (cs ? ` · přiřazeno: ${lide.map(jmL).join(", ")}` : ` · assigned: ${lide.map(jmL).join(", ")}`) + vetaNasdileni(cs, komuSeNasdili(app, auth, "", lide).map(jmL.sEmailem)) : "";
       return cs ? `Založit projekt „${a.title}“ z ${n} nápadů (${jm})${kdo}` : `Create the project "${a.title}" from ${n} ideas (${jm})${kdo}`;
@@ -3418,9 +3361,9 @@ function zavolejModel(cfg, zpravy, nastroje, L, stats) {
     }
     stats.calls += 1; stats.in += s.in || 0; stats.out += s.out || 0; stats.cached = (stats.cached || 0) + (s.cached || 0); stats.model = s.model || cfg.model || "";
     stats.modely = stats.modely || []; if (stats.modely.indexOf(stats.model) < 0) stats.modely.push(stats.model);
-    // rozpad po voláních → kredity podle modelu (lokální = 0), zahozený pokus lehkého se označí v smyckaHybrid
+    // rozpad po voláních → kredity podle modelu
     // `vlastni`: volání modelu ZÁKAZNÍKA (0 kreditů); vize a přepis v témže tahu jdou na naši AI a účtují se dál
-    (stats.volani = stats.volani || []).push({ model: stats.model, provider: cfg.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, tier: cfg.tier || "heavy", vlastni: !!cfg.vlastni });
+    (stats.volani = stats.volani || []).push({ model: stats.model, provider: cfg.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, vlastni: !!cfg.vlastni });
     return r;
   }
   return null;
@@ -3512,14 +3455,14 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
   if (sn) { so.notaSkupin = (g) => skupinyNotaText(app, auth, L, rec.getString("mode"), g); stats.skupiny = Array.from(dorucene); }
   let sys = { role: "system", content: systemZprava(app, auth, ctx, L, rec, zakladSk, so) };
   const vseOtevreno = () => SKUPINY_OTEVIRATELNE.every((g) => dorucene.has(g));
-  const start = msgs.length; // hybrid: při předání hlavnímu modelu se tah lehkého zahodí
+  const start = msgs.length; // the first message of this turn
   if (!stats.dok) stats.dok = [];
   // dokumenty tahu (draft_text/update_document) + session token uživatele a kontext klienta pro nástroje nastavení
   // (chat-nastaveni.js: zápisy přes vlastní routy, klientské předvolby ke čtení)
   // + poslední věta uživatele: help hledá i jí (model si dotaz přepisuje do žargonu — ostře 5. 10. 2026)
   const ktx = { chatId: rec.id, dok: stats.dok, sessionAuth: cfg.sessionAuth || "", ctx: ctx, text: String((msgs.slice().reverse().find((m) => m.role === "user") || {}).content || "") };
   const prubehHotovo = []; // kroky tahu, které už proběhly (čtení map, návrhy) — panel je ukáže vedle „Přemýšlím…“
-  const prubeh = (faze, c) => prubehZapis(app, auth, rec, Object.assign({ faze: faze, krok: Math.min(kolo + 1, MAX_KOL), celkem: MAX_KOL, tier: cfg.tier || "heavy", hotovo: prubehHotovo.slice(-MAX_PRUBEH_HOTOVO) }, c || {}));
+  const prubeh = (faze, c) => prubehZapis(app, auth, rec, Object.assign({ faze: faze, krok: Math.min(kolo + 1, MAX_KOL), celkem: MAX_KOL, hotovo: prubehHotovo.slice(-MAX_PRUBEH_HOTOVO) }, c || {}));
   let kolo = 0;
   // Poznámky pro model jen v rámci tahu (do historie se nepíší): „skupina už je otevřená“ — bez nich místní model/Qwen volala
   // open_tools(kancelar) na už otevřenou skupinu 8× za sebou (stejný prompt → stejná odpověď), spotřebovala všechna kola a
@@ -3541,7 +3484,7 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
     const chybiS = sn && !posledni ? r.toolCalls.filter((c) => NASTROJ[c.name] && NASTROJ[c.name].skupina && !dorucene.has(NASTROJ[c.name].skupina) && nastrojDostupny(c.name, rezimRec, auth, app)) : [];
     if (sn && (otevrit.length || chybiS.length)) {
       // nevykonano: these calls only got schemas back — the "already read in this turn" check must not count them
-      msgs.push({ role: "assistant", content: bezMarkdownu(String(r.content || "")), ts: new Date().toISOString(), karty: [], tier: cfg.tier || "heavy", toolCalls: r.toolCalls, nevykonano: true });
+      msgs.push({ role: "assistant", content: bezMarkdownu(String(r.content || "")), ts: new Date().toISOString(), karty: [], toolCalls: r.toolCalls, nevykonano: true });
       for (const c of r.toolCalls) {
         const g = c.name === "open_tools" ? String((c.args || {}).group || "").toLowerCase() : (chybiS.indexOf(c) >= 0 ? NASTROJ[c.name].skupina : "");
         if (!g) { msgs.push({ role: "tool", name: c.name, toolCallId: c.id, content: P[L].skupinyNotaSamostatne }); continue; }
@@ -3579,7 +3522,7 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
       continue;
     }
     const sv = suggestVTextu(r.content);
-    const am = { role: "assistant", content: bezMarkdownu(sv.text), ts: new Date().toISOString(), karty: [], tier: cfg.tier || "heavy" };
+    const am = { role: "assistant", content: bezMarkdownu(sv.text), ts: new Date().toISOString(), karty: [] };
     // poslední kolo bez nástrojů, a model přesto „volá“ nástroj naprázdno → věta místo prázdné bubliny (místní model 2. 11. 2026)
     if (posledni && !am.content && r.toolCalls.length) am.content = P[L].nedokonceno;
     if (sv.items.length && !r.toolCalls.some((c) => c.name === "suggest_next")) am.karty.push({ type: "navrhy", items: sv.items, z_textu: true });
@@ -3698,7 +3641,6 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
           if (/^(me|já|ja|@me)$/i.test(c.args.owner.trim())) c.args.owner = auth.email();
           else if (/^(none|nikdo|-)$/i.test(c.args.owner.trim())) c.args.owner = "";
         }
-        if (cfg.tier === "light" && cfg.predani) { msgs.length = start; stats.predano = (stats.predano || 0) + 1; return "predat"; }
         // pevný první krok skládá APLIKACE (Richard 1. 10. 2026): první faktura bez údajů dodavatele → formulář
         // od aplikace místo otázek modelu (modul: formularPredKartou); výsledek volání modelu dostane, odpověď
         // uživatele se spáruje s ask_user syntetické zprávy
@@ -3726,6 +3668,9 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
         }
         const akce = { id: "a_" + $security.randomString(10), toolCallId: c.id, name: c.name, args: c.args, popis: popisAkce(app, auth, L, c.name, sPlanem ? Object.assign({}, c.args, { __planned: sPlanem.__planned }) : c.args), stav: "ceka" };
         if (dal) akce.dal = dal;
+        // S4-05: the ids of everything the card points at — Yes changes exactly that, or nothing when it is gone by then
+        const target = require(`${__hooks}/chat-targets.js`).bindTargets(app, auth, c.name, c.args, sPlanem ? sPlanem.__planned : null);
+        if (target) akce.target = target;
         // KB-04: the invoice card is bound to the exact draft it shows (fingerprint); confirming issues that or nothing
         if (c.name === "create_invoice") { try { akce.otisk = require(`${__hooks}/chat-faktury.js`).souctyKarty(app, c.args, auth).otisk || ""; } catch (err) { akce.otisk = ""; } }
         if (tgR && tgR.meta) akce.meta = tgR.meta; // emoji/barva/klient z dialogu Nový projekt — server, ne model
@@ -3742,7 +3687,7 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
         const karta = { type: "akce", id: akce.id, name: c.name, toolCallId: c.id, popis: akce.popis, detail: detailAkce(app, auth, L, c.name, c.args), stav: "ceka" };
         if (dal) karta.dal = dal; // the card shows "Then: …" — the user sees the whole plan, not only this step
         if (["create_project", "create_project_from_ideas", "add_nodes"].includes(c.name)) {
-          const napady = c.name === "create_project_from_ideas" ? (Array.isArray(c.args.idea_ids) ? c.args.idea_ids : []).map((i) => { const r = napadZaznam(app, auth, i); return r ? r.getString("title") : String(i); }) : null;
+          const napady = c.name === "create_project_from_ideas" ? napadyKarty(app, auth, c.args.idea_ids) : null;
           const strom = stromKarty(c.args.outline || c.args.items, napady);
           const jmeno = jmenaLidi(app, auth);
           for (const r of strom) if (r.o) r.o = jmeno(r.o);
@@ -3867,104 +3812,23 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
   }
   rec.set("messages", msgs);
   rec.set("pending", jsonVal(rec, "pending", []).concat(pending));
-  return "hotovo";
 }
 
-// Hybrid: lehký model zkusí tah; předá hlavnímu, když chce zapisovat („predat“)
-// nebo když selže (chyba dopravy/modelu) — uživatel nesmí dostat chybu jen proto,
-// že levnější model nezvládl to, co by hlavní zvládl.
-function smyckaHybrid(app, auth, L, cfg, rec, stats, ctx, text) {
-  const volba = zvolCfg(app, auth, L, cfg, rec, text, stats);
-  // rozjezd: od N-tého tahu druhý hlavní model (když má volný slot). Spadne-li (server dole, 502), tah jede znovu na prvním —
-  // zápisy čekají na kartu až na konci tahu a dokumenty se vrátí (jako při předání od lehkého), takže se nic neprovede dvakrát.
-  const sDruhym = (c) => {
-    const d = druhyHlavni(app, auth, cfg, rec, stats, text);
-    if (!d) return smycka(app, auth, L, c, rec, stats, ctx);
-    if (!stats.dok) stats.dok = [];
-    const dokPred = stats.dok.length;
-    try { return smycka(app, auth, L, d, rec, stats, ctx); }
-    catch (err) {
-      try { app.logger().warn("chat: druhý model selhal, tah přebírá první", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* log je bonus */ }
-      vratitTahDok(app, stats.dok.splice(dokPred));
-      stats.rozjezd = "pad"; stats.volaniDruhy = stats.volaniDruhy || 0;
-      return smycka(app, auth, L, c, rec, stats, ctx);
-    }
-  };
-  if (volba === cfg) return sDruhym(cfg);
+// One turn of the conversation. From the N-th message on it is done by the second main model when it has a free slot
+// (druhyHlavni). When that one fails (the server is down, 502), the first one does the turn again: writes wait for a card
+// until the end of the turn and documents are put back, so nothing happens twice and the person sees no error.
+function turnWithFallback(app, auth, L, cfg, rec, stats, ctx, text) {
+  const second = druhyHlavni(app, auth, cfg, rec, stats, text);
+  if (!second) return smycka(app, auth, L, cfg, rec, stats, ctx);
   if (!stats.dok) stats.dok = [];
-  const dokPred = stats.dok.length;
-  let vysl;
-  try { vysl = smycka(app, auth, L, volba, rec, stats, ctx); }
+  const docsBefore = stats.dok.length;
+  try { return smycka(app, auth, L, second, rec, stats, ctx); }
   catch (err) {
-    // chyba lehkého modelu k uživateli nejde (převezme hlavní) — do logu ale musí, jinak by výpadek lehkého nebyl vidět
-    try { app.logger().warn("chat: lehký model selhal, tah přebírá hlavní", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* log je bonus */ }
-    stats.predano = "chyba"; vysl = "predat";
+    try { app.logger().warn("chat: the second model failed, the first one takes the turn over", "user", auth.id, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* the log is a bonus */ }
+    vratitTahDok(app, stats.dok.splice(docsBefore));
+    stats.rozjezd = "pad";
+    return smycka(app, auth, L, cfg, rec, stats, ctx);
   }
-  if (vysl === "predat") {
-    // dokumenty, které lehký model v zahozeném tahu založil/přepsal, vrátit — hlavní je napíše znovu
-    vratitTahDok(app, stats.dok.splice(dokPred));
-    // zahozená volání lehkého modelu uživatel neplatí (Richard 4. 10. 2026) — kredity je přeskočí, tokeny v logu zůstávají
-    for (const v of (stats.volani || [])) if (v.tier === "light" && !v.zahozeno) v.zahozeno = true;
-    stats.tier = "heavy"; return sDruhym(cfg);
-  }
-  return vysl;
-}
-
-// Stínová smyčka (Richard 10. 10. 2026 „ano“): zrcadlo `smycka` pro druhý model nad kopií historie po poslední zprávu uživatele.
-// Čtecí nástroje (kind read) se vykonají doopravdy (stejná data jako měl první model), suggest_next dostane obvyklý výsledek,
-// otázka (ask) a zápisy (write/direct/client) se NEvykonají — model dostane „nevykonáno (stín)“ a dopoví textem. Do rozhovoru,
-// dokumentů ani logu se nic nezapíše; vrací text, pořadí volaných nástrojů a tokeny (stats).
-function stinSmycka(app, auth, L, cfg, rec, ctx, msgsIn, stats) {
-  const M = require(`${__hooks}/mcp-tools.js`);
-  const msgs = msgsIn.map((m) => Object.assign({}, m));
-  const rezimRec = rec.getString("mode");
-  const skupiny = skupinyNastroju(msgs, ctx, rec, cfg, !!(cfg.druhy && cfg.nastroje === "historie"));
-  let sys = { role: "system", content: systemZprava(app, auth, ctx, L, rec, skupiny) };
-  const ktx = { chatId: rec.id, dok: [], sessionAuth: cfg.sessionAuth || "", ctx: ctx, text: String((msgs.slice().reverse().find((m) => m.role === "user") || {}).content || "") };
-  const vseOtevreno = () => SKUPINY_OTEVIRATELNE.every((g) => skupiny.has(g));
-  const nastroje = []; let text = "";
-  const poznamky = [];
-  for (let kolo = 0; kolo < MAX_KOL + 1; kolo++) {
-    const posledni = kolo >= MAX_KOL;
-    const zpravy = [sys].concat(zpravyProModel(msgs, L, rezimRec), poznamky);
-    if (posledni) zpravy.push({ role: "user", content: P[L].dokonci });
-    const nabidka = posledni ? [] : proModel(skupiny, auth, app).filter((n) => nastrojVRezimu(n.name, rezimRec) && (n.name !== "open_tools" || !vseOtevreno()));
-    const r = zavolejModel(cfg, zpravy, nabidka, L, stats);
-    const otevrit = posledni ? [] : r.toolCalls.filter((c) => c.name === "open_tools");
-    if (otevrit.length) {
-      const pred = skupiny.size;
-      for (const c of otevrit) { const g = String((c.args || {}).group || "").toLowerCase(); if (SKUPINY_OTEVIRATELNE.indexOf(g) >= 0) skupiny.add(g); }
-      r.toolCalls = r.toolCalls.filter((c) => c.name !== "open_tools");
-      if (skupiny.size > pred) { sys = { role: "system", content: systemZprava(app, auth, ctx, L, rec, skupiny) }; continue; }
-      if (!r.toolCalls.length && !String(r.content || "").trim()) { pridejPoznamkuOtevrena(poznamky, otevrit, skupiny, nabidka, L, stats); continue; }
-    }
-    const chybi = posledni ? [] : r.toolCalls.filter((c) => NASTROJ[c.name] && NASTROJ[c.name].skupina && !nabidka.some((n) => n.name === c.name) && nastrojDostupny(c.name, rezimRec, auth, app));
-    if (chybi.length) { for (const c of chybi) skupiny.add(NASTROJ[c.name].skupina); sys = { role: "system", content: systemZprava(app, auth, ctx, L, rec, skupiny) }; continue; }
-    const sv = suggestVTextu(r.content);
-    if (String(sv.text || "").trim()) text = bezMarkdownu(sv.text);
-    const am = { role: "assistant", content: bezMarkdownu(sv.text), ts: new Date().toISOString(), karty: [] };
-    if (r.toolCalls.length && !posledni) am.toolCalls = r.toolCalls;
-    msgs.push(am);
-    if (!r.toolCalls.length || posledni) break;
-    if (String(r.content || "").trim() && r.toolCalls.every((c) => c.name === "suggest_next")) { for (const c of r.toolCalls) nastroje.push(c.name); break; }
-    for (const c of r.toolCalls) {
-      nastroje.push(c.name);
-      const def = NASTROJ[c.name]; let obsah;
-      if (!def || !nastrojDostupny(c.name, rezimRec, auth, app)) obsah = "Error: this tool is not available.";
-      else if (def.kind === "read") {
-        bezThen(c);
-        c.args = bezNull(def.parameters, rozbalRetezce(def.parameters, c.args || {}));
-        const chyba = M.validujArgumenty(def.parameters, c.args, c.name);
-        if (chyba) obsah = "Error: " + chyba;
-        else { try { obsah = vykonej(app, auth, L, c.name, c.args, ktx).text; } catch (err) { obsah = "Error: " + String(err && err.message ? err.message : err).slice(0, 300); } }
-      }
-      else if (c.name === "suggest_next") obsah = "Suggestions shown to the user as chips.";
-      else if (def.kind === "ask") obsah = "(shadow run) The question was shown to the user; there is no answer yet. Finish with text.";
-      else obsah = "Not executed (shadow run): this change would wait for the user's confirmation. Assume it is prepared and finish with text.";
-      msgs.push({ role: "tool", name: c.name, toolCallId: c.id, content: obsah });
-    }
-  }
-  return { text: text, nastroje: nastroje };
 }
 
 // Předehřátí druhého hlavního modelu (rozjezd, 10. 10. 2026): klient zavolá po každé odpovědi. Když příští tah půjde druhému modelu,
@@ -3978,8 +3842,8 @@ function chatPredehrat(app, auth, body, cfg, L) {
   const rec = nactiChat(app, auth, body && body.chat_id);
   if (!rec) return { stav: "neni" };
   const msgs = jsonVal(rec, "messages", []);
-  // stín běží od prvního tahu (porovnání), předehřátí jen když příští tah půjde druhému modelu
-  if (!cfg.rozjezd.stin && msgs.filter((m) => m.role === "user").length < cfg.rozjezd.po) return { stav: "brzy" };
+  // předehřátí jen když příští tah půjde druhému modelu
+  if (msgs.filter((m) => m.role === "user").length < cfg.rozjezd.po) return { stav: "brzy" };
   if (jsonVal(rec, "pending", []).length) return { stav: "ceka-karta" }; // po potvrzení se historie změní → předehřát až pak
   const rezimRec = rec.getString("mode");
   const ctx = jeVedouciRezim(rezimRec) ? { route: "-" } : ((body && body.context) || {});
@@ -4010,16 +3874,6 @@ function chatPredehrat(app, auth, body, cfg, L) {
     }
     const sys = { role: "system", content: systemZprava(app, auth, ctx, L, rec, zakladP, soP) };
     r = llmPredehrej(druhy, [sys].concat(zpravyProModel(dalsi, L, rezimRec, soP)), nabidkaZ(), { lang: L, think: druhy.think === undefined ? false : druhy.think, temperature: 0.3 });
-    // stín: druhý model odpoví na POSLEDNÍ zprávu uživatele vlastní smyčkou nad historií BEZ odpovědi prvního modelu —
-    // čtecí nástroje se vykonají, zápisy ne (nic se neuloží, žádná karta) → porovnání s prvním modelem na živém rozhovoru
-    if (cfg.rozjezd.stin && body && body.stin !== false) {
-      const t0 = Date.now(); const st = { calls: 0, in: 0, out: 0, cached: 0, tools: [] };
-      try {
-        const doUser = msgs.slice(0, msgs.map((m) => m.role).lastIndexOf("user") + 1);
-        const o = stinSmycka(app, auth, L, druhy, rec, ctx, doUser, st);
-        r.stin = { ms: Date.now() - t0, text: String(o.text || "").slice(0, 4000), nastroje: o.nastroje, volani: st.calls, in: st.in || 0, cached: st.cached || 0, out: st.out || 0 };
-      } catch (err) { r.stin = { ms: Date.now() - t0, chyba: String(err && err.message ? err.message : err).slice(0, 200), volani: st.calls, in: st.in || 0, out: st.out || 0 }; }
-    }
   } finally { store.set(klic, Math.max(0, Number(store.get(klic) || 0) - 1)); }
   return Object.assign({ stav: r.ok ? "ok" : "chyba" }, r);
 }
@@ -4032,7 +3886,6 @@ function zapisLog(app, auth, rec, cfg, stats, ms, chyba) {
     l.set("stav", chyba ? "chyba" : "ok"); l.set("chyba", chyba ? String(chyba).slice(0, 300) : "");
     const think = stats.rozjezd === "druhy" && cfg.rozjezd ? cfg.rozjezd.druhy.think : cfg.think;
     const modely = (stats.modely && stats.modely.length ? stats.modely.join("+") : (stats.model || cfg.model || "")) + (think ? "#think-" + think : "")
-      + (cfg.hybrid ? "#" + (stats.tier || "heavy") + (stats.klas ? "+klas" : "") + (stats.predano ? "+predano" : "") : "")
       + (stats.rozjezd ? "#" + stats.rozjezd : "")
       + (stats.vize ? "#vision-" + stats.vize : "") + (stats.hlas ? "#hlas" + (stats.hlas.fail ? "-fail" : "") : "") + (stats.app ? "#app" : "");
     l.set("user", auth.id); l.set("chat", rec.id); l.set("provider", cfg.provider || ""); l.set("model", modely.slice(0, 120));
@@ -4042,7 +3895,7 @@ function zapisLog(app, auth, rec, cfg, stats, ms, chyba) {
     if (stats.hlas && stats.hlas.ms) l.set("prepis_ms", Math.round(stats.hlas.ms)); // doba přepisu Whisperem (GPU čas, 4. 10. 2026)
     // otevřené skupiny nástrojů (každá = tisíce tokenů schémat v každém volání) — podklad pro zúžení klíčových slov
     l.set("skupiny", (stats.skupiny || []).join(",").slice(0, 300));
-    // kredity tahu podle modelů (lokální = 0, zahozený pokus lehkého / chyba / #app = 0) + rozpad po voláních
+    // kredity tahu podle modelů (chyba / #app = 0) + rozpad po voláních
     const K = require(`${__hooks}/kredity.js`);
     l.set("kredity", Math.round(K.kredityTahu(stats, chyba, cfg) * 10000) / 10000);
     l.set("zdroj", cfg.vlastni ? "vlastni" : "nas"); // vlastní model zákazníka × naše AI (kvóta, přehledy)
@@ -4234,7 +4087,7 @@ function chatTah(app, auth, body, cfg, L, oprava) {
   try {
     if (uvodZprava) rec.set("messages", msgs.concat([uvodZprava]));
     else if (cekaci) rec.set("messages", msgs.concat([cekaci]));
-    else smyckaHybrid(app, auth, L, cfg, rec, stats, ctx, text);
+    else turnWithFallback(app, auth, L, cfg, rec, stats, ctx, text);
   } catch (err) {
     chyba = String(err && err.message ? err.message : err);
     // zpráva uživatele (i přepis hlasovky) se ve finally uloží, i když model selhal → odpověď to klientovi řekne
@@ -4419,6 +4272,25 @@ function dopoviAplikace(cfg, rec, msgs, vybrane, stav, ok) {
   if (cekaPravidlo(msgs)) return false;
   return vybrane.every((a) => POTVRZENI_APLIKACE.has(a.name) && !(a.name === "update_node" && a.args && (a.args.deadline || a.args.planned_on)));
 }
+// events put into the calendar from a card: the app writes the answer (and offers a project for the preparation)
+function appFinishesEvents(cfg, rec, vybrane) {
+  return vybrane.length === 1 && vybrane[0].name === "create_events" && cfg.potvrzeni !== "model" && !rec.getString("mode");
+}
+// Can this answer to a card do without the model? A refusal always (the app says a word in its place), a confirmation when
+// the app finishes it anyway. With the weekly credits used up both still go through (decided by the product owner on
+// 22 Dec 2026): they cost nothing, and the card used to hang there until Monday with neither Yes nor No.
+function answerNeedsNoModel(app, auth, body, cfg) {
+  const { jsonVal } = require(`${__hooks}/helpers.js`);
+  const rec = nactiChat(app, auth, body && body.chat_id);
+  if (!rec) return false;
+  if (!body.ok) return true;
+  const ids = (Array.isArray(body.action_ids) ? body.action_ids : [body.action_id]).map((x) => String(x || ""));
+  const vybrane = jsonVal(rec, "pending", []).filter((p) => ids.includes(p.id));
+  if (!vybrane.length) return false;
+  const msgs = jsonVal(rec, "messages", []); // judged as it will look once the cards are done
+  for (const m of msgs) for (const k of (m.karty || [])) if (k.type === "akce" && ids.includes(k.id)) k.stav = "hotovo";
+  return appFinishesEvents(cfg, rec, vybrane) || dopoviAplikace(cfg, rec, msgs, vybrane, "hotovo", true);
+}
 // Nabídnout projekt s přípravou? Plán (schválený 22. 10.): ≥ 2 události, NEBO zdrojem byla fotka / PDF / vložený
 // e-mail (plakát s jediným termínem). U „zítra zubař“ ne — vyrušovalo by (/checkup 2. 11.: dřív jen ≥ 2).
 function nabidnoutProjekt(p, msgs) {
@@ -4473,10 +4345,15 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
   let oznameno = ""; // the last announced next step ("then") of the confirmed cards
   for (akce of vybrane) {
     const defAkce = NASTROJ[akce.name];
+    let exact = { args: akce.args };
+    if (body && body.ok) { try { exact = require(`${__hooks}/chat-targets.js`).exactArgs(app, auth, L, akce); } catch (err) { exact = { gone: { text: "Error: " + String(err && err.message ? err.message : err).slice(0, 300) } }; } }
     const zakazano = body && body.ok && (!nastrojDostupny(akce.name, rec.getString("mode"), auth, app)
-      || (rec.getString("mode") === "tymova_porada" && chybaTymovePorady(app, auth, akce.name, akce.args || {})));
+      || (rec.getString("mode") === "tymova_porada" && !exact.gone && chybaTymovePorady(app, auth, akce.name, exact.args || {})));
     if (zakazano) {
       vysledek = { text: "Error: this action is not available in this conversation." };
+      stav = "chyba";
+    } else if (exact.gone) {
+      vysledek = exact.gone;
       stav = "chyba";
     } else if (body && body.ok && defAkce && defAkce.kind === "client") {
       // vykonal prohlížeč (oprava PDF, výchozí skin instance) — server jen zapíše, co se povedlo, a model dopoví
@@ -4485,7 +4362,7 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
       stats.tools.push(akce.name);
     } else if (body && body.ok) {
       prubehZapis(app, auth, rec, { faze: "nastroj", kind: "write", nastroj: akce.name, krok: 0, celkem: MAX_KOL, hotovo: [] }); // panel: „Provádím: …“
-      try { vysledek = vykonej(app, auth, L, akce.name, akce.meta ? Object.assign({}, akce.args, { __meta: akce.meta }) : akce.args, Object.assign({ chatId: rec.id, sessionAuth: cfg.sessionAuth || "", ctx: ctx }, akce.name === "create_invoice" ? { otisk: akce.otisk || "" } : {})); } catch (err) { vysledek = { text: "Error: " + String(err && err.message ? err.message : err).slice(0, 300) }; }
+      try { vysledek = vykonej(app, auth, L, akce.name, akce.meta ? Object.assign({}, exact.args, { __meta: akce.meta }) : exact.args, Object.assign({ chatId: rec.id, sessionAuth: cfg.sessionAuth || "", ctx: ctx }, akce.name === "create_invoice" ? { otisk: akce.otisk || "" } : {})); } catch (err) { vysledek = { text: "Error: " + String(err && err.message ? err.message : err).slice(0, 300) }; }
       // jednorázový údaj (dočasné heslo pozvánky bez SMTP): jen do odpovědi tohoto požadavku, NIKDY do uložených zpráv
       if (vysledek && vysledek.jednorazove) { jednorazove[akce.id] = vysledek.jednorazove; delete vysledek.jednorazove; }
       stav = /^Error/.test(vysledek.text) ? "chyba" : "hotovo";
@@ -4495,7 +4372,7 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
       stav = "zamitnuto";
     }
     for (const m of msgs) for (const k of (m.karty || [])) {
-      if (k.type === "akce" && k.id === akce.id) { k.stav = stav; k.vysledek = vysledek.text.slice(0, 300); if (vysledek.karta) k.odkaz = vysledek.karta; if (vysledek.klient) k.vysledek_klienta = vysledek.klient; }
+      if (k.type === "akce" && k.id === akce.id) { k.stav = stav; k.vysledek = (vysledek.human || vysledek.text).slice(0, 300); if (vysledek.karta) k.odkaz = vysledek.karta; if (vysledek.klient) k.vysledek_klienta = vysledek.klient; }
     }
     // the step the model planned after this one — reminded with the result, so it continues instead of re-planning
     // "Do all": the announced step may already be among the cards confirmed together (add_nodes "then I move the
@@ -4520,23 +4397,31 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
   try {
     // všechny vybrané karty hotové + jednoduchá akce + volný rozhovor → dopoví aplikace, model se nevolá (0 tokenů)
     const vsechnyHotove = vybrane.every((a) => msgs.some((m) => (m.karty || []).some((k) => k.type === "akce" && k.id === a.id && k.stav === "hotovo")));
-    const pozvanka = !pend.length && vysledek && vysledek.pozvanka && stav === "hotovo" && vybrane.length === 1 && vybrane[0].name === "create_events"
-      && cfg.potvrzeni !== "model" && !rec.getString("mode") ? vysledek.pozvanka : null;
-    if (pozvanka) {
+    const pozvanka = !pend.length && vysledek && vysledek.pozvanka && stav === "hotovo" && appFinishesEvents(cfg, rec, vybrane) ? vysledek.pozvanka : null;
+    if (cfg.withoutModel) {
+      // the weekly credits are gone (withoutModel = the sentence saying whose, how many and until when); no choices to
+      // click, each of them would only ask the model
+      if (!pend.length) {
+        const slovo = !(body && body.ok) ? P[L].nechanoApp : vsechnyHotove ? P[L].hotovoApp : P[L].nepovedloApp;
+        msgs.push({ role: "assistant", content: `${slovo} ${cfg.withoutModel}`, ts: new Date().toISOString(), karty: [], app: true });
+        rec.set("messages", msgs);
+        stats.app = true;
+      }
+    } else if (pozvanka) {
       // z pozvánky do kalendáře (22. 10. 2026): odpověď skládá aplikace (0 tokenů) a nabídne projekt s přípravou —
       // AI se zavolá až klikem na čip (model ví z rozhovoru, o jakou akci jde)
       const nabidka = nabidnoutProjekt(pozvanka, msgs);
       msgs.push({ role: "assistant", content: textPozvanky(pozvanka, L, nabidka), ts: new Date().toISOString(),
-        karty: [{ type: "navrhy", items: nabidka ? [P[L].pozvankaProjekt, P[L].pozvankaNe] : [P[L].coDal], zaloha: true }], tier: "app", app: true });
+        karty: [{ type: "navrhy", items: nabidka ? [P[L].pozvankaProjekt, P[L].pozvankaNe] : [P[L].coDal], zaloha: true }], app: true });
       rec.set("messages", msgs);
       stats.app = true;
     } else if (!pend.length && dopoviAplikace(cfg, rec, msgs, vybrane, vsechnyHotove ? "hotovo" : stav, !!(body && body.ok))) {
-      msgs.push({ role: "assistant", content: P[L].hotovoApp, ts: new Date().toISOString(), karty: [{ type: "navrhy", items: zalozniVolby(msgs, L), zaloha: true }], tier: "app", app: true });
+      msgs.push({ role: "assistant", content: P[L].hotovoApp, ts: new Date().toISOString(), karty: [{ type: "navrhy", items: zalozniVolby(msgs, L), zaloha: true }], app: true });
       rec.set("messages", msgs);
       stats.app = true;
     } else if (!pend.length) {
       const odIdx = msgs.length;
-      smyckaHybrid(app, auth, L, cfg, rec, stats, ctx, ""); // model dopoví po výsledcích
+      turnWithFallback(app, auth, L, cfg, rec, stats, ctx, ""); // model dopoví po výsledcích
       // Založený projekt: odkaz i POD závěrečnou odpovědí — karta akce s odkazem bývá po
       // dopovědi a čipech vysoko nad okrajem panelu (Richard 16. 9. 2026)
       const k = vysledek && vysledek.karta;
@@ -4624,7 +4509,7 @@ function zkontrolujPdf(body, L) {
   if (zn < 1) throw chyba("err.chatPdfEmpty");
   return { name: ocisti(String(body.pdf_name || "").replace(/[\r\n\]\[]/g, " "), 120) || "PDF", pages: Math.max(strany.length, Number(body.pdf_pages) || 0), text: bloky.join("\n") };
 }
-// `vnitrni` = flags set by the SERVER only (obrazek, popisObrazku, stranka, rezervace). They used to travel
+// `vnitrni` = flags set by the SERVER only (obrazek, popisObrazku, stranka, rezervace, noQuota). They used to travel
 // inside `body` as `_obrazek`, `_rezervace`…, and the /chat route passes the client's raw body here: any
 // signed-in user could send `_rezervace` with a huge amount and block the AI of the whole organization for
 // five minutes at a time, or `_popisObrazku` to skip the credit quota (security review 18 Nov 2026).
@@ -4645,7 +4530,8 @@ function chatBrzda(e, L, body, cfg, vnitrni) {
   const obrazkova = !!(V.obrazek || V.popisObrazku);
   if (V.obrazek) { const tb = require(`${__hooks}/obrazky.js`).tydenBrzda($app, L); if (tb) return tb; }
   // V.rezervace = { kredity }: a drawing reserves its price in the same step as the check (S8-04)
-  const kv = (cfg && cfg.vlastni && !priloha) || (obrazkova && require(`${__hooks}/obrazky.js`).zdarma()) ? null : kvotaBrzda($app, e.auth, L, V.rezervace);
+  // V.noQuota: the answer to a card that needs no model (answerNeedsNoModel) — the hourly limit below still applies
+  const kv = V.noQuota || (cfg && cfg.vlastni && !priloha) || (obrazkova && require(`${__hooks}/obrazky.js`).zdarma()) ? null : kvotaBrzda($app, e.auth, L, V.rezervace);
   if (kv) return kv;
   const strop = parseInt(env("AI_MAX_PER_HOUR"), 10);
   const limit = strop > 0 ? strop : 60;
@@ -4678,12 +4564,13 @@ function chatBrzda(e, L, body, cfg, vnitrni) {
   if (odmitnuto) return { status: 429, body: { error: t(L, "err.aiRateLimited", { limit: limit }), code: "ai_rate" } };
   return null;
 }
-// Hybrid: co lehký model v zahozeném tahu založil/přepsal (dokumenty i stránky — jedno pole stats.dok, stránky mají `stranka`), vrátit
+// The second model failed and the first one repeats the turn: what the second one founded or rewrote (documents, pages,
+// pictures — one list stats.dok, pages carry `stranka`) is put back
 function vratitTahDok(app, zmeny) {
   const vr = zmeny || [];
   require(`${__hooks}/dokumenty.js`).vratitTah(app, vr.filter((z) => !z.stranka && !z.obrazek));
   require(`${__hooks}/stranky.js`).vratitTah(app, vr.filter((z) => z.stranka));
-  require(`${__hooks}/obrazky.js`).vratitTah(app, vr.filter((z) => z.obrazek)); // zadané, ještě nenakreslené obrázky lehkého modelu
+  require(`${__hooks}/obrazky.js`).vratitTah(app, vr.filter((z) => z.obrazek)); // ordered, not drawn yet
 }
 function chatCfg(e, body, L) {
   const { jeAdmin, aiHostBlocked } = require(`${__hooks}/helpers.js`);
@@ -4693,10 +4580,6 @@ function chatCfg(e, body, L) {
   if (model && !jeAdmin(e.auth)) return { chyba: { status: 403, body: { error: t(L, "err.adminOnly") } } };
   const cfg = chatAiConfig($app, model);
   if (body && body.think !== undefined && jeAdmin(e.auth)) cfg.think = parseThink(body.think); // měření: správce může přepnout myšlení
-  if (body && body.hybrid !== undefined && jeAdmin(e.auth) && cfg.lehky) { // měření: správce může přepnout strategii hybridu ("none" = vypnout)
-    const st = String(body.hybrid).toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
-    cfg.hybrid = st.length && st[0] !== "none" ? st : null;
-  }
   if (!["ollama", "openai"].includes(cfg.provider)) return { chyba: { status: 503, body: { error: t(L, "err.aiDisabled") } } };
   // adresa z DB (ai_settings / ai_vlastni) se ověří znovu TĚSNĚ před voláním — záznam jde změnit i mimo routy
   // (stejná pojistka jako /advisor; do 14. 10. 2026 ji chat neměl)
@@ -4729,4 +4612,4 @@ function chatChyba(e, err, L, cfg) {
 }
 
 
-module.exports = { REZIM, jeRezim, ROZSAH, chybaRozsahu, otestujObrazek, zkontrolujObrazek, zkontrolujPdf, visionAiConfig, orezNahledy, zpravyProModel, pametProjektu, mapaId, chatCfg, chatBrzda, chatChyba, chatAiConfig, chatRun, chatOprav, opravaPrepisu, chatPotvrdit, chatPredehrat, chatVratit, chatDto, nactiChat, chatBezi, chybaBezi, ulozRozhovor, seznamChatu, pametText, ulozPamet, cetlCiziObsah, NASTROJE, MAX_PAMET, P, prubehZapis, zapisLog };
+module.exports = { REZIM, jeRezim, ROZSAH, chybaRozsahu, otestujObrazek, zkontrolujObrazek, zkontrolujPdf, visionAiConfig, orezNahledy, zpravyProModel, pametProjektu, mapaId, chatCfg, chatBrzda, answerNeedsNoModel, chatChyba, chatAiConfig, chatRun, chatOprav, opravaPrepisu, chatPotvrdit, chatPredehrat, chatVratit, chatDto, nactiChat, chatBezi, chybaBezi, ulozRozhovor, seznamChatu, pametText, ulozPamet, cetlCiziObsah, NASTROJE, MAX_PAMET, P, prubehZapis, zapisLog };

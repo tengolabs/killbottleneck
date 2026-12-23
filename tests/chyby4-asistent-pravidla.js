@@ -90,6 +90,20 @@ H.beh(async () => {
     expect(items.length === 2 && items[0].owner === 'admin@example.com' && !items[1].owner, `šablona pravidla: „me“ = e-mail, „none“ = prázdno (${JSON.stringify(items.map((x) => x.owner))})`);
   }
 
+  // the tool schema offers `mode`, the check before the card refused it as an unknown field (S3-05, 22 Dec 2026)
+  console.log('== create_rule: the action "offer the assistant" ==');
+  fronta.push(nastroj('create_rule', { map_id: 'Reklamace', node_id: 'Krok A', name: 'Nabídni zápis', trigger: TRIG, actions: [{ type: 'offer_assistant', mode: 'po_schuzce', to: 'map_owner' }] }));
+  r = await chatuj({ message: 'Vytvoř pravidlo: až bude Krok A hotový, nabídni mi asistenta se zápisem ze schůzky', context: { route: `/map/${map.id}`, map_id: map.id } });
+  chat = r.json && r.json.chat; k = chat ? posledniKarta(chat, 'akce') : null;
+  expect(!!k, `a card to confirm (${chat ? JSON.stringify(toolZ(volani[volani.length - 1]).map((m) => m.content)).slice(0, 260) : 'no chat'})`);
+  if (k) {
+    fronta.push(text('Hotovo.'));
+    await potvrd(chat.id, k.id);
+    const made = (await pravidla(map.id)).find((x) => x.name === 'Nabídni zápis');
+    const akce = ((made || {}).actions || [])[0] || {};
+    expect(akce.type === 'offer_assistant' && akce.mode === 'po_schuzce' && akce.to === 'map_owner', `after Yes the rule exists (${JSON.stringify((made || {}).actions)})`);
+  }
+
   console.log('== neznámý řešitel: chyba modelu PŘED kartou ==');
   const pred = (await pravidla(map.id)).length;
   fronta.push(nastroj('create_rule', { map_id: 'Reklamace', node_id: 'Krok A', name: 'S duchem', trigger: TRIG, actions: AKCE([{ title: 'Pro ducha', owner: 'duch@nikde.example' }]) }), text('Koho tím myslíte?'));

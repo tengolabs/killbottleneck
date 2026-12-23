@@ -1,21 +1,25 @@
 // Obrázek z prohlížeče pro server — zmenšit UŽ tady a poslat jako base64 v JSONu.
 // Sdílí ho hlášení chyby (snímek obrazovky) i AI asistent (přepis obrázku), ať je
 // zmenšování jedno a neliší se. Čisté funkce bez závislostí → nezvětšují hlavní balík.
+// lib/filePicture.js uses it for a logo the document libraries cannot read: PNG keeps the
+// transparency, `zvetsit` = enlarge up to maxHrana (a vector).
 
 // 4K screenshot má klidně 6 MB a routy berou 1,5–2 MB — po zmenšení zbývá ~250 kB.
-export const zmensiObrazek = (soubor, { maxHrana = 1600, kvalita = 0.82, typ = 'image/jpeg' } = {}) => new Promise((resolve, reject) => {
+export const zmensiObrazek = (soubor, { maxHrana = 1600, kvalita = 0.82, typ = 'image/jpeg', zvetsit = false } = {}) => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(soubor);
   const img = new Image();
   img.onload = () => {
     URL.revokeObjectURL(url);
-    const pomer = Math.min(1, maxHrana / Math.max(img.width, img.height, 1));
+    const pomer = Math.min(zvetsit ? Infinity : 1, maxHrana / Math.max(img.width, img.height, 1));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(img.width * pomer));
     canvas.height = Math.max(1, Math.round(img.height * pomer));
     const ctx = canvas.getContext('2d');
     // JPEG průhlednost neumí — bez podkladu by alfa z PNG skončila černá
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (typ !== 'image/png') {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('toBlob'))), typ, kvalita);
   };

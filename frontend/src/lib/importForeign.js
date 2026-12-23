@@ -211,7 +211,9 @@ export function trelloToPortable(board, fallbackTitle) {
   // řadit dle `pos` — export nezaručuje pořadí polí podle tabule (checkup)
   const byPos = (a, b) => (a.pos || 0) - (b.pos || 0);
   const lists = board.lists.filter((l) => l && !l.closed).sort(byPos);
-  const cards = board.cards.filter((c) => c && !c.closed).sort(byPos);
+  // archiving a whole list in Trello does not mark its cards — they stay "open" in a closed list
+  const closedLists = new Set(board.lists.filter((l) => l && l.closed).map((l) => l.id));
+  const cards = board.cards.filter((c) => c && !c.closed && !closedLists.has(c.idList)).sort(byPos);
   if (!cards.length && !lists.length) return { error: 'empty' };
 
   // checklisty jen ŽIVÝCH karet — položky archivovaných karet uzly nevyrobí

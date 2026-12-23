@@ -70,6 +70,11 @@ const pragueDate = (offset = 0) => {
       edges: [1, 2, 3, 4, 5].map((i) => ({ id: `e${i}`, source: 'root', target: `n${i}` })).concat([{ id: 'etn', source: 'root', target: 'tn' }]),
     } })).json;
 
+    // the notices count only work in projects the person sees (S3-08)
+    const share = (mapId, body) => api('POST', '/api/kb/share', { token: A, body: Object.assign({ action: 'share', mapId, permission: 'work', quiet: true }, body) });
+    const s1 = await share(map.id, { email: 'b@example.com' });
+    expect(s1.status === 200, `projekt je s řešitelem sdílený (${s1.status})`);
+
     // úkol po termínu patří do stejného kbelíku jako prošlý uzel → jedna zpráva
     await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
       title: 'Prošlý úkol', status: 'todo', deadline: OLD, assignee_email: 'b@example.com', map: map.id, node_id: 'tn',
@@ -136,6 +141,7 @@ const pragueDate = (offset = 0) => {
       edges: [{ id: 'ec', source: 'r', target: 'cu' }, { id: 'ed', source: 'r', target: 'du' }, { id: 'et', source: 'r', target: 'tu' }],
     } })).json;
     for (const [email, planned] of [['c@example.com', PRISTE], ['d@example.com', '']]) {
+      await share(mapCD.id, { email });
       await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
         title: 'Zítřejší úkol', status: 'todo', deadline: TOM, assignee_email: email, map: mapCD.id, node_id: 'tu', planned_on: planned,
       } });
@@ -172,8 +178,48 @@ const pragueDate = (offset = 0) => {
     expect(nE.totalItems === 1 && /zítra/.test(nE.items.map((x) => x.text).join(' ')),
       `upozornění na zítřejší termín přišlo (${nE.totalItems}: ${nE.items.map((x) => x.text).join(' | ')})`);
 
+    // Whose access to a project was taken away kept getting "N tasks overdue" every morning, counted from steps they
+    // can no longer open, while My day did not show them (S3-08, 22 Dec 2026)
+    console.log('== only projects the person sees: the notice counts the same as My day ==');
+    const project = async (title, steps) => (await api('POST', '/api/collections/goalmaps/records', { token: A, body: { title,
+      nodes: [{ id: 'r', type: 'apexNode', position: { x: 0, y: 0 }, data: { apexText: title, title, status: 'todo' } }]
+        .concat(steps.map(([owner, deadline, more], i) => ({ id: 's' + i, type: 'goalNode', position: { x: 0, y: i + 1 }, data: Object.assign({ title: `${title} ${i + 1}`, status: 'todo', owner, deadline }, more) }))),
+      edges: steps.map((_, i) => ({ id: 'e' + i, source: 'r', target: 's' + i })) } })).json;
+    const T = {};
+    for (const who of ['jana', 'tym', 'verejna', 'cizi', 'zadavatel']) { await reg(`${who}@example.com`); T[who] = await login(`${who}@example.com`); }
+    const EXT = 'ext-abc123def456ghi@kontakt.invalid'; // an outside contact: their deadline is watched by who assigned it
+    const kept = await project('Zůstává', [['jana@example.com', OLD]]);
+    const lost = await project('Odebraný', [['jana@example.com', pragueDate(-12)], ['jana@example.com', pragueDate(-11)], ['jana@example.com', TODAY], ['cizi@example.com', OLD], ['', '']]);
+    const team = await project('Týmový', [['tym@example.com', OLD]]);
+    const board = await project('Na nástěnce', [['verejna@example.com', OLD]]);
+    await share(kept.id, { email: 'jana@example.com' });
+    await share(lost.id, { email: 'jana@example.com' });
+    await share(lost.id, { email: 'zadavatel@example.com', permission: 'edit' });
+    const seen = (await api('GET', `/api/collections/goalmaps/records/${lost.id}`, { token: T.zadavatel })).json;
+    await api('PATCH', `/api/collections/goalmaps/records/${lost.id}`, { token: T.zadavatel, body: { base_updated: seen.updated, edges: seen.edges, nodes: seen.nodes.map((n) => (n.id === 's4' ? Object.assign({}, n, { data: Object.assign({}, n.data, { owner: EXT, deadline: OLD }) }) : n)) } });
+    const stamped = ((await api('GET', `/api/collections/goalmaps/records/${lost.id}`, { token: A })).json.nodes.find((n) => n.id === 's4') || {}).data || {};
+    expect(stamped.owner === EXT && stamped.assignedBy === 'zadavatel@example.com', `the outside contact got the step from somebody who then loses the access (${stamped.owner ? 'assigned by ' + stamped.assignedBy : 'not assigned'})`);
+    for (const who of ['jana', 'zadavatel']) { const u = await api('POST', '/api/kb/share', { token: A, body: { action: 'unshare', mapId: lost.id, memberEmail: `${who}@example.com` } }); if (u.status !== 200) expect(false, `unshare ${who} (${u.status})`); }
+    await share(team.id, { action: 'set_team_access', access: 'read' });
+    await share(board.id, { action: 'toggle_public' });
+    r = await api('POST', '/api/flowmap/run-deadline-notices', { token: ST });
+    const got = {};
+    for (const who of Object.keys(T)) {
+      got[who] = (await deadlineNotifs(T[who])).items || [];
+      const md = (await api('GET', '/api/kb/my-day', { token: T[who] })).json || {};
+      const inMyDay = (md.counts || {}).overdue + (md.counts || {}).overduePlanned;
+      const late = got[who].find((x) => /po termínu/.test(x.text));
+      const said = late ? Number((late.extra || {}).items) : 0;
+      expect(Number.isInteger(inMyDay) && said === inMyDay, `${who}: the notice says ${said} overdue, My day ${inMyDay} (${got[who].map((x) => x.text).join(' | ') || 'no notice'})`);
+    }
+    expect(got.jana.length === 1 && got.jana[0].map === kept.id, `Jana: one notice, about the project she still has (${got.jana.length}; ${got.jana.map((x) => (x.map === lost.id ? 'the lost project' : x.map === kept.id ? 'the kept one' : x.map)).join(', ')})`);
+    expect(got.tym.length === 1 && got.verejna.length === 1, `a team project and a project on the notice board still count (${got.tym.length}, ${got.verejna.length})`);
+    expect(got.cizi.length === 0 && got.zadavatel.length === 0, `who does not see the project gets nothing (${got.cizi.length}, ${got.zadavatel.length})`);
+    const ext = ((await deadlineNotifs(A)).items || []).filter((x) => x.map === lost.id);
+    expect(ext.length === 1 && /extern/i.test(ext[0].text), `the deadline of the outside contact goes to the owner of the project instead (${ext.map((x) => x.text).join(' | ') || 'nobody was told'})`);
+
     console.log('== komu to nechodí ==');
-    expect((await deadlineNotifs(A)).totalItems === 0, 'vlastníkovi mapy bez vlastních termínů nic nechodí');
+    expect(((await deadlineNotifs(A)).items || []).every((x) => x.map === lost.id), 'vlastníkovi mapy bez vlastních termínů nic nechodí');
     r = await api('POST', '/api/flowmap/run-deadline-notices', { token: A });
     expect(r.status === 404, `běžný uživatel routu nevidí (${r.status})`);
   } catch (err) {

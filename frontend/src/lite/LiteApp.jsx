@@ -27,7 +27,8 @@ import { validateSkin } from '@/lib/skinValidator';
 import { setSkin, setTheme, effectiveTheme, hlidejRotaci } from '@/lib/theme';
 import { useAsistent } from '@/lib/AsistentContext';
 import { useAiModes, stavAsistenta } from '@/hooks/useAiEnabled';
-import { loadKbConfig } from '@/hooks/useKbConfig';
+import { useKbConfig } from '@/hooks/useKbConfig';
+import { lockOf } from '@/hooks/useWriteLock';
 import LiteList from './LiteList';
 import SkinPattern from '@/components/shared/SkinPattern';
 import LiteNotifications from './LiteNotifications';
@@ -73,15 +74,9 @@ export default function LiteApp() {
   // strip in its header; lite had none, so a member working only here saw actions fail without a reason
   // (code analysis 4, F4-08). Only the "it is over" state — the countdown stays in the full app. Plain markup:
   // the full TrialBanner pulls in the data export, which does not belong in the lite bundle.
-  const [zamceno, setZamceno] = useState('');
-  const [demo, setDemo] = useState(false);
-  useEffect(() => {
-    let zivy = true;
-    loadKbConfig()
-      .then((cfg) => { if (zivy) setDemo(!!cfg?.demo); if (zivy) setZamceno(cfg?.subscription_ended ? 'subscription.ended' : (cfg?.trial_until && cfg?.trial_expired ? 'trial.expired' : '')); })
-      .catch(() => { /* no config → no strip */ });
-    return () => { zivy = false; };
-  }, []);
+  const { config } = useKbConfig(); // no config → no strip
+  const zamceno = lockOf(config);
+  const demo = !!config?.demo;
 
   // My access level in every project — ONE request for the whole screen, not one per row. The
   // rows grey what the level does not allow and say why after a tap (lib/permissions.js; x7-1).

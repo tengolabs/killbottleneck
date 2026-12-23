@@ -4,8 +4,8 @@
 // (/chat/stranka/napsat) = jedno volání BEZ nástrojů s velkým num_predict → HTML z ```html bloku → „hotovo“,
 // řádek ai_chat_log `page_writer` s tokeny; update_page → přepis s předchozí verzí → vratit; writer bez HTML →
 // „chyba“ + Zkusit znovu; nástroje jen ve skupině `stranky` (klíčová slova / karta v historii); share_page /
-// delete_page / revert_page přes kartu; limity KB_PAGE_KB / KB_PAGES_MAX / KB_PAGES=0; hybrid: lehký model předá
-// → jeho stránka se vrátí; odpojený klient → stránka se dopíše; EN.
+// delete_page / revert_page přes kartu; limity KB_PAGE_KB / KB_PAGES_MAX / KB_PAGES=0; druhý model
+// uprostřed tahu spadne → tah opakuje první a stránka druhého se vrátí; odpojený klient → stránka se dopíše; EN.
 //
 // 15. 10. 2026 (po klik-testu Richarda): writer píše PO ČÁSTECH (osnova JSON → kostra se značkami → části) a po každém
 // kroku ukládá `prubeh` + `rozepsano` (panel ukazuje, co dělá); když model místo osnovy napíše rovnou celou stránku,
@@ -32,6 +32,7 @@ const mockHandler = (req, res, body) => {
   const b = JSON.parse(body);
   volani.push(b);
   const o = fronta.shift() || text('(fronta prázdná)');
+  if (o.status) { res.statusCode = o.status; res.end('{"error":"boom"}'); return; }
   const message = { role: 'assistant', content: o.content || '' };
   if (o.tool_calls) message.tool_calls = o.tool_calls;
   const odpoved = () => res.end(JSON.stringify({ message, prompt_eval_count: 1111, eval_count: 222, done: true }));
@@ -394,19 +395,18 @@ H.beh(async () => {
   r = await instO.api('POST', '/api/kb/chat', { token: OT, body: { message: 'Udělej mi prezentaci' } });
   expect(!jmena(posledniVolani()).some((n) => /page/.test(n)), 'KB_PAGES=0: nástroje stránek se nenabízejí ani s klíčovým slovem');
 
-  console.log('== hybrid: lehký model tah předá → jeho stránka se vrátí ==');
-  const instHy = await H.startInstance({ slug: 'ai-stranky-hybrid', addHostGateway: true, env: Object.assign({}, ENV, {
-    KB_CHAT_LIGHT_PROVIDER: 'ollama', KB_CHAT_LIGHT_URL: mock.base, KB_CHAT_LIGHT_MODEL: 'm-light', KB_CHAT_HYBRID: 'klasifikator,predani',
+  console.log('== druhý model uprostřed tahu spadne → tah opakuje první a stránka druhého se vrátí ==');
+  const instHy = await H.startInstance({ slug: 'ai-stranky-druhy', addHostGateway: true, env: Object.assign({}, ENV, {
+    KB_CHAT_ROZJEZD: '0', KB_CHAT_ROZJEZD_KONCEPTY: 'druhy', KB_CHAT2_PROVIDER: 'ollama', KB_CHAT2_URL: mock.base, KB_CHAT2_MODEL: 'm-b',
   }) });
   await instHy.register('hy@example.com', { name: 'Hy' }); const HY = await instHy.login('hy@example.com');
   const pred = volani.length;
-  fronta.push(text('{"zapis": false}'),
-    nastroje(['create_page', { title: 'LEHKA-STRANKA', brief: 'lehký' }], ['add_idea_to_map', { idea_id: 'x', map_id: 'y' }]),
-    nastroj('create_page', { title: 'HLAVNI-STRANKA', brief: 'hlavní' }), text('Hotovo.'));
-  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { message: 'udělej stránku a vlož nápad' } });
-  expect(volani.slice(pred).map((v) => v.model).join(',') === 'm-light,m-light,m-a,m-a', `klasifikátor + lehký → předáno hlavnímu (${volani.slice(pred).map((v) => v.model).join(',')})`);
+  fronta.push(nastroj('create_page', { title: 'STRANKA-DRUHEHO', brief: 'druhý' }), { status: 500 },
+    nastroj('create_page', { title: 'STRANKA-PRVNIHO', brief: 'první' }), text('Hotovo.'));
+  r = await instHy.api('POST', '/api/kb/chat', { token: HY, body: { message: 'udělej stránku' } });
+  expect(r.status === 200 && volani.slice(pred).map((v) => v.model).join(',') === 'm-b,m-b,m-a,m-a', `druhý model spadl, tah dokončil první (${r.status}; ${volani.slice(pred).map((v) => v.model).join(',')})`);
   const hyS = (await instHy.api('GET', '/api/kb/chat/stranky', { token: HY })).json.stranky.map((x) => x.title);
-  expect(hyS.join() === 'HLAVNI-STRANKA', `po předání zůstala jen stránka hlavního modelu (${hyS.join(' | ')})`);
+  expect(hyS.join() === 'STRANKA-PRVNIHO', `zůstala jen stránka prvního modelu (${hyS.join(' | ')})`);
 
   console.log('== EN ==');
   await inst.register('en@example.com', { name: 'Ann', language: 'en' });

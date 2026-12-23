@@ -286,11 +286,22 @@ function uzelId(app, auth, mapId, ref) {
   const n = podleNazvu(nodes, id, (x) => (x.data || {}).title || (x.data || {}).apexText || "");
   return n ? n.id : "";
 }
-function napadNaPolozku(rec) {
+// An idea on its way into a project, as an item for v1. An idea that had a plan or a deadline becomes a step of the
+// person who inserts it and stays in their My day; one without both has no assignee (the owner's decision, Dec 2026,
+// F2-05 — the app does the same: frontend/src/lib/mapNodes.js, stepFromIdea). v1 refuses the WHOLE write for a date
+// that is not a day of the calendar or a plan outside its window, so only what it takes is sent; a plan that has
+// passed is no plan any more.
+function napadNaPolozku(rec, email) {
+  const { isRealDay, validatePlannedOn } = require(`${__hooks}/helpers.js`);
   const it = { title: ocisti(rec.getString("title"), 200) };
   const ik = ikonaPodleNazvu(it.title); if (ik) it.icon = ik; // nápad ze zásobníku ikonu nemá → podle názvu
   const d = ocisti(rec.getString("description"), 2000);
   if (d) it.description = d;
+  const color = rec.getString("color"), deadline = rec.getString("deadline"), plan = rec.getString("planned_on");
+  if (color) it.color = color;
+  if (isRealDay(deadline)) it.deadline = deadline;
+  if (plan >= dnes() && !validatePlannedOn(plan).error) it.planned_on = plan;
+  if (deadline || plan) it.owner = email;
   return it;
 }
 // Modelu se id map, uzlů a nápadů NEUKAZUJÍ. Porovnání 13. 9. 2026: qwen3.8

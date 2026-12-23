@@ -324,9 +324,8 @@ function EditorContent({ mapId, personalMap = false }) {
         toast({ title: t('tasks:tasksPage.shareFailed'), description: res.error, variant: 'destructive' });
         return false;
       }
-      // sdílení bumplo `updated` mapy → posunout základ, jinak následné uložení
-      // uzlu (owner+termín) spadne na 409 a přisdílená osoba/termín se ztratí
-      if (res?.updated) baseUpdated.current = res.updated;
+      // sharing moved `updated` of the map: look at the map again, never just take the version as known (F1-01)
+      if (res?.updated) takeOverOwnWrite({ duvera: false });
       // povýšení (už nasdílený čtenář) NEPŘIDÁVÁ řádek — jen mu zvedne úroveň;
       // bez téhle větve se člověk v seznamu i v počtu objevil dvakrát
       setMapShare((s) => ({
@@ -816,7 +815,9 @@ function EditorContent({ mapId, personalMap = false }) {
       // SLÉVAT, ne vyměnit vše — velkoplošná výměna objektů bere uzlům measured
       // a plátno umí přestat kreslit hrany (viz komentář u nasadNaPlatno).
       if (vzor) {
-        let vzorNodes = vzor.nodes;
+        // with the first deadlines and assignees of the repeating steps, as in the stored project: a canvas without
+        // them deleted them from the database by its first save (analysis 6, F1-07)
+        let vzorNodes = seeds ? seedRecurringNodes(vzor.nodes, seeds.rules, seeds.idMap, mapKind) : vzor.nodes;
         // Na úzkém displeji je plátno překlopené doprava, ale efekt směru se po
         // výměně obsahu znovu nespustí (deps [direction, loading]) — vzor nese
         // kanonické SVISLÉ pozice, takže si je sem překlopíme sami.
@@ -854,6 +855,9 @@ function EditorContent({ mapId, personalMap = false }) {
           console.error('pravidla ze šablony', e2);
           pravidlaChybi = rules.length;
         }
+        // the editor read them as soon as the project got its id, in the middle of their creation: only the first one
+        // was there and the other steps said "one-off"
+        rulesApi.list(newMap.id).then(setMapRules).catch(() => { /* read again with the map */ });
       }
       window.history.replaceState(null, '', `/map/${newMap.id}`);
       // Přiznat, že se rozklikaný náhled nepřenáší — jinak by to bylo tiché
@@ -1057,15 +1061,27 @@ function EditorContent({ mapId, personalMap = false }) {
   // zmizel a Zpět ho neuměl vrátit (klávesové mazání nešlo přes pushHistory).
   // → s otevřeným dialogem se klávesou nemaže vůbec; jinak se před smazáním
   // uloží krok do historie, aby Zpět fungovalo stejně jako u koše.
+  // The library knows only the VISIBLE lines and sends them apart from the steps, so the answer is the exact list
+  // (analysis 6, F1-02): the steps this person may remove with ALL their lines (also to collapsed substeps), and the
+  // lines selected on their own. What stays keeps its lines, even when the selection frame marked them with it.
   const handleBeforeDelete = useCallback(
     ({ nodes: delNodes, edges: delEdges }) => {
       if (document.querySelector('[role="dialog"][data-state="open"]')) return false;
-      if (nodes.some((n) => n.selected && isApexNodeShared(n))) apexDeleteRefused();
-      const smazat = delNodes.length > 0 || delEdges.length > 0;
-      if (smazat) { pushHistory(); sayRemoved(delNodes.filter((d) => canRemoveNodeShared(nodes.find((x) => x.id === d.id))), delNodes.length ? 0 : delEdges.length); }
-      return smazat;
+      const apex = nodes.filter((n) => n.selected && isApexNodeShared(n));
+      const foreign = delNodes.filter((n) => !canRemoveNodeShared(n));
+      if (apex.length) apexDeleteRefused();
+      if (foreign.length) assignedDeleteRefused(foreign[0]);
+      const stays = new Set([...apex, ...foreign].map((n) => n.id));
+      const gone = delNodes.filter((n) => !stays.has(n.id));
+      const goneIds = new Set(gone.map((n) => n.id));
+      const picked = new Set(delEdges.filter((e) => e.selected && !stays.has(e.source) && !stays.has(e.target)).map((e) => e.id));
+      const lines = edges.filter((e) => goneIds.has(e.source) || goneIds.has(e.target) || picked.has(e.id));
+      if (!gone.length && !lines.length) return false;
+      pushHistory();
+      sayRemoved(gone, gone.length ? 0 : lines.length);
+      return { nodes: gone, edges: lines };
     },
-    [nodes, apexDeleteRefused, pushHistory, sayRemoved, canRemoveNodeShared]
+    [nodes, edges, apexDeleteRefused, assignedDeleteRefused, pushHistory, sayRemoved, canRemoveNodeShared]
   );
 
   const handleEdgesChange = useCallback(
@@ -1259,7 +1275,7 @@ function EditorContent({ mapId, personalMap = false }) {
     // a move not confirmed yet is only called off (the idea is still in the buffer, KB-02);
     // one that is finished already gets the idea back as a new entry
     restoreBufferItem: (item) => (buffer.cancelMove(item.id) ? Promise.resolve() : buffer.add({
-      title: item.title, description: item.description || '', color: item.color || '', deadline: item.deadline || '',
+      title: item.title, description: item.description || '', color: item.color || '', deadline: item.deadline || '', planned_on: item.planned_on || '',
     })),
     onRefused: (r) => toast({
       title: t('toasts.undoRefused'),
@@ -1653,7 +1669,8 @@ function EditorContent({ mapId, personalMap = false }) {
       orgMap: mapKind === 'org', // organizační struktura: uzel = pozice/funkce (jiná karta)
       processMap: mapKind === 'process', // proces: bez %, vrchol ukazuje zdraví běhu
       // KROKY procesu = přímé děti vrcholu; hlubší uzly jsou jejich podkroky (kontrolní seznam)
-      processStepIds: mapKind === 'process' ? new Set(edges.filter((e) => isApexNodeShared(nodes.find((n) => n.id === e.source))).map((e) => e.target)) : null,
+      // not in a template preview: the rules come only with the project, every step would claim it does not repeat (F1-07)
+      processStepIds: mapKind === 'process' && !isTemplatePreview ? new Set(edges.filter((e) => isApexNodeShared(nodes.find((n) => n.id === e.source))).map((e) => e.target)) : null,
       processHealth,
       rhythmById,
       showBottlenecks,
@@ -2030,7 +2047,7 @@ function EditorContent({ mapId, personalMap = false }) {
         dialogs={{
           rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
           taskNodeId, setTaskNodeId, saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
-          shareOpen, setShareOpen, handleAccessChanged,
+          shareOpen, setShareOpen, handleAccessChanged, takeOverOwnWrite,
         }}
       />
     </div>

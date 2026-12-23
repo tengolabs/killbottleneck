@@ -667,7 +667,9 @@ function post(msg) { if (embed) window.parent.postMessage(msg, HUB_ORIGIN); }
 const UID = /^[a-z0-9]{1,32}$/i.test(params.get('u') || '') ? params.get('u') : 'anon';
 const SAVE_KEY = `brain-test-${TEST_ID}:${UID}`;
 function loadSaved() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.v === SAVE_V && s.lang === lang && Array.isArray(s.values) && s.n === flat(buildTest(TEST_ID, lang, seeded(s.seed))).length ? s : null; } catch { return null; } }
-function save() { if (TESTS[TEST_ID].timed || S.finished) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_V, lang, seed: S.seed, n: S.qs.length, idx: S.idx, values: S.values, elapsed: activeMs() })); } catch { /* private mode */ } }
+// nothing answered yet (the opening screen too) = nothing to save: leaving from it used to put an empty record over the
+// answers of a test in progress (code analysis 6, F3-05)
+function save() { if (TESTS[TEST_ID].timed || S.finished || !S.values.some((v) => v != null)) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_V, lang, seed: S.seed, n: S.qs.length, idx: S.idx, values: S.values, elapsed: activeMs() })); } catch { /* private mode */ } }
 function clearSaved() { try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ } }
 
 // ---------- state ----------

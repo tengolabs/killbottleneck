@@ -175,11 +175,12 @@ const apiBaseFirst = () => (base, method, path, o = {}) => {
 
 // ---------- mocky ----------
 // SMTP jímka: sbírá doručené zprávy (surové tělo vč. hlaviček); port přidělí OS
-function smtpSink() {
+// greetAfter (ms) = a slow mail server: it says hello only after this long
+function smtpSink({ greetAfter = 0 } = {}) {
   const maily = [];
   const server = net.createServer((sock) => {
     let buf = '', vData = false, zprava = '';
-    sock.write('220 jimka ESMTP\r\n');
+    setTimeout(() => sock.write('220 jimka ESMTP\r\n'), greetAfter);
     sock.on('data', (d) => {
       buf += d.toString('utf8');
       let i;

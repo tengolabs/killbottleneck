@@ -53,7 +53,7 @@ function findRule(app, map, ruleId, lang) {
 
 // založení (rec = null) nebo úprava (rec) pravidla mapy
 function saveRule(app, map, rec, info, ctx) {
-  const { validateRuleInput, ruleDto, MAX_RULES_PER_MAP } = require(`${__hooks}/helpers.js`);
+  const { validateRuleInput, ruleDto, MAX_RULES_PER_MAP, recurrenceOfRule, mayChangeDeadline, jsonVal } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const lang = ctx.lang;
   // pouhé zapnutí/vypnutí: enabled je JEDINÉ datové pole. Když přijde i tvar
@@ -76,6 +76,15 @@ function saveRule(app, map, rec, info, ctx) {
   if (rec) { try { prevActions = JSON.parse(rec.getString("actions") || "[]"); } catch (err) { prevActions = null; } }
   const v = validateRuleInput(app, map, info, { strict: !!ctx.strict, userId: userId, prevActions: prevActions });
   if (v.error) return { status: 400, body: { error: t(lang, "err.ruleInvalid", { reason: v.error }) } };
+  // The rule runs with the rights of who saves it. Repetition moves the due date on, so somebody who may not change that
+  // date would save a rule that breaks at the first tick and leaves the task done for good (analysis 6, S3-01). Other rules
+  // with a due date are saved as before: what they will meet is known only when they run.
+  if (recurrenceOfRule(Object.assign({}, v.data, { enabled: true }))) {
+    const node = jsonVal(map, "nodes", []).find((n) => n && n.id === v.data.node_id);
+    if (!mayChangeDeadline(node, ctx.userEmail, map.getString("owner_email") === ctx.userEmail)) {
+      return { status: 403, body: { error: t(lang, "err.recurrenceAssignerOnly", { title: ((node || {}).data || {}).title || "" }) } };
+    }
+  }
   if (!rec) {
     // strukturální limit à la Asana (50/mapa) je v pořádku; měsíční metr NIKDY
     let count = 0;

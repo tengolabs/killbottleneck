@@ -112,7 +112,7 @@ H.beh(async () => {
   expect(!!blok && blok.code === 'ai_kvota' && tahuA >= cekanePetr - 4 && tahuA <= cekanePetr + 4, `správce narazil až na CELOU kvótu organizace po ${tahuA} dalších tazích (čekáno ≈ ${cekanePetr})`);
   expect(!!blok && /organizace/i.test(blok.error) && /z 1\b|of 1\b/.test(blok.error), `hláška správci: kvóta organizace vyčerpána (${blok && blok.error})`);
   r = await inst.api('POST', '/api/kb/chat/potvrdit', { token: A, body: { chat_id: 'x', action_id: 'y', ok: true } });
-  expect(r.status === 429 && r.json.code === 'ai_kvota', 'brzda platí i pro potvrzení akce');
+  expect(r.status === 429 && r.json.code === 'ai_kvota', 'brzda platí i pro potvrzení akce (co projde bez kreditů, hlídá ai-card-without-credits.js)');
 
   console.log('== kvóta 0 = bez stropu; env kvóta jako výchozí ==');
   r = await inst.api('POST', '/api/kb/ai-kredity/nastaveni', { token: A, body: { kvota_tyden: 0, podil_admin: 30 } });

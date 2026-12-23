@@ -32,7 +32,10 @@ const ZNACKY = [
   // textu skoro nevyskytuje a musí být párová, takže „2^3" nic nerozbije.
   { druh: 'vetsi2', vzor: /\^\^([^\n]+?)\^\^/g },
   { druh: 'vetsi1', vzor: /(?<!\^)\^([^^\n]+?)\^(?!\^)/g },
-  { druh: 'kurziva', vzor: /(?<![*\w])\*([^*\n]+?)\*(?!\*)/g },
+  // An asterisk is a mark only where it touches the text it encloses and does not follow a letter or a digit:
+  // „3 * 120 Kč + 2 * 80 Kč" and „základní*přirážka*DPH" are arithmetic, and with the asterisks gone the wrong
+  // number looked like a right one (code analysis 6, F3-04). `\w` alone knows no letters with accents.
+  { druh: 'kurziva', vzor: /(?<![*\p{L}\p{N}_])\*(?=\S)([^*\n]+?)(?<=\S)\*(?!\*)/gu },
 ];
 
 // Strop délky rozebíraného textu.
@@ -212,6 +215,11 @@ export function vlozZnacku(text, od, do_, druh) {
   const s = String(text || '');
   let zacatek = Math.min(od, do_);
   let konec = Math.max(od, do_);
+  // the marks must touch the text, so the spaces at the edges of the selection stay outside them
+  if (OBALY[druh]) {
+    while (zacatek < konec && /\s/.test(s[zacatek])) zacatek++;
+    while (konec > zacatek && /\s/.test(s[konec - 1])) konec--;
+  }
   if (druh === 'tucne' || druh === 'kurziva' || druh === 'skrtnute'
       || ((druh === 'nadpis1' || druh === 'nadpis2') && zacatek !== konec)) {
     // Kurzor v mezeře = „chci začít psát tučně", ne „obal sousední slovo".

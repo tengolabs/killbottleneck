@@ -19,6 +19,9 @@ export function useTasksPageData({ user, items, dialogOpen }) {
   const [org, setOrg] = useState(null);
   // the load of the maps failed — the page must say so instead of "no tasks yet" (F3-05)
   const [mapsError, setMapsError] = useState(false);
+  // the full projects (with their steps) arrived at least once — until then an empty list only
+  // means "still loading" (F2-01); the first phase below brings the projects without the steps
+  const [mapsLoaded, setMapsLoaded] = useState(false);
   const userId = user?.id || '';
 
   // Načtení map je i mimo první render: řádková akce v „Můj den" může sáhnout
@@ -63,6 +66,7 @@ export function useTasksPageData({ user, items, dialogOpen }) {
         setMaps(full);
       }
       setMapsError(false);
+      setMapsLoaded(true);
     } catch {
       // what is already shown stays; the page shows the failure with "Try again"
       if (gen === loadGen.current) setMapsError(true);
@@ -104,5 +108,5 @@ export function useTasksPageData({ user, items, dialogOpen }) {
     return [...set].sort();
   }, [maps, items, user, members]);
 
-  return { maps, setMaps, loadMaps, mapsError, org, members, reloadMembers, commentCounts, emailOptions };
+  return { maps, setMaps, loadMaps, mapsError, mapsLoaded, org, members, reloadMembers, commentCounts, emailOptions };
 }

@@ -206,7 +206,7 @@ function napisPopis(app, e, b, L) {
   const prompt = chyba ? "" : vycistiPopis(out, !!text);
   if (!chyba && !prompt) chyba = "image_prompt_empty";
   const stats = { calls: 1, in: s.in || 0, out: s.out || 0, cached: s.cached || 0, model: s.model || cfg.model || "", tools: ["image_prompt"], skupiny: ["kresleni"], zdarma: zdarma(),
-    volani: [{ model: s.model || cfg.model || "", provider: cfg.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, tier: "heavy", druh: "obrazek_popis", vlastni: !!cfg.vlastni }] };
+    volani: [{ model: s.model || cfg.model || "", provider: cfg.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, druh: "obrazek_popis", vlastni: !!cfg.vlastni }] };
   C.zapisLog(app, e.auth, { id: "" }, cfg, stats, Date.now() - t0, chyba);
   if (chyba) {
     try { $app.logger().warn("obrazky: popis nového obrázku se nenapsal", "error", chyba.slice(0, 300)); } catch (e2) { /* log je bonus */ }
@@ -605,7 +605,7 @@ function smazObrazky(app, userId, ids) {
   for (const id of ids || []) { const rec = najdi(app, userId, id); if (rec) smazNepouzite(app, rec); }
 }
 
-// Hybrid: lehký model tah předal hlavnímu → jeho zadané obrázky smazat (karta zahozeného tahu se nezobrazí)
+// The second model failed and the first one repeats the turn → the pictures it ordered are deleted (their card is not shown)
 function vratitTah(app, zmeny) {
   for (const z of zmeny || []) {
     try { if (z.novy) app.delete(app.findRecordById("ai_images", z.id)); } catch (err) { /* nic k vrácení */ }

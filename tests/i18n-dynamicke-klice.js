@@ -10,6 +10,8 @@ let pass = 0, fail = 0;
 const expect = (c, m) => (c ? (pass++, console.log(`  ✅ ${m}`)) : (fail++, console.log(`  ❌ ${m}`)));
 const DYNAMIC = [
   { file: 'components/shared/ImportMapDialog.jsx', pattern: 'importMap.from_${source}', ns: 'editor', keys: ['importMap.from_asana', 'importMap.from_trello'] },
+  // the names of the lists that did not fit into "Download all my data"; that EVERY list has one is checked by export-newest-first.js
+  { file: 'lib/exportAll.js', pattern: 'account.data.cut.${k}', ns: 'billing', keys: ['account.data.cut.time_entries', 'account.data.cut.events', 'account.data.cut.other'] },
 ];
 const get = (obj, key) => key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
 for (const d of DYNAMIC) {

@@ -13,7 +13,7 @@
 //   B) the writer FAILS (the error branch saved the old record too) → the link stays off;
 //   C) "New link" during the writing → the new token holds, the old one stays dead;
 //   D) the page is deleted during the writing → it stays deleted, the writer ends;
-//   E) hybrid: the light model orders a rewrite and then hands the turn over — the order is
+//   E) the second model orders a rewrite and then fails, the first one repeats the turn — the order is
 //      taken back (vratitTah), but a rename and a cancelled link made by the person DURING
 //      that turn stay.
 //
@@ -24,7 +24,7 @@ const { expect, sleep } = H;
 let zdrzeni = 0;          // ms per writer call
 let castSelze = false;    // the section call answers without HTML
 const volani = [];
-const fronta = [];        // section E: answers in order ({ content | tool_calls, zdrzeni })
+const fronta = [];        // section E: answers in order ({ content | tool_calls | status, zdrzeni })
 const mockHandler = (req, res, body) => {
   res.setHeader('Content-Type', 'application/json');
   if (req.url.startsWith('/api/tags')) { res.end(JSON.stringify({ models: [{ name: 'm-a' }] })); return; }
@@ -35,7 +35,7 @@ const mockHandler = (req, res, body) => {
     const o = fronta.shift();
     const message = { role: 'assistant', content: o.content || '' };
     if (o.tool_calls) message.tool_calls = o.tool_calls;
-    setTimeout(() => res.end(JSON.stringify({ message, prompt_eval_count: 100, eval_count: 50, done: true })), o.zdrzeni || 0);
+    setTimeout(() => { if (o.status) res.statusCode = o.status; res.end(o.status ? '{"error":"boom"}' : JSON.stringify({ message, prompt_eval_count: 100, eval_count: 50, done: true })); }, o.zdrzeni || 0);
     return;
   }
   const system = (b.messages.find((m) => m.role === 'system') || {}).content || '';
@@ -158,33 +158,32 @@ H.beh(async () => {
     expect(v2.status === 200, `další psaní téhož uživatele projde — zámek writeru se uvolnil (${v2.status})`);
   }
 
-  console.log('== E) hybrid: zahozený tah lehkého modelu nepřepíše přejmenování ani zrušený odkaz ==');
+  console.log('== E) druhý model spadne: jeho zahozený tah nepřepíše přejmenování ani zrušený odkaz ==');
   {
     const hy = await H.startInstance({ slug: 'str-soubeh-hy', addHostGateway: true, env: { KB_CHAT_PROVIDER: 'ollama', KB_CHAT_URL: mock.base, KB_CHAT_MODEL: 'm-a', KB_UVODNI_MAPA: 0, KB_AI_MAX_PER_HOUR: 600,
-      KB_CHAT_LIGHT_PROVIDER: 'ollama', KB_CHAT_LIGHT_URL: mock.base, KB_CHAT_LIGHT_MODEL: 'm-light', KB_CHAT_HYBRID: 'klasifikator,predani' } });
+      KB_CHAT_ROZJEZD: '0', KB_CHAT_ROZJEZD_KONCEPTY: 'druhy', KB_CHAT2_PROVIDER: 'ollama', KB_CHAT2_URL: mock.base, KB_CHAT2_MODEL: 'm-b' } });
     const ru = await hy.register('hy@example.com', { name: 'Hy' });
     const HY = await hy.login('hy@example.com');
     const suHy = await hy.superuser();
-    let r = await hy.api('POST', '/api/collections/ai_pages/records', { token: suHy, body: { user: ru.json.id, title: 'Hybridni stranka', html: STRANKA, stav: 'hotovo' } });
+    let r = await hy.api('POST', '/api/collections/ai_pages/records', { token: suHy, body: { user: ru.json.id, title: 'Stranka tahu', html: STRANKA, stav: 'hotovo' } });
     const id = r.json.id;
     r = await hy.api('POST', '/api/kb/chat/stranka/sdilet', { token: HY, body: { id, akce: 'zapnout' } });
     const token = (await hy.api('GET', `/api/collections/ai_pages/records/${id}`, { token: suHy })).json.share_token;
     expect(r.status === 200 && !!token, 'předpoklad: hotová stránka s veřejným odkazem');
     const tc = (name, args) => ({ function: { name, arguments: args } });
-    fronta.push({ content: '{"zapis": false}' },
-      { tool_calls: [tc('update_page', { page: id, instructions: 'Přepiš čísla.', title: 'Nazev od lehkeho modelu' })] },
-      { tool_calls: [tc('add_idea_to_map', { idea_id: 'x', map_id: 'y' })], zdrzeni: 3000 }, // a write → the light model hands the turn over
+    fronta.push({ tool_calls: [tc('update_page', { page: id, instructions: 'Přepiš čísla.', title: 'Nazev od druheho modelu' })] },
+      { status: 500, zdrzeni: 3000 }, // the second model dies → the first one repeats the turn
       { content: 'Hotovo.' });
     const pred = volani.length;
-    const tah = hy.api('POST', '/api/kb/chat', { token: HY, body: { message: 'uprav stránku Hybridni stranka a vlož nápad' } });
-    const zadano = await H.waitFor(async () => (await hy.api('GET', `/api/collections/ai_pages/records/${id}`, { token: suHy })).json.stav === 'ceka', { timeout: 10000, krok: 100, popis: 'lehký model zadal přepis' }).then(() => true).catch(() => false);
-    expect(zadano, 'lehký model zadal přepis (stránka čeká, název změnil)');
+    const tah = hy.api('POST', '/api/kb/chat', { token: HY, body: { message: 'uprav stránku Stranka tahu' } });
+    const zadano = await H.waitFor(async () => (await hy.api('GET', `/api/collections/ai_pages/records/${id}`, { token: suHy })).json.stav === 'ceka', { timeout: 10000, krok: 100, popis: 'druhý model zadal přepis' }).then(() => true).catch(() => false);
+    expect(zadano, 'druhý model zadal přepis (stránka čeká, název změnil)');
     const r1 = await hy.api('POST', '/api/kb/chat/stranka', { token: HY, body: { id, title: 'Prejmenovano clovekem' } });
     const r2 = await hy.api('POST', '/api/kb/chat/stranka/sdilet', { token: HY, body: { id, akce: 'vypnout' } });
     expect(r1.status === 200 && r2.status === 200, `během tahu: člověk stránku přejmenoval a zrušil odkaz (${r1.status}, ${r2.status})`);
     const rt = await tah;
     const po = (await hy.api('GET', `/api/collections/ai_pages/records/${id}`, { token: suHy })).json;
-    expect(rt.status === 200 && volani.slice(pred).map((v) => v.model).join(',') === 'm-light,m-light,m-light,m-a', `tah lehkého modelu byl předán hlavnímu (${rt.status}; ${volani.slice(pred).map((v) => v.model).join(',')})`);
+    expect(rt.status === 200 && volani.slice(pred).map((v) => v.model).join(',') === 'm-b,m-b,m-a', `druhý model spadl, tah dokončil první (${rt.status}; ${volani.slice(pred).map((v) => v.model).join(',')})`);
     expect(po.stav === 'hotovo' && po.zadani === '', `zadání přepisu ze zahozeného tahu je vrácené (${po.stav}, „${po.zadani}")`);
     expect(po.title === 'Prejmenovano clovekem', `přejmenování člověkem zůstalo („${po.title}")`);
     expect(po.share_token === '' && (await fetch(`${hy.base}/p/${token}`)).status === 404, `zrušený odkaz zůstal zrušený (token „${po.share_token}")`);

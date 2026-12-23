@@ -54,5 +54,26 @@ expect(!never.some((id) => id[0] === 'm'), `no project skipped (${never.filter((
 expect(!twice.some((id) => id[0] === 't'), `no task read twice (${twice.filter((id) => id[0] === 't').join(',') || 'none'})`);
 expect(!never.some((id) => id[0] === 't'), `no task skipped (${never.filter((id) => id[0] === 't').join(',') || 'none'})`);
 
+// The notices ask who sees the project (S3-08). On a large instance that must cost a fixed number of queries per PERSON,
+// never one per project or per step: 450 projects × 6 steps of 30 people → at most 30 + 30 queries.
+const PEOPLE = 30;
+const queries = { users: 0, map_shares: 0, other: 0 };
+const steps = (i) => JSON.stringify(Array.from({ length: 6 }, (_, k) => ({ id: 's' + k, type: 'goalNode', data: { title: 's' + k, status: 'todo', owner: `p${(i * 6 + k) % PEOPLE}@example.com`, deadline: '2099-01-01' } })));
+const mapRec = (o, i) => ({ id: o.id, getBool: () => false, getString: (k) => (k === 'nodes' ? steps(i) : k === 'owner' ? 'boss' : k === 'owner_email' ? 'boss@example.com' : '') });
+H.runDeadlineNotices(Object.assign({}, app, {
+  findRecordsByFilter: (c, filter, sort, limit, offset) => {
+    if (c === 'goalmaps' && filter === 'archived = false') return maps.map(mapRec).slice(offset, offset + limit);
+    if (c === 'map_shares') queries.map_shares++;
+    return [];
+  },
+  findFirstRecordByFilter: (c, filter, params) => {
+    if (c !== 'users') { queries.other++; throw new Error('not found'); }
+    queries.users++;
+    return { id: 'u-' + params.e, getString: () => params.e };
+  },
+}), { force: true });
+expect(queries.users > 0 && queries.users <= PEOPLE && queries.map_shares <= PEOPLE && queries.other === 0,
+  `the access check asks per person, not per project (${N} projects, ${N * 6} steps, ${PEOPLE} people → ${queries.users} + ${queries.map_shares} + ${queries.other} queries)`);
+
 console.log(`\n${fail ? '🔴' : '🟢'} DEADLINE-NOTICES-PAGING-UNIT PASS ${pass} / FAIL ${fail}`);
 process.exit(fail ? 1 : 0);

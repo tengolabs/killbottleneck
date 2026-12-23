@@ -196,6 +196,45 @@ H.beh(async () => {
   const celyDen = (await notif(A, 'type = "reminder"')).find((n) => /Celý den/.test(n.text));
   expect(!!celyDen && /dnes|today/.test(celyDen.text), `text celodenní připomínky říká „dnes" (${celyDen && celyDen.text})`);
 
+  // An all-day event ignored the lead: "the day before" arrived on the morning of the event and said "today" (S3-04, 22 Dec 2026)
+  console.log('== all-day event: the lead counts in whole days, the text says when the event is ==');
+  const allDay = async (title, day, min, token = A) => (await inst.api('POST', '/api/kb/events/save', { token, body: { title, day, remind: true, remind_before_min: min } })).json.event;
+  const reminders = async (title, token = A) => (await notif(token, `type = "reminder" && text ~ "${title}"`)).map((n) => n.text);
+  const runAt = async (at) => (await inst.api('POST', '/api/kb/run-reminders', { token: ST, body: { at } })).json.sent;
+  const cs = (day) => { const [y, m, d] = day.split('-').map(Number); return `${d}. ${m}. ${y}`; };
+  for (const [title, min, before, day, when] of [['Odevzdat daně', 1440, 1, den(20), 'zítra'], ['Rekonstrukce výtahu', 2880, 2, den(30), 'za 2 dny'], ['Veletrh celý den', 10080, 7, den(50), 'za 7 dní'], ['Půl dne předem', 720, 0, den(60), 'dnes']]) {
+    await allDay(title, day, min);
+    const morning = minusMin(day, '07:00', before * 1440), early = minusMin(day, '06:59', before * 1440);
+    const sent = [await runAt(early), await runAt(morning)];
+    const got = await reminders(title);
+    expect(sent[0] === 0 && sent[1] === 1, `${title}: ${min} min ahead = ${morning}, a minute earlier nothing (sent ${sent.join(', ')})`);
+    expect(got.length === 1 && got[0] === `Připomínka: „${title}“ ${when} (${cs(day)})`, `and says when it is (${got.join(' | ') || 'nothing came'})`);
+    if (before) expect((await runAt(day + ' 07:00')) === 0, 'on the day itself it does not come again');
+  }
+  // the clocks change on the last Sunday of March and October; the event is on the Monday after
+  const lastSunday = (year, month) => { const d = new Date(Date.UTC(year, month, 0)); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10); };
+  const nextYear = Number(den(0).slice(0, 4)) + 1;
+  for (const [title, sunday] of [['Po přechodu na letní čas', lastSunday(nextYear, 3)], ['Po přechodu na zimní čas', lastSunday(nextYear, 10)]]) {
+    const monday = minusMin(sunday, '12:00', -1440).slice(0, 10);
+    await allDay(title, monday, 1440);
+    const sent = [await runAt(sunday + ' 06:59'), await runAt(sunday + ' 07:00')];
+    expect(sent[0] === 0 && sent[1] === 1 && (await reminders(title))[0] === `Připomínka: „${title}“ zítra (${cs(monday)})`, `${title}: Sunday ${sunday} at 7:00 (sent ${sent.join(', ')}; ${(await reminders(title)).join(' | ') || 'nothing came'})`);
+  }
+  // the instance was down in the morning: the text follows the day it is really sent
+  await allDay('Pozdní připomínka', den(70), 1440);
+  expect((await runAt(den(70) + ' 05:00')) === 1 && (await reminders('Pozdní připomínka'))[0] === `Připomínka: „Pozdní připomínka“ dnes (${cs(den(70))})`, `sent only on the day itself → "dnes" (${(await reminders('Pozdní připomínka')).join(' | ')})`);
+  await allDay('Zmeškané ráno', den(75), 30);
+  expect((await runAt(den(76) + ' 08:00')) === 1 && (await reminders('Zmeškané ráno'))[0] === `Připomínka: „Zmeškané ráno“ (${cs(den(75))})`, `sent the day after → the date alone (${(await reminders('Zmeškané ráno')).join(' | ')})`);
+  // the moment is over when the event is saved: marked as done, like an event with a time
+  const lateSaved = await allDay('Uloženo pozdě', den(0), 1440);
+  expect(lateSaved && (await inst.api('GET', `/api/collections/events/records/${lateSaved.id}`, { token: A })).json.reminded_at !== '', 'an event of today with "the day before" is not sent at once');
+  await inst.register('dana@e2e.cz', { language: 'en' });
+  const D = await inst.login('dana@e2e.cz');
+  await allDay('Tax return', den(80), 1440, D); await allDay('Lift repair', den(80), 4320, D);
+  await runAt(den(77) + ' 07:00'); await runAt(den(79) + ' 07:00');
+  const en = [].concat(await reminders('Lift repair', D), await reminders('Tax return', D));
+  expect(en.length === 2 && /^Reminder: "Lift repair" in 3 days \(\d+ \w{3} \d{4}\)$/.test(en[0]) && /^Reminder: "Tax return" tomorrow \(\d+ \w{3} \d{4}\)$/.test(en[1]), `in English too (${en.join(' | ')})`);
+
   console.log('== předvolby: reminder jde vypnout, e-mail výchozí zapnutý jen u reminder ==');
   const uidA = (await inst.api('GET', '/api/collections/users/records?filter=' + encodeURIComponent('email="a@e2e.cz"'), { token: ST })).json.items[0].id;
   r = await inst.api('PATCH', `/api/collections/users/records/${uidA}`, { token: A, body: { notify_prefs: { reminder: { in_app: false, email: false } } } });

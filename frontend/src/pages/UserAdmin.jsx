@@ -142,6 +142,7 @@ export default function UserAdmin() {
   }, [searchParams, setSearchParams]);
   const [org, setOrg] = useState(null);
   const [orgName, setOrgName] = useState('');
+  const [orgLoadFailed, setOrgLoadFailed] = useState(false); // an empty name after a failed read must not be saved (F4-07)
   const [orgLogoFile, setOrgLogoFile] = useState(null);
   // náhled vybraného loga: jedna blob adresa na soubor (oddíl zůstává připojený a překresluje se), po výměně uvolnit
   const nahledLoga = useMemo(() => (orgLogoFile ? URL.createObjectURL(orgLogoFile) : null), [orgLogoFile]);
@@ -153,10 +154,11 @@ export default function UserAdmin() {
   useEffect(() => {
     if (currentUser?.role === 'admin') {
       loadUsers();
-      base44.org.get().then((o) => {
+      base44.org.get({ strict: true }).then((o) => {
         setOrg(o);
         setOrgName(o?.name || '');
-      }).catch(() => {});
+        setOrgLoadFailed(false);
+      }).catch(() => setOrgLoadFailed(true));
     } else if (currentUser?.is_org_manager) {
       loadMembers();
     } else {
@@ -785,7 +787,8 @@ export default function UserAdmin() {
                   <p className="text-xs text-muted-foreground">{t('userAdmin.purposeHint')}</p>
                 </div>
                 <p className="text-xs text-muted-foreground">{t('userAdmin.orgSaveHint')}</p>
-                <Button onClick={handleOrgSave} disabled={orgSaving}>
+                {orgLoadFailed && <p className="text-sm text-destructive" data-testid="org-not-loaded">{t('admin:userAdmin.savedNotLoaded')}</p>}
+                <Button onClick={handleOrgSave} disabled={orgSaving || orgLoadFailed}>
                   {orgSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : orgSaved ? <Check className="w-4 h-4" /> : null}
                   {orgSaved ? t('userAdmin.saved') : t('common:actions.save')}
                 </Button>

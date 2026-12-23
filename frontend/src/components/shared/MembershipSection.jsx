@@ -1,8 +1,8 @@
 import { fmtDateShort } from '@/lib/locale';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pb } from '@/api/pb';
-import { loadKbConfig, invalidateKbConfig } from '@/hooks/useKbConfig';
+import { useKbConfig, invalidateKbConfig } from '@/hooks/useKbConfig';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import { ShoppingCart, Loader2, CreditCard, Landmark, Check, ExternalLink, Mail, ChevronDown, ChevronRight } from 'lucide-react';
@@ -37,7 +37,7 @@ export default function MembershipSection({ billingComplete }) {
   const nsReady = useLazyNs('billing');
   const { t } = useTranslation('billing');
   const { user } = useAuth();
-  const [config, setConfig] = useState(null);
+  const { config } = useKbConfig(); // follows the unlock after a payment without a reload
   const [tier, setTier] = useState('cloud-lite');
   const [period, setPeriod] = useState('year');
   const [ordering, run] = useBusy();
@@ -46,10 +46,6 @@ export default function MembershipSection({ billingComplete }) {
   // karty tarifů se rozbalují až na požádání (maketa Správy organizace 29. 10. 2026 — trvale
   // zabíraly půl obrazovky); ve zkušebce jsou rozbalené rovnou, tam je výběr tarifu hlavní úkol
   const [tarifyOtevrit, setTarifyOtevrit] = useState(null);
-
-  useEffect(() => {
-    loadKbConfig().then(setConfig).catch(() => {});
-  }, []);
 
   if (user?.role !== 'admin' || !config?.hosted || !nsReady) return null;
 

@@ -95,7 +95,7 @@ function hlavickyOllama(cfg) {
 
 // Kontext modelu: ollama má výchozí num_ctx 4096 a delší prompt TIŠE ořízne od
 // začátku (systémový prompt i nástroje) — chat s 5–9k tokeny promptu pak „neposlouchá“.
-// KB_CHAT_NUM_CTX / KB_CHAT_LIGHT_NUM_CTX pošlou num_ctx v každém volání (14. 9. 2026).
+// KB_CHAT_NUM_CTX / KB_CHAT2_NUM_CTX pošlou num_ctx v každém volání (14. 9. 2026).
 function volbyOllama(cfg, o) {
   const n = Number(cfg && cfg.numCtx);
   if (n > 0) o.num_ctx = n;

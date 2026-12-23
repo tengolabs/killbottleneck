@@ -36,6 +36,7 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
   const [spolecny, setSpolecny] = useState({ complete: false, name: '' }); // režim me: stav společného
   const [open, setOpen] = useState(!!vychoziOtevreno);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false); // an empty form after a failed read must not be saved (F4-07)
   const [jinaKod, setJinaKod] = useState(false); // uživatel zvolil „Jiná země“ a píše kód
   const ref = useRef(null);
   useEffect(() => { if (vychoziOtevreno) { setOpen(true); setTimeout(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); } }, [vychoziOtevreno]);
@@ -64,7 +65,7 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
     if (!me && user?.role !== 'admin') return;
     (me ? invoicingProfileMe() : invoicingProfile())
       .then(prevezmi)
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, [user?.role, me]);
 
@@ -104,7 +105,7 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
         {open ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
         <Receipt className="h-4 w-4 text-primary" />
         <h2 className={me ? 'text-sm font-medium flex-1 min-w-0' : 'font-heading text-sm font-semibold flex-1 min-w-0'}>{me ? t('invoicing.me.heading') : t('invoicing.heading')}</h2>
-        {!loading && <span className={`text-xs rounded-full px-2 py-0.5 shrink-0 max-w-[55%] truncate ${zeleny ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'}`} data-testid={`${T}-stav`} data-complete={stav.complete ? '1' : '0'} data-vlastni={vlastni ? '1' : '0'}>{stitek}</span>}
+        {!loading && !loadFailed && <span className={`text-xs rounded-full px-2 py-0.5 shrink-0 max-w-[55%] truncate ${zeleny ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'}`} data-testid={`${T}-stav`} data-complete={stav.complete ? '1' : '0'} data-vlastni={vlastni ? '1' : '0'}>{stitek}</span>}
       </button>
       {open && (
         <div className="mt-3">
@@ -116,6 +117,7 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
           )}
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
             <>
+              {loadFailed && <p className="text-sm text-destructive mb-3" data-testid={`${T}-not-loaded`}>{t('billing.savedNotLoaded')}</p>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2"><Label htmlFor="inv-name">{t('invoicing.name')}</Label><Input id="inv-name" value={form.name || ''} onChange={set('name')} autoComplete="off" className="mt-1" maxLength={200} data-testid="invoicing-name" /></div>
                 <div className="sm:col-span-2"><Label htmlFor="inv-address">{t('invoicing.address')}</Label><Textarea id="inv-address" rows={2} value={form.address || ''} onChange={set('address')} className="mt-1" maxLength={300} data-testid="invoicing-address" /></div>
@@ -158,7 +160,7 @@ export default function InvoicingSection({ rezim = 'org', vychoziOtevreno = fals
               </div>
               {error && <p className="text-sm text-destructive mt-2" data-testid={`${T}-error`}>{error}</p>}
               <div className="flex flex-wrap gap-2 mt-4">
-                <Button onClick={save} disabled={saving} data-testid={`${T}-save`}>
+                <Button onClick={save} disabled={saving || loadFailed} data-testid={`${T}-save`}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : saved ? <Check className="h-4 w-4 mr-2" /> : null}
                   {saved ? t('invoicing.savedButton') : (me ? t('invoicing.me.saveButton') : t('invoicing.saveButton'))}
                 </Button>

@@ -209,6 +209,7 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
   const tzJina = tzInstance && casProhlizece() && tzInstance !== casProhlizece();
   const valid = jeValid();
   const predstihText = (p) => (p === 'none' ? t('udalost.pripominkaZadna') : p === '0' ? t('udalost.pripominkaVCas') : p === '1440' ? t('udalost.pripominkaDenPredem') : t('udalost.pripominkaMin', { min: p }));
+  const dniPredem = Math.floor((Number(predstih) || 0) / 1440); // an all-day event: only whole days of the lead count (helpers.js eventFireAt)
   const jePozvany = !!udalost?.id && !mine && (udalost.participants || []).includes(userEmail);
   const Ikona = IKONA[druh] || CalendarClock;
   const stav = udalost?.kind === 'absence' ? udalost.status : '';
@@ -353,7 +354,11 @@ export default function DialogUdalost({ open, udalost, defaultDay = '', members 
             ) : (
               <p className="text-sm" data-testid="udalost-pripominka">{predstihText(predstih)}</p>
             )}
-            {!time && predstih !== 'none' && <p className="text-2xs text-muted-foreground">{t('udalost.pripominkaCelyDen')}</p>}
+            {!time && predstih !== 'none' && (
+              <p className="text-2xs text-muted-foreground" data-testid="udalost-pripominka-cely-den">
+                {dniPredem ? t('udalost.pripominkaCelyDenDrive', { count: dniPredem }) : t('udalost.pripominkaCelyDen')}
+              </p>
+            )}
             {tzJina && <p className="text-2xs text-muted-foreground" data-testid="udalost-tz">{t('udalost.tz', { tz: tzInstance })}</p>}
           </div>
           {!absence && (

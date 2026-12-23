@@ -348,8 +348,8 @@ function doplnChat(app, ids, chatId) {
   }
 }
 
-// Hybrid: lehký model tah předal hlavnímu → co lehký v dokumentech udělal, vrátit,
-// jinak by hlavní model stejný koncept založil podruhé (dva stejné dokumenty).
+// The second model failed and the first one repeats the turn → what the second one did to documents is put back,
+// otherwise the first one would found the same draft again (two same documents).
 function vratitTah(app, zmeny) {
   for (const z of (zmeny || []).slice().reverse()) {
     try {

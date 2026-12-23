@@ -32,7 +32,7 @@ function vykonej(app, auth, L, name, args, ktx) {
     if (err && err.klic === "err.imagePromptLong") return { text: `Error: the prompt is too long (max ${O().MAX_PROMPT} characters) — shorten it.` };
     throw err;
   }
-  if (ktx && ktx.dok) ktx.dok.push({ id: rec.id, novy: true, obrazek: true }); // id rozhovoru doplní chatRun; hybrid: předaný tah ho smaže
+  if (ktx && ktx.dok) ktx.dok.push({ id: rec.id, novy: true, obrazek: true }); // id rozhovoru doplní chatRun; opakovaný tah (pád druhého modelu) ho smaže
   return { text: `Picture "${rec.getString("title")}" is queued; the app draws it now (seconds) and shows it on a card with Download and Redraw. Reply with ONE short sentence — do not call generate_image again for the same picture.`,
     karta: { type: "obrazek", image_id: rec.id, title: rec.getString("title"), model: rec.getString("model"), preset: rec.getString("preset") } };
 }

@@ -54,7 +54,8 @@ export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, ma
           )}
           <TasksCommentsSection s={s} map={map} mapId={mapId} />
         </div>
-        <DialogFooter>
+        {/* the narrow window: five buttons do not fit one row — they wrap instead of sticking out of the window */}
+        <DialogFooter className="sm:flex-wrap sm:gap-y-2">
           <div className="flex gap-2 sm:mr-auto">
             {/* uzel se zadaným úkolem (termínem) odstraní jen zadavatel/vlastník —
                 stash i smazání jsou totéž odstranění, server obojí odmítne */}
@@ -85,12 +86,15 @@ export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, ma
               </Button>
             )}
           </div>
-          <Button variant="outline" onClick={onClose}>
-            {t('common:actions.cancel')}
-          </Button>
-          <Button onClick={s.handleSave} disabled={s.isApex ? !s.apexText.trim() : !s.title.trim()}>
-            {t('common:actions.save')}
-          </Button>
+          {/* Cancel and Save wrap together */}
+          <div className="flex flex-col-reverse sm:flex-row sm:space-x-2 sm:ml-auto">
+            <Button variant="outline" onClick={onClose}>
+              {t('common:actions.cancel')}
+            </Button>
+            <Button onClick={s.handleSave} disabled={s.isApex ? !s.apexText.trim() : !s.title.trim()}>
+              {t('common:actions.save')}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

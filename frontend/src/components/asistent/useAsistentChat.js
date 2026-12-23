@@ -182,6 +182,14 @@ export function useAsistentChat({ open, klient }) {
   // do cizího rozhovoru (panel by ukazoval rozhovor A s id rozhovoru B a další zpráva by šla do B)
   const aktualni = useRef(chatId);
   aktualni.current = chatId;
+  // The same for a reply: it takes tens of seconds, and whoever opened another conversation or started a new one meanwhile
+  // must not be pulled back — their next message would go to the old one (code analysis 6, F3-03). Compared by the number
+  // of openings: a new conversation has no id before its first reply, and none after "New" either. The id decides for a
+  // person who went away and came back.
+  const openings = useRef(0);
+  const onScreen = (opening, id) => openings.current === opening || (!!id && aktualni.current === id);
+  // messages of a turn that ended in a conversation no longer on screen ([] after an error) — the panel takes them from here
+  const elsewhere = useRef(null);
 
   const setModel = useCallback((m) => {
     setModelState(m || '');
@@ -199,18 +207,20 @@ export function useAsistentChat({ open, klient }) {
   // právě říká proč — dřív ji smazalo hned, takže v rozběhnutém rozhovoru zpráva jen beze slova zmizela
   // Returns the loaded conversation, or null when it could not be loaded.
   const otevriChat = useCallback(async (id, ponechChybu) => {
+    const opening = ponechChybu ? -1 : (openings.current += 1); // a re-read after an error is not an opening
     if (!ponechChybu) setError(null);
     if (!id) { setChat(null); setChatId(''); return null; }
     try {
       const r = await chatDetail(id);
       if (!zivy.current) return null;
-      setChat(r.chat); setChatId(r.chat.id);
+      if (onScreen(opening, id)) { setChat(r.chat); setChatId(r.chat.id); }
       return r.chat;
     } catch (e) {
       // Only a conversation the server says is deleted / not mine starts clean. A request that
       // failed (connection down, 5xx) says nothing about the conversation: it stays in the panel
       // with its id — the panel used to "forget" it (and `kb-chat-id`) after a short outage and
       // the next message went to a new conversation without history (code analysis 4, F2-01).
+      if (!onScreen(opening, id)) return null;
       if (e && (e.status === 404 || e.status === 403)) { setChat(null); setChatId(''); }
       else if (!ponechChybu && zivy.current) setError(prevedChybu(e));
       return null;
@@ -232,18 +242,22 @@ export function useAsistentChat({ open, klient }) {
   // zprávu za uživatele složí server (kickoff), target = mapa/uzel z kontextu.
   const zacniRezim = useCallback(async (mode, target, context, patchUser) => {
     if (loading) return;
+    const opening = (openings.current += 1);
     setError(null);
     setLoading(true);
     setChat(null); setChatId('');
     try {
       const r = await chatApi({ mode, target: target || {}, message: '', context: context || {}, model: model || undefined });
       if (!zivy.current) return;
-      setChat(r.chat); setChatId(r.chat.id);
+      // what the reply did (a theme, the relax break…) takes effect also for somebody who has moved to another conversation
       projevKarty(r.chat, patchUser, klientRef.current, aplikovane.current);
+      if (!onScreen(opening, r.chat.id)) { elsewhere.current = r.chat.messages || []; nactiSeznam(); return; }
+      setChat(r.chat); setChatId(r.chat.id);
       nactiSeznam();
     } catch (e) {
       if (!zivy.current) return;
-      setError(prevedChybu(e));
+      const chyba = prevedChybu(e);
+      if (onScreen(opening)) setError(chyba); else elsewhere.current = [];
     } finally {
       if (zivy.current) setLoading(false);
     }
@@ -264,6 +278,7 @@ export function useAsistentChat({ open, klient }) {
     const userCount = (c) => ((c && c.messages) || []).filter((m) => m.role === 'user' && !m.docasna).length;
     const predOdeslanim = userCount(chatNow.current);
     const baselineKnown = !!chatNow.current || !chatId; // the conversation was loaded (or is a new one)
+    const opening = openings.current;
     setError(null);
     setLoading(true);
     // optimisticky ukázat zprávu hned; server ji uloží i při chybě modelu
@@ -286,14 +301,15 @@ export function useAsistentChat({ open, klient }) {
         // do nového rozhovoru a říct to (dřív server tiše založil nový a historie
         // „zmizela“ bez vysvětlení, 13. 9. 2026)
         if (!(e && e.status === 404 && chatId)) throw e;
-        setChatId('');
+        if (onScreen(opening, chatId)) setChatId('');
         r = await chatApi({ message: t, context: context || {}, model: model || undefined, ...obr });
-        if (zivy.current) setError('lost');
+        if (zivy.current && onScreen(opening)) setError('lost');
       }
       if (!zivy.current) return { ok: true, vratit: false };
-      setChat(r.chat); setChatId(r.chat.id);
       projevKarty(r.chat, patchUser, klientRef.current, aplikovane.current);
       ohlasZmenuMapy(r.chat);
+      if (!onScreen(opening, r.chat.id)) { elsewhere.current = r.chat.messages || []; nactiSeznam(); return { ok: true, vratit: false }; }
+      setChat(r.chat); setChatId(r.chat.id);
       nactiSeznam();
       chatPredehrat({ chat_id: r.chat.id, context: context || {} }).catch(() => {}); // rozjezd: druhý model si načte historii, než uživatel dopíše
       return { ok: true, vratit: false };
@@ -316,7 +332,9 @@ export function useAsistentChat({ open, klient }) {
       let nezpracovano = hlas ? !ulozeno : odmitnuto;
       if (!zivy.current) return { ok: false, vratit: nezpracovano || bezOdpovedi };
       const chyba = prevedChybu(e);
-      setError(chyba);
+      const here = onScreen(opening, chatId);
+      if (!here) elsewhere.current = [];
+      if (here || nezpracovano) setError(chyba); // elsewhere only together with the text that goes back to the input
       if (chatId) {
         const nacteny = await otevriChat(chatId, true);
         if (!zivy.current) return { ok: false, vratit: nezpracovano || bezOdpovedi };
@@ -339,7 +357,7 @@ export function useAsistentChat({ open, klient }) {
       } else {
         if (bezOdpovedi) nezpracovano = true;
         if (nezpracovano) setChat((c) => (c && !c.id ? null : c)); // nový rozhovor se nezaložil → pryč s dočasnou bublinou
-        else if (obrazek || pdf || hlas) nactiSeznam(); // mohl vzniknout na serveru — ať je v historii
+        else if (obrazek || pdf || hlas || !here) nactiSeznam(); // mohl vzniknout na serveru — ať je v historii
       }
       if (bezOdpovedi && nezpracovano && zivy.current) setError('offlineSend');
       return { ok: false, vratit: nezpracovano, zaneprazdneno: kod === 'chat_busy' };
@@ -359,12 +377,13 @@ export function useAsistentChat({ open, klient }) {
       const r = await chatPotvrdit({ chat_id: chatId, ...ktere, ok: !!ok, context: context || {}, model: model || undefined, ...(vysledek ? { vysledek } : {}) });
       if (!zivy.current) return;
       ohlasZmenuMapy(r.chat); // změna v mapě platí, i když uživatel mezitím otevřel jiný rozhovor
-      if (aktualni.current !== chatId) { nactiSeznam(); return; }
-      setChat(r.chat);
       projevKarty(r.chat, patchUser, klientRef.current, aplikovane.current);
+      if (aktualni.current !== chatId) { elsewhere.current = r.chat.messages || []; nactiSeznam(); return; }
+      setChat(r.chat);
       chatPredehrat({ chat_id: chatId, context: context || {} }).catch(() => {}); // rozjezd (po potvrzení se historie změnila)
     } catch (e) {
-      if (!zivy.current || aktualni.current !== chatId) return;
+      if (!zivy.current) return;
+      if (aktualni.current !== chatId) { elsewhere.current = []; return; }
       setError(prevedChybu(e));
       otevriChat(chatId, true);
     } finally {
@@ -406,13 +425,14 @@ export function useAsistentChat({ open, klient }) {
       const r = await chatOprav({ chat_id: chatId, text: t, context: context || {}, model: model || undefined });
       if (!zivy.current) return true;
       nactiSeznam();
-      if (aktualni.current !== chatId) return true; // mezitím otevřen jiný rozhovor — odpověď patří tomu původnímu
-      setChat(r.chat);
       projevKarty(r.chat, patchUser, klientRef.current, aplikovane.current);
       ohlasZmenuMapy(r.chat);
+      if (aktualni.current !== chatId) { elsewhere.current = r.chat.messages || []; return true; } // mezitím otevřen jiný rozhovor — odpověď patří tomu původnímu
+      setChat(r.chat);
       return true;
     } catch (e) {
-      if (!zivy.current || aktualni.current !== chatId) return false;
+      if (!zivy.current) return false;
+      if (aktualni.current !== chatId) { elsewhere.current = []; return false; }
       setError(prevedChybu(e));
       otevriChat(chatId, true); // server je směrodatný: buď původní stav (odmítnuto), nebo opravená zpráva bez odpovědi (pád modelu)
       return false;
@@ -421,7 +441,7 @@ export function useAsistentChat({ open, klient }) {
     }
   }, [chatId, loading, model, otevriChat, nactiSeznam]);
 
-  const novy = useCallback(() => { setChat(null); setChatId(''); setError(null); }, [setChatId]);
+  const novy = useCallback(() => { openings.current += 1; setChat(null); setChatId(''); setError(null); }, [setChatId]);
   const smaz = useCallback(async (id) => {
     try {
       await chatSmazat(id);
@@ -434,5 +454,5 @@ export function useAsistentChat({ open, klient }) {
     return true;
   }, [chatId, novy, nactiSeznam]);
 
-  return { chat, chatId, seznam, seznamError, nactiSeznam, loading, prubeh, error, model, setModel, send, potvrd, oprav, novy, smaz, otevriChat, zacniRezim, vratNastaveni };
+  return { chat, chatId, seznam, seznamError, nactiSeznam, loading, prubeh, error, model, setModel, send, potvrd, oprav, novy, smaz, otevriChat, zacniRezim, vratNastaveni, elsewhere };
 }

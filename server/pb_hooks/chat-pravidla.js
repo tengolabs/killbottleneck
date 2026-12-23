@@ -78,6 +78,10 @@ function withNodeIds(app, auth, a, planned) {
     if (plannedKeys.includes(klic(s))) return apexId() || v; // checked as a placeholder, resolved at execution
     return SPOL().uzelId(app, auth, mid, s) || v; // unknown stays as it is — validation tells the model
   };
+  return mapStepRefs(a, ref);
+}
+// a copy of the rule with every step reference inside it replaced by ref(reference)
+function mapStepRefs(a, ref) {
   const out = Object.assign({}, a);
   if (Array.isArray(a.conditions)) out.conditions = a.conditions.map((c) => (c && c.field === "parent" ? Object.assign({}, c, { value: ref(c.value) }) : c));
   if (Array.isArray(a.actions)) {
@@ -441,10 +445,14 @@ function stavRytmu(app, auth, a) {
 }
 
 function chybaRytmu(app, auth, a) {
+  const H = require(`${__hooks}/helpers.js`);
   const st = stavRytmu(app, auth, a);
   if (st.chyba) return st.chyba;
   if (st.vlastni) return `Error: this step repeats by a manually edited rule "${st.vlastni.name}" — change it with update_rule (list_rules), set_step_rhythm does not touch it.`;
   if (String(a.freq) === "none") return st.cisty ? null : "Error: this step does not repeat — nothing to stop.";
+  if (!H.mayChangeDeadline(st.uzel, auth.email(), st.map.getString("owner_email") === auth.email())) {
+    return `Error: the due date of this step was set by ${H.nodeAssigner(st.uzel) || "the project owner"}, so only that person or the project owner can turn its repetition on or change it. Tell the user in one sentence; do not retry.`;
+  }
   const v = rytmusZArgumentu(a, st.termin);
   return v.chyba || null;
 }
@@ -648,4 +656,4 @@ function popisAkce(app, auth, L, name, a) {
   }
 }
 
-module.exports = { NASTROJE, vykonej, overZapis, popisAkce, withNodeIds, vetaPravidla, chybaDuplicity, rytmusText, novyTerminRytmu, RULE_TRIGGER, RULE_CONDITION, RULE_ACTION, chybaTvaruPravidla, terminovaPravidlaUzly, chybaTerminovehoPravidla, kdyVystreli };
+module.exports = { NASTROJE, vykonej, overZapis, popisAkce, withNodeIds, mapStepRefs, vetaPravidla, chybaDuplicity, rytmusText, novyTerminRytmu, RULE_TRIGGER, RULE_CONDITION, RULE_ACTION, chybaTvaruPravidla, terminovaPravidlaUzly, chybaTerminovehoPravidla, kdyVystreli };

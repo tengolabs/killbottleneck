@@ -350,6 +350,20 @@ H.beh(async () => {
   expect(o2.top >= 0 && o2.bottom <= o2.vh && o2.konecVpravo > 0 && o2.konecVpravo <= o2.right, `na telefonu se okno vejde a konec události nepřečnívá (${o2.top}–${o2.bottom}, konec ${o2.konecVpravo} ≤ ${o2.right})`);
   await page.setViewport({ width: 1400, height: 900 });
   await sleep(500);
+  // no time = an all-day event: the window says on which morning its reminder comes (S3-04)
+  const kdyPrijde = () => page.$eval('[data-testid="udalost-pripominka-cely-den"]', (el) => el.innerText).catch(() => '');
+  const zvolPripominku = async (text) => {
+    await page.click('[data-testid="udalost-pripominka"]');
+    await page.waitForSelector('[role="option"]', { visible: true, timeout: 5000 }).catch(() => {});
+    const volba = await page.evaluateHandle((x) => [...document.querySelectorAll('[role="option"]')].find((o) => o.innerText.trim() === x) || null, text);
+    if (volba.asElement()) await volba.asElement().click(); else await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[role="option"]'), { timeout: 5000 }).catch(() => {});
+  };
+  const vychozi = await kdyPrijde();
+  await zvolPripominku('Den předem');
+  const denPredem = await kdyPrijde();
+  await zvolPripominku('30 min předem');
+  expect(/ráno v den události/.test(vychozi) && /ráno den předem/.test(denPredem) && (await kdyPrijde()) === vychozi, `celodenní událost: okno řekne, které ráno připomínka přijde („${vychozi}“ / „${denPredem}“)`);
   await page.type('[data-testid="udalost-nazev"]', 'Zubař');
   // <input type="time"> psaný klávesnicí závisí na locale prohlížeče (AM/PM) → hodnota přes nativní setter
   await page.$eval('[data-testid="udalost-cas"]', (el) => {
@@ -755,6 +769,11 @@ H.beh(async () => {
     const dnesText = await mob.$eval(`[data-testid="lite-kal-den-${den(0)}"]`, (el) => el.textContent).catch(() => '');
     expect(/Večírek/.test(dnesText) && /Firemní/.test(dnesText), `dnešek v lite ukazuje firemní akci se jménem kalendáře (${dnesText.slice(0, 80)})`);
     expect(/resitel/i.test(await mob.$eval(`[data-testid="lite-kal-pryc-${den(0)}"]`, (el) => el.textContent).catch(() => '')), 'a kdo dnes chybí');
+    {
+      // the line of another day does not say "today" (it said "Dnes chybí" at every day)
+      const zitra = await mob.$eval(`[data-testid="lite-kal-pryc-${den(1)}"]`, (el) => el.textContent).catch(() => '');
+      expect(/resitel/i.test(zitra) && /Chybí|Away/.test(zitra) && !/Dnes chybí|Away today/.test(zitra), `tomorrow's line says who is away without "today" (${zitra.trim().slice(0, 60)})`);
+    }
     expect(!/Dovolená/.test(dnesText) && !/Hory/.test(dnesText), 'nepřítomnosti nejsou mezi událostmi (jen v řádku „Dnes chybí“)');
     await mob.close().catch(() => {});
   }

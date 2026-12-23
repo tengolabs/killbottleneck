@@ -35,9 +35,10 @@ const PRAZDNE = []; // stabilní default, ať se useMemo kandidátů nepřepoč�
 // person picker must know it at once, or it asks to share with somebody who was just added (analysis 5, c5-2).
 export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped, onAccessChanged, orgMembers = PRAZDNE }) {
   const { t } = useTranslation('editor');
-  // každá mutace sdílení bumpne `updated` mapy — poslat editoru, ať si posune
-  // base_updated a další autosave nespadne na falešný 409
-  const bump = (res) => { if (res?.updated) onMapBumped?.(res.updated); };
+  // Every change of the sharing moves `updated` of the map — tell the editor, so that it looks at the map again.
+  // The new version itself is NOT handed over: taking it as known without the content behind it let the next
+  // save overwrite what a colleague had changed meanwhile (analysis 6, F1-01).
+  const bump = (res) => { if (res?.updated) onMapBumped?.(); };
   const [email, setEmail] = useState('');
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -326,7 +327,9 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
 
   return (
     <Dialog open={open} onOpenChange={f.onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      {/* a small phone: the window is never taller than the screen (the body scrolls, the cross and Close stay) and
+          nothing in it is wider than the screen (the three permission buttons wrap) */}
+      <DialogContent className="sm:max-w-md flex flex-col max-h-[92dvh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="w-5 h-5 text-primary" />
@@ -337,7 +340,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="space-y-4 py-2 min-w-0 min-h-0 flex-1 overflow-y-auto overflow-x-hidden -mx-1 px-1">
           <div className="space-y-2">
             {kandidati.length > 0 && (
               <PersonPicker testId="share-member-select" value={vybranyClen} onChange={setEmail} members={orgMembers} exclude={uzSdileno}
@@ -357,7 +360,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
                 {t('tasks:inviteDialog.invite')}
               </Button>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setNewPermission('read')}

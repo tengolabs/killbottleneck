@@ -63,8 +63,8 @@ H.beh(async () => {
     inst = await H.startInstance({ slug: 'vlastni-hosted', addHostGateway: true, addHosts: { 'vlastni.test': IP_VLASTNI, 'cizi.test': IP_CIZI },
       env: { KB_HOSTED: '1', KB_SETUP_CODE: SETUP_CODE, KB_ENCRYPTION_KEY: SIFRA, KB_UVODNI_MAPA: 0, KB_AI_MAX_PER_HOUR: 600,
         KB_CHAT_PROVIDER: 'openai', KB_CHAT_URL: nas.base + '/v1', KB_CHAT_MODEL: 'nas-model', KB_CHAT_TOKEN: 'kbc_nas_token', KB_CHAT_OPENAI_EXTRA: '{"reasoning_effort":"none"}',
-        // hybrid jako na boxu (lehký model = náš proxy token): na vlastním modelu se NESMÍ použít — nesl by náš token k cizí službě
-        KB_CHAT_HYBRID: 'rezim,klasifikator', KB_CHAT_LIGHT_PROVIDER: 'openai', KB_CHAT_LIGHT_URL: nas.base + '/v1', KB_CHAT_LIGHT_MODEL: 'nas-light', KB_CHAT_LIGHT_TOKEN: 'kbc_nas_token',
+        // druhý model jako na boxu (náš token): na vlastním modelu se NESMÍ použít — nesl by náš token k cizí službě
+        KB_CHAT_ROZJEZD: '1', KB_CHAT2_PROVIDER: 'openai', KB_CHAT2_URL: nas.base + '/v1', KB_CHAT2_MODEL: 'nas-druhy', KB_CHAT2_TOKEN: 'kbc_nas_token',
         // fotky a hlasovky = naše AI (vize/přepis) i při vlastním modelu → musí být zapnuté, ať tah s přílohou dojde až k brzdě
         KB_VISION_PROVIDER: 'openai', KB_VISION_URL: nas.base + '/v1', KB_VISION_MODEL: 'nas-vision', KB_VISION_TOKEN: 'kbc_nas_token',
         KB_TRANSCRIBE_PROVIDER: 'openai', KB_TRANSCRIBE_URL: nas.base + '/v1', KB_TRANSCRIBE_MODEL: 'whisper-1', KB_TRANSCRIBE_TOKEN: 'kbc_nas_token',
@@ -160,7 +160,7 @@ H.beh(async () => {
     expect(vCh.every((v) => v.body && v.body.model === 'gpt-oss:20b'), 'model zákazníka v těle');
     // gpt-oss je uvažující model → llm.js mu dává výchozí effort „low“; z env naší sestavy (none) se NIC nedědí
     expect(vCh.every((v) => v.body && v.body.reasoning_effort !== 'none'), `pole navíc z env (reasoning_effort=none naší sestavy) se NEdědí (${vCh.map((v) => v.body && v.body.reasoning_effort).join(',')})`);
-    expect(volaniNas.length === nasPred, 'naše AI nedostala ani jedno volání (žádný hybrid/lehký model)');
+    expect(volaniNas.length === nasPred, 'naše AI nedostala ani jedno volání (ani první, ani druhý model)');
     // log tahu: 0 kreditů, zdroj=vlastni
     let log = await inst.api('GET', '/api/collections/ai_chat_log/records?sort=-created&perPage=1', { token: SU });
     const radek = log.json && log.json.items && log.json.items[0];

@@ -163,6 +163,73 @@ const JPG = new Uint8Array(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4M
       expect(/sldSz cx="9144000" cy="5143500"/.test(pres), 'rozměr 16:9');
     }
 
+    console.log('== PPTX: the logo and the pictures keep their shape, long text stays above the footer (code analysis 6, F3-02) ==');
+    {
+      // a PNG / JPEG of the given size (only the header is real — the library reads nothing else)
+      const png = (w, h) => { const b = Buffer.alloc(33); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return `data:image/png;base64,${b.toString('base64')}`; };
+      const jpg = (w, h) => `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]).toString('base64')}`;
+      const IN = 914400;
+      const slides = async (o) => {
+        const zip = await JSZip.loadAsync(await sestavPrezentaciPptx(PptxGenJS, { lang: 'cs', ...o }).write({ outputType: 'nodebuffer' }));
+        return Promise.all(Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map((f) => zip.file(f).async('string')));
+      };
+      const frame = (x) => { const [, l, t] = /<a:off x="(-?\d+)" y="(-?\d+)"/.exec(x), [, w, h] = /<a:ext cx="(\d+)" cy="(\d+)"/.exec(x); return { x: l / IN, y: t / IN, w: w / IN, h: h / IN }; };
+      const pictures = (xml) => [...xml.matchAll(/<p:pic>[\s\S]*?<\/p:pic>/g)].map(([x]) => { const c = Object.fromEntries([...(/<a:srcRect([^>]*)>/.exec(x) || ['', ''])[1].matchAll(/(\w)="(-?\d+)"/g)].map((a) => [a[1], a[2] / 1e5])); return { ...frame(x), crop: { l: 0, r: 0, t: 0, b: 0, ...c } }; });
+      // how many times wider than it should be the picture is on the slide (the cropped part of it)
+      const stretch = (p, w, h) => (p.w / p.h) / ((w * (1 - p.crop.l - p.crop.r)) / (h * (1 - p.crop.t - p.crop.b)));
+      const inside = (p, b) => p.x >= b.x - 0.01 && p.y >= b.y - 0.01 && p.x + p.w <= b.x + b.w + 0.01 && p.y + p.h <= b.y + b.h + 0.01;
+      const deck = parsujOsnovu('# Kuchyň\nStav\n## Jeden\n- bod\n## Dva\n- bod');
+      for (const [name, make, w, h] of [['square', png, 200, 200], ['tall', jpg, 100, 200], ['wide', png, 600, 120], ['3 : 1', jpg, 900, 300]]) {
+        const [title, one, two] = (await slides({ osnova: deck, logoDataUrl: make(w, h), obrazky: { Dva: png(512, 896) } })).map((x) => pictures(x).pop());
+        const k = [title, one, two].map((p) => stretch(p, w, h));
+        expect(k.every((x) => Math.abs(x - 1) < 0.02), `${name} logo ${w}×${h} keeps its shape on every slide (${k.map((x) => x.toFixed(2)).join(' / ')}×)`);
+        expect(inside(title, { x: 4.3, y: 4.5, w: 1.6, h: 0.7 }) && inside(one, { x: 8.3, y: 0.25, w: 1.3, h: 0.5 }) && inside(two, { x: 4.7, y: 0.25, w: 1.3, h: 0.5 }) && Math.abs(one.x + one.w - 9.6) < 0.01,
+          `${name} logo: in its place, on the slides at the right edge (${one.w.toFixed(2)}×${one.h.toFixed(2)} in at ${one.x.toFixed(2)})`);
+      }
+      for (const [w, h] of [[512, 896], [1024, 1536], [1024, 1024], [1600, 900]]) {
+        const [title, one] = (await slides({ osnova: deck, obrazky: { '': jpg(w, h), Jeden: jpg(w, h) } })).map((x) => pictures(x)[0]);
+        expect([title, one].every((p) => Math.abs(stretch(p, w, h) - 1) < 0.02) && Math.abs(title.w - 3.8) < 0.01 && Math.abs(title.h - 5.625) < 0.01 && Math.abs(one.w - 3.6) < 0.01 && Math.abs(one.h - 5.525) < 0.01,
+          `picture ${w}×${h} fills its panel and is cropped, not stretched (${stretch(title, w, h).toFixed(2)} / ${stretch(one, w, h).toFixed(2)}×)`);
+      }
+      const broken = (await slides({ osnova: deck, logoDataUrl: 'data:image/png;base64,AQID' })).map((x) => pictures(x)[0]);
+      expect(broken.every((p) => p.w > 0 && p.h > 0), 'a logo whose size cannot be read does not break the file');
+
+      // The text is measured with the font of the PDF (widths of Arial — wider than Calibri, so what fits here fits there).
+      const { fonty } = await novyDoc();
+      const box = (xml, needle) => {
+        const x = [...xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)].map((m) => m[0]).find((s) => s.includes(needle));
+        const f = frame(x), size = Number(/ sz="(\d+)"/.exec(x)[1]) / 100, indent = Number((/marL="(\d+)"/.exec(x) || [0, 0])[1]) / 12700, after = Number((/<a:spcAft><a:spcPts val="(\d+)"/.exec(x) || [0, 0])[1]) / 100;
+        const font = / b="1"/.test(x) ? fonty.bold : fonty.regular;
+        const paragraphs = [...x.matchAll(/<a:p>[\s\S]*?<\/a:p>/g)].map((p) => [...p[0].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => t[1]).join('')).filter(Boolean);
+        const needs = paragraphs.reduce((a, t) => a + zalom(t, font, size, (f.w - 0.2) * 72 - indent).length * size * 1.22 + after, 0) / 72 + 0.1;
+        return { ...f, size, needs, count: paragraphs.length };
+      };
+      const BULLETS = ['Návrh kuchyně je schválený, výrobní výkresy předáme do pátku 15. ledna', 'Materiál objednán u tří dodavatelů, dřevo dorazí v pondělí ráno', 'Montáž korpusů začíná 5. listopadu a potrvá přibližně čtyři pracovní dny', 'Elektřinu a vodu připraví klient nejpozději tři dny před montáží',
+        'Rozpočet zatím držíme, rezerva na nepředvídané práce je 8 procent', 'Předání proběhne na místě, klient podepíše protokol a dostane návod', 'Záruka na korpusy je pět let, na spotřebiče platí záruka výrobce', 'Další schůzka je v úterý 20. ledna v deset hodin u klienta'];
+      const HEADING = 'Co je hotovo a co nás čeká do konce ledna';
+      const over = []; const sizes = [];
+      for (const picture of [true, false]) for (const n of [3, 4, 5, 6, 8]) for (const longer of [1, 2]) {
+        const lines = BULLETS.slice(0, n).map((x, i) => (longer === 2 ? `${x}; ${BULLETS[(i + 3) % 8]}` : x));
+        const xml = (await slides({ osnova: parsujOsnovu(`# Kuchyň\n## ${HEADING}\n${lines.map((x) => `- ${x}`).join('\n')}`), logoDataUrl: png(200, 200), obrazky: picture ? { [HEADING]: jpg(512, 896) } : {} }))[1];
+        const b = box(xml, 'Návrh kuchyně'), hd = box(xml, HEADING);
+        sizes.push(`${n}${picture ? 'p' : ''}${longer === 2 ? '+' : ''}: ${b.size}`);
+        if (b.count !== n) over.push(`${n} bullets: only ${b.count} in the file`);
+        if (b.needs > b.h + 0.02 || b.y + b.needs > 5.15) over.push(`${n} bullets${longer === 2 ? ' twice as long' : ''}${picture ? ' beside a picture' : ''}: ${b.size} pt needs ${b.needs.toFixed(2)} of ${b.h.toFixed(2)} in`);
+        if (hd.needs > hd.h + 0.02) over.push(`heading${picture ? ' beside a picture' : ''}: ${hd.size} pt needs ${hd.needs.toFixed(2)} of ${hd.h.toFixed(2)} in`);
+      }
+      expect(over.length === 0, `3 to 8 bullets, short and long, with a picture and without: everything above the footer (${over.length ? over.slice(0, 3).join(' | ') : sizes.join(', ')})`);
+      const LONG = 'Rekonstrukce kuchyně a jídelny rodinného domu Novákových v Plzni včetně nové elektroinstalace, rozvodů vody, podlahy a osvětlení – stav prací, rozpočet a další postup pro klienta';
+      const t = (await slides({ osnova: parsujOsnovu(`# ${LONG}\n${LONG}\n## Jeden\n- bod`) }))[0];
+      const texts = [...t.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)].map((m) => m[0]).filter((x) => x.includes('Rekonstrukce'));
+      const [head, sub] = texts.map((x) => box(x, 'Rekonstrukce'));
+      expect(texts.length === 2 && head.needs <= head.h + 0.02 && sub.needs <= sub.h + 0.02, `the longest title and subtitle fit too (${head.size} pt ${head.needs.toFixed(2)}/${head.h.toFixed(2)} in, ${sub.size} pt ${sub.needs.toFixed(2)}/${sub.h.toFixed(2)} in)`);
+      const short = await slides({ osnova: parsujOsnovu('# Kuchyň\nStav\n## Tři\n- a\n- b\n- c\n## Pět\n- a\n- b\n- c\n- d\n- e\n## Osm\n- a\n- b\n- c\n- d\n- e\n- f\n- g\n- h') });
+      const kept = [box(short[0], 'Kuchyň').size, box(short[1], 'Tři').size, box(short[1], '>c<').size, box(short[2], '>e<').size, box(short[3], '>h<').size];
+      expect(kept.join() === '34,28,24,20,17', `short text keeps the size it had (${kept.join()})`);
+      const huge = (await slides({ osnova: parsujOsnovu(`# K\n## Jeden\n${Array.from({ length: 8 }, () => `- ${'velmi dlouhá odrážka '.repeat(20)}`).join('\n')}`), obrazky: { Jeden: jpg(512, 896) } }))[1];
+      expect(box(huge, 'velmi dlouhá').size === 10 && box(huge, 'velmi dlouhá').count === 8, `text that cannot fit stops at 10 pt and nothing is left out (${box(huge, 'velmi dlouhá').size} pt, ${box(huge, 'velmi dlouhá').count} bullets)`);
+    }
+
     console.log('== AI obrázky (3. 11. 2026): titulní pruh, panel snímku, přání / pozvánka / plakát; diplom bez ==');
     {
       // počet obrázků (XObject) na každé straně — logo je jeden, AI obrázek druhý

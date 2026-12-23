@@ -88,6 +88,38 @@ const doplnServerova = (m, b) => {
   return d ? { ...m, data: d } : m;
 };
 
+// What the server settles on its own while it saves a map: who set the deadline, who asked for an automation or for
+// another deadline, and a request it has just closed. The canvas did not learn about it, kept the old request and sent
+// it along with the next edit of ANY step — a settled wish came back, this time in the name of the person who had
+// settled it (code analysis 6, F1-03).
+const SETTLED_BY_SERVER = ['assignedBy', 'automationWanted', 'automationNote', 'automationRequestedBy',
+  'deadlineChangeWanted', 'deadlineChangeNote', 'deadlineChangeRequestedBy'];
+const plain = (v) => v || '';
+
+// sent = the nodes of a save, stored = the nodes the server answered with → Map(node id → { field: [sent, stored] })
+export function settledFields(sent, stored) {
+  const byId = new Map((stored || []).map((n) => [n.id, n]));
+  const out = new Map();
+  for (const n of sent || []) {
+    const s = byId.get(n.id);
+    if (!s || !s.data || !n.data) continue;
+    const keys = SETTLED_BY_SERVER.filter((k) => plain(n.data[k]) !== plain(s.data[k]));
+    if (keys.length) out.set(n.id, Object.fromEntries(keys.map((k) => [k, [plain(n.data[k]), s.data[k]]])));
+  }
+  return out;
+}
+
+// …laid into nodes. A field the person has changed since the save stays theirs.
+export function withSettledFields(nodes, settled) {
+  return nodes.map((n) => {
+    const fields = settled.get(n.id);
+    if (!fields) return n;
+    const data = { ...n.data };
+    for (const [k, [sent, stored]] of Object.entries(fields)) if (plain(data[k]) === sent) data[k] = stored;
+    return { ...n, data };
+  });
+}
+
 function slijSadu(zaklad, moje, server, sPozici) {
   const idx = (a) => new Map((a || []).map((x) => [x.id, x]));
   const B = idx(zaklad); const S = idx(server);

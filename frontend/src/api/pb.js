@@ -1,4 +1,4 @@
-import PocketBase from 'pocketbase';
+import PocketBase, { getTokenPayload } from 'pocketbase';
 import i18next from 'i18next';
 import { getServerUrl } from '@/lib/serverUrl';
 import { failureReason } from '@/lib/serverReason';
@@ -11,6 +11,18 @@ import { todayKey } from '@/lib/day';
 export const pb = new PocketBase(getServerUrl() || window.location.origin);
 
 pb.autoCancellation(false);
+
+// All tabs of the browser share one sign-in (localStorage). A sign-out, or a sign-in of somebody else, in another tab
+// changed it under this page: it went on showing Anna while its requests left as Petr (analysis 6, F4-03). So the page
+// remembers whose it is, and until AuthContext starts it again its requests keep that person. `save` and `clear` are
+// called for this tab's own sign-in, renewal and sign-out only — the SDK takes over a change from elsewhere by itself.
+let mine = pb.authStore.token;
+for (const name of ['save', 'clear']) {
+  const own = pb.authStore[name].bind(pb.authStore);
+  pb.authStore[name] = (token, record) => { mine = token || ''; own(token, record); };
+}
+const personOf = (token) => (token && getTokenPayload(token).id) || '';
+export const signInChangedElsewhere = () => !!mine && personOf(pb.authStore.token) !== personOf(mine);
 
 // Every failed request leaves here with a sentence for the screen in `message` (analysis 5,
 // x1-1): the SDK sends ALL its traffic through `pb.send` — collections, auth, files and our
@@ -37,7 +49,7 @@ pb.send = async (path, options) => {
 // each call adding its own `?today=` and the assistant using the server's day. The server checks
 // the value (pb_hooks/helpers.js dayFromRequest) and falls back to its own day.
 pb.beforeSend = (url, options) => {
-  options.headers = Object.assign({}, options.headers, { 'X-KB-Day': todayKey() });
+  options.headers = Object.assign({}, options.headers, { 'X-KB-Day': todayKey() }, signInChangedElsewhere() && { Authorization: mine });
   return { url, options };
 };
 

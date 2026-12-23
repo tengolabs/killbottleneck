@@ -69,8 +69,8 @@ export function useBufferNodes(user) {
     return () => window.removeEventListener('kb-buffer-changed', tick);
   }, [user, refresh]);
 
-  const add = useCallback(async ({ title, description = '', color = '', deadline = '' }) => {
-    const item = await base44.entities.BufferNode.create({ title, description, color, deadline });
+  const add = useCallback(async ({ title, description = '', color = '', deadline = '', planned_on = '' }) => {
+    const item = await base44.entities.BufferNode.create({ title, description, color, deadline, planned_on });
     setItems((prev) => [item, ...prev]);
     return item;
   }, []);

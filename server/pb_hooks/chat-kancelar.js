@@ -99,7 +99,7 @@ function zadejObrazky(app, auth, ktx, kind, template, prani) {
     try {
       const rec = O.zalozProDokument(app, auth.id, { prompt: p.prompt, title: p.title, kind: kind, template: template }, { chat: ktx && ktx.chatId });
       out.push({ slot: p.slot, id: rec.id });
-      if (ktx && ktx.dok) ktx.dok.push({ id: rec.id, novy: true, obrazek: true }); // id rozhovoru doplní chatRun; hybrid: předaný tah je smaže
+      if (ktx && ktx.dok) ktx.dok.push({ id: rec.id, novy: true, obrazek: true }); // id rozhovoru doplní chatRun; opakovaný tah (pád druhého modelu) je smaže
     } catch (err) { /* prázdný či dlouhý popis → bez toho obrázku */ }
   }
   return out;
@@ -194,7 +194,7 @@ function formularKancelare(L) {
   const questions = F.otazky.map((q) => ({ text: q.text, options: q.options.slice() }));
   const id = "formular_" + $security.randomString(10);
   return { role: "assistant", content: F.text, ts: new Date().toISOString(),
-    karty: [{ type: "otazky", toolCallId: id, questions: questions }], toolCalls: [{ id: id, name: "ask_user", args: { questions: questions } }], tier: "heavy", uvod: true };
+    karty: [{ type: "otazky", toolCallId: id, questions: questions }], toolCalls: [{ id: id, name: "ask_user", args: { questions: questions } }], uvod: true };
 }
 
 module.exports = { NASTROJE, vykonej, overZapis, popisAkce, overOsnovu, formularKancelare, MAX_SNIMKU, MAX_ODRAZEK, SABLONY };

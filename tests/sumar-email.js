@@ -120,7 +120,9 @@ H.beh(async () => {
   expect(!/<div[^>]*background-color/.test(tA), 'žádné barevné pozadí na <div> (Gmail v Androidu ho zahodí)');
   expect(!/📊/.test(tA), 'týden bez hotové práce = bez grafu (sedm nul jen odrazuje)');
   expect(!/Schůzka s dodavatelem j/.test(tA), 'cizí úkol (Jany) v adminově mailu není');
-  expect(/Otevřít Můj den/.test(tA) && /\/my-day/.test(tA), 'tlačítko Otevřít Můj den');
+  // My day is on the home page; until 22 Dec 2026 the button led to /my-day, which does not exist (K-01, mail-links-open.js)
+  const cil = ((M.htmlZ(mA[0] || '').match(/<a href="([^"]+)"[^>]*>\s*Otevřít Můj den/) || [])[1] || '');
+  expect(cil === inst.base + '/' && !/\/my-day/.test(tA), `tlačítko Otevřít Můj den vede na úvodní stránku (${cil})`);
   const imgA = (tA.match(/<img src="(https?:\/\/[^"]+\/api\/files\/ai_images\/[^"]+)"/) || [])[1];
   expect(!!imgA, `banner nad nadpisem s absolutní adresou (${imgA || 'chybí'})`);
   const fA = imgA ? await fetch(imgA.replace(/^https?:\/\/[^/]+/, inst.base)) : { status: 0 };

@@ -46,6 +46,68 @@ const ok = (c, m) => (c ? (pass++, console.log(`  ✅ ${m}`)) : (fail++, console
   const vnorene = parsujRadek('**[e](https://x.cz)**');
   ok(vnorene[0]?.druh === 'odkaz' && (vnorene[0].styl || []).includes('tucne'), 'odkaz uvnitř tučného');
 
+  console.log('== asterisks in arithmetic (code analysis 6, F3-04) ==');
+  // the card in the map, the idea stash and the preview used to show „3 120 Kč + 2 80 Kč"
+  const italics = (s) => parsujRadek(s).filter((c) => (c.styl || []).includes('kurziva')).map((c) => c.text);
+  for (const s of ['Dřevo 3 * 120 Kč + 2 * 80 Kč', 'rozměr 5 * 3 * 2 cm', '3\u00a0*\u00a0120 + 2\u00a0*\u00a080', 'a * b* c', '*a * b', '3* 120 + 2* 80', '2 *3 + 4 *5', '3*4*5', 'základní*přirážka*DPH', 'síť*délka*šířka']) {
+    ok(popisJakoText(s) === s.replace(/\s+/g, ' ') && italics(s).length === 0 && maZnacky(s) === false, `stays as written: ${s}`);
+  }
+  for (const [s, want] of [['a *b* c', 'b'], ['*celá věta*', 'celá věta'], ['viz *dvě slova*.', 'dvě slova'], ['(*v závorce*)', 'v závorce'], ['3 * 4 a *důraz*', 'důraz'], ['* odrážka a *důraz*', 'důraz']]) {
+    ok(italics(s).join('|') === want, `still italics: ${s} (${italics(s).join('|')})`);
+  }
+
+  console.log('== random texts: nothing but the marks disappears ==');
+  // a repeatable generator (mulberry32), so that a failure can be looked at again
+  let seed = 20261222;
+  const random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = (a) => a[Math.floor(random() * a.length)];
+  const make = (alphabet, n) => Array.from({ length: n }, () => pick(alphabet)).join('');
+  // the rule written once more without a regular expression: the pair encloses text without another asterisk, touches it on
+  // both sides and the opening one does not stand right after a letter, a digit or an asterisk
+  const model = (s) => {
+    const space = (c) => c === undefined || /\s/.test(c);
+    const found = []; let rest = '';
+    for (let i = 0; i < s.length; i++) {
+      const j = s[i] === '*' && !/[*_\p{L}\p{N}]/u.test(s[i - 1] || ' ') && !space(s[i + 1]) ? s.indexOf('*', i + 1) : -1;
+      if (j > i + 1 && !space(s[j - 1]) && s[j + 1] !== '*') { found.push(s.slice(i + 1, j)); rest += s.slice(i + 1, j); i = j; } else rest += s[i];
+    }
+    return { found, rest };
+  };
+  let bad = '';
+  for (let n = 0; n < 20000 && !bad; n++) {
+    const s = `x ${make(['a', 'č', '3', '120', ' ', ' ', '*', '*', '.', '(', ')', ' * '], 1 + Math.floor(random() * 14)).replace(/\*{2,}/g, '*')}`;
+    const m = model(s);
+    if (italics(s).join('|') !== m.found.join('|') || parsujRadek(s).map((c) => c.text).join('') !== m.rest) bad = s;
+  }
+  ok(!bad, `20 000 lines with asterisks read by the rule${bad ? ` (${JSON.stringify(bad)})` : ''}`);
+  bad = '';
+  for (let n = 0; n < 20000 && !bad; n++) {
+    const s = make(['a', 'žluť', '7', ' ', ' ', '*', '**', '~~', '^', '^^', '[', ']', '(', ')', 'https://x.cz', '# ', '- ', '1. ', '\n', '.', ' * '], Math.floor(random() * 24));
+    // every visible character comes from the source, in the same order; letters disappear only with the address of a link
+    let at = 0;
+    const shown = popisJakoText(s).replace(/\s/g, '');
+    for (const c of shown) { at = s.indexOf(c, at) + 1; if (!at) break; }
+    if (shown && !at) bad = s;
+    if (!/\]\(/.test(s) && s.replace(/[^ažluť]/g, '') !== shown.replace(/[^ažluť]/g, '')) bad = s;
+  }
+  ok(!bad, `20 000 texts with all kinds of marks keep every word${bad ? ` (${JSON.stringify(bad)})` : ''}`);
+  bad = '';
+  for (let n = 0; n < 5000 && !bad; n++) {
+    const s = make(['dub', 'stůl', '3', ' ', ' ', '. ', ', '], 2 + Math.floor(random() * 10));
+    const a = Math.floor(random() * s.length), z = a + Math.floor(random() * (s.length - a + 1));
+    for (const mark of ['kurziva', 'tucne', 'skrtnute']) {
+      if (!s.slice(a, z).trim()) continue;
+      const r = vlozZnacku(s, a, z, mark);
+      const styled = parsujRadek(r.text).filter((c) => (c.styl || []).includes(mark)).map((c) => c.text).join('');
+      const back = vlozZnacku(r.text, r.od, r.konec, mark).text;
+      if (styled !== r.text.slice(r.od, r.konec) || parsujRadek(r.text).map((c) => c.text).join('') !== s || back !== s) bad = `${mark}: ${s} [${a}, ${z}] → ${r.text} → ${back}`;
+    }
+  }
+  ok(!bad, `5 000 random selections: the button marks them and the second click gives the text back${bad ? ` (${bad})` : ''}`);
+  const long = ' *a b'.repeat(2000);
+  const started = Date.now(); popisJakoText(long);
+  ok(Date.now() - started < 1000, `10 000 characters of unpaired asterisks are read at once (${Date.now() - started} ms)`);
+
   console.log('== useknuté a divné vstupy ==');
   const vstupy = ['text **neuzavrene', '[popisek](', '~~', '#', '**', '[](https://x.cz)', '- ', '1.', '*'];
   let spadlo = null;
@@ -85,6 +147,10 @@ const ok = (c, m) => (c ? (pass++, console.log(`  ✅ ${m}`)) : (fail++, console
   const a = vlozZnacku('abc def', 4, 7, 'tucne');
   ok(a.text === 'abc **def**', 'obalí výběr');
   ok(a.od === 6 && a.konec === 9, 'výběr zůstane na textu, ne na hvězdičkách');
+  const space = vlozZnacku('abc def, ghi', 3, 7, 'kurziva');
+  ok(space.text === 'abc *def*, ghi' && space.od === 5 && space.konec === 8, `a space caught in the selection stays outside the marks (${space.text})`);
+  const word = vlozZnacku('dubový stůl tady', 7, 12, 'tucne'); // a double click on Windows takes the space after the word too
+  ok(word.text === 'dubový **stůl** tady', `and the next word is not pulled in (${word.text})`);
   const b = vlozZnacku('abc **def**', 6, 9, 'tucne');
   ok(b.text === 'abc def', 'druhý klik značku sundá (přepínač)');
   const c = vlozZnacku('prvni\ndruhy', 0, 11, 'odrazka');

@@ -579,10 +579,11 @@ H.beh(async () => {
     await guest.waitForSelector('.react-flow__node[data-id="k1"]', { timeout: 45000 });
     await sleep(1500);
     let g = await offers(guest);
-    expect(g.nodes === 4 && g.banner === 'Veřejně sdílená mapa — jen k nahlédnutí', `the visitor sees the map and the bar says what holds („${g.banner}“; ${g.nodes} items)`);
+    // the sticky note never leaves the server: it is a note of the authors (decision 7 of 22 Dec 2026)
+    expect(g.nodes === 3 && g.banner === 'Veřejně sdílená mapa — jen k nahlédnutí', `the visitor sees the map without the sticky note and the bar says what holds („${g.banner}“; ${g.nodes} items)`);
     expect(g.bins === 0 && g.stash === 0 && g.detach === 0, `no bin, no stash, no detach on the steps (bins ${g.bins}, stash ${g.stash}, detach ${g.detach})`);
     expect(g.add === 0, `no "Přidat úkol / podcíl" (${g.add})`);
-    expect(g.writable === 0, `the note on the canvas cannot be written into (${g.writable} writable fields)`);
+    expect(g.writable === 0, `nothing on the canvas can be written into (${g.writable} writable fields)`);
     expect(g.pencils === 0 && g.timers === 0, `no pencil that would open a step for editing and no stopwatch (${g.pencils}, ${g.timers})`);
     expect(g.edges === 2 && g.edgeCross === 0, `two connections, none with a cross to delete it (${g.edges}, crosses ${g.edgeCross})`);
     // Delete / Backspace on a clicked step removes nothing
@@ -619,7 +620,7 @@ H.beh(async () => {
     const after = await offers(guest);
     const dialogOpen = await guest.evaluate(() => !!document.querySelector('[role="dialog"][data-state="open"]'));
     const noticeShown = await guest.evaluate(() => !!document.querySelector('[data-testid="action-notice"]'));
-    expect(after.nodes === 4 && !noticeShown, `Delete and Backspace on a clicked step removed nothing and nothing claims they did (${after.nodes} items, notice ${noticeShown})`);
+    expect(after.nodes === 3 && !noticeShown, `Delete and Backspace on a clicked step removed nothing and nothing claims they did (${after.nodes} items, notice ${noticeShown})`);
     expect(after.edges === 2 && after.said.length === 0, `no connection can be drawn between steps and the page says nothing about one (${after.edges} connections; messages ${JSON.stringify(after.said)})`);
     expect(after.k1 === g.k1, `dragging a step does not move it (${g.k1} → ${after.k1})`);
     expect(!dialogOpen, `a double click on a step opens no editing window (${dialogOpen ? 'a window opened' : 'none'})`);

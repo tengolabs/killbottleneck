@@ -24,6 +24,7 @@ export default function BillingSection({ onChange }) {
   const { user } = useAuth();
   const [form, setForm] = useState({ company: '', ico: '', dic: '', street: '', city: '', zip: '', email: '' });
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false); // an empty form after a failed read must not be saved (F4-07)
   const [saving, run] = useBusy();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +43,7 @@ export default function BillingSection({ onChange }) {
         setForm((f) => ({ ...f, ...(res.billing || {}) }));
         onChange?.(!!res.complete);
       })
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, [hosted]);
 
@@ -82,6 +83,7 @@ export default function BillingSection({ onChange }) {
         <Loader2 className="h-4 w-4 animate-spin" />
       ) : (
         <>
+          {loadFailed && <p className="text-sm text-destructive mb-3" data-testid="billing-not-loaded">{t('billing.savedNotLoaded')}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {pole.map(([k, label, cls]) => (
               <div key={k} className={cls}>
@@ -92,7 +94,7 @@ export default function BillingSection({ onChange }) {
             ))}
           </div>
           {error && <p className="text-sm text-destructive mt-2">{error}</p>}
-          <Button onClick={save} disabled={saving} className="mt-4">
+          <Button onClick={save} disabled={saving || loadFailed} className="mt-4">
             {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" />
               : saved ? <Check className="h-4 w-4 mr-2" /> : null}
             {saved ? t('billing.savedButton') : t('billing.saveButton')}

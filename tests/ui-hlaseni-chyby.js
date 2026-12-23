@@ -92,7 +92,9 @@ const polozkyMenu = async (page) => {
     page = await browser.newPage();
     await page.setViewport({ width: 1400, height: 900 });
     const errs = [];
-    const cizihoPuvodu = (m) => /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test((m.location() && m.location().url) || '');
+    // api.github.com: an instance with a version number asks GitHub for a newer release. GitHub allows 60 questions an
+    // hour from one address, and after a night of test runs it answers 403 (regression of 23 Dec 2026) — not our error.
+    const cizihoPuvodu = (m) => /^https:\/\/(fonts\.(googleapis|gstatic)|api\.github)\.com\//.test((m.location() && m.location().url) || '');
     // ⚠️ Tahle sada kontejner UPROSTŘED běhu vymění (dvě instance, dvě nastavení),
     // takže docker přehodí síť pod nohama otevřeným spojením. ERR_NETWORK_CHANGED
     // je důsledek TÉHLE sady, ne vada aplikace — bez filtru padá zhruba každý

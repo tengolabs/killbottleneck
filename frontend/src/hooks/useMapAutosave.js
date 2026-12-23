@@ -4,11 +4,12 @@ import { base44 } from '@/api/base44Client';
 import { rulesApi } from '@/components/rules/rulesApi';
 import { isApexNode as isApexNodeShared } from '@/lib/mapNodes';
 import { cleanMapData as cleanMap } from '@/lib/cleanMap';
-import { trojcestnyMerge, mergeKeepMine, stableJson } from '@/lib/mergeMap';
+import { trojcestnyMerge, mergeKeepMine, stableJson, settledFields, withSettledFields } from '@/lib/mergeMap';
 import { createProjectRecord } from '@/lib/createProject';
 import { isDesktopShell } from '@/lib/shell';
 import { failureKind, serverReason } from '@/lib/serverReason';
 import { sledujKolekci } from '@/api/udalosti';
+import { AUTH_CHECK_EVENT } from '@/api/pb';
 
 // Ukládání mapy (F1-07, krok 13, doména AUTOSAVE): stav konfliktu a pruhu
 // cizí změny, ZÁKLADNA tříčestného merge (serverNodes/Edges/Title/Color,
@@ -113,6 +114,10 @@ export function useMapAutosave({
     saveErrorNow.current = err;
     setSaveError(err);
     setSaveStatus('error');
+    // A refused save may be a sign-in that stopped holding under the open map (the password was changed elsewhere):
+    // PocketBase then answers the write with 404, not 401, and the banner advised undoing the edit (c1-11). Ask the
+    // server; AuthContext signs out only on its explicit refusal, so a real refusal of the map changes nothing.
+    if (err.kind === 'rejected') { try { window.dispatchEvent(new Event(AUTH_CHECK_EVENT)); } catch { /* the banner stays */ } }
     return err;
   };
   const clearSaveError = () => {
@@ -160,6 +165,20 @@ export function useMapAutosave({
     } catch {
       ulozenyOtisk.current = null; // syrový záznam neprošel kanonizací → „zatím nevíme", dorovná první PATCH
     }
+  };
+  // After every confirmed write of the open map: the base moves to what the server stored, and what the server
+  // settled on its own while saving goes onto the canvas too (lib/mergeMap.js, settledFields) — one place for every
+  // way of saving. `sent` = { title, color, nodes, edges } as it went out.
+  const takeAnswer = (sent, updated) => {
+    const nodesStored = updated.nodes || sent.nodes;
+    zapamatujServer({ updated_date: updated.updated_date, title: sent.title, color: sent.color, nodes: nodesStored, edges: updated.edges || sent.edges });
+    const settled = settledFields(sent.nodes, nodesStored);
+    // The fingerprint holds what was SENT (plus what is laid onto the canvas right here): if the server's shape differed
+    // from ours by a hair, "nothing has changed" would never match and the autosave would go round and round.
+    ulozenyOtisk.current = stableJson({ title: sent.title, color: sent.color, nodes: withSettledFields(sent.nodes, settled), edges: sent.edges });
+    if (!settled.size) return;
+    if (noteForeign) noteForeign([]); // closes a step of Undo still waiting for its result, or it would take this for its own
+    setNodes((prev) => withSettledFields(prev, settled));
   };
   // Stav uzlu mění SERVER vlastní routou (/api/kb/node-status) a klient si ho
   // jen zrcadlí. ⚠️ Musí se zrcadlit i do ZÁKLADNY — jinak by základna tvrdila
@@ -461,12 +480,7 @@ export function useMapAutosave({
           doletBaseF = updated.updated_date || null;
           noteWrite(activeMapId, updated.updated_date, updated.nodes || snimek.nodes);
           if (mapIdNow.current !== mapId) return; // pozdní odpověď po přepnutí mapy — základnu nové mapy nepřepisovat
-          zapamatujServer({
-            updated_date: updated.updated_date,
-            title: snimek.title, color: snimek.color,
-            nodes: updated.nodes || snimek.nodes, edges: updated.edges || snimek.edges,
-          });
-          ulozenyOtisk.current = otisk;
+          takeAnswer(snimek, updated);
           clearSaveError();
           setSaveStatus('saved');
           setTimeout(() => setSaveStatus('idle'), 2000);
@@ -532,14 +546,7 @@ export function useMapAutosave({
         // první autosave nové mapy skončil 409; panel 27. 8.). Uloženo je, hotovo.
         if (mapIdNow.current !== mapId) return;
         // B3: posunout základnu na verzi, kterou jsme právě zapsali
-        zapamatujServer({
-          updated_date: updated.updated_date,
-          title, color, nodes: updated.nodes || cleanNodes, edges: updated.edges || cleanEdges,
-        });
-        // otisk drží to, co jsme ODESLALI — kdyby se serverová normalizace
-        // o vlásek lišila od naší, porovnání „nic se nemění" by se nikdy
-        // netrefilo a autosave by se točil dokola
-        ulozenyOtisk.current = otisk;
+        takeAnswer({ title, color, nodes: cleanNodes, edges: cleanEdges }, updated);
         clearSaveError();
         setSaveStatus('saved');
         setTimeout(() => setSaveStatus('idle'), 2000);
@@ -859,7 +866,7 @@ export function useMapAutosave({
       // the dialog is modal, the canvas is what it was when read → the merged map replaces it
       skipNextSave.current = true;
       nasadSlite(r, pred);
-      zapamatujServer({ updated_date: updated.updated_date, title: r.title, color: r.color, nodes: updated.nodes || r.nodes, edges: updated.edges || r.edges });
+      takeAnswer({ title: r.title, color: r.color, nodes: r.nodes, edges: r.edges }, updated);
       clearSaveError();
       setConflict(false);
       setRemoteChanged(false);
@@ -880,11 +887,13 @@ export function useMapAutosave({
   // fresh map is taken over right away — otherwise the next autosave would run into 409 over
   // the person's own request. Nothing is lost when this does not get through (a save in flight,
   // typing under the hands): the 409 path of the autosave does the same merge later.
-  const takeOverOwnWrite = useCallback(async () => {
+  // `duvera: false` = my write was not about the steps (sharing, analysis 6 F1-01): the version alone is taken
+  // over silently, what a colleague changed meanwhile is judged exactly as by the watch below — never as mine.
+  const takeOverOwnWrite = useCallback(async ({ duvera = true } = {}) => {
     if (!activeMapId || unmounted.current) return;
     try { if (saveInFlight.current) await inFlightPromise.current; } catch { /* reported by the save itself */ }
     if (saveInFlight.current || unmounted.current || mapIdNow.current !== mapId) return;
-    await slitCiziZmenu(null, { duvera: true });
+    await slitCiziZmenu(null, { duvera });
   }, [activeMapId, mapId, slitCiziZmenu]);
 
   // Levné hlídání na pozadí: do 13. 8. se aplikace serveru ptala jen dík vadě

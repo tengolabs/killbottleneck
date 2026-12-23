@@ -98,7 +98,7 @@ export function AsistentProvider({ children }) {
   // Zjednodušené zobrazení (4. 10. 2026): VLASTNÍ, NEperzistentní stav otevření. `kb-chat-open`
   // patří plné aplikaci — kdo tam nechal panel otevřený, nesmí na telefonu v lite dostat chat
   // přes celou obrazovku místo seznamu (a chunk panelu by jel hned při startu, lite-bundle.js).
-  // Zavřený panel se v lite ODMONTUJE; rozhovor je na serveru (kb-chat-id ho po otevření vrátí).
+  // The first opening mounts the panel; closed it stays mounted and draws nothing (AsistentHost in App.jsx).
   // Sedí tady (nad Routerem), ne v LiteApp: přepnutí jazyka kartou asistenta LiteApp přemontuje.
   const [liteOpen, setLiteOpen] = useState(false);
   // vybraný uzel v editoru mapy {map_id, node_id, title} — editor ho hlásí, panel ho

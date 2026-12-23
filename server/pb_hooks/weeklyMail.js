@@ -41,6 +41,7 @@ function due(app, now) {
 function send(app, opts) {
   if (!app.settings().smtp.enabled) return 0;
   const H = require(`${__hooks}/helpers.js`);
+  if (H.pracovatSeNesmi()) return 0; // a locked instance is read-only: nobody could tick the work off, nor turn the overview off
   const { userLang } = require(`${__hooks}/i18n.js`);
   const { mailHtml, mailText } = require(`${__hooks}/mailTemplate.js`);
   const C = require(`${__hooks}/mailContent.js`);

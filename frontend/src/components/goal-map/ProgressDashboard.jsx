@@ -117,8 +117,11 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
       parentMap[edge.target] = edge.source;
     }
 
-    // Find root nodes (no parent)
-    const roots = nodes.filter((n) => !parentMap[n.id]);
+    // The top of the project is its goal. A note and a loose card have no parent either and used to pass for further
+    // tops: the pillars then showed the whole project and "Untitled" instead of its steps (analysis 6, F1-05).
+    // A map without a goal (an older one) falls back to whatever has no parent.
+    const goal = nodes.find((n) => isApexNode(n));
+    const roots = goal ? [goal] : nodes.filter((n) => !parentMap[n.id] && n.type !== 'note');
 
     const countDescendants = (nodeId) => {
       let count = 0;
@@ -151,7 +154,7 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
     const overall = computeCompletion(roots[0]?.id);
     const overallPct = pct(overall);
 
-    // Pillars = direct children of root (or roots themselves if multiple)
+    // Pillars = direct children of the goal (a map without one: of its only root, or the roots themselves if multiple)
     let pillars = [];
     if (roots.length === 1 && childrenMap[roots[0].id]) {
       pillars = childrenMap[roots[0].id].map((childId) => {
@@ -159,7 +162,7 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
         const r = computeCompletion(childId);
         return { id: childId, title: node?.data?.title || node?.data?.apexText || t('misc.untitled'), pct: pct(r) };
       });
-    } else {
+    } else if (!goal) {
       pillars = roots.map((root) => {
         const r = computeCompletion(root.id);
         return { id: root.id, title: root.data?.title || root.data?.apexText || t('misc.untitled'), pct: pct(r) };
@@ -169,6 +172,7 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
     // Owner breakdown
     const ownerMap = {};
     for (const node of nodes) {
+      if (isApexNode(node) || node.type === 'note') continue; // the same tasks as in the counts below
       const owner = node.data?.owner || UNASSIGNED;
       if (!ownerMap[owner]) ownerMap[owner] = { done: 0, in_progress: 0, todo: 0 };
       const status = node.data?.status || 'todo';

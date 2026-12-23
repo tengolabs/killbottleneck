@@ -25,6 +25,7 @@ export default function InstanceSkinSection() {
   const [choice, setChoice] = useState('none');   // none | <builtin id> | custom
   const [customText, setCustomText] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false); // "none" after a failed read must not be saved (F4-07)
   const [saving, run] = useBusy();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +43,7 @@ export default function InstanceSkinSection() {
           setCustomText(JSON.stringify(d.skin, null, 2));
         }
       })
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -88,6 +89,7 @@ export default function InstanceSkinSection() {
         <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
       ) : (
         <div className="space-y-3">
+          {loadFailed && <p className="text-sm text-destructive" data-testid="instance-skin-not-loaded">{t('admin:userAdmin.savedNotLoaded')}</p>}
           <Select value={choice} onValueChange={(v) => { setChoice(v); setError(''); }}>
             <SelectTrigger className="w-full sm:w-72" data-instance-skin-select>
               <SelectValue />
@@ -110,7 +112,7 @@ export default function InstanceSkinSection() {
             />
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button onClick={save} disabled={saving} data-instance-skin-save>
+          <Button onClick={save} disabled={saving || loadFailed} data-instance-skin-save>
             {saving ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : saved ? <Check className="w-4 h-4 mr-1.5" /> : null}
             {saved ? t('instanceSkin.saved') : t('instanceSkin.save')}
           </Button>

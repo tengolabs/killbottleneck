@@ -24,7 +24,7 @@ import BufferPanel, { useBufferNodes, BufferEditDialog } from '@/components/goal
 import NodeEditDialog from '@/components/shared/NodeEditDialog';
 import NewMapActions from '@/components/shared/NewMapActions';
 import { useMapCreation } from '@/hooks/useMapCreation';
-import { ulozDoMapy } from '@/lib/mapNodes';
+import { stepFromIdea } from '@/lib/mapNodes';
 import AppHeader from '@/components/shared/AppHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -116,7 +116,7 @@ export default function Tasks({ kalendar = false }) {
 
   // data stránky: mapy (loadMaps), organizace, členové, počty komentářů,
   // e-maily pro našeptávače — viz useTasksPageData (F3-10)
-  const { maps, setMaps, loadMaps, mapsError, org, members, reloadMembers, commentCounts, emailOptions } =
+  const { maps, setMaps, loadMaps, mapsError, mapsLoaded, org, members, reloadMembers, commentCounts, emailOptions } =
     useTasksPageData({ user, items, dialogOpen });
   // the day changes while the page stays open (midnight) → the deadline filter is recomputed
   const todayKey = useTodayKey();
@@ -138,7 +138,7 @@ export default function Tasks({ kalendar = false }) {
     mapFilter, setMapFilter, nodeFilter, assigneeFilter, setAssigneeFilter,
     ownerFilter, setOwnerFilter, statusFilter, setStatusFilter,
     deadlineFilter, setDeadlineFilter, search, setSearch,
-    matchesFilters, bufferVisible, clearNodeFilter, nodeFilterLabel,
+    matchesFilters, bufferVisible, clearNodeFilter, clearFilters, nodeFilterLabel,
   } = useTaskFilters({ user, searchParams, setSearchParams, maps, t });
 
   // /tasks?view=calendar je jednorázový deep-link: pohled z něj se uloží jako
@@ -200,7 +200,7 @@ export default function Tasks({ kalendar = false }) {
 
   // odvozené stromy a seznamy (activeMaps, topLevel, nodeTrees, kanban,
   // kalendář, zásobník) — viz useTaskTrees (F3-10)
-  const { activeMaps, topLevel, nodeTrees, boardNodeItems, calendarItems, bufferItems } = useTaskTrees({
+  const { activeMaps, topLevel, rawTrees, nodeTrees, boardNodeItems, calendarItems, bufferItems } = useTaskTrees({
     items, byParent, maps, user, buffer, matchesFilters, bufferVisible,
     mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, t, todayKey,
   });
@@ -217,6 +217,14 @@ export default function Tasks({ kalendar = false }) {
   // stejná ikona a cesta zpět musí platit i tam.
   const projektFiltru = mapFilter !== ALL && mapFilter !== NONE ? maps.find((m) => m.id === mapFilter) : null;
   const zpetDoMapy = () => navigate(`/map/${projektFiltru.id}`);
+
+  // Three states that used to share the sentence "You have no tasks yet" (F2-01): the projects are
+  // still on their way · the filters leave nothing · there is really nothing. The tasks ARE the steps
+  // of the projects, so what counts is the full load of the projects, not of the `tasks` collection.
+  const mapsPending = !mapsLoaded && !mapsError;
+  const nothingShown = view !== 'calendar' && items.length === 0 && Object.keys(nodeTrees).length === 0 && bufferItems.length === 0;
+  const firstLoad = loading || (view !== 'calendar' && mapsPending) || (nothingShown && !buffer.loaded);
+  const hiddenByFilters = nothingShown && (!!projektFiltru || buffer.items.length > 0 || Object.values(rawTrees).some((roots) => roots.length > 0));
 
   // události + připomínky k uzlům — jen když je kalendář otevřený
   const { items: udalostiItems, udalosti, pripominkyPodleUzlu, kalendare, nacteno: udalostiNacteny, chyba: udalostiChyba, zkraceno: udalostiZkraceno, reload: udalostiReload } = useUdalosti({ aktivni: view === 'calendar', userEmail: user?.email });
@@ -321,28 +329,10 @@ export default function Tasks({ kalendar = false }) {
     const item = placeIdea;
     if (!item) return;
     try {
-      // čerstvá mapa + zámek base_updated (ulozDoMapy) — seznam na stránce může být
-      // starý a bez zámku by zápis přepsal cizí práci
-      const { fresh } = await ulozDoMapy(mapMeta.id, (cerstva) => {
-        const nodes = Array.isArray(cerstva.nodes) ? [...cerstva.nodes] : [];
-        const edges = Array.isArray(cerstva.edges) ? [...cerstva.edges] : [];
-        const apex = nodes.find((n) => n.type === 'apexNode');
-        if (!apex) throw new Error('mapa bez vrcholu');
-        const id = `node-${Date.now()}`;
-        const sourozenci = edges.filter((e) => e.source === apex.id).length;
-        nodes.push({
-          id, type: 'goalNode',
-          position: { x: (apex.position?.x || 0) + 40 + sourozenci * 40, y: (apex.position?.y || 0) + 260 },
-          data: { title: item.title, status: 'todo', description: item.description || '',
-            color: item.color || '', deadline: item.deadline || '', nodeType: 'normal', goalType: '', apexText: '' },
-        });
-        edges.push({ id: `edge-${Date.now()}`, source: apex.id, target: id });
-        return { nodes, edges };
-      });
+      await addNodeToMap(mapMeta.id, 'auto', item.title, stepFromIdea(item, user?.email));
       try { await buffer.remove(item.id); } catch { /* nápad zůstane, smaže se ručně */ }
       setPlaceIdea(null);
-      toast({ title: t('tasksPage.ideaPlaced'), description: t('tasksPage.ideaPlacedDesc', { title: item.title, project: fresh.title || '' }) });
-      loadMaps();
+      toast({ title: t('tasksPage.ideaPlaced'), description: t('tasksPage.ideaPlacedDesc', { title: item.title, project: mapMeta.title || '' }) });
     } catch {
       toast({ title: t('tasksPage.ideaPlaceFailed'), variant: 'destructive' });
     }
@@ -638,15 +628,15 @@ export default function Tasks({ kalendar = false }) {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="kb-tap h-9" title={t('tasksPage.exportTitle')}>
+              <Button variant="outline" size="sm" className="kb-tap h-9" title={t('tasksPage.exportTitle')} disabled={mapsPending}>
                 <Download className="w-4 h-4" /> <span className="hidden lg:inline">{t('tasksPage.exportButton')}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={() => exportTasksCsv({ tasks: topLevel, byParent, maps: activeMaps })}>
+              <DropdownMenuItem onClick={() => exportTasksCsv({ nodes: boardNodeItems, tasks: topLevel, byParent, maps: activeMaps, members })}>
                 {t('tasksPage.exportCsv')}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => exportMarkdownReport({ tasks: topLevel, byParent, maps: activeMaps, nodeTrees, orgName: org?.name })}>
+              <DropdownMenuItem onClick={() => exportMarkdownReport({ nodes: boardNodeItems, tasks: topLevel, byParent, maps: activeMaps, nodeTrees, members, orgName: org?.name })}>
                 {t('tasksPage.exportMd')}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -700,12 +690,23 @@ export default function Tasks({ kalendar = false }) {
           </div>
         )}
 
-        {loading ? (
+        {firstLoad ? (
           <div className="flex justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
-        ) : loadError && view !== 'calendar' && items.length === 0 && Object.keys(nodeTrees).length === 0 && bufferItems.length === 0 ? null
-        : view !== 'calendar' && items.length === 0 && Object.keys(nodeTrees).length === 0 && bufferItems.length === 0 ? (
+        ) : loadError && nothingShown ? null
+        : hiddenByFilters ? (
+          <div className="text-center py-20" data-testid="tasks-empty-filtered">
+            <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mx-auto mb-4">
+              <Search className="w-8 h-8 text-muted-foreground" />
+            </div>
+            <h3 className="font-heading text-lg font-semibold mb-4">{t('taskTable.emptyFiltered')}</h3>
+            {/* a project with nothing of its own to show (an archived one) would only repeat this state */}
+            <Button variant="outline" className="kb-tap" data-testid="tasks-clear-filters" onClick={() => clearFilters({ keepMap: !!rawTrees[projektFiltru?.id]?.length })}>
+              <X className="w-4 h-4" /> {t('tasksPage.clearFilters')}
+            </Button>
+          </div>
+        ) : nothingShown ? (
           <div className="text-center py-20">
             <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mx-auto mb-4">
               <CheckSquare className="w-8 h-8 text-muted-foreground" />

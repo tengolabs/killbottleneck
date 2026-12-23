@@ -108,7 +108,7 @@ export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAc
                 <>
                   <AssignmentSection s={s} mapAccess={mapAccess} members={members} onShareAdd={onShareAdd} onContactsChanged={onContactsChanged} />
                   {/* Opakování (v0.35): přepínač spravující opakovací pravidlo — jen editor mapy */}
-                  {!s.isApex && extraAssignmentContent}
+                  {!s.isApex && extraAssignmentContent?.(s)}
                 </>
               )}
               {active === 'executor' && !s.isApex && (

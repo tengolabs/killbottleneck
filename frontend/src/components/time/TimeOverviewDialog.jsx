@@ -34,6 +34,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
   const [clients, setClients] = useState([]);
   const [entries, setEntries] = useState([]);
   const [reloadKey, setReloadKey] = useState(0);
+  const [listKey, setListKey] = useState(0); // an entry written from the summary above: the list under it reads again
   // Správa klientů bydlí TADY, ne v user-menu — klient je vlastnost měření
   // času, samostatná položka v menu matla (Richard 8. 8. 2026).
   const [clientsOpen, setClientsOpen] = useState(false);
@@ -56,7 +57,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
     base44.entities.Client.list('name').then(setClients).catch(() => {});
     // entries that did not load are said, the list does not just stay away (x2-3)
     base44.entities.TimeEntry.list('-started', 20).then((list) => { setEntries((list || []).filter((e) => e.ended)); setLoadError(null); }).catch((e) => setLoadError(e || true));
-  }, [open, reloadKey]);
+  }, [open, reloadKey, listKey]);
 
   const [loadError, setLoadError] = useState(null);
   const [removing, runRemove] = useBusy();
@@ -97,7 +98,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
           </DialogTitle>
         </DialogHeader>
 
-        {open && <TimeSummary key={reloadKey} maps={maps} />}
+        {open && <TimeSummary key={reloadKey} maps={maps} onEntrySaved={() => setListKey((k) => k + 1)} />}
 
         <ListState compact testid="time-entries" error={loadError} onRetry={() => setReloadKey((k) => k + 1)} empty />
         {entries.length > 0 && (

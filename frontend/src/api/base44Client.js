@@ -9,7 +9,7 @@ import i18next from 'i18next';
 //   created_date ↔ created · updated_date ↔ updated
 //   Comment.goalmap_id ↔ goalmap · LoginLog.user_id ↔ user
 //   Task.map_id ↔ map · Task.parent_id ↔ parent · TaskComment.task_id ↔ task
-import { pb } from './pb';
+import { pb, signInChangedElsewhere } from './pb';
 import { smazKliceAsistenta } from '@/lib/storageKeys';
 import { leavingApp } from '@/lib/backLayers';
 
@@ -351,7 +351,15 @@ export const base44 = {
         const e = new Error(i18next.t('errors:auth.notLoggedIn')); e.status = 401; throw e;
       }
       try {
-        const res = await pb.collection('users').authRefresh();
+        // Not the SDK's authRefresh(): it stores whatever came back before anybody can look at
+        // it, and an answer whose body was cut short (the page reloaded or left in the middle
+        // of the check) reads as an EMPTY success there — the token in the browser was
+        // overwritten with nothing and the next page found the person signed out (found by
+        // the regression before v1.16.0). The answer is stored only when it carries a sign-in.
+        const res = await pb.send('/api/collections/users/auth-refresh', { method: 'POST' });
+        if (!res?.token || !res?.record?.id) throw new Error('auth-refresh: an answer without a sign-in'); // no status = "unknown", like a dropped connection
+        if (signInChangedElsewhere()) throw new Error('auth-refresh: changed in another tab'); // ours must not overwrite it
+        pb.authStore.save(res.token, res.record);
         return toDto('User', res.record);
       } catch (err) {
         // Odhlásit JEN když server přihlášení odmítl (vypršelo, změněné heslo, smazaný
@@ -605,21 +613,19 @@ export const base44 = {
     // místo ukazuje staré logo a druhé nové.
     // ⚠️ Zapomíná se při zápisu (save níž) a při odhlášení (`forget`) — jinak by
     // po odhlášení zůstal název firmy viset dalšímu člověku u stejného počítače.
-    async get() {
+    // `strict` = the caller must tell "nothing is set" from "the read failed" (the form in administration must
+    // not offer empty values to save); the others get null in both cases.
+    async get({ strict = false } = {}) {
       if (!orgCache) {
         orgCache = (async () => {
-          try {
-            const res = await pb.collection('org_settings').getList(1, 1);
-            const r = res.items[0];
-            if (!r) return null;
-            return { id: r.id, name: r.name || '', logo_url: r.logo ? pb.files.getURL(r, r.logo) : '', purpose: r.purpose || '' };
-          } catch {
-            orgCache = null;   // chybu si nedržet, ať to příště zkusí znovu
-            return null;
-          }
+          const res = await pb.collection('org_settings').getList(1, 1);
+          const r = res.items[0];
+          if (!r) return null;
+          return { id: r.id, name: r.name || '', logo_url: r.logo ? pb.files.getURL(r, r.logo) : '', purpose: r.purpose || '' };
         })();
+        orgCache.catch(() => { orgCache = null; });   // chybu si nedržet, ať to příště zkusí znovu
       }
-      return orgCache;
+      return strict ? orgCache : orgCache.catch(() => null);
     },
     forget() { orgCache = null; },
     async save({ id, name, logoFile, removeLogo }) {

@@ -145,6 +145,18 @@ export function useTaskFilters({ user, searchParams, setSearchParams, maps, t })
     setSearchParams(searchParams, { replace: true });
   };
 
+  // All filters at once — the way out when they leave nothing (F2-01). `keepMap`: a list opened
+  // from a project stays with that project.
+  const clearFilters = ({ keepMap = false } = {}) => {
+    setAssigneeFilter(ALL);
+    setOwnerFilter(ALL);
+    setStatusFilter(ALL);
+    setDeadlineFilter(ALL);
+    setSearch('');
+    if (!keepMap) setMapFilter(ALL);
+    clearNodeFilter();
+  };
+
   const nodeFilterLabel = useMemo(() => {
     if (!nodeFilter) return '';
     for (const m of maps) {
@@ -159,6 +171,6 @@ export function useTaskFilters({ user, searchParams, setSearchParams, maps, t })
     assigneeFilter, setAssigneeFilter, ownerFilter, setOwnerFilter,
     statusFilter, setStatusFilter, deadlineFilter, setDeadlineFilter,
     search, setSearch,
-    matchesFilters, bufferVisible, clearNodeFilter, nodeFilterLabel,
+    matchesFilters, bufferVisible, clearNodeFilter, clearFilters, nodeFilterLabel,
   };
 }
