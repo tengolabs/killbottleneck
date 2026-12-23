@@ -38,6 +38,7 @@
     "emptyTitle": "You have no tasks yet",
     "emptyDesc": "Tasks break the project goal down into concrete work.",
     "createFirstTask": "Create your first task",
+    "createFirstProject": "Create your first project",
     "appearanceFailed": "Couldn't change the appearance",
     "noApexGoal": "The project has no goal (top of the map)",
     "stashedToBuffer": "Stashed for later",

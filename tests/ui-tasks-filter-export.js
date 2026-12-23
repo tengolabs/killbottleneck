@@ -92,7 +92,7 @@ H.beh(async () => {
   await signIn(NOVY);
   for (const url of ['/tasks', '/tasks?assignee=me']) {
     const v = await open(url);
-    expect(EMPTY.test(v.text) && /Vytvořit první úkol/.test(v.text) && !FILTERED.test(v.text) && !(await clearButton()), `${url}: a new person reads "Zatím nemáte žádné úkoly" and may create the first one, no filter is blamed`);
+    expect(EMPTY.test(v.text) && /Založit první projekt/.test(v.text) && !FILTERED.test(v.text) && !(await clearButton()), `${url}: a new person reads "Zatím nemáte žádné úkoly" and is offered the first project (there is none to put a task in), no filter is blamed`);
   }
 
   console.log('== F2-01: still loading ==');

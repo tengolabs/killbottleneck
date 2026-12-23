@@ -715,8 +715,9 @@ export default function Tasks({ kalendar = false }) {
             <p className="text-muted-foreground text-sm mb-4">
               {t('tasksPage.emptyDesc')}
             </p>
-            <Button onClick={openCreate}>
-              <Plus className="w-4 h-4" /> {t('tasksPage.createFirstTask')}
+            {/* no project yet: the task dialog could only say "create a project first" — offer the project right away */}
+            <Button onClick={activeMaps.length === 0 ? openNewProject : openCreate} data-testid="tasks-empty-create">
+              <Plus className="w-4 h-4" /> {t(activeMaps.length === 0 ? 'tasksPage.createFirstProject' : 'tasksPage.createFirstTask')}
             </Button>
           </div>
         ) : view === 'timeline' ? (

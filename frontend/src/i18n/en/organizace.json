@@ -41,7 +41,7 @@
       "people": "People with the most backlog",
       "changes": "What changed in the last 7 days across projects",
       "bottlenecks": "Where it stalls most",
-      "bottlenecksSub": "bottlenecks — holding up further unfinished tasks",
+      "bottlenecksSub": "bottlenecks — overdue, or stalled and holding up other tasks",
       "processes": "Processes",
       "processesSort": "most overdue steps first"
     },
@@ -112,7 +112,7 @@
     },
     "system": "system",
     "excludedMore": "… and {{count}} more",
-    "emptyBottlenecks": "Nothing is stalling — no overdue or stuck task is holding up other work.",
+    "emptyBottlenecks": "Nothing is stalling — nothing is overdue and no stuck task is holding up other work.",
     "blockedSteps_one": "1 task",
     "blockedSteps_few": "{{count}} tasks",
     "blockedSteps_many": "{{count}} tasks",

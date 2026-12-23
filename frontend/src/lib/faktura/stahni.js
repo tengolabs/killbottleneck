@@ -12,7 +12,7 @@ async function logoUrl() {
 // id → stáhne PDF; vrací DTO (pro případné zobrazení). Vyhodí chybu s `status` (404 = cizí/smazaná).
 export async function stahniFakturu(id, { lang = 'cs', dto = null } = {}) {
   const d = dto || (await apiFaktura(id)).faktura;
-  const bytes = await fakturaPdf(d, { lang, logoUrl: await logoUrl() });
+  const bytes = await fakturaPdf(d, { lang: d.lang || lang, logoUrl: await logoUrl() });
   await saveBlob(new Blob([bytes], { type: 'application/pdf' }), `${safeFilename(`faktura-${d.cislo || d.id}`, 'faktura')}.pdf`);
   return d;
 }

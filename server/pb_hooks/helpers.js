@@ -1968,7 +1968,7 @@ function treeItemsToNodes(items, idPrefix, lang) {
         type: "goalNode",
         position: { x: idx * 10, y: depth * 10 }, // jen pořadí pro crossOf, layout přepíše
         data: {
-          title: String(item.title || "").slice(0, 200) || "Nový úkol",
+          title: String(item.title || "").slice(0, TEXT_LIMITS.nodeTitle) || "Nový úkol", // the v1 routes refuse a longer one before this (treeTooLongError)
           status: NODE_STATUSES[item.status] ? item.status : "todo",
           description: String(item.description || ""),
           collapsed: false,
@@ -2198,6 +2198,28 @@ function checkBufferDates(e) {
 }
 // rozsah plánu u položek stromu (tvar hlídá treeItemsToNodes); vrací název
 // první špatné položky nebo null
+// Too long a text is REFUSED, not cut (whole-app analysis 5, c11-2 / x6-3; owner 23 Dec 2026): the API used to answer
+// 200 and store the first 200 characters of a title or 10 000 of a description, so an agent never learnt that part of
+// its text was gone — and the editor kept 500 characters of the same title. One set of ceilings for every door.
+const TEXT_LIMITS = { mapTitle: 200, mapDescription: 4000, nodeTitle: 500, nodeDescription: 10000 };
+function tooLongError(lang, field, value, max) {
+  if (typeof value !== "string") return "";
+  const len = value.trim().length;
+  if (len <= max) return "";
+  const { t } = require(`${__hooks}/i18n.js`);
+  return t(lang, "err.textTooLong", { field: field, max: max, length: len });
+}
+function treeTooLongError(items, lang, depth) {
+  const d = depth || 0;
+  if (!Array.isArray(items) || d > 50) return "";
+  for (const it of items) {
+    if (!it || typeof it !== "object") continue;
+    const bad = tooLongError(lang, "title", it.title, TEXT_LIMITS.nodeTitle) || tooLongError(lang, "description", it.description, TEXT_LIMITS.nodeDescription)
+      || treeTooLongError(it.children, lang, d + 1);
+    if (bad) return bad;
+  }
+  return "";
+}
 function checkTreePlans(items, depth) {
   const d = depth || 0;
   if (!Array.isArray(items) || d > 50) return null;
@@ -10040,8 +10062,9 @@ function buildPortfolio(app, userId, email, opts) {
   }
   stuck.sort((a, b) => (b.daysIdle - a.daysIdle) || byTitle(a, b));
 
-  // „Kde to nejvíc stojí" — reálná ÚZKÁ HRDLA: uzel po termínu NEBO ze sekce
-  // „nehýbe se", který přitom drží ≥1 nehotový navazující krok. Množiny overdue
+  // „Kde to nejvíc stojí" — reálná ÚZKÁ HRDLA podle definice z 2. 9. 2026:
+  // uzel po termínu (i bez navazující práce), NEBO uzel ze sekce „nehýbe se",
+  // který drží ≥1 nehotový navazující krok. Množiny overdue
   // a stuck se nepřekrývají (kandidáti stuck mají horizont > 7 dní), přesto se
   // skládá přes klíč — kdyby se předpisy někdy sblížily, položka nebude dvakrát.
   // Jen fakta (dny po termínu, počet blokovaných, dny stagnace) — žádné skóre;
@@ -10074,8 +10097,9 @@ function buildPortfolio(app, userId, email, opts) {
   };
   for (const it of overdue) {
     if (it.kind !== "node" || jeApex(it)) continue;
+    // an overdue step is a bottleneck even when nothing waits on it — the same
+    // rule the map uses for its red badge (lib/bottlenecks.js); blocked may be 0
     const blocked = openDescendants(it.mapId, it.nodeId);
-    if (blocked < 1) continue; // čistě propadlý list patří jen do sekce Po termínu
     bottleneckByKey[it.mapId + ":" + it.nodeId] = Object.assign({}, it, { blocked: blocked, daysIdle: 0 });
   }
   for (const it of stuck) {
@@ -10552,7 +10576,7 @@ module.exports = { afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,
   instanceDay, userDay, withUserDay, dayFromRequest, shiftDay, USER_DAY_HEADER, dayMath,
-  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
+  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
   buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, nodeAssigner, mayChangeDeadline, recurrenceOfRecord, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, queueAgentRun, dispatchQueuedAgentRuns, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
   stampDeadlineRequesters, satisfyDeadlineRequests,
   billingNacti, billingKompletni,

@@ -139,6 +139,21 @@ H.beh(async () => {
   chat = r.json && r.json.chat;
   const tdup = toolZ(volani[volani.length - 1]).join('\n');
   expect(!!chat && kartyTahu(chat, 'akce').length === 0 && /already exists in the map as "Hotovo v Potenciální → Programujeme web" and is switched on/.test(tdup), `no duplicate card, the model hears the rule exists (${tdup.slice(0, 200).replace(/\n/g, ' ')})`);
+
+  console.log('== the same rule said again with another wording of its message is still the same rule (analysis 5, c7-6) ==');
+  const upozorni = (zprava) => ['create_rule', { map_id: 'Weby', name: 'Hotovo → dát vědět', trigger: DONE, conditions: [], actions: [{ type: 'notify', to: 'map_owner', message: zprava }] }];
+  fronta.push(volej(upozorni('Úkol je hotový.')));
+  r = await chatuj({ message: 'když se cokoli dokončí, dej mi vědět', context: { route: `/map/${map.id}`, map_id: map.id } });
+  chat = r.json && r.json.chat;
+  k = chat ? kartyTahu(chat, 'akce')[0] : null;
+  expect(!!k, `notify rule → card (${toolZ(volani[volani.length - 1]).join(' | ').slice(0, 200)})`);
+  if (k) await potvrd(chat.id, k.id);
+  fronta.push(volej(upozorni('Právě se dokončil další úkol v projektu.')), text('To pravidlo už v mapě je.'));
+  r = await chatuj({ message: 'když se cokoli dokončí, dej mi vědět', context: { route: `/map/${map.id}`, map_id: map.id } });
+  chat = r.json && r.json.chat;
+  const tdup2 = toolZ(volani[volani.length - 1]).join('\n');
+  expect(!!chat && kartyTahu(chat, 'akce').length === 0 && /already exists in the map as "Hotovo → dát vědět"/.test(tdup2), `another wording of the message → still refused as existing (${tdup2.slice(0, 200).replace(/\n/g, ' ')})`);
+  expect((await pravidla(map.id)).filter((x) => x.name === 'Hotovo → dát vědět').length === 1, 'the map has the rule once');
   expect((await pravidla(map.id)).filter((x) => /Potenciální/.test(x.name)).length === 1, 'still one rule for Potenciální');
   fronta.push(volej(['create_rule', { map_id: 'Weby', name: 'Jiné', trigger: DONE, conditions: [{ field: 'parent', op: 'eq', value: 'Potenciální' }], actions: [{ type: 'move_node', to: 'Jednání' }, { type: 'set_status', status: 'todo' }] }]));
   r = await chatuj({ message: 'pravidlo: hotovo v Potenciální → rovnou do Jednání', context: { route: `/map/${map.id}`, map_id: map.id } });

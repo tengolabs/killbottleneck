@@ -16,7 +16,7 @@ import { useKbConfig } from '@/hooks/useKbConfig';
 import { SeznamStranek, DetailStranky, NovaStranka, NOVA } from './StrankyPohled';
 import { LayoutTemplate, Files, Image as ImageIkona } from 'lucide-react';
 import { copyToClipboard } from '@/lib/clipboard';
-import { dokumenty as apiSeznam, dokument as apiDokument, dokumentUloz, dokumentVratit, dokumentSmazat, dokumentObrazek, obrazekVytvorit } from '@/api/asistentApi';
+import { faktury as apiFakturyPocet, dokumenty as apiSeznam, dokument as apiDokument, dokumentUloz, dokumentVratit, dokumentSmazat, dokumentObrazek, obrazekVytvorit } from '@/api/asistentApi';
 import { pb } from '@/api/pb';
 import { useAiModes } from '@/hooks/useAiEnabled';
 import { saveBlob, safeFilename } from '@/lib/saveFile';
@@ -88,6 +88,16 @@ function Seznam({ verze, onOtevri, onNova, skupina, setSkupina, q, setQ, projekt
   const [rows, setRows] = useState(null);
   const [chyba, setChyba] = useState('');
   const [projekty, setProjekty] = useState(null); // { list: [{ id, title, count }], none } — choices for the project filter
+  // invoices come from another source and have their own filter; "All" at least says they exist and leads there
+  // (with two invoices and no document "All" said "No documents yet")
+  const [pocetFaktur, setPocetFaktur] = useState(0);
+  useEffect(() => {
+    let zivy = true;
+    if (skupina) return () => { zivy = false; };
+    apiFakturyPocet().then((r) => { if (zivy) setPocetFaktur((r.faktury || []).length); }).catch(() => {});
+    return () => { zivy = false; };
+  }, [skupina, verze]);
+  const radekFaktur = !skupina && !hledat && !projekt && pocetFaktur > 0;
   // hledání až po krátké pauze v psaní — ne dotaz na každé písmeno
   useEffect(() => { const h = setTimeout(() => setHledat(q.trim()), 250); return () => clearTimeout(h); }, [q]);
   useEffect(() => {
@@ -159,7 +169,14 @@ function Seznam({ verze, onOtevri, onNova, skupina, setSkupina, q, setQ, projekt
       <div className="flex-1 overflow-y-auto p-2 space-y-1" data-testid="chat-dok-seznam">
         {rows === null && <Loader2 className="w-4 h-4 animate-spin m-3" />}
         {chyba && <p className="text-xs text-destructive px-2">{chyba}</p>}
-        {rows && rows.length === 0 && !chyba && (
+        {radekFaktur && (
+          <button type="button" onClick={() => setSkupina('faktury')} className="w-full text-left rounded-lg border border-transparent px-2.5 py-2 hover:bg-secondary hover:border-border transition-colors flex items-center gap-2" data-testid="chat-dok-faktury-radek">
+            <FileText className="w-4 h-4 text-primary shrink-0" />
+            <span className="text-sm font-medium flex-1">{t('dok.skupina.faktury')}</span>
+            <span className="text-2xs text-muted-foreground shrink-0 tabular-nums">{pocetFaktur}</span>
+          </button>
+        )}
+        {rows && rows.length === 0 && !chyba && !radekFaktur && (
           <div className="px-3 py-6 text-center text-sm text-muted-foreground" data-testid="chat-dok-prazdno">
             <FileText className="w-6 h-6 mx-auto mb-2 opacity-60" />
             <p>{projekt && !hledat ? t('dok.projectEmpty') : hledat || skupina || projekt ? t('dok.emptyFiltered') : t('dok.empty')}</p>

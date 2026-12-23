@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.5": {
+    cs: [
+      "Organizace vypisuje v „Kde to nejvíc stojí“ stejná úzká hrdla jako mapa — i úkol po termínu, na který nic nečeká.",
+      "PDF Organizace má všechny řádky, ne jen prvních deset, a faktura se stáhne vždy v jazyce, ve kterém byla vystavena.",
+      "Správce vidí u seznamu lidí záznamy času smazaných členů a stáhne je jako CSV.",
+      "API odmítne příliš dlouhý název nebo popis, místo aby ho potichu zkrátilo; když agent naplánuje den na cizím úkolu, řešitel dostane oznámení.",
+      "Prázdné Úkoly bez projektu nabídnou „Založit první projekt“ a asistent ukáže v dokumentech i faktury.",
+    ],
+    en: [
+      "“Where it stalls most” on Organisation lists the same bottlenecks as the map — an overdue task with nothing waiting on it included.",
+      "The PDF of Organisation carries every row, not just the first ten, and an invoice always downloads in the language it was issued in.",
+      "Administrators see the time entries of deleted members next to the list of people and can download them as CSV.",
+      "The API refuses a title or a description that is too long instead of cutting it silently; when an agent plans a day on somebody else's task, that person is notified.",
+      "Empty Tasks without a project offer “Create the first project”, and the assistant's documents show invoices too.",
+    ],
+  },
   "v1.18.4": {
     cs: [
       "Úkoly: export do CSV má zase data, hledání najde i slovo v popisu a prázdný výsledek nabídne „Zrušit filtr“.",

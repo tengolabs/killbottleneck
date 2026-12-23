@@ -3735,6 +3735,28 @@ kbRoute("POST", "/maps/{id}/transfer", (e) => {
 // How many projects each account owns — one number per person for user administration
 // (finding F4-06: the list used to count only the projects the administrator could see,
 // so the row and the delete dialog disagreed). Numbers only, no titles.
+// Time entries of members who were deleted (whole-app analysis 5, c12-2; owner 23 Dec 2026): the delete dialog
+// promises they stay, but an entry is readable only by its owner and the owner is gone — nobody saw them again.
+// The administrator gets them here (the collection rules stay personal, so nobody's own lists change).
+// ?count=1 → only how many.
+kbRoute("GET", "/time/former-members", (e) => {
+  const { jeAdmin } = require(`${__hooks}/helpers.js`);
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const L = userLang(e.auth);
+  if (!e.hasSuperuserAuth() && (!e.auth || !jeAdmin(e.auth))) return e.json(403, { error: t(L, "err.adminOnly") });
+  const q = e.requestInfo().query || {};
+  if (q.count) {
+    const c = new DynamicModel({ c: 0 });
+    $app.db().newQuery("SELECT COUNT(*) as c FROM time_entries WHERE owner = '' AND ended != ''").one(c);
+    return e.json(200, { count: c.c });
+  }
+  const rows = arrayOf(new DynamicModel({ id: "", owner_email: "", label: "", started: "", ended: "", duration_min: 0, note: "", map: "", project: "" }));
+  $app.db().newQuery("SELECT e.id, e.owner_email, e.label, e.started, e.ended, e.duration_min, e.note, e.map, COALESCE(m.title, '') as project "
+    + "FROM time_entries e LEFT JOIN goalmaps m ON m.id = e.map WHERE e.owner = '' AND e.ended != '' ORDER BY e.started DESC LIMIT 5000").all(rows);
+  return e.json(200, { entries: rows.map((r) => ({ id: r.id, owner_email: r.owner_email, label: r.label, started: r.started, ended: r.ended,
+    duration_min: r.duration_min, note: r.note, map: r.map, project: r.project })) });
+}, $apis.requireAuth());
+
 kbRoute("GET", "/users/map-counts", (e) => {
   const { jeAdmin } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
@@ -7009,6 +7031,9 @@ kbRoute("POST", "/v1/maps", (e) => {
   const badItem = H.unknownTreeItemsError(info.tree, a.lang);
   if (badItem) return e.json(400, { error: badItem });
   if (H.checkTreePlans(info.tree)) return e.json(400, { error: t(a.lang, "err.badPlan") });
+  const tooLong = H.tooLongError(a.lang, "title", info.title, H.TEXT_LIMITS.mapTitle) || H.tooLongError(a.lang, "description", info.description, H.TEXT_LIMITS.mapDescription)
+    || H.tooLongError(a.lang, "apex_text", info.apex_text, H.TEXT_LIMITS.mapTitle) || H.treeTooLongError(info.tree, a.lang);
+  if (tooLong) return e.json(400, { error: tooLong });
   const title = String(info.title || "").trim().slice(0, 200);
   if (!title) return e.json(400, { error: t(a.lang, "err.titleRequired") });
   // styl: "project" (výchozí) | "process"; org mapu přes API založit nejde
@@ -7079,6 +7104,11 @@ kbRoute("POST", "/v1/maps/{id}", (e) => {
   if (!baseUpdated) return e.json(400, { error: t(a.lang, "err.baseVersionRequired") });
   if (baseUpdated !== map.getString("updated")) return e.json(409, { error: t(a.lang, "err.mapConflict") });
   if (info.title === undefined && info.description === undefined) return e.json(400, { error: t(a.lang, "err.nothingToUpdate") });
+  {
+    const HL = require(`${__hooks}/helpers.js`);
+    const tooLong = HL.tooLongError(a.lang, "title", info.title, HL.TEXT_LIMITS.mapTitle) || HL.tooLongError(a.lang, "description", info.description, HL.TEXT_LIMITS.mapDescription);
+    if (tooLong) return e.json(400, { error: tooLong });
+  }
   if (info.title !== undefined) {
     const title = String(info.title || "").trim().slice(0, 200);
     if (!title) return e.json(400, { error: t(a.lang, "err.titleRequired") });
@@ -7106,6 +7136,7 @@ kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
   const badItem = H.unknownTreeItemsError(info.items, a.lang);
   if (badItem) return e.json(400, { error: badItem });
   if (H.checkTreePlans(info.items)) return e.json(400, { error: t(a.lang, "err.badPlan") });
+  { const tooLong = H.treeTooLongError(info.items, a.lang); if (tooLong) return e.json(400, { error: tooLong }); }
   // base_updated je POVINNÉ: klient musí mapu nejdřív načíst (rozhodnutí 2026-07-25)
   // — tvrdá ochrana proti přepsání beze čtení. Neshoda verze = 409.
   const baseUpdated = String(info.base_updated || "");
@@ -7206,8 +7237,14 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
   const nodes = origNodes.map((n) => (n.id === nodeId ? Object.assign({}, n, { data: Object.assign({}, n.data) }) : n));
   const node = nodes[idx];
   const d = node.data;
+  {
+    const HL = require(`${__hooks}/helpers.js`);
+    const tooLong = HL.tooLongError(a.lang, "title", info.title, node.type === "apexNode" ? HL.TEXT_LIMITS.mapTitle : HL.TEXT_LIMITS.nodeTitle)
+      || HL.tooLongError(a.lang, "description", info.description, HL.TEXT_LIMITS.nodeDescription);
+    if (tooLong) return e.json(400, { error: tooLong });
+  }
   if (info.title !== undefined) {
-    const title = String(info.title || "").trim().slice(0, 200);
+    const title = String(info.title || "").trim();
     if (!title) return e.json(400, { error: t(a.lang, "err.titleRequired") });
     if (node.type === "apexNode") { d.apexText = title; d.title = title.slice(0, 60); }
     else d.title = title;
@@ -7257,6 +7294,24 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
     satisfied: satisfied, share: { by: a.user, emails: [newOwner] }, queued: queued });
   if (saved.error) return e.json(saved.status, { error: saved.error });
   H.dispatchQueued($app, queued);
+  // A plan written on somebody else's step is said to that person (whole-app analysis 5, c11-3; owner 23 Dec 2026):
+  // the step turned up in their My day as their own plan and nobody told them. Only a new day, only when the step
+  // keeps its solver (a step handed over in the same call already brings "assigned to you").
+  try {
+    const prevD = origNodes[idx].data || {};
+    const solver = String(d.owner || "");
+    const me = String(a.user.getString("email") || "");
+    if (plannedOn && plannedOn !== String(prevD.plannedOn || prevD.pinnedOn || "") && solver && solver.toLowerCase() !== me.toLowerCase() && !newOwner) {
+      H.notify($app, {
+        email: solver, actorEmail: me, type: "node_assigned", mapId: map.id, nodeId: nodeId,
+        textKey: "notify.planSetByOther",
+        // a long step name is shortened: the day and the project behind it must fit into the notification
+        params: { who: me, step: ((x) => (x.length > 80 ? x.slice(0, 79) + "…" : x))(String(d.title || d.apexText || "")), day: plannedOn, project: map.getString("title") },
+      });
+    }
+  } catch (err) {
+    try { $app.logger().warn("v1 update_node: plan notice failed", "error", String(err)); } catch (e2) { /* log only */ }
+  }
   // číst z ULOŽENÝCH dat: satisfyAutomationRequests mohlo přání shodit až po
   // sestavení `d`, takže objekt v paměti už nemusí odpovídat tomu, co je v DB
   const stored = jsonVal(map, "nodes", []).find((n) => n.id === nodeId) || node;

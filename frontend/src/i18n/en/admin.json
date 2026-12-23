@@ -184,5 +184,17 @@
     "testFailed": "The test could not be started.",
     "verified": "Verified {{when}} — the model replied.",
     "notTested": "Not verified yet — click Test connection."
+  },
+  "formerTime": {
+    "line": "Time entries left by former members: {{count}}",
+    "download": "Download (CSV)",
+    "failed": "The entries could not be downloaded",
+    "colWho": "Who",
+    "colProject": "Project",
+    "colWhat": "Worked on",
+    "colFrom": "From",
+    "colTo": "To",
+    "colMinutes": "Minutes",
+    "colNote": "Note"
   }
 }

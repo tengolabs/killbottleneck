@@ -2669,7 +2669,7 @@ function prehledTymu(app, auth, L) {
   // bez zpoždění by se do první trojice nedostal)
   const lide = (S.people || []).filter((p) => p.open > 0).sort((x, y) => (y.open - x.open) || (y.overdue - x.overdue));
   const hori = S.overdue || [];
-  const stoji = [].concat((S.stuck || []).map((it) => radek(it, dosad(T.dlouho, { n: it.daysIdle || 0 }))), (S.bottlenecks || []).map((it) => radek(it, dosad(T.drzi, { n: it.blocked || 0 }))));
+  const stoji = [].concat((S.stuck || []).map((it) => radek(it, dosad(T.dlouho, { n: it.daysIdle || 0 }))), (S.bottlenecks || []).filter((it) => it.blocked > 0).map((it) => radek(it, dosad(T.drzi, { n: it.blocked || 0 }))));
   if (!lide.length && !hori.length && !stoji.length) { const m = zpravaUvodu(T.prazdny, [], null); m.karty.push({ type: "navrhy", items: [P[L].coDal] }); return m; }
   const bloky = [T.nadpis];
   if (lide.length) bloky.push([T.lide].concat(lide.slice(0, MAX).map((p) => `- ${kdo(p.email, p.owner_label)} — ${dosad(T.lideRadek, { open: p.open, overdue: p.overdue })}`)).join("\n"));

@@ -16,7 +16,7 @@ export async function stahniFakturyZip(seznam, { lang = 'cs', onProgress = null,
   const polozky = [];
   for (let i = 0; i < seznam.length; i++) {
     const dto = (await apiFaktura(seznam[i].id)).faktura;
-    polozky.push({ dto, bytes: await fakturaPdf(dto, { lang, logoUrl: logo }) });
+    polozky.push({ dto, bytes: await fakturaPdf(dto, { lang: dto.lang || lang, logoUrl: logo }) });
     if (onProgress) onProgress(i + 1, seznam.length);
   }
   const zip = sestavZip(polozky, (d) => safeFilename(`faktura-${d.cislo || d.id}`, 'faktura'));

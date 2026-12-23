@@ -7,6 +7,44 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.5 — 2026-12-23
+
+**Leftovers of the whole-app review: the API says no instead of cutting, plans and time entries reach the right people**
+
+**Upgrade notes:** one small schema migration (a text field `lang` on invoices), no new setting. Integrations, please read
+the first point.
+
+- **The API refuses a text that is too long.** A title or a description over the limit used to be cut silently and the
+  call answered 200. It is now a **400** ("too long", with both numbers) and nothing is stored. The limits are the same
+  through every door: map title 200, map description 4,000, step title 500 (the API kept only 200, the editor 500),
+  step description 10,000 characters.
+- **A plan written on somebody else's step is announced.** When an API key (an agent) sets `planned_on` on a step solved
+  by another person, that person gets a notification with the day and the project — the step used to turn up in their
+  My day as their own plan without a word.
+- **Time entries of a deleted member.** The delete dialog promised they stay, but nobody could see them. The members page
+  now shows administrators a line with their number and a CSV download (`GET /api/kb/time/former-members`).
+- **The Read level says what it does.** Its description promised comments on the whole map; a reader opens the detail,
+  comments, switches status and asks for another due date on their own work.
+- **Organisation lists the same bottlenecks as the map.** "Where it stalls most" left out an overdue task with nothing
+  waiting on it, while the map marked it with the red Bottleneck badge. Both now follow one definition: overdue, or
+  stalled and holding up other tasks. Such a task shows a dash under Blocking. The assistant's morning briefing and
+  team meeting keep naming only the bottlenecks that hold other work.
+- **The PDF of Organisation carries every row.** The lists (bottlenecks, overdue, changes) stopped at ten like the
+  screen — eleven things past due, ten in the document. The Report button is no longer in the picture either.
+- **An invoice keeps its language.** The PDF was composed in the language of whoever downloaded it, so one invoice came
+  out Czech one day and English another. The language of the person who issued it is stored with the invoice; invoices
+  issued before stay as they were.
+- **Organisation › Processes.** A process without repeating steps shows how many of its steps are past due instead of
+  a dash.
+- **Tasks with no project** offer "Create your first project" right away instead of a task window that could only say
+  "Create a project first."
+- **Documents › All** has a row leading to your invoices and no longer says "No documents yet" when you have some.
+- **The assistant does not create a rule twice** when you say the same rule again in other words.
+- **Brain training:** a game left open for over two hours and finished afterwards stores its result (it showed
+  "not saved").
+- **README:** the table of outbound requests names the logo that e-mails load from killbottleneck.com in the
+  recipient's mail program.
+
 ## v1.18.4 — 2026-12-23
 
 **Fixes from a review of the whole app: work of two people on one map, repeating tasks, exports, invoices, the assistant**

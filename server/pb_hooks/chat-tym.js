@@ -112,7 +112,7 @@ function tymText(d) {
     sekce("People", S.people, (p) => `• ${clovek(p.email, p.owner_label)} — open ${p.open}, overdue ${p.overdue}, stuck ${p.stuck}`),
     sekce("Overdue", S.overdue, (it) => `• ${it.title} — ${kdo(it)}, deadline ${it.deadline}${it.daysOver ? ` (${it.daysOver} days over)` : ""}, project "${it.mapTitle}"`),
     sekce("Stuck", S.stuck, (it) => `• ${it.title} — ${kdo(it)}${it.daysIdle ? `, no change for ${it.daysIdle} days` : ""}, project "${it.mapTitle}"`),
-    sekce("Bottlenecks", S.bottlenecks, (it) => `• ${it.title} — ${kdo(it)}${it.blocked ? `, holds ${it.blocked} open steps` : ""}, project "${it.mapTitle}"`),
+    sekce("Bottlenecks", (S.bottlenecks || []).filter((it) => it.blocked > 0), (it) => `• ${it.title} — ${kdo(it)}${it.blocked ? `, holds ${it.blocked} open steps` : ""}, project "${it.mapTitle}"`),
     sekce("Projects", S.projects, (pr) => `• ${pr.title} — open ${pr.open}, overdue ${pr.overdue}, stuck ${pr.stuck} (${pr.team_access ? "team" : "shared"})`),
   ].join("\n\n");
 }

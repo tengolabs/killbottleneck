@@ -118,7 +118,13 @@ function chybaDuplicity(app, auth, a) {
       const v = validateRuleInput(app, r.map, body, { strict: true, userId: auth.id });
       return v && !v.error && v.data ? v.data : null;
     };
-    const klic = (d) => stabilni({ node_id: d.node_id || "", trigger: d.trigger || {}, conditions: d.conditions || [], actions: d.actions || [] });
+    // the free wording of a notification is not part of what the rule does: the same rule said a second time comes
+    // with another sentence from the model and used to be created twice
+    const bezTextu = (acts) => (Array.isArray(acts) ? acts : []).map((y) => {
+      if (!y || typeof y !== "object" || y.type !== "notify") return y;
+      const z = Object.assign({}, y); delete z.message; return z;
+    });
+    const klic = (d) => stabilni({ node_id: d.node_id || "", trigger: d.trigger || {}, conditions: d.conditions || [], actions: bezTextu(d.actions) });
     // the same rule already proposed on a card that still waits (this reply or an earlier one): "Do all" would create
     // both. Compared by the arguments as written — they may point at steps that exist only after "Do all", so the v1
     // normalisation (ids) cannot be used; step references compare by title without a leading emoji
@@ -126,7 +132,7 @@ function chybaDuplicity(app, auth, a) {
     const doslovne = (x) => stabilni({
       node_id: x.node_id ? kk(x.node_id) : "", trigger: x.trigger || {},
       conditions: (Array.isArray(x.conditions) ? x.conditions : []).map((c) => (c && c.field === "parent" ? Object.assign({}, c, { value: kk(c.value) }) : c)),
-      actions: (Array.isArray(x.actions) ? x.actions : []).map((y) => (y && typeof y === "object" ? Object.assign({}, y, y.to ? { to: kk(y.to) } : {}, y.parent && y.parent !== "trigger_node" ? { parent: kk(y.parent) } : {}, y.target && y.target !== "trigger_node" && y.target !== "parent" ? { target: kk(y.target) } : {}) : y)),
+      actions: bezTextu(x.actions).map((y) => (y && typeof y === "object" ? Object.assign({}, y, y.to ? { to: kk(y.to) } : {}, y.parent && y.parent !== "trigger_node" ? { parent: kk(y.parent) } : {}, y.target && y.target !== "trigger_node" && y.target !== "parent" ? { target: kk(y.target) } : {}) : y)),
     });
     const tento = doslovne(a);
     for (const p of (a.__pendingRules || [])) {

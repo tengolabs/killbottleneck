@@ -66,6 +66,9 @@ export const getMembers = () => kbSend('/api/kb/members', { method: 'GET' }).the
 export const resetUserPassword = (email) => kbSend('/api/kb/reset-user-password', { body: { email } });
 export const memberDeputy = (id, deputy) => kbSend('/api/kb/member-deputy', { body: { id, deputy } });
 // projects an account owns (before deleting the account — deletion cascades) and their transfer
+// time entries left by deleted members — administrators only (the entries themselves stay personal)
+export const formerMembersTimeCount = () => kbSend('/api/kb/time/former-members?count=1', { method: 'GET' }).then((r) => (r && r.count) || 0);
+export const formerMembersTime = () => kbSend('/api/kb/time/former-members', { method: 'GET' }).then((r) => (r && r.entries) || []);
 export const userMapCounts = () => kbSend('/api/kb/users/map-counts', { method: 'GET' }).then((r) => (r && r.counts) || {});
 // `reassignTo` (e-mail): the answer also says how many open steps that member would receive
 export const userMaps = (id, reassignTo) => kbSend(`/api/kb/users/${encodeURIComponent(id)}/maps${reassignTo ? `?reassign_to=${encodeURIComponent(reassignTo)}` : ''}`, { method: 'GET' });

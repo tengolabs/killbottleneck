@@ -69,6 +69,9 @@ const EDITOR_EDGES = [
   // a real day of the calendar (analysis 5, c11-1) — treeItemsToNodes calls it, same scope needed
   // eslint-disable-next-line no-eval, no-unused-vars
   const isRealDay = eval('(' + extractFn(helpersSrc, 'isRealDay') + ')');
+  // the text limits (analysis 5, c11-2) — treeItemsToNodes cuts the title by them, same scope needed
+  // eslint-disable-next-line no-eval, no-unused-vars
+  const TEXT_LIMITS = eval('(' + helpersSrc.match(/const TEXT_LIMITS = (\{[^}]*\});/)[1] + ')');
   // eslint-disable-next-line no-eval
   const treeItemsToNodes = eval('(' + extractFn(helpersSrc, 'treeItemsToNodes') + ')');
   // eslint-disable-next-line no-eval

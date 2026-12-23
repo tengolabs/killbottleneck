@@ -464,6 +464,7 @@ function dto(rec, cely) {
     paid_on: rec.getString("paid_on"), client: rec.getString("client"), customer_name: (jsonPole(rec, "customer", {}) || {}).name || "",
     country: (jsonPole(rec, "supplier", {}) || {}).country || "", // země dodavatele ze snímku: seznam formátuje datum stejně jako detail (US = MM/DD)
     user: rec.getString("user"), created: rec.getString("created"), serie: rec.getString("serie") ? "vlastni" : "spolecny",
+    lang: rec.getString("lang"), // "" = issued before the language was stored → the PDF follows the interface
   };
   if (cely) {
     out.supplier = jsonPole(rec, "supplier", {}) || {};
@@ -584,6 +585,8 @@ function vystav(app, auth, data, opt) {
         r.set("currency", n2.currency);
         r.set("note", n2.note);
         r.set("chat", ocisti(o.chat, 40));
+        // the language of the person issuing it: the PDF of this invoice stays in it whoever downloads it and when (c9-2)
+        try { r.set("lang", require(`${__hooks}/i18n.js`).userLang(auth) === "en" ? "en" : "cs"); } catch (errLang) { /* an older schema: the PDF follows the interface */ }
         tx.save(r);
         rec = r;
       });

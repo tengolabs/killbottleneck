@@ -38,6 +38,7 @@
     "emptyTitle": "Zatím nemáte žádné úkoly",
     "emptyDesc": "Úkoly rozpracují cíl projektu do konkrétní práce.",
     "createFirstTask": "Vytvořit první úkol",
+    "createFirstProject": "Založit první projekt",
     "appearanceFailed": "Změna vzhledu se nepovedla",
     "noApexGoal": "Projekt nemá cíl (vrchol mapy)",
     "stashedToBuffer": "Odloženo do zásobníku",

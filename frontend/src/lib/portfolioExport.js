@@ -71,7 +71,7 @@ export function exportPortfolioMarkdown({ data, nameOf, orgName }) {
 
   md += `\n## ${t('sections.bottlenecks')} (${data.counts.bottlenecks || 0})\n`;
   if (!(s.bottlenecks || []).length) md += `${t('emptyBottlenecks')}\n`;
-  for (const o of (s.bottlenecks || [])) md += `- ${esc(o.title)} — ${esc(who(o.owner, o))} (${esc(o.mapTitle)}) — ${t('cols.blocked').toLowerCase()} ${t('blockedSteps', { count: o.blocked })}, **${o.daysOver > 0 ? t('whyOverdue', { days: days(o.daysOver) }) : t('idle', { days: days(o.daysIdle) })}**\n`;
+  for (const o of (s.bottlenecks || [])) md += `- ${esc(o.title)} — ${esc(who(o.owner, o))} (${esc(o.mapTitle)})${o.blocked > 0 ? ` — ${t('cols.blocked').toLowerCase()} ${t('blockedSteps', { count: o.blocked })}` : ''}, **${o.daysOver > 0 ? t('whyOverdue', { days: days(o.daysOver) }) : t('idle', { days: days(o.daysIdle) })}**\n`;
 
   md += `\n## ${t('sections.overdue')} (${data.counts.overdue})\n`;
   if (!s.overdue.length) md += `${t('emptyOverdue')}\n`;

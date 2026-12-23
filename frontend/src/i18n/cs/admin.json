@@ -184,5 +184,17 @@
     "testFailed": "Test se nepodařilo spustit.",
     "verified": "Ověřeno {{when}} — model odpověděl.",
     "notTested": "Zatím neověřeno — klikněte na Otestovat připojení."
+  },
+  "formerTime": {
+    "line": "Záznamy času po bývalých členech: {{count}}",
+    "download": "Stáhnout (CSV)",
+    "failed": "Záznamy se nepodařilo stáhnout",
+    "colWho": "Kdo",
+    "colProject": "Projekt",
+    "colWhat": "Na čem",
+    "colFrom": "Od",
+    "colTo": "Do",
+    "colMinutes": "Minut",
+    "colNote": "Poznámka"
   }
 }

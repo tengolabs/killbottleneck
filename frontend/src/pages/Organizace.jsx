@@ -35,6 +35,7 @@ import { parseDay } from '@/lib/day';
 import { useBusy } from '@/hooks/useBusy';
 
 const MAX_ROWS = 10;
+const PDF_MAX_ROWS = 300; // rows of one list in the PDF report
 
 const Avatar = ({ label, dashed }) => (
   dashed
@@ -57,13 +58,20 @@ export default function Organizace() {
   // poslat" (požadavek vlastníka 2. 9. 2026: MD/CSV nejsou pro lidi)
   const pdfRef = useRef(null);
   const [pdfBusy, runPdf] = useBusy();
+  // the PDF "to send" carries EVERY row of the lists: on the screen each list stops at ten with "and N more", and the
+  // PDF used to stop there too — eleven things past due, ten in the document (c6-1). A ceiling keeps the picture sane.
+  const [pdfAll, setPdfAll] = useState(false);
+  const rowLimit = pdfAll ? PDF_MAX_ROWS : MAX_ROWS;
   const handlePdf = (look) => runPdf(async () => {
     if (!pdfRef.current) return;
     try {
-      await new Promise((r) => setTimeout(r, 80)); // nechat zavřít menu
+      setPdfAll(true);
+      await new Promise((r) => setTimeout(r, 150)); // nechat zavřít menu a vykreslit všechny řádky
       await saveDashboardPdf(pdfRef.current, t('title'), { look });
     } catch (e) {
       notifyFailure(t('pdfFailed'), e);
+    } finally {
+      setPdfAll(false);
     }
   });
   const canSee = user?.role === 'admin' || user?.role === 'manager';
@@ -163,7 +171,7 @@ export default function Organizace() {
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-9" data-testid="organizace-report">
+                  <Button variant="outline" size="sm" className="h-9 export-ignore" data-testid="organizace-report">
                     <Download className="w-4 h-4" /> {t('report')} <ChevronDown className="w-3 h-3" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -256,7 +264,11 @@ export default function Organizace() {
                                 </>
                               ) : (
                                 <>
-                                  <td className={`${td} text-right text-muted-foreground`}>—</td>
+                                  {/* no repeating steps, but its one-off steps can still be past due — the same count
+                                      the section "Overdue" below lists (a dash here contradicted it) */}
+                                  {p.overdue > 0
+                                    ? <td className={`${td} text-right tabular-nums text-red-600 dark:text-red-400 font-semibold`} data-testid="organizace-process-late">{p.overdue}</td>
+                                    : <td className={`${td} text-right text-muted-foreground`}>—</td>}
                                   <td className={`${td} text-right text-muted-foreground`}>—</td>
                                   <td className={`${td} text-muted-foreground`}>{t('processDescribesOnly')}</td>
                                 </>
@@ -272,12 +284,12 @@ export default function Organizace() {
 
                 {/* ÚZKÁ HRDLA v2 (9/2026, schváleno stagingem): reálná hrdla
                     napříč projekty — hned pod Projekty
-                    (pořadí viz komentář výš). Uzel po termínu NEBO zaseknutý (14 dní bez
+                    (pořadí viz komentář výš). Uzel po termínu, NEBO zaseknutý (14 dní bez
                     skutečného pohybu), který drží ≥1 nehotový navazující krok.
                     Data: buildPortfolio.sections.bottlenecks (týž JSON jako
                     zbytek stránky, stejné uzly kreslí editor jako červený
-                    odznak). Jen fakta — dny a počty, žádné skóre. Čistě
-                    propadlé listy zůstávají jen v sekci Po termínu výš. */}
+                    odznak). Jen fakta — dny a počty, žádné skóre. An
+                    overdue step with nothing waiting on it is listed too (blocked 0 → a dash). */}
                 <section className="rounded-xl border bg-card p-4 mb-4" id="s-bottlenecks" data-testid="organizace-bottlenecks">
                   <h2 className="flex flex-wrap items-center gap-2 text-sm font-heading font-semibold text-rose-600 dark:text-rose-400 mb-3">
                     <AlertTriangle className="w-4 h-4" /> {t('sections.bottlenecks')}
@@ -289,12 +301,12 @@ export default function Organizace() {
                       <table className="w-full text-sm">
                         <thead><tr><th className={th}>{t('cols.what')}</th><th className={`${th} hidden md:table-cell`}>{t('cols.project')}</th><th className={th}>{t('cols.who')}</th><th className={th}>{t('cols.blocked')}</th><th className={th}>{t('cols.why')}</th></tr></thead>
                         <tbody>
-                          {(s.bottlenecks || []).slice(0, MAX_ROWS).map((o) => (
+                          {(s.bottlenecks || []).slice(0, rowLimit).map((o) => (
                             <tr key={`${o.mapId}-${o.nodeId}`} className="hover:bg-secondary/50">
                               <td className={td}><Link to={itemHref(o)} data-testid="organizace-bottleneck-item" className="inline-flex items-center gap-1.5 font-medium hover:underline"><Target className="w-3.5 h-3.5 text-primary" />{o.title}</Link></td>
                               <td className={`${td} hidden md:table-cell`}>{mapLink(o)}</td>
                               <td className={td}>{who(o)}</td>
-                              <td className={`${td} whitespace-nowrap font-semibold`}>{t('blockedSteps', { count: o.blocked })}</td>
+                              <td className={`${td} whitespace-nowrap font-semibold`}>{o.blocked > 0 ? t('blockedSteps', { count: o.blocked }) : '—'}</td>
                               <td className={`${td} whitespace-nowrap ${o.daysOver > 0 ? 'text-red-600 dark:text-red-400 font-semibold' : 'font-semibold'}`}>
                                 {o.daysOver > 0 ? t('whyOverdue', { days: days(o.daysOver) }) : t('idle', { days: days(o.daysIdle) })}
                               </td>
@@ -302,7 +314,7 @@ export default function Organizace() {
                           ))}
                         </tbody>
                       </table>
-                      {(s.bottlenecks || []).length > MAX_ROWS && <span className="inline-block mt-2 text-xs text-muted-foreground">{t('more', { count: (s.bottlenecks || []).length - MAX_ROWS })}</span>}
+                      {(s.bottlenecks || []).length > rowLimit && <span className="inline-block mt-2 text-xs text-muted-foreground">{t('more', { count: (s.bottlenecks || []).length - rowLimit })}</span>}
                     </div>
                   )}
                 </section>
@@ -317,7 +329,7 @@ export default function Organizace() {
                       <table className="w-full text-sm">
                         <thead><tr><th className={th}>{t('cols.what')}</th><th className={`${th} hidden md:table-cell`}>{t('cols.project')}</th><th className={th}>{t('cols.who')}</th><th className={th}>{t('cols.deadline')}</th><th className={th}>{t('cols.overdue')}</th></tr></thead>
                         <tbody>
-                          {s.overdue.slice(0, MAX_ROWS).map((o) => (
+                          {s.overdue.slice(0, rowLimit).map((o) => (
                             <tr key={`${o.kind}-${o.id}`} className="hover:bg-secondary/50">
                               <td className={td}><Link to={itemHref(o)} data-testid="organizace-item" className="inline-flex items-center gap-1.5 font-medium hover:underline">{o.kind === 'task' ? <CheckSquare className="w-3.5 h-3.5 text-muted-foreground" /> : <Target className="w-3.5 h-3.5 text-primary" />}{o.title}</Link></td>
                               <td className={`${td} hidden md:table-cell`}>{mapLink(o)}</td>
@@ -328,7 +340,7 @@ export default function Organizace() {
                           ))}
                         </tbody>
                       </table>
-                      {s.overdue.length > MAX_ROWS && <Link to="/tasks?deadline=overdue" className="inline-block mt-2 text-xs font-medium text-primary hover:underline">{t('more', { count: s.overdue.length - MAX_ROWS })}</Link>}
+                      {s.overdue.length > rowLimit && <Link to="/tasks?deadline=overdue" className="inline-block mt-2 text-xs font-medium text-primary hover:underline">{t('more', { count: s.overdue.length - rowLimit })}</Link>}
                     </div>
                   )}
                 </section>
@@ -391,7 +403,7 @@ export default function Organizace() {
                       <table className="w-full text-sm">
                         <thead><tr><th className={th}>{t('cols.when')}</th><th className={th}>{t('cols.what')}</th><th className={`${th} hidden md:table-cell`}>{t('cols.project')}</th><th className={th}>{t('cols.change')}</th><th className={`${th} hidden sm:table-cell`}>{t('cols.who')}</th></tr></thead>
                         <tbody>
-                          {s.changes.slice(0, MAX_ROWS).map((ch, i) => (
+                          {s.changes.slice(0, rowLimit).map((ch, i) => (
                             <tr key={`${ch.kind}-${ch.id}-${ch.when}-${i}`} className="hover:bg-secondary/50">
                               <td className={`${td} whitespace-nowrap text-muted-foreground`}>{whenLabel(ch.when, data.today)}</td>
                               <td className={td}><Link to={itemHref({ mapId: ch.mapId, nodeId: ch.kind === 'node' ? ch.id : '' })} className={`hover:underline ${ch.field === 'status' && ch.to === 'done' ? 'line-through opacity-70' : ''}`}>{ch.title}</Link></td>
@@ -402,7 +414,7 @@ export default function Organizace() {
                           ))}
                         </tbody>
                       </table>
-                      {s.changes.length > MAX_ROWS && <p className="mt-2 text-xs text-muted-foreground">{t('more', { count: s.changes.length - MAX_ROWS })}</p>}
+                      {s.changes.length > rowLimit && <p className="mt-2 text-xs text-muted-foreground">{t('more', { count: s.changes.length - rowLimit })}</p>}
                     </div>
                   )}
                 </section>

@@ -41,6 +41,7 @@ import InvoicingSection from '@/components/shared/InvoicingSection';
 import { useAsistent } from '@/lib/AsistentContext';
 import MembershipSection from '@/components/shared/MembershipSection';
 import DeleteMemberDialog from '@/components/shared/DeleteMemberDialog';
+import FormerMembersTime from '@/components/shared/FormerMembersTime';
 import CustomDomainSection from '@/components/shared/CustomDomainSection';
 import { fmtDateShort, fmtDateTimeShort } from '@/lib/locale';
 import { serverOrigin } from '@/lib/serverUrl';
@@ -715,6 +716,7 @@ export default function UserAdmin() {
                   ))}
                 </div>
               )}
+              {!jenStruktura && <FormerMembersTime />}
             </section>
 
             {/* ── ORGANIZACE A VZHLED ── */}

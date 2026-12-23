@@ -184,6 +184,15 @@ H.beh(async () => {
   const vse = (await inst.api('GET', '/api/kb/chat/faktury', { token: A })).json.faktury;
   expect(vse.length === 4 && new Set(vse.map((f) => f.number)).size === 4 && vse[0].cislo === `${rok}0004`, 'správce vidí všechny 4, čísla unikátní, od nejnovější');
   expect((await inst.api('GET', '/api/kb/chat/faktury', { token: B })).json.faktury.length === 1, 'člen vidí jen svou');
+  // analysis 5, c9-2: the invoice carries the language it was issued in — the PDF follows it, not the interface of the day
+  expect(vse.every((f) => f.lang === 'cs'), `faktury nesou jazyk vystavení (${vse.map((f) => f.lang).join(',')})`);
+  {
+    const idA = JSON.parse(Buffer.from(A.split('.')[1], 'base64url').toString()).id;
+    const zm = await inst.api('PATCH', `/api/collections/users/records/${idA}`, { token: A, body: { language: 'en' } });
+    const det = (await inst.api('GET', `/api/kb/chat/faktura/${vse[0].id}`, { token: A })).json.faktura;
+    expect(zm.status === 200 && det.lang === 'cs', `po přepnutí účtu do angličtiny zůstává vystavená faktura česká (${zm.status}, ${det && det.lang})`);
+    await inst.api('PATCH', `/api/collections/users/records/${idA}`, { token: A, body: { language: 'cs' } });
+  }
 
   console.log('== plátce DPH: profil → create_invoice s DPH → základ / DPH / celkem, SPAYD s celkem s DPH ==');
   fronta.push(nastroj('set_invoicing_profile', { vat_payer: true, vat_rate: 21, dic: 'CZ12345678' }));

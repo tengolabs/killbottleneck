@@ -34,6 +34,7 @@ instance. Everything that could leave your network is something **you** switch o
 | GitHub Releases API | Version check, from the **user's browser** — not the server | `KB_UPDATE_CHECK=0` |
 | The AI endpoint you configured | Only with `KB_AI_PROVIDER` ≠ `none`; your own Ollama or any endpoint you choose | `KB_AI_PROVIDER=none` (default) |
 | Google (sign-in, Drive picker) | Only when you configure `KB_GOOGLE_*` | leave those empty (default) |
+| The logo in e-mails | Not a request of your server: e-mails your instance sends show the killBottleneck logo, which the **recipient's mail program** loads from killbottleneck.com when the e-mail is opened | block remote images in the mail program |
 
 There is no telemetry, no analytics and no licence check.
 

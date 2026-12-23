@@ -457,6 +457,10 @@ const STRINGS = {
     en: "{actor} commented on the task \"{title}\"",
   },
   // {steps} = the step's title, or the first two titles and "and N more" (helpers.js stepList)
+  "notify.planSetByOther": {
+    cs: "{who} vám plánuje „{step}“ na {day} (projekt „{project}“)",
+    en: "{who} planned \"{step}\" for you on {day} (project \"{project}\")",
+  },
   "notify.nodesAssigned": {
     cs: "{who} vám přiřazuje {steps} v projektu „{project}“",
     en: "{who} assigned you {steps} in project \"{project}\"",
@@ -1639,6 +1643,10 @@ const STRINGS = {
     en: "Too many items at once (max {max}).",
   },
   "err.titleRequired": { cs: "Chybí název.", en: "Title is required." },
+  "err.textTooLong": {
+    cs: "Text v poli {field} je příliš dlouhý: {length} znaků, nejvýš {max}. Nic se neuložilo — zkraťte ho a pošlete znovu.",
+    en: "The text in {field} is too long: {length} characters, at most {max}. Nothing was saved — shorten it and send again.",
+  },
   "err.badStatus": {
     cs: "Neplatný stav — povolené: todo, in_progress, done.",
     en: "Invalid status — allowed: todo, in_progress, done.",

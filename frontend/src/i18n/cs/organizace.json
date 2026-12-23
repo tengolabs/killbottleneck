@@ -41,7 +41,7 @@
       "people": "Lidé s nejvíc resty",
       "changes": "Co se změnilo za 7 dní napříč projekty",
       "bottlenecks": "Kde to nejvíc stojí",
-      "bottlenecksSub": "úzká hrdla — drží další nehotové úkoly",
+      "bottlenecksSub": "úzká hrdla — po termínu, nebo stojí a drží další úkoly",
       "processes": "Procesy",
       "processesSort": "nejvíc kroků po termínu nahoře"
     },
@@ -112,7 +112,7 @@
     },
     "system": "systém",
     "excludedMore": "… a dalších {{count}}",
-    "emptyBottlenecks": "Nic tu nestojí — žádný propadlý ani zaseknutý úkol nedrží další práci.",
+    "emptyBottlenecks": "Nic tu nestojí — nic není po termínu a žádný zaseknutý úkol nedrží další práci.",
     "blockedSteps_one": "1 úkol",
     "blockedSteps_few": "{{count}} úkoly",
     "blockedSteps_many": "{{count}} úkolů",

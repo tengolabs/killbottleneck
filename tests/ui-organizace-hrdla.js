@@ -68,15 +68,19 @@ H.beh(async () => {
   const patch = await inst.api('PATCH', `/api/collections/goalmaps/records/${tymova.id}`, { token: TA, body: { nodes: nodes2 } });
   expect(patch.status === 200, `pohyb zaseknutého uzlu zapsán (${patch.status})`);
 
-  console.log('== API: portfolio má sekci bottlenecks se 2 položkami ==');
+  console.log('== API: portfolio má sekci bottlenecks se 3 položkami ==');
   const pf = await inst.api('GET', '/api/kb/portfolio', { token: TA });
   const bn = (pf.json?.sections?.bottlenecks) || [];
   expect(pf.status === 200, `portfolio 200 (${pf.status})`);
-  expect(pf.json?.counts?.bottlenecks === 2, `counts.bottlenecks = 2 (${pf.json?.counts?.bottlenecks})`);
+  expect(pf.json?.counts?.bottlenecks === 3, `counts.bottlenecks = 3 (${pf.json?.counts?.bottlenecks})`);
   const titles = bn.map((b) => b.title);
   expect(titles.includes('PROPADLE HRDLO'), `propadlé blokující hrdlo v sekci (${titles.join(', ')})`);
   expect(titles.includes('ZASEKNUTE HRDLO'), 'zaseknuté blokující hrdlo v sekci (stagnace přes záznamník)');
-  expect(!titles.includes('PROPADLY LIST'), 'čistě propadlý list v sekci NENÍ (nikoho nedrží)');
+  // the definition of 2 Sep 2026: an overdue step is a bottleneck even when nothing waits on it (same as the map badge)
+  expect(titles.includes('PROPADLY LIST'), 'propadlý list v sekci JE (po termínu = hrdlo, i když nikoho nedrží)');
+  const leaf = bn.find((b) => b.title === 'PROPADLY LIST');
+  expect(leaf && leaf.blocked === 0 && leaf.daysOver === 5, `propadlý list: blokuje 0, po termínu 5 dní (${leaf && leaf.blocked}/${leaf && leaf.daysOver})`);
+  expect(bn[0] && bn[0].title === 'PROPADLY LIST', `řazení podle dnů po termínu — list (5 dní) první (${titles.join(', ')})`);
   expect(!titles.includes('SOUKROME HRDLO'), 'soukromá mapa se nezapočítává');
   const over = bn.find((b) => b.title === 'PROPADLE HRDLO');
   expect(over && over.blocked === 1 && over.daysOver === 2, `fakta sedí: blokuje 1, po termínu 2 dny (${over && over.blocked}/${over && over.daysOver})`);
@@ -113,7 +117,9 @@ H.beh(async () => {
   });
   expect(poradi, 'pořadí sekcí: Projekty → Kde to nejvíc stojí → Po termínu');
   expect(/PROPADLE HRDLO/.test(sekce) && /ZASEKNUTE HRDLO/.test(sekce), 'obě hrdla v sekci');
-  expect(!/PROPADLY LIST/.test(sekce), 'propadlý list v sekci není');
+  expect(/PROPADLY LIST/.test(sekce), 'propadlý list v sekci je');
+  const radekListu = await page.$$eval('[data-testid="organizace-bottlenecks"] tbody tr', (trs) => { const tr = trs.find((x) => /PROPADLY LIST/.test(x.innerText)); return tr ? Array.from(tr.querySelectorAll('td')).map((td) => td.innerText.trim()) : null; });
+  expect(radekListu && radekListu[3] === '—' && !/0 úkol/.test(radekListu.join(' ')), `list bez navazující práce má ve sloupci Blokuje pomlčku (${JSON.stringify(radekListu)})`);
   expect(/po termínu/.test(sekce) && /leží/.test(sekce), 'sloupec Proč stojí nese fakta (po termínu / leží)');
 
   console.log('== Report → PDF (k poslání) ==');
@@ -165,9 +171,8 @@ H.beh(async () => {
       realBadge: ((document.body.innerText || '').match(/Úzké hrdlo/g) || []).length,
     };
   });
-  // V MAPĚ je červené KAŽDÉ po termínu (i list, který nikoho nedrží) — hoří
-  // přímo u práce. Sekce na Organizaci je PODMNOŽINA: jen hrdla držící další
-  // kroky (listy má sekce Po termínu). Proto tady 3, v sekci výš 2.
+  // The map marks EVERY overdue step red (a leaf holding nobody included) and
+  // the Organization section lists the same three — one definition (2 Sep 2026).
   expect(mapStav.pocitadlo === '3', `počítadlo = 3 reálná (propadlé+zaseknuté+propadlý list) (${mapStav.pocitadlo})`);
   expect(mapStav.realBadge === 3, `3 červené odznaky (${mapStav.realBadge})`);
 

@@ -115,6 +115,25 @@ H.beh(async () => {
   const hotove = rows.filter((r) => r.finished);
   expect(hotove.length === 1 && hotove[0].won === true && hotove[0].game === 'mines', `the round is finished on the server (${hotove.length} finished of ${rows.length})`);
   expect(rows.length === 2, 'the next round of the same game was opened right away (the game\'s own "play again" does not ask the hub)');
+  console.log('== a game left open for hours still stores its result (analysis 5, n2-1) ==');
+  {
+    const su = await inst.superuser();
+    const open = rows.find((r) => !r.finished);
+    const old = new Date(Date.now() - 3 * 3600000).toISOString().replace('T', ' ');
+    const p = await inst.api('PATCH', `/api/collections/brain_results/records/${open.id}`, { token: su, body: { started: old } });
+    expect(p.status === 200, `the open round moved three hours back (${p.status})`);
+    await sleep(1500);
+    const f2 = hraFrame();
+    await f2.evaluate(() => { window.brainGame.newGame(2); window.brainGame.finish({ won: true }); }); // the game's own "play again", then a win
+    await sleep(2500);
+    expect(!(await page.$('[data-testid="brain-vysledek-neulozeno"]')), 'the result bar does not say "not saved"');
+    const after = (await inst.api('GET', '/api/collections/brain_results/records?perPage=50', { token: A })).json.items;
+    expect(after.filter((r) => r.finished && r.won).length === 2, `the late result is stored (${after.filter((r) => r.finished).length} finished of ${after.length})`);
+    // the one refusal of the expired round (400) is this scenario itself, not noise for the console check at the end
+    const refused = chyby.findIndex((c) => /status of 400/.test(c));
+    expect(refused >= 0, 'the server refused the expired round once (the app then wrote the result into a fresh one)');
+    if (refused >= 0) chyby.splice(refused, 1);
+  }
   await page.click('[data-testid="brain-vysledek-zpet"]');
   expect(await cekej('[data-testid="brain-karta-mines"][data-hotovo="1"]'), 'back in the hub: mines ticked for today');
   expect((await atr('[data-testid="brain-serie"]', 'data-serie')) === (minyDne ? '1' : '0'), `streak ${minyDne ? 1 : 0} (mines ${minyDne ? 'are' : 'are not'} the game of the day)`);

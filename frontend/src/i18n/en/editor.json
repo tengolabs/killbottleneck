@@ -400,7 +400,7 @@
     "permWorkTitle": "Additionally opens the detail of every task and can ask for a due-date change even on others' work. Still switches status only on their own work.",
     "permEdit": "Edit",
     "permEditTitle": "Co-manager: edits the map and can share it with others.",
-    "permReadTitle": "Views the map and comments. On their own work they switch status and can ask for a different due date; they don't touch other tasks.",
+    "permReadTitle": "Views the map. On their own work they open the detail, comment, switch status and can ask for a different due date; they cannot open other tasks.",
     "hasWorkNote": "has work here",
     "teamWorkersHeader": "Have work here via team access",
     "teamWorkersDesc": "Not in the list above — they see the map because it's enabled for the whole organization, and they own a task on it.",

@@ -200,7 +200,11 @@ export default function BrainLayer({ lite = false }) {
       const r = round.current;
       round.current = null;
       const res = { game, level, won: !!d.won, score: Number(d.score) || 0, durationMs: Number(d.durationMs) || 0, hints: Number(d.hints) || 0 };
-      const done = r && r.game === game && r.level === level ? finishRound(r.id, res) : Promise.reject(new Error('no open round'));
+      // the round is opened when the game opens and the server takes its result for two hours: a game left open over
+      // lunch and finished afterwards showed "Done!" and stored nothing (n2-1). A refused result is written into
+      // a fresh round once (its time is then the short one the server measured; score and win are the player's).
+      const again = () => startRound(game, level).then((n) => (n && n.id ? finishRound(n.id, res) : Promise.reject(new Error('no round'))));
+      const done = r && r.game === game && r.level === level ? finishRound(r.id, res).catch(again) : Promise.reject(new Error('no open round'));
       // a round the server did not record is SAID in the result bar — it used to look saved (c14-5)
       done.then((out) => { if (out && out.summary) setSummary(out.summary); }, () => { setLast((l) => (l === res ? { ...l, unsaved: true } : l)); refresh(); });
       setLast(res);
