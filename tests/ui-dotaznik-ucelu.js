@@ -75,9 +75,21 @@ const polozky = (m) => (m.nodes || []).filter((n) => n.type === 'goalNode' && (n
 
     console.log('== volba „Jen pro sebe" ==');
     await page.click('[data-testid="purpose-solo"]');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }).catch(() => {}), page.click('[data-testid="purpose-continue"]')]);
+    // the page must really reload (the replaced welcome projects show at once): until 16 Dec 2026 the closing dialog's
+    // Back guard (lib/backLayers.js) stepped back and cancelled the reload. waitForNavigation cannot tell: the step back
+    // is a navigation too — a mark on the old document can (a reload drops it)
+    await page.evaluate(() => { window.kbPredOdpovedi = 1; });
+    await page.click('[data-testid="purpose-continue"]');
+    const znovu = await page.waitForFunction(() => !window.kbPredOdpovedi, { timeout: 15000 }).then(() => true, () => false);
+    expect(znovu, 'the page reloaded after the answer');
+    await page.waitForNetworkIdle({ idleTime: 500, timeout: 15000 }).catch(() => {});
     await sleep(1500);
     expect(!(await page.$('[data-testid="purpose-dialog"]')), 'dialog zmizel');
+    // what the person sees: the new projects at once, without F5 (the reload above is the cause, this is the effect)
+    const shownNow = await page.evaluate(() => document.body.innerText);
+    const fresh = /Rozjet killBottleneck pro sebe/.test(shownNow) && /Udělat si radost/.test(shownNow);
+    const stale = /Zavedení killBottlenecku/.test(shownNow);
+    expect(fresh && !stale, `the overview shows the new projects without F5 (new ${fresh ? 'shown' : 'NOT shown'}, old welcome project ${stale ? 'still on the page' : 'gone'})`);
     const po = (await api('GET', '/api/collections/goalmaps/records', { token: tok })).json.items || [];
     const poUvodni = po.find((m) => /pro sebe/i.test(m.title)) || {};
     expect(po.length === 2 && polozky(poUvodni).length === 12 && po.some((m) => /Udělat si radost/.test(m.title)), `projekty nahrazeny variantou pro sebe (${po.map((m) => m.title).join(' | ')})`);

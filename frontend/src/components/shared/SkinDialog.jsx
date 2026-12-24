@@ -173,7 +173,13 @@ export default function SkinDialog({ open, onClose }) {
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       {/* závoj jen naznačený (Richard 19. 10. 2026: „kolem tak hodně tmavo, chci vidět změnu skinu“) — aplikace za oknem
           zůstane vidět a skin se na ní projeví hned po kliknutí */}
-      <DialogContent className="sm:max-w-md" overlayClassName="bg-black/10 [--veil-filter:none]">
+      {/* One column that never grows past the window (minmax(0, 1fr)): the gray line under "A different skin every day"
+          stays on one line, and as content of the window's grid it set the column's width. On a phone narrower than
+          412 px the window grew wider than the screen, with Terminal's wide letters by up to 135 px; the right column
+          of skins and the dark-mode button were cut off (Richard's phone, 23 Dec 2026). The height is capped to the
+          screen and the window scrolls: outside the full app's account menu it had no cap, and on a phone screen
+          shorter than the window its title with the cross and its last buttons were out of reach. */}
+      <DialogContent className="sm:max-w-md grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-y-auto" overlayClassName="bg-black/10 [--veil-filter:none]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Palette className="w-5 h-5" /> {t('skins.title')}

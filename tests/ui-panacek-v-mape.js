@@ -70,14 +70,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(900);
     // hledá se podle popisku, ne podle třídy — ta se v sestaveném balíku
     // může lišit a kontrola by tiše minula
-    const kliknuto = await page.evaluate(() => {
-      const b = [...document.querySelectorAll('header button')]
-        .find((x) => /zjednodu|lite/i.test((x.getAttribute('title') || '') + (x.getAttribute('aria-label') || '')));
-      if (!b) return false;
-      b.click();
-      return true;
-    });
-    ok(kliknuto, 'na telefonu je v hlavičce tlačítko zpět do zjednodušeného zobrazení');
+    // Three levels (Dec 2026): the header button to the simplified view became the level switch — still right in
+    // the bar, two presses: the switch → „Soustředění".
+    const prepinac = await page.$('header [data-testid="level-switch"]');
+    ok(!!prepinac, 'na telefonu je v hlavičce přepínač zobrazení (cesta do Soustředění)');
+    if (prepinac) await prepinac.click();
+    const kliknuto = await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll('[role="menu"] button')].find((x) => /Soustředění/.test(x.innerText));
+      if (b) b.click();
+      return !!b;
+    }, { timeout: 10000 }).then(() => true, () => false);
+    ok(kliknuto, 'přepínač nabízí Soustředění');
     await sleep(1500);
     const url = page.url();
     ok(url.includes('/lite'), `a klik na ně opravdu přepne (${url.replace(BASE, '') || '/'})`);

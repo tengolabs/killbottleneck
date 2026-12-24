@@ -106,8 +106,8 @@
       },
       "mode": {
         "auto": "automaticky podle šířky",
-        "lite": "zjednodušené zobrazení",
-        "full": "celá aplikace"
+        "lite": "Soustředění",
+        "full": "Expert"
       },
       "readability": {
         "normal": "normální",

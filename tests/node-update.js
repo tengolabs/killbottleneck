@@ -6,6 +6,9 @@
 // stays for older clients). The rule of this suite: the route may never do MORE and never do
 // SOMETHING ELSE than the old path. Most parts therefore run the same action twice — once the old
 // way, once through the route — and compare what the server answered and what it stored.
+// The one decided exception (Richard 17 Dec 2026): a collaborator ("work" share) plans their own
+// work and adds tasks that are their own through the routes only — the old path is the save of
+// the whole project, which stays with the edit level (older apps do not offer either).
 //
 //   1) rights: every field × every access level × my step / somebody else's step
 //      (accepted or refused the same way, the same step stored) + the named refusals
@@ -117,6 +120,7 @@ H.beh(async () => {
     executor: { data: { executorKind: 'automation', executorName: 'bot' } },
     automationWanted: { data: { automationWanted: true, automationNote: 'please' } },
     assignedBy: { data: { assignedBy: 'me@nu.cz' } }, // a server stamp: never taken from the client
+    addedBy: { data: { addedBy: 'other@nu.cz' } }, // the same for who added the step (Richard 23 Dec 2026)
     statusAndPlan: { data: { status: 'in_progress', plannedOn: inDays(1) } },
     wholeDialog: { data: { nodeType: 'normal', title: 'from the dialog', description: 'text', status: 'in_progress', color: '', goalType: '', apexText: '', icon: '⭐' }, more: { type: 'goalNode' } },
     typeOnly: { data: {}, more: { type: 'goalNode' } },
@@ -160,6 +164,13 @@ H.beh(async () => {
           if (accepted(b2) || afterRoute.data.status !== 'todo') wrong.push(`${whose}/${name}: the route took an unknown status (${b2.status})`);
           continue;
         }
+        // the decided exception: a collaborator plans their own work through the route only (asserted below)
+        if (level === 'work' && whose === 'mine' && (name === 'plan' || name === 'statusAndPlan')) {
+          if (!accepted(b2) || accepted(a) || afterRoute.data.plannedOn !== data.plannedOn || (data.status && afterRoute.data.status !== data.status)) {
+            wrong.push(`${whose}/${name}: route ${b2.status} old ${a.status}, stored ${JSON.stringify(afterRoute.data).slice(0, 120)}`);
+          }
+          continue;
+        }
         if (accepted(a) !== accepted(b2)) wrong.push(`${whose}/${name}: old path ${a.status}, route ${b2.status} ${JSON.stringify(b2.json || {}).slice(0, 100)}`);
         else if (JSON.stringify(afterLegacy) !== JSON.stringify(afterRoute)) wrong.push(`${whose}/${name}: stored step differs — old ${JSON.stringify(afterLegacy.data)} × route ${JSON.stringify(afterRoute.data)}`);
         else if (accepted(b2) && JSON.stringify(b2.json.node) !== JSON.stringify(afterRoute)) wrong.push(`${whose}/${name}: the answer does not carry the stored step`);
@@ -182,9 +193,23 @@ H.beh(async () => {
     expect(ans(`${l}/mine/status`) === '200' && ans(`${l}/mine/statusDone`) === '200', `${l}: the status of my own work goes through (${ans(`${l}/mine/status`)})`);
     expect(ans(`${l}/other/status`) === '403:own_work_only', `${l}: the status of somebody else's step is refused (${ans(`${l}/other/status`)})`);
     expect(ans(`${l}/mine/statusUnknown`) === '400:bad_request', `${l}: an unknown status is refused (${ans(`${l}/mine/statusUnknown`)})`);
-    const others = Object.keys(FIELDS).filter((f) => !['status', 'statusDone', 'statusUnknown'].includes(f));
+    // a collaborator also plans their own work (Richard 17 Dec 2026); a reader does not
+    const plans = l === 'work' ? ['plan', 'statusAndPlan'] : [];
+    if (l === 'work') {
+      expect(plans.every((f) => ans(`work/mine/${f}`) === '200' && ans(`work/other/${f}`) === '403:own_work_only'),
+        `work: the plan of my own work goes through, of somebody else's step it is refused (${plans.map((f) => `${f} ${ans(`work/mine/${f}`)}/${ans(`work/other/${f}`)}`).join(', ')})`);
+    } else {
+      expect(['plan', 'statusAndPlan'].every((f) => ans(`${l}/mine/${f}`) === '403:status_only'), `${l}: a reader does not plan, not even their own work (${ans(`${l}/mine/plan`)})`);
+    }
+    // a collaborator renames only a step they added themselves (Richard 23 Dec 2026); these steps the owner added
+    const renames = l === 'work' ? ['title'] : [];
+    if (l === 'work') {
+      expect(ans('work/mine/title') === '403:own_added_only' && ans('work/other/title') === '403:own_added_only',
+        `work: a step the owner added is not renamed by a collaborator, not even their own work; the refusal names the rule (${ans('work/mine/title')}/${ans('work/other/title')})`);
+    }
+    const others = Object.keys(FIELDS).filter((f) => !['status', 'statusDone', 'statusUnknown'].concat(plans, renames).includes(f));
     const leaked = others.filter((f) => ans(`${l}/mine/${f}`) !== '403:status_only' || ans(`${l}/other/${f}`) !== '403:status_only');
-    expect(leaked.length === 0, `${l}: nothing but the status — ${others.length} other fields refused on my step and on theirs${leaked.length ? ' — LEAKED: ' + leaked.map((f) => `${f}=${ans(`${l}/mine/${f}`)}/${ans(`${l}/other/${f}`)}`).join(', ') : ''}`);
+    expect(leaked.length === 0, `${l}: nothing but the status${l === 'work' ? ' and the plan' : ''} — ${others.length} other fields refused on my step and on theirs${leaked.length ? ' — LEAKED: ' + leaked.map((f) => `${f}=${ans(`${l}/mine/${f}`)}/${ans(`${l}/other/${f}`)}`).join(', ') : ''}`);
   }
   expect(Object.keys(FIELDS).every((f) => ans(`none/mine/${f}`) === '404:map_not_found'), `no access to a private project: 404, the project is not given away (${ans('none/mine/status')})`);
   expect(Object.keys(FIELDS).every((f) => ans(`public/mine/${f}`) === '403:no_write_access'), `a public project of somebody else is a notice board, not a write access (${ans('public/mine/status')})`);
@@ -912,22 +937,129 @@ H.beh(async () => {
         res[path] = { ok: accepted(r), status: r.status, count: (await getMap(id)).nodes.length };
       }
       total++;
-      if (res.route.ok === res.old.ok && res.route.count === res.old.count && (res.route.count === 6) === res.route.ok) agree++; else bad.push(`${level}: route ${res.route.status}/${res.route.count} old ${res.old.status}/${res.old.count}`);
+      // the decided exception: a collaborator adds through the route, the old path (the whole project's save) refuses
+      const fine = level === 'work' ? res.route.ok && !res.old.ok && res.route.count === 6
+        : res.route.ok === res.old.ok && res.route.count === res.old.count && (res.route.count === 6) === res.route.ok;
+      if (fine) agree++; else bad.push(`${level}: route ${res.route.status}/${res.route.count} old ${res.old.status}/${res.old.count}`);
     }
-    expect(agree === total, `the route lets add exactly who the old path does: ${agree} of ${total} levels${bad.length ? ' — ' + bad.join(' ; ') : ''}`);
+    expect(agree === total, `the route lets add exactly who the old path does, and a collaborator too: ${agree} of ${total} levels${bad.length ? ' — ' + bad.join(' ; ') : ''}`);
+
+    // a collaborator's new step is their own work (Richard 17 Dec 2026): it is put on them, a plan, a description, a
+    // status and the icon go with it; a due date, somebody else or anything more is refused and nothing is written
+    {
+      const bw = baseline('Collaborator adds');
+      const idw = await createMap(boss, 'Collaborator adds', bw.nodes, bw.edges);
+      await share(boss, idw, { action: 'share', email: me.email, permission: 'work', quiet: true });
+      let rw = await routeAdd(me, { mapId: idw, parentId: 'OTHER', title: 'my own step', data: { plannedOn: inDays(0), description: 'why', icon: '🚀'.repeat(20), status: 'in_progress' } });
+      const sw = nodeOf(await getMap(idw), (rw.json || {}).nodeId);
+      expect(rw.status === 200 && sw && sw.data.owner === me.email && sw.data.plannedOn === inDays(0) && sw.data.description === 'why' && sw.data.status === 'in_progress'
+        && Array.from(sw.data.icon || '').length === 16 && !sw.data.deadline && !sw.data.assignedBy,
+        `a collaborator adds a step under somebody else's: on them, with its plan, description, status and a short icon (${rw.status} ${sw && JSON.stringify(sw.data).slice(0, 220)})`);
+      rw = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'nobody named' });
+      expect(rw.status === 200 && nodeOf(await getMap(idw), rw.json.nodeId).data.owner === me.email, 'a step sent without a person is theirs too (else nobody could tick it off)');
+      rw = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'myself named', data: { owner: me.email } });
+      expect(rw.status === 200 && nodeOf(await getMap(idw), rw.json.nodeId).data.owner === me.email, 'naming themselves is fine');
+      // what Focus's quick add sends (lite/LiteQuickAdd.jsx): an empty due date is no due date — empty fields set nothing
+      rw = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'from Focus', data: { owner: me.email, deadline: '', plannedOn: inDays(0), color: '', automationWanted: false } });
+      const fw = rw.status === 200 ? nodeOf(await getMap(idw), rw.json.nodeId) : null;
+      expect(!!fw && fw.data.owner === me.email && !fw.data.deadline && fw.data.plannedOn === inDays(0) && !fw.data.color,
+        `empty fields set nothing: the quick add of Focus (deadline "") goes through, on them, planned for today (${rw.status} ${(rw.json || {}).code || ''})`);
+      const vw = (await getMap(idw)).updated;
+      for (const [data, label] of [[{ owner: other.email }, 'on somebody else'], [{ owner: 'ME@nu.cz' }, 'on an address that differs in case'], [{ deadline: inDays(3) }, 'with a due date'],
+        [{ color: '#ff0000' }, 'with a colour'], [{ executorKind: 'automation' }, 'for an automation'], [{ assignedBy: me.email }, 'with an assigner stamp'],
+        [{ addedBy: other.email }, 'with an added-by stamp']]) {
+        rw = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'x', data });
+        expect(rw.status === 403 && (rw.json || {}).code === 'work_scope', `a collaborator's step ${label} → 403 work_scope (${rw.status} ${(rw.json || {}).code})`);
+      }
+      expect((await getMap(idw)).updated === vw, 'none of the refused steps was written');
+      rw = await legacyAdd(me, idw, 'auto', 'by the old path', {}, 'compact');
+      expect(!accepted(rw), `the old path (the save of the whole project) still refuses a collaborator (${rw.status})`);
+      const logw = await rows('map_changes', `map = "${idw}" && item_id = "${sw && sw.id}"`);
+      expect(logw.length >= 1 && logw.every((c) => c.actor_email === me.email), `the change log holds the step under the collaborator's name (${logw.length})`);
+
+      // Richard 23 Dec 2026: the collaborator renames and removes a step they ADDED themselves, while it is still their
+      // work; a removal only while nothing hangs under it. A step somebody else added stays as it was.
+      const removeStep = (who, mapId, nodeId) => api('POST', '/api/kb/node-update', { token: who.token, body: { mapId, nodeId, remove: true } });
+      const codeOf = (x) => `${x.status}${x.json && x.json.code ? ':' + x.json.code : ''}`;
+      expect(!!sw && sw.data.addedBy === me.email, `the stored step is stamped as added by the collaborator (${sw && sw.data.addedBy})`);
+      let ru = await route(me, idw, sw.id, { title: '  renamed by me  ' });
+      expect(ru.status === 200 && dataOf(await getMap(idw), sw.id).title === 'renamed by me' && ru.json.node.data.title === 'renamed by me',
+        `the collaborator renames a step they added, the name trimmed (${codeOf(ru)})`);
+      ru = await route(me, idw, sw.id, { title: 'x'.repeat(260) });
+      expect(ru.status === 200 && dataOf(await getMap(idw), sw.id).title.length === 200, `a long name is cut to 200 characters (${codeOf(ru)})`);
+      let v1 = (await getMap(idw)).updated;
+      ru = await route(me, idw, sw.id, { title: '   ' });
+      expect(ru.status === 400 && ru.json.code === 'bad_request' && (await getMap(idw)).updated === v1, `an empty name → 400 bad_request, nothing written (${codeOf(ru)})`);
+      ru = await route(me, idw, sw.id, { title: 'with a brief', description: 'more' });
+      expect(ru.status === 403 && ru.json.code === 'status_only' && (await getMap(idw)).updated === v1, `a name together with more (a description) → 403 status_only, nothing written (${codeOf(ru)})`);
+      ru = await route(me, idw, sw.id, { addedBy: other.email });
+      expect(ru.status === 403 && (await getMap(idw)).updated === v1, `the stamp itself is not theirs to change (${codeOf(ru)})`);
+      // a step somebody else added: not even one that is the collaborator's work (MINE2 — on them, added by the owner)
+      ru = await route(me, idw, 'MINE2', { title: 'not mine to rename' });
+      expect(ru.status === 403 && ru.json.code === 'own_added_only' && /přejmenovat|rename/.test(ru.json.error) && dataOf(await getMap(idw), 'MINE2').title !== 'not mine to rename',
+        `a step the owner added is not renamed, even when it is the collaborator's work (${codeOf(ru)}: ${String((ru.json || {}).error).slice(0, 90)})`);
+      ru = await removeStep(me, idw, 'MINE2');
+      expect(ru.status === 403 && ru.json.code === 'own_added_only' && !!nodeOf(await getMap(idw), 'MINE2'), `…nor removed (${codeOf(ru)})`);
+      // the stamp is the server's: the owner sending one (the route or the old path) does not hand the right over
+      ru = await route(boss, idw, 'MINE2', { addedBy: me.email });
+      const forgedOld = await legacy(boss, idw, 'MINE2', { addedBy: me.email });
+      ru = Object.assign(ru, { after: await route(me, idw, 'MINE2', { title: 'still not mine' }) });
+      expect(dataOf(await getMap(idw), 'MINE2').addedBy === boss.email && ru.after.status === 403,
+        `the owner cannot hand the stamp to somebody (route ${ru.status}, old path ${forgedOld.status}; stored ${dataOf(await getMap(idw), 'MINE2').addedBy}; the collaborator still ${codeOf(ru.after)})`);
+      // handed over to a colleague: no longer theirs, so no longer theirs to rename or remove; handed back, it is again
+      await route(boss, idw, sw.id, { owner: other.email });
+      ru = await route(me, idw, sw.id, { title: 'handed over' });
+      let rm = await removeStep(me, idw, sw.id);
+      expect(ru.status === 403 && ru.json.code === 'own_added_only' && rm.status === 403 && rm.json.code === 'own_added_only' && !!nodeOf(await getMap(idw), sw.id),
+        `added by them but handed to a colleague: neither renamed nor removed (${codeOf(ru)}, ${codeOf(rm)})`);
+      await route(boss, idw, sw.id, { owner: me.email });
+      ru = await route(me, idw, sw.id, { title: 'mine again' });
+      expect(ru.status === 200 && dataOf(await getMap(idw), sw.id).title === 'mine again', `handed back: renamed again (${codeOf(ru)})`);
+      // with a sub-step under it: only the owner or an editor removes it (it would detach the work under it)
+      const kid = await routeAdd(me, { mapId: idw, parentId: sw.id, title: 'a sub-step of mine' });
+      rm = await removeStep(me, idw, sw.id);
+      expect(kid.status === 200 && rm.status === 403 && rm.json.code === 'has_children' && !!nodeOf(await getMap(idw), sw.id),
+        `a step with a sub-step is not removed by the collaborator (${kid.status}; ${codeOf(rm)})`);
+      rm = await removeStep(me, idw, kid.json.nodeId);
+      expect(rm.status === 200 && !nodeOf(await getMap(idw), kid.json.nodeId), `the sub-step itself (added by them, theirs, nothing under it) goes (${codeOf(rm)})`);
+      rm = await removeStep(me, idw, sw.id);
+      const gone = await getMap(idw);
+      expect(rm.status === 200 && !nodeOf(gone, sw.id) && !gone.edges.some((ed) => ed.source === sw.id || ed.target === sw.id), `then the step goes too, with its links (${codeOf(rm)})`);
+      const logRm = await rows('map_changes', `map = "${idw}" && item_id = "${sw.id}" && field = "deleted"`);
+      expect(logRm.length === 1 && logRm[0].actor_email === me.email, `the change log holds the removal under the collaborator's name (${logRm.map((c) => c.actor_email).join(',')})`);
+      // a step from before the stamp (no addedBy, e.g. on an instance that is already running): the old rule, editors only
+      const old = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'from before the stamp' });
+      inst.exec(`sqlite3 /app/pb_data/data.db "UPDATE goalmaps SET nodes = (SELECT json_group_array(json(CASE WHEN json_extract(value, '$.id') = '${old.json.nodeId}' THEN json_remove(value, '$.data.addedBy') ELSE value END)) FROM json_each(goalmaps.nodes)) WHERE id = '${idw}'"`);
+      const unstamped = nodeOf(await getMap(idw), old.json.nodeId);
+      ru = await route(me, idw, old.json.nodeId, { title: 'renamed old' });
+      rm = await removeStep(me, idw, old.json.nodeId);
+      expect(!!unstamped && unstamped.data.addedBy === undefined && ru.status === 403 && rm.status === 403 && !!nodeOf(await getMap(idw), old.json.nodeId),
+        `a step without the stamp is neither renamed nor removed by the collaborator, though it is theirs (${unstamped && JSON.stringify(unstamped.data.addedBy)}; ${codeOf(ru)}, ${codeOf(rm)})`);
+      await route(boss, idw, old.json.nodeId, { status: 'in_progress' });
+      expect(!dataOf(await getMap(idw), old.json.nodeId).addedBy, `a later save does not stamp it with whoever saved (${JSON.stringify(dataOf(await getMap(idw), old.json.nodeId).addedBy)})`);
+      // a reader (a collaborator moved down to reading) renames and removes nothing, not even what they added
+      const later = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'added while collaborating' });
+      await share(boss, idw, { action: 'update_permission', memberEmail: me.email, permission: 'read' });
+      v1 = (await getMap(idw)).updated;
+      ru = await route(me, idw, later.json.nodeId, { title: 'renamed as a reader' });
+      rm = await removeStep(me, idw, later.json.nodeId);
+      expect(later.status === 200 && ru.status === 403 && ru.json.code === 'status_only' && rm.status === 403 && rm.json.code === 'status_only' && (await getMap(idw)).updated === v1,
+        `a reader neither renames nor removes a step they added (${codeOf(ru)}, ${codeOf(rm)})`);
+    }
 
     // the answer, the follow-ups and the refusals
     const b = wide('Add answer');
     const id = await createMap(boss, 'Add answer', b.nodes, b.edges);
     await share(boss, id, { action: 'share', email: other.email, permission: 'work', quiet: true });
     const n0 = (await rows('notifications', `user = "${other.id}"`)).length;
-    let r = await routeAdd(boss, { mapId: id, parentId: 'MINE2', title: '  a step for a colleague  ', data: { owner: other.email, deadline: inDays(3), hacked: 'x' } });
+    let r = await routeAdd(boss, { mapId: id, parentId: 'MINE2', title: '  a step for a colleague  ', data: { owner: other.email, deadline: inDays(3), hacked: 'x', addedBy: other.email } });
     let rec = await getMap(id);
     const st = nodeOf(rec, (r.json || {}).nodeId);
     expect(r.status === 200 && st && r.json.updated === rec.updated && r.json.node.id === st.id && r.json.edge.source === 'MINE2' && r.json.edge.target === st.id,
       `the answer carries the stored step, its link and the new version (${r.status} ${JSON.stringify(r.json).slice(0, 140)})`);
-    expect(st && st.data.color === '#00aa00' && st.data.status === 'todo' && st.data.owner === other.email && st.data.assignedBy === boss.email && st.data.hacked === undefined,
-      `the step takes its parent's colour, is stamped with its assigner and unknown fields are dropped (${st && JSON.stringify(st.data).slice(0, 200)})`);
+    expect(st && st.data.color === '#00aa00' && st.data.status === 'todo' && st.data.owner === other.email && st.data.assignedBy === boss.email && st.data.hacked === undefined
+      && st.data.addedBy === boss.email,
+      `the step takes its parent's colour, is stamped with its assigner and with who added it (whatever was sent) and unknown fields are dropped (${st && JSON.stringify(st.data).slice(0, 220)})`);
     await sleep(1500);
     expect((await rows('notifications', `user = "${other.id}"`)).length === n0 + 1, 'the assignee is told once');
     const log8 = await rows('map_changes', `map = "${id}" && item_id = "${st && st.id}"`);

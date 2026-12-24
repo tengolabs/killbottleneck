@@ -1,4 +1,5 @@
-// UI e2e (telefon): rychlý zápis v lite nabízí JEN projekty, kam smím zapsat.
+// UI e2e (telefon): rychlý zápis v lite nabízí JEN projekty, kam smím zapsat — od 17. 12. 2026 i projekt k práci (work),
+// kam spolupracovník přidá vlastní úkol bez termínu (Richard, lib/permissions.js).
 // Analýza funkcí 5. 11. 2026: „Lite nabídne novému členovi cizí projekt k zápisu"
 // — seznam bral všechny projekty bez ohledu na práva a zápis do projektu jen ke
 // čtení skončil anglickou hláškou „The requested resource wasn't found".
@@ -65,7 +66,9 @@ H.beh(async () => {
     expect(volby.includes('K-UPRAVE'), 'projekt s právem Upravovat v nabídce je');
     expect(volby.includes('TYMOVA-EDIT'), 'týmový projekt (edit) v nabídce je');
     expect(!volby.includes('JEN-KE-CTENI'), 'projekt jen ke čtení se NENABÍZÍ');
-    expect(!volby.includes('JEN-PRACE'), 'projekt jen k práci (work) se NENABÍZÍ (zápis nového uzlu by neprošel)');
+    // Richard 17. 12. 2026 (lib/permissions.js): spolupracovník (work) přidá VLASTNÍ úkol bez termínu — projekt se nabízí
+    // a zápis projde (ověřeno níž skutečným zápisem, ne jen nabídkou)
+    expect(volby.includes('JEN-PRACE'), 'projekt k práci (work) se nabízí — spolupracovník tam přidá vlastní úkol');
     // a zápis do nabízeného projektu opravdu projde
     const hodnota = await page.$$eval('form select option', (os) => (os.find((o) => o.textContent.trim() === 'K-UPRAVE') || {}).value);
     await page.select('form select', hodnota);
@@ -75,6 +78,22 @@ H.beh(async () => {
     await sleep(3000);
     const up = (await api('GET', `/api/collections/goalmaps/records/${upravovat.id}`, { token: sef.token })).json;
     expect((up.nodes || []).some((n) => (n.data || {}).title === 'LITE-ZAPIS-DO-SDILENE'), 'zápis do sdíleného projektu s právem Upravovat se uložil');
+    // a do projektu k práci: úkol je jeho a bez termínu (rychlé přidání posílá prázdný termín — server ho bere jako žádný)
+    await sleep(800);
+    const fab2 = await page.$('button[aria-label="Nový úkol"]');
+    await fab2.click();
+    await page.waitForSelector('form select', { timeout: 15000 });
+    await sleep(800);
+    const praceVolba = await page.$$eval('form select option', (os) => (os.find((o) => o.textContent.trim() === 'JEN-PRACE') || {}).value);
+    await page.select('form select', praceVolba);
+    await page.type('form input[type="text"], form input:not([type])', 'LITE-ZAPIS-DO-PRACE');
+    for (const b of await page.$$('form button')) { if ((await b.evaluate((el) => el.innerText || '')).includes('Přidat')) { await b.click(); break; } }
+    const vPraci = await H.waitFor(async () => {
+      const m = (await api('GET', `/api/collections/goalmaps/records/${prace.id}`, { token: sef.token })).json;
+      return (m.nodes || []).find((n) => (n.data || {}).title === 'LITE-ZAPIS-DO-PRACE') || null;
+    }, { timeout: 10000, popis: 'úkol v projektu k práci' }).catch(() => null);
+    expect(!!vPraci && vPraci.data.owner === clen.email && !vPraci.data.deadline,
+      `zápis do projektu k práci se uložil jako jeho úkol bez termínu (${vPraci ? `${vPraci.data.owner}, termín „${vPraci.data.deadline || ''}“` : 'nic'})`);
     expect(chyby.length === 0, `stránka bez výjimek (${chyby.length})`);
   }
 }, { nazev: 'UI-LITE-PRAVA-PROJEKTU' });

@@ -7,6 +7,30 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.19.0 — 2026-12-24
+
+**Everyday: a simpler level of the app, next to Focus and Expert**
+
+**Upgrade notes:** two small migrations (a level on the account; a mark whether the instance gives new accounts a
+starting level — off on every instance that already has accounts), nothing to set. Nobody's start changes: a computer
+opens the app as before (now called Expert), a phone Focus (the former simplified view); Everyday is there to pick in
+the level switch. Focus loads about 5.5 kB more JavaScript for the levels (its budget in the tests 585 → 591 kB).
+
+- **Everyday, a new level of the app.** Projects on the left like conversations; a project as a simple indented list of
+  its tasks with its Activity under it; and one field at the bottom for a task (added at once, without the assistant and
+  free), a message to the project or a question to the assistant. My day, the week in the calendar with its events,
+  sharing and assignees, the assistant's documents and dictation into the field (where speech-to-text is set up) are
+  there too. "Open the map" leads to Expert, with a bar back.
+- **Three levels, one switch.** The views are now called Everyday, Focus (the former simplified view) and Expert (the
+  former full app), and each of them shows the switch ("View" in Expert's top bar, now at every width). The account keeps
+  Everyday or Expert on every device; Focus stays a choice of the device.
+- **Collaborators do their own work.** A person a project is shared with to collaborate adds their own tasks (theirs and
+  without a due date), plans their own work, and renames or deletes a task they added themselves while it is still theirs
+  and has no subtasks — in the app, through the assistant, the API and MCP. Due dates, other people's tasks and the rest
+  stay with the owner and the editors.
+- **Links from e-mails and notifications** open the task in Everyday for a person who uses it; "Open the map" there leads to
+  the map in Expert.
+
 ## v1.18.8 — 2026-12-24
 
 **Undo after Repair is saved again**

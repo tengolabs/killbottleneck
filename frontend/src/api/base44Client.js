@@ -104,6 +104,8 @@ const toDto = (name, r) => {
         // lines both switches showed a constant state and the summary could not be turned off in Settings
         sumar_email: !!r.sumar_email,
         weekly_email_off: !!r.weekly_email_off,
+        // the view the person works in: '' (as before) | 'base' (Everyday) | 'full' — lib/liteMode.js resolveLevel
+        ui_level: r.ui_level || '',
       };
     case 'LoginLog':
       return { ...base, user_id: r.user, email: r.email };

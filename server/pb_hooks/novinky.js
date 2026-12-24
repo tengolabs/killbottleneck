@@ -10,6 +10,18 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.19.0": {
+    cs: [
+      "Nová úroveň Základ ukáže projekty jako rozhovory a úkoly jako jednoduchý seznam s jedním políčkem dole na úkol, zprávu nebo otázku asistentovi; zapnete ji tlačítkem Zobrazení v horní liště.",
+      "Zobrazení se teď jmenují Základ, Soustředění (dřív Zjednodušené zobrazení) a Expert (dřív Celá aplikace) a přepínač mezi nimi najdete v každém z nich.",
+      "Kdo v projektu spolupracuje, přidá si vlastní úkoly, naplánuje svou práci a přejmenuje nebo smaže úkol, který sám přidal.",
+    ],
+    en: [
+      "A new level, Everyday, shows projects like conversations and tasks as a simple list with one field at the bottom for a task, a message or a question to the assistant; switch to it with View in the top bar.",
+      "The views are now called Everyday, Focus (formerly Simplified view) and Expert (formerly Full app), and each of them has the switch between them.",
+      "A collaborator in a project adds their own tasks, plans their own work, and renames or deletes a task they added themselves.",
+    ],
+  },
   "v1.18.8": {
     cs: [
       "Zpět po „Opravit“ v mapě s poškozeným spojením se zase uloží — odpojené spojení se vrátí místo hlášky „Změny nejsou uložené“.",

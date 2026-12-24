@@ -14,30 +14,34 @@ const permSrc = fs.readFileSync(path.join(SRC, 'lib/permissions.js'), 'utf8');
 const P = new Function(permSrc.replace(/^export /gm, '') + '\nreturn { LEVELS, STEP_ACTIONS, projectLevel, stepPermissions, deniedReasonKey, deniedTitle, DENIED_CLASS };')();
 
 // The table — written here by hand from the server's rules (NOT generated from the function).
-// Columns: status plan edit assign addChild defer icon attach delete deadlineRequest comment share
-const A = ['status', 'plan', 'edit', 'assign', 'addChild', 'defer', 'icon', 'attach', 'delete', 'deadlineRequest', 'comment', 'share'];
+// Columns: status plan edit assign addChild defer icon attach delete deadlineRequest comment share rename
+// Rows: <level>/<whose>, whose = mine | other, "+added" = I added the step (its server stamp addedBy is me)
+const A = ['status', 'plan', 'edit', 'assign', 'addChild', 'defer', 'icon', 'attach', 'delete', 'deadlineRequest', 'comment', 'share', 'rename'];
 const TABLE = {
-  'owner/mine':      '1 1 1 1 1 1 1 1 1 1 1 1',
-  'owner/other':     '1 1 1 1 1 1 1 1 1 1 1 1',
-  'comanager/mine':  '1 1 1 1 1 1 1 1 1 1 1 1',
-  'comanager/other': '1 1 1 1 1 1 1 1 1 1 1 1',
-  'edit/mine':       '1 1 1 1 1 1 1 1 1 1 1 0',
-  'edit/other':      '1 1 1 1 1 1 1 1 1 1 1 0',
-  'work/mine':       '1 0 0 0 0 0 0 0 0 1 1 0',
-  'work/other':      '0 0 0 0 0 0 0 0 0 1 1 0',
-  'read/mine':       '1 0 0 0 0 0 0 0 0 1 1 0',
-  'read/other':      '0 0 0 0 0 0 0 0 0 0 1 0',
-  'none/mine':       '0 0 0 0 0 0 0 0 0 0 0 0',
-  'none/other':      '0 0 0 0 0 0 0 0 0 0 0 0',
+  'owner/mine':       '1 1 1 1 1 1 1 1 1 1 1 1 1',
+  'owner/other':      '1 1 1 1 1 1 1 1 1 1 1 1 1',
+  'comanager/mine':   '1 1 1 1 1 1 1 1 1 1 1 1 1',
+  'comanager/other':  '1 1 1 1 1 1 1 1 1 1 1 1 1',
+  'edit/mine':        '1 1 1 1 1 1 1 1 1 1 1 0 1',
+  'edit/other':       '1 1 1 1 1 1 1 1 1 1 1 0 1',
+  'work/mine':        '1 1 0 0 1 0 0 0 0 1 1 0 0', // + plan and add (Richard 17 Dec 2026)
+  'work/mine+added':  '1 1 0 0 1 1 0 0 1 1 1 0 1', // + rename, delete, stash of a step I added (Richard 23 Dec 2026)
+  'work/other':       '0 0 0 0 1 0 0 0 0 1 1 0 0',
+  'work/other+added': '0 0 0 0 1 0 0 0 0 1 1 0 0', // added by me, handed to somebody else: no longer mine
+  'read/mine':        '1 0 0 0 0 0 0 0 0 1 1 0 0',
+  'read/mine+added':  '1 0 0 0 0 0 0 0 0 1 1 0 0', // a reader (e.g. a former collaborator) renames nothing
+  'read/other':       '0 0 0 0 0 0 0 0 0 0 1 0 0',
+  'none/mine':        '0 0 0 0 0 0 0 0 0 0 0 0 0',
+  'none/other':       '0 0 0 0 0 0 0 0 0 0 0 0 0',
 };
-module.exports = { A, TABLE };
+const rowInput = (row) => { const [level, whose] = row.split('/'); return { level, mine: whose.startsWith('mine'), added: whose.endsWith('+added') }; };
+module.exports = { A, TABLE, rowInput };
 if (require.main !== module) return;
 
 console.log('== level × action ==');
-ok(JSON.stringify(P.STEP_ACTIONS) === JSON.stringify(A), 'the function knows exactly the twelve actions of the table');
+ok(JSON.stringify(P.STEP_ACTIONS) === JSON.stringify(A), 'the function knows exactly the thirteen actions of the table');
 for (const [row, bits] of Object.entries(TABLE)) {
-  const [level, whose] = row.split('/');
-  const perms = P.stepPermissions({ level, mine: whose === 'mine' });
+  const perms = P.stepPermissions(rowInput(row));
   const got = A.map((a) => (perms[a] ? '1' : '0')).join(' ');
   ok(got === bits, `${row.padEnd(16)} ${got}${got === bits ? '' : `  (expected ${bits})`}`);
 }
@@ -46,7 +50,9 @@ console.log('== reasons and the lock ==');
 {
   ok(P.stepPermissions({ level: 'owner' }).reason === '', 'owner: nothing denied, no reason');
   ok(P.stepPermissions({ level: 'work', mine: true }).reason === 'ownWork', 'collaborate, my work: reason „my own work“');
-  ok(P.stepPermissions({ level: 'read', mine: true }).reason === 'ownWork', 'read, my work: the same reason (the same three things are allowed)');
+  ok(P.stepPermissions({ level: 'work', mine: true, added: true }).reason === 'ownAdded', 'collaborate, my work that I added: its own reason (rename and delete too)');
+  ok(P.stepPermissions({ level: 'work', mine: false, added: true }).reason === 'othersWork', 'collaborate, added by me but handed over: „not yours“');
+  ok(P.stepPermissions({ level: 'read', mine: true }).reason === 'ownWorkRead', 'read, my work: its own reason (a reader does not plan — Richard 17 Dec 2026)');
   ok(P.stepPermissions({ level: 'work', mine: false }).reason === 'othersWork', 'collaborate, not my work: „not yours — comment and propose a date“');
   ok(P.stepPermissions({ level: 'read', mine: false }).reason === 'othersRead', 'read, not my work: „not yours — read and comment“');
   ok(P.stepPermissions({ level: 'none' }).reason === 'readOnly', 'no membership (public board): „read only“');
@@ -63,10 +69,10 @@ console.log('== reasons and the lock ==');
   // The sentence of a reason names EXACTLY what the table allows on that row (wave 1 review: "you
   // can only change the status" was not true — commenting and proposing a date go too).
   const SAYS = {
-    cs: { status: /měnit stav/, deadlineRequest: /navrhnout (jiný )?termín/, comment: /komentovat/ },
-    en: { status: /change the status/, deadlineRequest: /propose a (different )?due date/, comment: /comment/ },
+    cs: { status: /měnit stav/, plan: /plán/, deadlineRequest: /navrhnout (jiný )?termín/, comment: /komentovat/, rename: /přejmenovat/, delete: /smazat/ },
+    en: { status: /change (the|its) status/, plan: /plan/, deadlineRequest: /propose a (different )?due date/, comment: /comment/, rename: /rename/, delete: /delete/ },
   };
-  for (const [row, reason] of [['work/mine', 'ownWork'], ['read/mine', 'ownWork'], ['work/other', 'othersWork'], ['read/other', 'othersRead']]) {
+  for (const [row, reason] of [['work/mine', 'ownWork'], ['work/mine+added', 'ownAdded'], ['read/mine', 'ownWorkRead'], ['work/other', 'othersWork'], ['read/other', 'othersRead']]) {
     const bits = TABLE[row].split(' ');
     const allowed = (a) => bits[A.indexOf(a)] === '1';
     for (const l of ['cs', 'en']) {
@@ -76,8 +82,10 @@ console.log('== reasons and the lock ==');
     }
   }
   // one short sentence (it wrapped to three lines in the toast and left a lone "O" on the phone)
-  ok(cat('cs').permissions.ownWork === 'V tomto projektu můžete u své práce měnit stav, komentovat a navrhnout termín.'
-    && cat('en').permissions.ownWork === 'In this project you can change the status of your own work, comment and propose a due date.', 'own work: one short sentence, no second one about the owner');
+  ok(cat('cs').permissions.ownWork === 'U své práce můžete měnit stav a plán, komentovat a navrhnout termín.'
+    && cat('en').permissions.ownWork === 'You can change the status and the plan of your own work, comment and propose a due date.', 'own work: one short sentence, no second one about the owner');
+  ok(cat('cs').permissions.ownWorkRead === 'U své práce můžete měnit stav, komentovat a navrhnout termín.'
+    && cat('en').permissions.ownWorkRead === 'You can change the status of your own work, comment and propose a due date.', 'own work of a reader: the same sentence without the plan');
   ok(/není váš/.test(cat('cs').permissions.othersRead) && /není váš/.test(cat('cs').permissions.othersWork), 'somebody else\'s task says so (true for an unassigned one too)');
   ok(/\.$/.test(cat('cs').permissions.readOnly) && /\.$/.test(cat('en').permissions.readOnly), 'read only: with a full stop');
   ok(!('ownWorkOnly' in cat('cs').permissions) && !('ownWorkOnly' in cat('en').permissions), 'the old one-size sentence is gone');
@@ -124,10 +132,10 @@ console.log('== row actions (My day, Tasks, lite) ==');
   ok(d(step, null) === '', 'no access information → nothing denied (as before)');
   ok(d(step, { level: 'owner', mine: true, locked: '' }) === '', 'owner: nothing denied');
   ok(d(step, { level: 'edit', mine: false, locked: '' }) === '', 'team edit: nothing denied');
-  ok(d(step, { level: 'work', mine: true, locked: '' }) === 'plan', 'collaborate, my step: only the plan is denied (done goes)');
+  ok(d(step, { level: 'work', mine: true, locked: '' }) === '', 'collaborate, my step: done and the plan go (Richard 17 Dec 2026)');
   ok(d(step, { level: 'read', mine: true, locked: '' }) === 'plan', 'read, my step: only the plan is denied');
   ok(d(step, { level: 'work', mine: false, locked: '' }) === 'done,plan', 'collaborate, somebody else\'s step: done and plan denied');
-  ok(T.rowActionAccess(step, { level: 'work', mine: true, locked: '' }).reasonKey === 'permissions.ownWork', 'the reason of the denied plan on my step = „my own work“');
+  ok(T.rowActionAccess(step, { level: 'read', mine: true, locked: '' }).reasonKey === 'permissions.ownWorkRead', 'the reason of the denied plan on a reader\'s own step = „my own work“ without the plan');
   ok(T.rowActionAccess(step, { level: 'work', mine: false, locked: '' }).reasonKey === 'permissions.othersWork', 'the reason on somebody else\'s step = „not yours“');
   ok(d(step, { level: 'owner', mine: true, locked: 'subscription.ended' }) === 'done,focus,plan', 'locked instance: done, plan and the focus star denied');
   ok(T.rowActionAccess(step, { level: 'owner', mine: true, locked: 'subscription.ended' }).reasonKey === 'subscription.ended', 'the reason on a locked instance = the strip\'s sentence');
@@ -173,7 +181,7 @@ console.log('== "my work" — one rule for the map editor and the Tasks page =='
   ok(N.myWorkNodesByMap(null, null, 'me@x.cz') && Object.keys(N.myWorkNodesByMap(null, null, 'me@x.cz')).length === 0, 'no data yet → an empty answer');
   // the answer of the whole chain: a reader with a task on the boss's step may change its status
   const perms = (mapId, nodeId) => P.stepPermissions({ level: 'read', mine: by[mapId].has(nodeId) });
-  ok(perms('m1', 'b').status === true && perms('m1', 'b').reason === 'ownWork', 'reader + my task on the step → status allowed („own work“)');
+  ok(perms('m1', 'b').status === true && perms('m1', 'b').reason === 'ownWorkRead', 'reader + my task on the step → status allowed („own work“)');
   ok(perms('m1', 'c').status === false && perms('m1', 'c').reason === 'othersRead', 'reader + somebody else\'s task on the step → status denied');
 
   // wiring: nobody on the Tasks page decides "mine" by comparing the assignee alone any more

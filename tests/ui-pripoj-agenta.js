@@ -126,6 +126,31 @@ H.beh(async () => {
   const me3 = await inst.api('GET', `/api/collections/users/records/${esc.record.id}`, { token: esc.token });
   expect(!(await dialog(p3)) && me3.json.agent_setup_seen === true, 'Escape zavřel a zapsal příznak');
 
+  console.log('== Základ dialog nemá, ani na stránce plné aplikace; po přepnutí do Expertu ho dostane (plán 16. 12. 2026) ==');
+  {
+    await inst.register('zaklad@e2e.cz');
+    const zk = await auth(inst, 'zaklad@e2e.cz');
+    const uroven = (v) => inst.api('PATCH', `/api/collections/users/records/${zk.record.id}`, { token: zk.token, body: { ui_level: v } });
+    const nastav = await uroven('base');
+    expect(nastav.status === 200 && nastav.json.ui_level === 'base', `účet je v Základu (${nastav.status})`);
+    const p5 = await novaStranka();
+    await p5.evaluateOnNewDocument(() => localStorage.removeItem('kb-mode')); // Soustředění z části výš nesmí nic rozhodnout
+    await prihlasTokenem(p5, inst, 'zaklad@e2e.cz');
+    await p5.goto(`${B}/base`, { waitUntil: 'networkidle2' });
+    await sleep(2500);
+    expect(/\/base/.test(p5.url()) && !(await dialog(p5)), 'v Základu se dialog neukáže');
+    await p5.goto(`${B}/tasks`, { waitUntil: 'networkidle2' });
+    await sleep(2500);
+    expect(!(await dialog(p5)), 'ani na stránce plné aplikace, dokud je účet v Základu (třeba návštěva mapy ze Základu)');
+    await uroven('full');
+    const p6 = await novaStranka();
+    await p6.evaluateOnNewDocument(() => localStorage.removeItem('kb-mode'));
+    await prihlasTokenem(p6, inst, 'zaklad@e2e.cz');
+    await p6.goto(`${B}/tasks`, { waitUntil: 'networkidle2' });
+    const prisel = await p6.waitForSelector('[data-testid="agent-setup-dialog"]', { timeout: 15000 }).then(() => true, () => false);
+    expect(prisel, 'po přepnutí do Expertu ho tentýž člověk dostane');
+  }
+
   console.log('== lite (telefon) dialog nemá ==');
   await inst.register('lite@e2e.cz');
   const p4 = await novaStranka();

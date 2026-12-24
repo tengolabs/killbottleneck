@@ -178,6 +178,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await timeTo(`/map/${seed.mapIds[0]}`, 'Projekt 0', 'map-mobile');
     await page.evaluate(() => localStorage.removeItem('kb-mode'));
     await timeTo('/lite', 'Co mám dnes dělat', 'light-mobile');
+    // Everyday (/base) on the phone: usable once the list shows the projects
+    await timeTo('/base', 'Projekt 0', 'base-mobile');
 
     // Telefon na mobilních datech — přesně ten platící zákazník z byznys plánu
     // (netechnický člověk s telefonem). Na localhostu je všechno rychlé; teprve
@@ -228,6 +230,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       expect(zCache === 0, `${label}: měřena PRVNÍ návštěva, nic z cache (${zCache} souborů z cache)`);
     };
     await prvniNavsteva('/lite', 'Co mám dnes dělat', 'light-mobile-3g', '');
+    // the plan's target (16 Dec 2026): Everyday's first visit on a phone at most 20 % slower than Focus
+    await prvniNavsteva('/base', 'Projekt 0', 'base-mobile-3g', '');
     await prvniNavsteva('/', 'Můj den', 'home-mobile-3g', 'full');
     await prvniNavsteva('/tasks', 'Úkoly', 'tasks-mobile-3g', 'full');
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });

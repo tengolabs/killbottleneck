@@ -8,6 +8,10 @@
 // displeji lite naskočí sám, ale přepnutí je vždycky po ruce v obou směrech
 // a volba se pamatuje. Právě uvěznění v ořezaném mobilu je to, za co lidi
 // nadávají Asaně a Notionu.
+//
+// Three levels (Dec 2026): Focus (the simplified view, a choice of the DEVICE), Everyday ("Základ",
+// /base) and the full app — the last two are a choice of the ACCOUNT (users.ui_level) and travel with
+// the person between devices. resolveLevel() is the one place that decides; lib/uiLevel.js switches.
 import { nactiKlic, ulozKlic, smazKlic } from '@/lib/storageKeys';
 
 const KEY = 'kb-mode';   // PŘECHOD: starý flowmap-mode se přebere // '' = automaticky podle šířky | 'lite' | 'full'
@@ -42,4 +46,16 @@ export const shouldUseLite = () => {
   if (m === MODE_LITE) return true;
   if (m === MODE_FULL) return false;
   return isNarrowScreen();
+};
+
+// The level the person lands in: 'focus' | 'base' | 'full'.
+//   Focus switched on on this device → Focus (it is the device's "nothing disturbs me" mode).
+//   The account chose Everyday or the full app → that, on every device.
+//   No choice on the account (every account until it uses the new switch) → exactly as before.
+export const resolveLevel = (user) => {
+  const m = savedMode();
+  if (m === MODE_LITE) return 'focus';
+  const level = user && user.ui_level;
+  if (level === 'base' || level === 'full') return level;
+  return shouldUseLite() ? 'focus' : 'full';
 };

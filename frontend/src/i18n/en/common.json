@@ -231,7 +231,9 @@
     "deleteFailed": "Could not delete"
   },
   "permissions": {
-    "ownWork": "In this project you can change the status of your own work, comment and propose a due date.",
+    "ownWork": "You can change the status and the plan of your own work, comment and propose a due date.",
+    "ownAdded": "You added this task — you can rename or delete it, change its status and plan, comment and propose a due date.",
+    "ownWorkRead": "You can change the status of your own work, comment and propose a due date.",
     "othersWork": "This task is not yours — you can only comment on it and propose a different due date.",
     "othersRead": "This task is not yours — you can only read it and comment on it.",
     "readOnly": "You can only read this project."

@@ -119,6 +119,12 @@ const LOADERS = {
     cs: () => import('./cs/confirm.json'),
     en: () => import('./en/confirm.json'),
   },
+  // The Everyday view ("Základ", Dec 2026) — a lazy chunk of its own (/base); its texts travel with it.
+  // The names of the three levels are in lite.json (the switch is in the full app and in Focus too).
+  base: {
+    cs: () => import('./cs/base.json'),
+    en: () => import('./en/base.json'),
+  },
 };
 const nactene = new Set();
 

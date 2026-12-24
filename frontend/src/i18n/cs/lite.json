@@ -47,14 +47,14 @@
     "asIdea": "Uloží se jako váš nápad do zásobníku — do projektu ho zařadíte později."
   },
   "switch": {
-    "toFull": "Otevřít celou aplikaci",
-    "toFullShort": "Celá aplikace",
-    "toLite": "Zjednodušené zobrazení",
-    "hint": "Mapy, sdílení a nastavení jsou v celé aplikaci."
+    "toFull": "Otevřít režim Expert",
+    "toFullShort": "Expert",
+    "toLite": "Soustředění",
+    "hint": "Mapy, sdílení a nastavení jsou v režimu Expert."
   },
   "loadFailed": "Nepodařilo se načíst data.",
   "retry": "Zkusit znovu",
-  "truncated": "Přehled je zkrácený — máš víc práce, než se sem vejde. Otevři celou aplikaci.",
+  "truncated": "Přehled je zkrácený — máš víc práce, než se sem vejde. Otevři režim Expert.",
   "skins": {
     "label": "Vzhled",
     "custom": "Vlastní",
@@ -75,6 +75,13 @@
     "tomorrow": "Zítra",
     "away": "Chybí",
     "empty": "Příštích 7 dní nic v kalendáři a nikdo nechybí.",
-    "hint": "Klepnutím otevřete detail v celé aplikaci; zapisovat umí i asistent."
+    "hint": "Klepnutím otevřete detail v režimu Expert; zapisovat umí i asistent."
+  },
+  "levels": {
+    "label": "Zobrazení",
+    "focus": "Soustředění",
+    "base": "Základ",
+    "full": "Expert",
+    "backToBase": "Zpět do Základu"
   }
 }

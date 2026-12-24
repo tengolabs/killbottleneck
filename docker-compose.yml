@@ -19,7 +19,7 @@ services:
         # "dev" and the update check is not offered — exactly what we want for
         # work in progress. (Dev repo only: staging deploys go through
         # nasadit-staging.sh, which stamps the number — don't run compose by hand.)
-        KB_VERSION: ${KB_VERSION:-v1.18.8}
+        KB_VERSION: ${KB_VERSION:-v1.19.0}
     # Container name. Override with KB_NAME when running two instances side by
     # side on one host (a hard-coded name made the second stack collide).
     container_name: ${KB_NAME:-killbottleneck}
@@ -234,8 +234,9 @@ services:
       KB_GOOGLE_CLIENT_SECRET: ${KB_GOOGLE_CLIENT_SECRET:-${FLOWMAP_GOOGLE_CLIENT_SECRET:-}}
       KB_GOOGLE_PICKER_API_KEY: ${KB_GOOGLE_PICKER_API_KEY:-}
     restart: unless-stopped
-    # Test-only switches (KB_TEST_CLOCK, KB_STUCK_DAYS, KB_RULES_DISABLED) are
-    # deliberately NOT listed: they reach the server only via `docker run -e`.
+    # Test-only switches (KB_TEST_CLOCK, KB_STUCK_DAYS, KB_RULES_DISABLED, and
+    # KB_UI_LEVEL_DEFAULTS until Everyday is the default) are deliberately NOT
+    # listed: they reach the server only via `docker run -e`.
 
 # Wiring to other services (reverse proxy, AI gateway on the same machine…)
 # goes into docker-compose.override.yml — see README.

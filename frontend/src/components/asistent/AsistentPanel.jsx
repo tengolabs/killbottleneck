@@ -183,7 +183,10 @@ function StavAsistenta({ stav, hosted, spravce, blik, t, onZkusit, onRelax, onNa
   );
 }
 
-export default function AsistentPanel({ lite = false }) {
+// `zaklad` (Dec 2026): the Everyday view (/base). On a wide window it is the side panel of the full app
+// (beside the project), on a phone the full-screen sheet; closed it draws nothing — the Everyday view
+// opens it from its own field and its left list (no tab at the edge, no bar at the bottom, no robot in a rail).
+export default function AsistentPanel({ lite = false, zaklad = false }) {
   const ready = useLazyNs('asistent');
   const { t } = useTranslation('asistent');
   const { user, patchUser } = useAuth();
@@ -351,18 +354,19 @@ export default function AsistentPanel({ lite = false }) {
     return nova;
   };
   const [poradaNabidka, setPoradaNabidka] = useState(nabidkaDne);
-  // lite: the closed panel stays mounted, so the offer is worked out at every opening (a phone keeps the app open for days)
+  // lite and Everyday: the closed panel stays mounted, so the offer is worked out at every opening (a phone keeps the app
+  // open for days)
   useEffect(() => {
-    if (!lite || !panel.open) return;
+    if (!(lite || zaklad) || !panel.open) return;
     setPoradaOdmitnuta(nactiKlic(klicUctu(KEY_PORADA_NE)) === dnes);
     setPoradaNabidka(nabidkaDne());
-  }, [lite, panel.open]);
+  }, [lite, zaklad, panel.open]);
   const poradaDnes = (A.seznam || []).some((c) => c.mode === 'porada' && c.updated && klicDne(new Date(String(c.updated).replace(' ', 'T'))) === dnes); // the LOCAL day — `updated` is UTC (F2-13)
   const nabidnoutPoradu = funkcni && poradaNabidka && !poradaOdmitnuta && !poradaDnes;
   const odmitniPoradu = () => { ulozKlic(klicUctu(KEY_PORADA_NE), dnes); setPoradaOdmitnuta(true); };
   // Relax: hlídač 50 minut práce (nabídka v panelu + tečka na oušku) a jednotné spuštění (zapíše čas pauzy pro hlídač)
   const klicRelax = `${KEY_RELAX_AKTIVITA}:${user?.id || ''}`;
-  const [relaxNabidka, setRelaxNabidka] = useHlidacPauzy(klicRelax, dostupny && (!lite || panel.open) && !panel.relax && !panel.brain);
+  const [relaxNabidka, setRelaxNabidka] = useHlidacPauzy(klicRelax, dostupny && (!(lite || zaklad) || panel.open) && !panel.relax && !panel.brain);
   // čas pauzy pro hlídač zapisuje AsistentContext.spustRelax (i pro relax od modelu); obal jen schová nabídku
   const spustRelax = useCallback((o) => { setRelaxNabidka(false); panel.spustRelax(o || {}); }, [setRelaxNabidka, panel]);
   const odmitniRelax = () => setRelaxNabidka(false); // `nabidnuto` už je zapsané → příště nejdřív za hodinu
@@ -372,7 +376,7 @@ export default function AsistentPanel({ lite = false }) {
   const { config: kbConfig } = useKbConfig();
   const startRef = useRef(false);
   useEffect(() => {
-    if (startRef.current || lite || !ready || !dostupny || mobil || !kbConfig || !(kbConfig.start_open || kbConfig.start_relax)) return;
+    if (startRef.current || lite || zaklad || !ready || !dostupny || mobil || !kbConfig || !(kbConfig.start_open || kbConfig.start_relax)) return;
     startRef.current = true;
     // relax už běží (stav v localStorage je společný pro karty) = start je vyřízený; jinak by se po zavření hned znovu otevřel (/checkup 25. 10.)
     let uz = false; try { uz = sessionStorage.getItem(KEY_START_RELAX) === '1'; } catch { uz = false; }
@@ -381,13 +385,13 @@ export default function AsistentPanel({ lite = false }) {
     if (!A.open) A.setOpen(true);
     if (kbConfig.start_relax) spustRelax({ scena: 'akvarium', minut: 0, rozlozeni: 'vedle' });
     // závislosti záměrně jen stráže: běží nejvýš jednou (startRef)
-  }, [lite, ready, dostupny, mobil, panel.relax, kbConfig]);
+  }, [lite, zaklad, ready, dostupny, mobil, panel.relax, kbConfig]);
 
   // kontext pro server: cesta + otevřená mapa (/map/:id) — „kde uživatel je"
   // + vybraný uzel z editoru (panel.uzel), jen když patří k otevřené mapě; server z toho
   // složí hranatou závorku u zprávy uživatele (ne do systémové zprávy — cache prefixu promptu)
   const kontext = useMemo(() => {
-    const m = location.pathname.match(/^\/map\/([^/]+)/);
+    const m = location.pathname.match(/^\/(?:map|base\/p)\/([^/]+)/); // the map editor, or a project in the Everyday view
     const mapId = m ? m[1] : undefined;
     const uzel = panel.uzel && mapId && panel.uzel.map_id === mapId ? panel.uzel.node_id : undefined;
     return { route: location.pathname, map_id: mapId, node_id: uzel };
@@ -412,7 +416,7 @@ export default function AsistentPanel({ lite = false }) {
   const cekaKarta = posledniTah.some((m) => (m.karty || []).some((k) => k.type === 'otazky' || (k.type === 'akce' && k.stav === 'ceka')));
   // desktop: the robot sits in the left rail's top slot ALWAYS (also with the assistant on the right — Richard 11 Nov 2026,
   // approved option "robot stays on the left"); the rails move one slot down for it
-  const robotLeft = !!ready && !!dostupny && !mobil && stav !== 'nepripojeno';
+  const robotLeft = !!ready && !!dostupny && !mobil && !zaklad && stav !== 'nepripojeno';
   const { setLeftTabShown } = panel;
   useEffect(() => { setLeftTabShown(robotLeft); return () => setLeftTabShown(false); }, [robotLeft, setLeftTabShown]);
   // Posun: při odeslání dolů (vlastní zpráva + „přemýšlím"), po odpovědi na
@@ -507,8 +511,9 @@ export default function AsistentPanel({ lite = false }) {
   // Pruh nahrávání (● 0:42 · Zrušit · Odeslat) je vidět jen v otevřeném chatu a na telefonu ve spodní liště.
   // Zavřený panel na počítači nebo pohled PDF ho nekreslí → nahrávání se zastaví a nahrávka počká v pruhu
   // „Neodesláno“ (mikrofon nesmí běžet naslepo a hlasovka sama odejít).
-  // (a když panel není vůbec — AI právě není dostupná —, nekreslí se nic: taky zastavit; lite has no bar at the bottom)
-  const pruhVidet = ready && dostupny && (A.open ? pohled === 'chat' : mobil && !lite);
+  // (a když panel není vůbec — AI právě není dostupná —, nekreslí se nic: taky zastavit; lite and Everyday have no bar at
+  // the bottom — their closed panel stays mounted and draws nothing, so a recording must stop there too)
+  const pruhVidet = ready && dostupny && (A.open ? pohled === 'chat' : mobil && !lite && !zaklad);
   const podrzHlas = hlas.podrz;
   useEffect(() => { if (!pruhVidet) podrzHlas(); }, [pruhVidet, podrzHlas]);
   const potvrd = useCallback((id, ok, vysledek) => A.potvrd(id, ok, sKlientem(kontext), patchUser, vysledek), [A, kontext, patchUser]);
@@ -634,7 +639,14 @@ export default function AsistentPanel({ lite = false }) {
   // serverový formulář režimu kancelar zůstává pro lite a API
   const otevriNovyDokument = useCallback(() => { panel.setDokId(NOVY_DOK); panel.setDokOpen(true); }, [panel]);
   useEffect(() => {
-    if (!zadost || !ready || !funkcni || A.loading) return;
+    if (!zadost || !ready || A.loading) return;
+    // the Everyday view opens a conversation from its left list / starts a new one — also without AI (history stays readable)
+    if (zadost.mode === 'otevrit') { vyridZadost(); otevriRozhovor((zadost.target || {}).id || ''); return; }
+    if (zadost.mode === 'novy') { vyridZadost(); novyRozhovor(); return; }
+    if (zadost.mode === 'rozhovory') { vyridZadost(); setPohled('rozhovory'); return; }
+    if (!funkcni) return;
+    // the Everyday view's field asks with the panel closed: a fresh conversation, then the message (next round of this effect)
+    if (zadost.mode === 'zprava_novy') { vyridZadost(); setPohled('chat'); A.novy(); panel.spust('zprava', zadost.target); return; }
     vyridZadost();
     setPohled('chat');
     // 'zprava' = hotová zpráva složená formulářem (Stránky → šablona, 15. 10. 2026): do běžícího rozhovoru;
@@ -649,11 +661,12 @@ export default function AsistentPanel({ lite = false }) {
     // 'pdf_oprava' = „Opravit s asistentem“ ze záložky PDF v Kanceláři (1. 11. 2026): soubor jako příloha nad políčkem
     if (zadost.mode === 'pdf_oprava') { if (mobil) panel.setDokOpen(false); naOpravit((zadost.target || {}).priloha); return; }
     A.zacniRezim(zadost.mode, zadost.target, sKlientem(kontext), patchUser);
-  }, [zadost, ready, funkcni, A, kontext, patchUser, vyridZadost, mobil, panel, naOpravit]);
+  }, [zadost, ready, funkcni, A, kontext, patchUser, vyridZadost, mobil, panel, naOpravit, otevriRozhovor, novyRozhovor]);
 
   if (!ready || !dostupny) return null;
-  // lite: zavřený panel nekreslí nic — žádná lišta dole ani ouško; co je rozepsané, drží (App.jsx, AsistentHost)
-  if (lite && !A.open) return null;
+  // lite: zavřený panel nekreslí nic — žádná lišta dole ani ouško; co je rozepsané, drží (App.jsx, AsistentHost);
+  // Everyday the same: mounted from its first opening, closed it draws nothing and keeps what is being written (F3-01)
+  if ((lite || zaklad) && !A.open) return null;
   // bez připojené AI ani ouško na kraji, ani lišta na telefonu — jen tlačítko v hlavičce (schválený náhled 19. 10.)
   if (stav === 'nepripojeno' && !A.open) return null;
   // relax (ranní akvárium vedle chatu) by Správu organizace zakryl a klik vypadal jako „nic se nestalo“ (klik-test 19. 10.)

@@ -78,7 +78,7 @@ function lisiSeJenStavem(a, b) {
 // každý nový krok s termínem tvářil „změněný mnou" a první zásah pravidla
 // (opakování, kanban) skončil pruhem „Mapu změnil někdo jiný" místo tichého
 // slití (nalezeno klik-testem stylu Proces 25. 10. 2026).
-const SERVEROVA_POLE_UZLU = ['assignedBy'];
+const SERVEROVA_POLE_UZLU = ['assignedBy', 'addedBy'];
 const doplnServerova = (m, b) => {
   if (!m || !b || !m.data || !b.data) return m;
   let d = null;

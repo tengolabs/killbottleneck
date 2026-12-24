@@ -21,7 +21,6 @@ import { Sun, Moon, Send, Bell, Plus, ExternalLink, Palette, ArrowDown, X, Bot, 
 import { useAuth } from '@/lib/AuthContext';
 import { fetchMyDay } from '@/api/myDay';
 import { useTodayKey } from '@/hooks/useTodayKey';
-import { saveMode, MODE_FULL } from '@/lib/liteMode';
 import { BUILTIN_SKINS, DEFAULT_SKIN_ID, getBuiltinSkin, skinDne, ROTACE_ID } from '@/lib/skins';
 import { validateSkin } from '@/lib/skinValidator';
 import { setSkin, setTheme, effectiveTheme, hlidejRotaci } from '@/lib/theme';
@@ -49,6 +48,9 @@ const NAV = [
   { to: '/lite/kalendar', key: 'calendar', icon: CalendarDays },
   { to: '/lite/inbox', key: 'notifications', icon: Bell },
 ];
+
+// the two buttons of the bar at the bottom (Expert | Everyday) — one look
+const BAR_BTN = 'px-4 py-3 text-sm font-medium text-foreground hover:bg-secondary';
 
 export default function LiteApp() {
   const [napovedaSkryta, setNapovedaSkryta] = useState(() => {
@@ -126,10 +128,16 @@ export default function LiteApp() {
     reload();
   }, [reload, tCommon]);
 
-  const toFull = () => {
-    saveMode(MODE_FULL); // volba se pamatuje — nikoho neuvěznit v ořezaném zobrazení
-    navigate('/');
-  };
+  // Three levels (Dec 2026): leaving Focus returns to the level of the account — Everyday for an account that
+  // chose it, otherwise the full app exactly as before (the choice is remembered — nobody is locked in here).
+  // "Open the full app" keeps its old meaning (this device) for an account that never chose a level — other
+  // devices of existing accounts behave as before; from Everyday it is a choice of the account.
+  // lib/uiLevel.js comes with the press (a chunk of its own — the lite bundle has no room for it).
+  const inBase = user?.ui_level === 'base';
+  const level = (pick) => import('@/lib/uiLevel').then((m) => navigate(pick(m)));
+  const toFull = () => level((m) => m.leaveFocus(user, patchUser));
+  const toFullApp = () => level((m) => (inBase ? m.switchLevel('full', user, patchUser) : m.leaveFocus(user, patchUser)));
+  const toBase = () => level((m) => m.switchLevel('base', user, patchUser));
 
   // Tmavý/světlý režim i v lite — na mobilu jinak nešel přepnout vůbec
   // (ThemeToggle je jen v hlavičce plné verze; Richardův nález 30. 7.).
@@ -212,7 +220,7 @@ export default function LiteApp() {
           data-testid="lite-to-full-top"
           className="kb-tap-area inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-secondary"
         >
-          <ExternalLink className="w-4 h-4" /> {t('switch.toFullShort')}
+          <ExternalLink className="w-4 h-4" /> {inBase ? t('levels.backToBase') : t('switch.toFullShort')}
         </button>
       </header>
       {zamceno && (
@@ -238,12 +246,16 @@ export default function LiteApp() {
             zjednodušený seznam je celá aplikace (Richard 6. 8. 2026 večer).
             Zůstává i po přidání tlačítka do hlavičky: pod dlouhým seznamem je
             po ruce, hlavička už odrolovala. */}
-        <button
-          onClick={toFull}
-          className="w-full mt-6 inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-sm hover:bg-secondary"
-        >
-          <ExternalLink className="w-4 h-4" /> {t('switch.toFull')}
-        </button>
+        {/* Three levels (Dec 2026): Everyday sits IN the same bar, joined without a gap — a second button under it
+            took the empty place below, and a finger closing a menu there opened Everyday (ui-layers-close.js) */}
+        <div className="mt-6 flex rounded-lg border border-border bg-card shadow-sm overflow-hidden">
+          <button onClick={toFullApp} className={`flex-1 inline-flex items-center justify-center gap-2 ${BAR_BTN}`}>
+            <ExternalLink className="w-4 h-4 shrink-0" /> {t('switch.toFull')}
+          </button>
+          <button onClick={toBase} data-testid="lite-to-base" className={`border-l border-border ${BAR_BTN}`}>
+            {t('levels.base')}
+          </button>
+        </div>
         <p className="text-center text-xs text-muted-foreground pt-2 pb-4">{t('switch.hint')}</p>
         {/* Ukazatel na přepínač vzhledu. Po prvním přihlášení je obrazovka
             prázdná a není čím začít — Richard 6. 8. 2026: „bylo by fajn dát

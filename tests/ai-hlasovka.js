@@ -538,4 +538,80 @@ H.beh(async () => {
   r = await inst.api('POST', '/api/kb/advisor', { token: A, body: { mode: 'transcribe', audio_base64: WEBM, filename: 'a.webm' } });
   rezimPrepisu = 'ok';
   expect(r.status === 502 && r.json.error === 'Přepisovací služba je nedostupná.' && !/host\.docker|192\.168|http|whisper/i.test(JSON.stringify(r.json)), `/advisor: výpadek přepisu → obecná hláška bez adresy služby (${JSON.stringify(r.json)})`);
+
+  console.log('== /dictate (the Everyday field, Dec 2026): the text only — the checks, quota, brake and price of a voice message ==');
+  const meA = { id: JSON.parse(Buffer.from(A.split('.')[1], 'base64url').toString()).id }; // the id inside the session token
+  const dictRows = async (i, tok) => ((await i.api('GET', `/api/collections/ai_chat_log/records?perPage=50&sort=-created&filter=${encodeURIComponent("model~'#dictation'")}`, { token: tok })).json.items || []);
+  const chatsBefore = ((await inst.api('GET', '/api/kb/chat/seznam', { token: A })).json.chats || []).length;
+  textyPrepisu.push('zavolat panu Novákovi kvůli střeše');
+  let pocet = prepisy.length;
+  r = await inst.api('POST', '/api/kb/dictate', { token: A, body: { audio_base64: WEBM42 } });
+  const pd = prepisy.at(-1) || {};
+  expect(r.status === 200 && r.json.text === 'zavolat panu Novákovi kvůli střeše' && Object.keys(r.json).join() === 'text', `a recording → its text and nothing else (${r.status} ${JSON.stringify(r.json)})`);
+  expect(prepisy.length === pocet + 1 && /\.webm$/.test(pd.soubor) && pd.model === 'Systran/faster-whisper-large-v3' && pd.jazyk === 'cs' && pd.vad === 'true',
+    `the same transcriber as voice messages: *.webm, the model of KB_TRANSCRIBE_*, Czech, the silence filter (${JSON.stringify(pd)})`);
+  const chatsAfter = ((await inst.api('GET', '/api/kb/chat/seznam', { token: A })).json.chats || []).length;
+  expect(chatsAfter === chatsBefore, `no conversation is started (${chatsBefore} → ${chatsAfter})`);
+  let dr = (await dictRows(inst, su))[0] || {};
+  expect(dr.user === meA.id && dr.chat === '' && dr.stav === 'ok' && Number(dr.audio_ms) === 42000 && Math.abs(Number(dr.kredity) - prepisKr) < 0.001,
+    `a usage row: no conversation, 42 s measured by the server, the transcript's price only (${prepisKr.toFixed(4)}) (${JSON.stringify({ chat: dr.chat, stav: dr.stav, audio_ms: dr.audio_ms, kredity: dr.kredity, model: dr.model })})`);
+  // wrong input → 400 before anything is transcribed or counted; nobody signed out
+  pocet = prepisy.length;
+  const bad = [];
+  for (const b of [{ audio_base64: PNG }, {}, { audio_base64: 'tohle není base64!!' }, { audio_base64: 42 }]) bad.push((await inst.api('POST', '/api/kb/dictate', { token: A, body: b })).status);
+  const anonym = (await inst.api('POST', '/api/kb/dictate', { body: { audio_base64: WEBM } })).status;
+  expect(bad.every((x) => x === 400) && anonym === 401 && prepisy.length === pocet, `PNG, nothing, nonsense, a number → 400; signed out → 401; the transcriber not asked (${bad.join(',')}; ${anonym})`);
+  // nothing heard, a hallucination on silence, the transcriber down → an error without the service's address, nothing charged
+  const failures = [];
+  for (const mode of ['prazdno', 'halucinace', 'down']) {
+    rezimPrepisu = mode;
+    const x = await inst.api('POST', '/api/kb/dictate', { token: A, body: { audio_base64: WEBM } });
+    rezimPrepisu = 'ok';
+    failures.push({ mode, status: x.status, code: x.json && x.json.code, leak: /192\.168\.77|prepis-interni|host\.docker/.test(JSON.stringify(x.json)) });
+  }
+  expect(failures[0].status === 422 && failures[0].code === 'ai_hlas_prazdny' && failures[1].status === 422 && failures[2].status === 502 && failures[2].code === 'ai_hlas' && !failures.some((f) => f.leak),
+    `no speech → 422, Whisper's silence hallucination → 422, transcriber down → 502 without its address (${JSON.stringify(failures)})`);
+  const failedRows = (await dictRows(inst, su)).slice(0, 3);
+  expect(failedRows.length === 3 && failedRows.every((x) => x.stav === 'chyba' && Number(x.kredity) === 0), `a failed dictation is logged as an error and costs nothing (${failedRows.map((x) => `${x.stav}/${x.kredity}`).join(', ')})`);
+  // an instance without a transcriber says so
+  r = await inst3.api('POST', '/api/kb/dictate', { token: C, body: { audio_base64: WEBM } });
+  expect(r.status === 400 && r.json.code === 'ai_voice_off', `without speech-to-text → 400 ai_voice_off (${r.status} ${r.json && r.json.code})`);
+  // the cloud path (provider api = the gateway): the gateway transcribes; its quota refusal passes through
+  r = await inst8.api('POST', '/api/kb/dictate', { token: G, body: { audio_base64: WEBM } });
+  expect(r.status === 200 && typeof r.json.text === 'string' && r.json.text.length > 0, `through the gateway → the text (${r.status} ${JSON.stringify(r.json).slice(0, 120)})`);
+  rezimBrany = 'kvota';
+  r = await inst8.api('POST', '/api/kb/dictate', { token: G, body: { audio_base64: WEBM } });
+  rezimBrany = 'ok';
+  expect(r.status === 429 && /Vyčerpán měsíční limit/.test(r.json.error || ''), `the gateway's exhausted quota → 429 with its words (${r.status} ${JSON.stringify(r.json).slice(0, 160)})`);
+  // the hourly brake weighs a dictation as one turn (a voice message to the assistant weighs two), the weekly
+  // credit quota stops it like any turn — and a refused one never reaches the transcriber
+  const inst13 = await H.startInstance({ slug: 'hlas-diktat', addHostGateway: true, env: Object.assign({}, CHAT, PREPIS, { KB_AI_MAX_PER_HOUR: 3, KB_AI_KVOTA_TYDEN: 1 }) });
+  await inst13.register('e@example.com', { name: 'Eva' });
+  await inst13.register('f@example.com', { name: 'František' });
+  const Ev = await inst13.login('e@example.com');
+  const Fr = await inst13.login('f@example.com');
+  const hodina = [];
+  for (let i = 0; i < 4; i++) hodina.push((await inst13.api('POST', '/api/kb/dictate', { token: Ev, body: { audio_base64: WEBM } })).status);
+  expect(hodina.join(',') === '200,200,200,429', `an hourly cap of 3 → three dictations, the fourth refused (${hodina.join(',')})`);
+  pocet = prepisy.length;
+  const kvota = [];
+  for (let i = 0; i < 2; i++) { const x = await inst13.api('POST', '/api/kb/dictate', { token: Fr, body: { audio_base64: WEBM42 } }); kvota.push(`${x.status}${x.json && x.json.code ? ' ' + x.json.code : ''}`); }
+  expect(kvota[0] === '200' && kvota[1] === '429 ai_kvota' && prepisy.length === pocet + 1, `a weekly quota of 1 credit: 42 s (${prepisKr.toFixed(2)} credits) goes, the next is refused before the transcriber (${kvota.join(', ')})`);
+  // the body cap of a voice message (checkup 24 Dec 2026): a body over it is refused before it is read whole — not
+  // after it, by the size check (400 ai_hlas_velka) — and it never reaches the transcriber
+  pocet = prepisy.length;
+  const obri = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(5 * 1048576, 1)]).toString('base64');
+  r = await inst13.api('POST', '/api/kb/dictate', { token: Fr, body: { audio_base64: obri } });
+  expect(r.status === 413 && prepisy.length === pocet, `a 6.7 MB body → 413 before the size check, the transcriber not asked (${r.status} ${r.json && r.json.code})`);
+  // a hosted instance checks a stored address again right before it is used (as /chat and /advisor do): an address
+  // that changed past /ai-settings (a direct write) to a private one gets nothing — not the dictation, not even the
+  // question whether the service has a transcriber (/models) that the microphone's offer asks
+  const whisperH = await H.httpMock(whisperHandler);
+  const instH = await H.startInstance({ slug: 'hlas-diktat-hosted', addHostGateway: true, env: Object.assign({}, CHAT, { KB_HOSTED: '1', KB_SETUP_CODE: 'e2e-kod' }) });
+  await instH.api('POST', '/api/collections/users/records', { body: { email: 'h@example.com', password: H.PW, passwordConfirm: H.PW, language: 'cs', setup_code: 'e2e-kod', name: 'Hana' } });
+  const Ha = await instH.login('h@example.com');
+  instH.exec(`sqlite3 /app/pb_data/data.db "INSERT INTO ai_settings (id, provider, url, model) VALUES ('aisetdiktat0001', 'openai', '${whisperH.base}/v1', 'gpt-4o-mini');"`);
+  r = await instH.api('POST', '/api/kb/dictate', { token: Ha, body: { audio_base64: WEBM } });
+  expect(r.status === 400 && r.json.code === 'ai_voice_off' && whisperH.pozadavky.length === 0,
+    `hosted, the stored AI address private (host.docker.internal) → 400 ai_voice_off, nothing sent there (${r.status} ${r.json && r.json.code}; ${whisperH.pozadavky.length} requests to it)`);
 }, { nazev: 'AI-HLASOVKA' });

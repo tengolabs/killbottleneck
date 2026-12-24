@@ -1629,6 +1629,44 @@ const STRINGS = {
     cs: "Bez práva upravovat mapu lze přes API měnit jen stav (status) vlastního úkolu; ostatní pole mění vlastník nebo editor.",
     en: "Without edit rights the API lets you change only the status of your own task; other fields are for the map owner or an editor.",
   },
+  // a collaborator ("work" share): own tasks added, own work planned (Richard 17 Dec 2026)
+  "err.workUpdateScope": {
+    cs: "Jako spolupracovník u své práce měníte stav a plán; úkol, který jste sami přidali, můžete i přejmenovat nebo smazat. Ostatní upravuje vlastník nebo editor projektu.",
+    en: "As a collaborator you change the status and the plan of your own work; a task you added yourself you can also rename or delete. The rest is for the project's owner or an editor.",
+  },
+  // a collaborator renames / removes only a task they added themselves (Richard 23 Dec 2026)
+  "err.workRenameOwnAddedOnly": {
+    cs: "Jako spolupracovník smíte přejmenovat jen úkol, který jste sami přidali a je pořád váš.",
+    en: "As a collaborator you can rename only a task you added yourself that is still yours.",
+  },
+  "err.workRemoveOwnAddedOnly": {
+    cs: "Jako spolupracovník smíte smazat jen úkol, který jste sami přidali a je pořád váš.",
+    en: "As a collaborator you can delete only a task you added yourself that is still yours.",
+  },
+  "err.workRemoveHasChildren": {
+    cs: "Úkol má podúkoly — smazat ho smí vlastník nebo editor projektu.",
+    en: "This task has subtasks — only the project's owner or an editor can delete it.",
+  },
+  "err.workAddScope": {
+    cs: "Jako spolupracovník přidáváte úkoly sami sobě, bez termínu. Termín a předání jinému nastavuje vlastník nebo editor projektu.",
+    en: "As a collaborator you add tasks for yourself, without a due date. A due date or handing a task to someone else is for the project's owner or an editor.",
+  },
+  "err.nodePlanOwnOnly": {
+    cs: "Plán úkolu smí jako spolupracovník měnit jen ten, kdo na něm má svou práci (zodpovědná osoba nebo řešitel).",
+    en: "As a collaborator only someone with their own work on this task (responsible person or assignee) can change its plan.",
+  },
+  "err.apiWorkScope": {
+    cs: "Jako spolupracovník lze přes API u vlastního úkolu měnit jen stav (status) a plán (planned_on), u úkolu, který jste sami přidali, i název (title); ostatní pole mění vlastník nebo editor.",
+    en: "As a collaborator the API lets you change only the status and the plan (planned_on) of your own task, and the title of a task you added yourself; other fields are for the map owner or an editor.",
+  },
+  "err.apiWorkAddScope": {
+    cs: "Jako spolupracovník přidáváte úkoly sami sobě (owner = vy nebo prázdné) a bez termínu. Položka „{item}“ má navíc: {fields}. Povolená pole: {allowed}.",
+    en: "As a collaborator you add tasks for yourself (owner = you or empty) and without a due date. Item \"{item}\" also has: {fields}. Allowed fields: {allowed}.",
+  },
+  "err.nothingToUpdateWork": {
+    cs: "Není co změnit — pošlete status, planned_on, nebo u úkolu, který jste sami přidali, title.",
+    en: "Nothing to update — send status, planned_on, or title for a task you added yourself.",
+  },
   "err.statusRequired": {
     cs: "Chybí pole status (todo, in_progress, done).",
     en: "The status field is missing (todo, in_progress, done).",

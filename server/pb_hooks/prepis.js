@@ -41,9 +41,13 @@ function prepisConfig(app) {
     }
     return { druh: "json", url: c.transcribeUrl, token: brana ? (c.token || "") : "", sTokenem: brana };
   }
-  if (c.provider === "openai") return c.url ? { druh: "multipart", url: c.url, model: model, token: c.token || "" } : null;
+  // a stored address is checked again right before use on a hosted instance, as the transcriber's own address above
+  // (the record can change past /ai-settings): /chat and /advisor check it in their routes, the Everyday dictation
+  // (/dictate) and the microphone's offer (hlasDostupny) only here
+  const blocked = c.source === "db" && aiHostBlocked(c.url);
+  if (c.provider === "openai") return c.url && !blocked ? { druh: "multipart", url: c.url, model: model, token: c.token || "" } : null;
   if (brana) {
-    if (!c.url) return null;
+    if (!c.url || blocked) return null;
     return { druh: "json", url: c.url.replace(/kb-advisor\/?$/, "kb-transcribe").replace(/flowmap-advisor\/?$/, "flowmap-transcribe"), token: c.token || "", sTokenem: true };
   }
   return null;
@@ -293,4 +297,29 @@ function prepisHlasovky(app, L, b64, ext) {
   return text;
 }
 
-module.exports = { prepisConfig, hlasDostupny, prepisSurovy, zkontrolujHlas, prepisHlasovky, druhZvuku, audioSeconds, MAX_AUDIO_MB_CHAT, HLAS_MAX_S };
+// Dictation into the Everyday field (Dec 2026): the usage row of one transcript. The weekly credit quota
+// (kredity.js) sums ai_chat_log, so a dictation without its row would be a free transcriber. Priced by the length
+// the server measured, like a voice message to the assistant; no conversation (chat = ""), the model carries
+// "#dictation"; a failed one costs nothing (the person got no text).
+function logDictation(app, auth, seconds, ms, error) {
+  try {
+    const K = require(`${__hooks}/kredity.js`);
+    const cfg = prepisConfig(app) || {};
+    const l = new Record(app.findCollectionByNameOrId("ai_chat_log"));
+    l.set("user", auth.id); l.set("chat", "");
+    l.set("stav", error ? "chyba" : "ok"); l.set("chyba", error ? String(error).slice(0, 300) : "");
+    l.set("provider", cfg.druh === "multipart" ? "openai" : "api");
+    l.set("model", (String(cfg.model || "transcribe") + "#dictation").slice(0, 120));
+    l.set("tokens_in", 0); l.set("tokens_out", 0); l.set("tokens_cached", 0); l.set("calls", 0);
+    l.set("ms", Math.round(ms || 0)); l.set("prepis_ms", Math.round(ms || 0));
+    l.set("audio_ms", Math.round(Math.min(AUDIO_MAX_S, Math.max(0, Number(seconds) || 0)) * 1000));
+    l.set("kredity", error ? 0 : Math.round(K.kredityPrepisu(seconds) * 10000) / 10000);
+    l.set("zdroj", "nas"); // the transcriber is ours even beside a customer's own model (chat.js chatBrzda)
+    l.set("volani", JSON.stringify([]));
+    app.save(l);
+  } catch (err) {
+    try { app.logger().warn("dictation: writing the usage row failed", "user", auth.id, "error", String(err && err.message ? err.message : err).slice(0, 300)); } catch (e2) { /* the log is a bonus */ }
+  }
+}
+
+module.exports = { prepisConfig, hlasDostupny, prepisSurovy, zkontrolujHlas, prepisHlasovky, druhZvuku, audioSeconds, logDictation, MAX_AUDIO_MB_CHAT, HLAS_MAX_S };

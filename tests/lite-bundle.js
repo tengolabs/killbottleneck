@@ -51,7 +51,20 @@ const SRC = path.join(__dirname, '../frontend/src');
 // 3 Dec 2026 (Richard: "raise the limit"): 577 → 585. v1.11.0 measured 576.1 kB (0.9 kB headroom) and wave 4
 // (one vocabulary, one "working" hook, one person picker) touches the shared texts and the quick add. The number
 // 585 was chosen by the assistant and reported to Richard; the measured size stays in the output of this suite.
-const MAX_KB = Number(process.env.LITE_MAX_KB || 585);
+// 17 Dec 2026 (Richard: "yes" to raising it by 1 kB): 585 → 586. Everyday (/base) fetches its bell, menus,
+// dialogs and comments after its first screen (6.98 → 6.12 s on a slow phone; the plan's target is at most 20 %
+// slower than Focus). Rollup then moves four small modules that Focus shares with them (circle-check, clock,
+// api/kb, rhythm) into their own files: Focus 599022 → 600129 B (586 kB as this suite rounds it), nothing new
+// in it. Measured solo on the slow line, best of 3: Everyday 6.98 → 6.12 s, Focus 5.20 → 5.43 s, Expert 12.98 → 13.26 s.
+// 17 Dec 2026 (Richard: "yes" to 588 when Everyday meets v1.18.1): 586 → 588. A trial merge measured main alone at
+// 596503 B (583 kB), the merge without the Everyday speed-up at 600608 B (587 kB) and with it at 601710 B
+// (588 kB): the level switch and the level rules in Focus's shared entry (~4 kB) plus v1.18.1's own 1.6 kB.
+// The guard that matters is the list of forbidden libraries above, not the last kilobyte.
+// 23 Dec 2026 (Richard: "raise the cap"): 588 → 591. Everyday met v1.18.4 (merge f91149f4; main alone 585 kB):
+// 604063 B, then the collaborator's own added tasks, F3-01 in Everyday and the agent dialog kept out of Everyday
+// brought Focus to 604364 B = 590.2 kB. The question to Richard said 590 (this suite's rounding), which would be
+// 204 B short, so 591 (820 B headroom). Reported to Richard; nothing new in Focus itself.
+const MAX_KB = Number(process.env.LITE_MAX_KB || 591);
 // Styles are not part of the limit above (a phone parses CSS far faster than it runs script), but they are not free
 // either: the whole app shares ONE stylesheet and lite fetches all of it. v1.9.0 measured 99 868 B decoded; the new
 // look (2 Dec 2026: derived tokens, shared building blocks, glass) brought it to about 108 700 B. The limit (in

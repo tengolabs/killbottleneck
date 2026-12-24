@@ -47,14 +47,14 @@
     "asIdea": "Saved as your idea in the inbox — file it into a project later."
   },
   "switch": {
-    "toFull": "Open the full app",
-    "toFullShort": "Full app",
-    "toLite": "Simplified view",
-    "hint": "Maps, sharing and settings are in the full app."
+    "toFull": "Open Expert mode",
+    "toFullShort": "Expert",
+    "toLite": "Focus",
+    "hint": "Maps, sharing and settings are in Expert mode."
   },
   "loadFailed": "Couldn't load your data.",
   "retry": "Try again",
-  "truncated": "This overview is truncated — you have more work than fits here. Open the full app.",
+  "truncated": "This overview is truncated — you have more work than fits here. Open Expert mode.",
   "skins": {
     "label": "Appearance",
     "custom": "Custom",
@@ -75,6 +75,13 @@
     "tomorrow": "Tomorrow",
     "away": "Away",
     "empty": "Nothing in the calendar for the next 7 days and nobody is away.",
-    "hint": "Tap to open the detail in the full app; the assistant can add entries too."
+    "hint": "Tap to open the detail in Expert mode; the assistant can add entries too."
+  },
+  "levels": {
+    "label": "View",
+    "focus": "Focus",
+    "base": "Everyday",
+    "full": "Expert",
+    "backToBase": "Back to Everyday"
   }
 }

@@ -100,11 +100,13 @@ const login = async (email) => (await api('POST', '/api/collections/users/auth-w
     r = await api('POST', `/api/flowmap/v1/maps/${mapId}/nodes`, { bearer: cRW, body: { items: [{ title: 'hack' }] } });
     expect(r.status === 404, `cizí klíč nepřidá uzly (${r.status})`);
     // B je řešitel uzlu „Nasazení" → create_map ho auto-nasdílel jako spolupracovníka (work):
-    // mapu VIDÍ (klíč jedná za vlastníka, krok 4c), ale uzly nepřidá — 403, ne 404
+    // mapu VIDÍ (klíč jedná za vlastníka, krok 4c). Od 17. 12. 2026 (Richard, lib/permissions.js) přidá spolupracovník
+    // i přes klíč VLASTNÍ úkoly bez termínu — to celé hlídá tests/api-klic-vlastnik.js; tady jen, že termín zůstává
+    // vlastníkovi a editorům: 403, ne 404, a mapa se nezmění (dál se počítá s její verzí)
     r = await api('GET', `/api/flowmap/v1/maps/${mapId}`, { bearer: bRW });
     expect(r.status === 200 && r.json.access === 'work', `řešitel po auto-sdílení mapu vidí s access=work (${r.status}, ${r.json.access})`);
-    r = await api('POST', `/api/flowmap/v1/maps/${mapId}/nodes`, { bearer: bRW, body: { items: [{ title: 'hack' }], base_updated: r.json.updated } });
-    expect(r.status === 403, `spolupracovník (work) uzly nepřidá — 403 (${r.status})`);
+    r = await api('POST', `/api/flowmap/v1/maps/${mapId}/nodes`, { bearer: bRW, body: { items: [{ title: 'hack', deadline: '2026-09-01' }], base_updated: r.json.updated } });
+    expect(r.status === 403, `spolupracovník (work) nepřidá úkol s termínem — 403 (${r.status})`);
     r = await api('GET', '/api/flowmap/v1/maps/neexistuje123', { bearer: aRW });
     expect(r.status === 404, `neexistující mapa 404 — stejné jako cizí (${r.status})`);
 

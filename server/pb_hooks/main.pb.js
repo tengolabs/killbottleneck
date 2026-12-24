@@ -151,7 +151,7 @@ onRecordCreateRequest((e) => {
   // ⚠️ Import je na úrovni handleru, ne v bloku `{}`: do 27. 9. 2026 byl `jeAdmin`
   // importován uvnitř bloku a použit až za ním → `ReferenceError` a generické 400
   // pro každý POST s tokenem admina (analýza kódu 2, S4-01).
-  const { isExternalOwner, jeAdmin } = require(`${__hooks}/helpers.js`);
+  const { isExternalOwner, jeAdmin, env, startLevel, markLevelRules } = require(`${__hooks}/helpers.js`);
   // E-mail VŽDY malými písmeny (Richard 27. 8. 2026, dluh 1 po v0.46): PocketBase
   // unikát je case-sensitive, takže `Dup@x.cz` a `dup@x.cz` byly dva účty, sdílení
   // (ukládané lowercase) mixed-case účtu nikdy nedoručilo. Platí pro registraci
@@ -252,6 +252,16 @@ onRecordCreateRequest((e) => {
   const { sanitizeUserSkin, sanitizeUserFocus } = require(`${__hooks}/helpers.js`);
   sanitizeUserSkin(e.record);
   sanitizeUserFocus(e.record);
+  // three levels (Dec 2026): where a new account starts (helpers.js startLevel; '' = the old start). The first
+  // account decides whether the instance follows the rules at all (helpers.js markLevelRules) and gets its level
+  // from the purpose questionnaire (/purpose) — without the questionnaire right here, as the administrator of a
+  // team. An administrator creating an account may choose its level.
+  if (isFirst) markLevelRules(e.app);
+  const askPurposeLater = isFirst && (env("PURPOSE_ASK") || "").trim() !== "0" && (env("UVODNI_MAPA") || "").trim() !== "0";
+  if (!askPurposeLater && !(byAdmin && e.record.getString("ui_level"))) {
+    const level = startLevel(e.app, e.record.getString("role"));
+    if (level) e.record.set("ui_level", level);
+  }
   e.record.set("emailVisibility", true);
   e.next();
 
@@ -903,10 +913,10 @@ onRecordCreateRequest((e) => {
   // UPDATE (ř. ~279) a ve v1 API — create pouštěl libovolně dlouhé texty do
   // 5MB json pole, a AI náhled nově zakládá mapu ROVNOU s obsahem.
   try {
-    const { stampAssignedBy } = require(`${__hooks}/helpers.js`);
+    const { stampAssignedBy, stampAddedBy } = require(`${__hooks}/helpers.js`);
     const shaped = normalizeNodeShapes(jsonVal(e.record, "nodes", []));
-    // zadavatel úkolů nové mapy = zakladatel (uzly s termínem hned od založení)
-    e.record.set("nodes", stampAssignedBy([], stampAutomationRequesters([], shaped, e.auth.email()), e.auth.email()));
+    // zadavatel úkolů nové mapy = zakladatel (uzly s termínem hned od založení); who added every step = the creator
+    e.record.set("nodes", stampAddedBy([], stampAssignedBy([], stampAutomationRequesters([], shaped, e.auth.email()), e.auth.email()), e.auth.email()));
   } catch (err) { /* razítko/ořez nesmí shodit založení mapy */ }
   // Číslovaná série: klient posílá jen `series` = id šablony; číslo, snapshot názvu
   // šablony i finální title skládá server (jediné autoritativní místo). Čítač se
@@ -959,7 +969,7 @@ onRecordCreateRequest((e) => {
 
 // goalmaps: pole sdílení smí měnit jen vlastník (sdílený editor edituje jen obsah)
 onRecordUpdateRequest((e) => {
-  const { jsonVal, validateMapData, strukturaZhorsena, repairUndoAllowed, noteRepairLines, satisfyAutomationRequests, stampAutomationRequesters, normalizeNodeShapes, logMapChanges, apexRemoved, deadlineChangeDenied, nodeDeleteDenied, stampAssignedBy, stampDeadlineRequesters, satisfyDeadlineRequests, jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, syncShares, afterMapSave, dispatchQueued } = require(`${__hooks}/helpers.js`);
+  const { jsonVal, validateMapData, strukturaZhorsena, repairUndoAllowed, noteRepairLines, satisfyAutomationRequests, stampAutomationRequesters, normalizeNodeShapes, logMapChanges, apexRemoved, deadlineChangeDenied, nodeDeleteDenied, stampAssignedBy, stampAddedBy, stampDeadlineRequesters, satisfyDeadlineRequests, jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, syncShares, afterMapSave, dispatchQueued } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const orig = e.record.original();
@@ -1125,7 +1135,7 @@ onRecordUpdateRequest((e) => {
     satisfied = res.pending;
     // razítko zadavatele (assignedBy) — po normalizaci, aby ho neořízl tvar
     // žádost o změnu termínu: razítko žadatele + implicitní schválení změnou termínu
-    const withAssigner = stampDeadlineRequesters(origNodes, stampAssignedBy(origNodes, res.nodes, actorEmail), actorEmail);
+    const withAssigner = stampDeadlineRequesters(origNodes, stampAddedBy(origNodes, stampAssignedBy(origNodes, res.nodes, actorEmail), actorEmail), actorEmail);
     const dlRes = satisfyDeadlineRequests(origNodes, withAssigner);
     deadlineResolved = dlRes.pending;
     // The normalized graph is written only when the request SENDS nodes. A PATCH of another
@@ -2336,7 +2346,7 @@ kbRoute("GET", "/navrat/odhlasit", odhlasitNavratHandler);
 kbRoute("POST", "/navrat/odhlasit", odhlasitNavratHandler);
 
 // The morning e-mails sent before 22 Dec 2026 have their main button on /my-day, a page the app never had. My day is on
-// the home page (in the simplified view "/" leads on to /lite), so the old address leads there.
+// the home page ("/" leads on to the person's level — Everyday, Focus), so the old address leads there.
 routerAdd("GET", "/my-day", (e) => e.redirect(302, "/"));
 
 // ruční refresh vlastního sumáře („Aktualizovat" na dashboardu /tasks) —
@@ -2549,6 +2559,40 @@ kbRoute("GET", "/portfolio", (e) => {
   return e.json(200, data);
 }, $apis.requireAuth());
 
+// The Everyday view ("Základ", Dec 2026): the projects in its left list with their counts and the newest
+// change — every role, only what the person sees (helpers.js buildBaseProjects). The day of the device
+// decides "past the deadline", as for My day.
+kbRoute("GET", "/base-projects", (e) => {
+  const { buildBaseProjects, minuteLimitHit, dayFromRequest } = require(`${__hooks}/helpers.js`);
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const L = userLang(e.auth);
+  if (minuteLimitHit($app.store(), "bprl:" + e.auth.id, 60)) return e.json(429, { error: t(L, "err.tooManyRequests") });
+  const data = buildBaseProjects($app, e.auth.id, e.auth.email(), {
+    today: dayFromRequest(e),
+    untitled: t(L, "misc.untitled"),
+  });
+  e.response.header().set("Cache-Control", "private, no-store");
+  e.response.header().add("Vary", "Authorization");
+  return e.json(200, data);
+}, $apis.requireAuth());
+
+// The Everyday calendar's task deadlines for the week it shows (helpers.js baseDeadlines): open tasks in the
+// projects of the left list, from..to — at most six weeks in one request.
+kbRoute("GET", "/base-deadlines", (e) => {
+  const { baseDeadlines, minuteLimitHit, isRealDay, shiftDay } = require(`${__hooks}/helpers.js`);
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const L = userLang(e.auth);
+  if (minuteLimitHit($app.store(), "bdrl:" + e.auth.id, 60)) return e.json(429, { error: t(L, "err.tooManyRequests") });
+  const q = e.request.url.query();
+  const from = String(q.get("from") || "");
+  const to = String(q.get("to") || "");
+  if (!isRealDay(from) || !isRealDay(to) || to < from || shiftDay(from, 41) < to) return e.json(400, { error: t(L, "err.badDate") });
+  const data = baseDeadlines($app, e.auth.id, e.auth.email(), from, to, { untitled: t(L, "misc.untitled") });
+  e.response.header().set("Cache-Control", "private, no-store");
+  e.response.header().add("Vary", "Authorization");
+  return e.json(200, data);
+}, $apis.requireAuth());
+
 // „STÁHNOUT VŠECHNA MOJE DATA" (P2-03) — jeden JSON pro odchod/zálohu; session
 // auth, každá role (jen to, co uživatel vidí — helpers.js:buildExport). GET,
 // takže projde i po vypršení zkušebky (middleware níž pouští čtení vždy).
@@ -2756,6 +2800,38 @@ kbRoute("POST", "/my-summary/refresh", (e) => {
 // Strop těla PŘED parsováním (checkup 16. 9.): bez něj se celé mnohamegabajtové tělo načetlo do paměti,
 // než chatRun zkontroloval obrázek. Obrázek max KB_CHAT_MAX_IMG_MB (výchozí 1,2) → base64 ×4/3 + náhled a text.
 const CHAT_BODY_LIMIT = Math.max(2 * 1024 * 1024, Math.round(Math.max(Number($os.getenv("KB_CHAT_MAX_IMG_MB")) || 1.2, Number($os.getenv("KB_CHAT_MAX_AUDIO_MB")) || 3) * 1048576 * 4 / 3) + 256 * 1024); // obrázek nebo hlasovka (1. 10. 2026)
+// Dictation into the Everyday field (Dec 2026, the approved mock-up's microphone): a recording in, its text out —
+// nothing else happens; the person reads the text in the field and sends it as a task, a message or a question.
+// The checks of a voice message to the assistant (transcription on, a sound file, the size), its weekly credit
+// quota and hourly brake — weighed as one turn, there is no assistant's loop after it — and the transcript is
+// charged by its length like there (prepis.js logDictation). The body cap of a voice message too: without it the whole
+// body (up to PocketBase's default 32 MB) was read into memory before zkontrolujHlas refused it.
+kbRoute("POST", "/dictate", (e) => {
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const { chatBrzda, chatChyba } = require(`${__hooks}/chat.js`);
+  const P = require(`${__hooks}/prepis.js`);
+  const L = userLang(e.auth);
+  const raw = e.requestInfo().body || {};
+  const audio = typeof raw.audio_base64 === "string" ? raw.audio_base64 : "";
+  if (!audio) return e.json(400, { error: t(L, "err.chatVoiceType"), code: "ai_hlas_typ" });
+  let ext;
+  try { ext = P.zkontrolujHlas($app, { audio_base64: audio }, L); } catch (err) { const ch = chatChyba(e, err, L); return e.json(ch.status, ch.body); }
+  // the quota applies whatever the chat model is (no `cfg`: a customer's own model does not pay our transcriber)
+  const b = chatBrzda(e, L, {}, null);
+  if (b) return e.json(b.status, b.body);
+  const seconds = P.audioSeconds(audio, ext);
+  const t0 = Date.now();
+  try {
+    const text = P.prepisHlasovky($app, L, audio, ext);
+    P.logDictation($app, e.auth, seconds, Date.now() - t0, "");
+    return e.json(200, { text: text });
+  } catch (err) {
+    P.logDictation($app, e.auth, seconds, Date.now() - t0, err && err.message ? err.message : String(err));
+    const ch = chatChyba(e, err, L);
+    return e.json(ch.status, ch.body);
+  }
+}, $apis.requireAuth(), $apis.bodyLimit(CHAT_BODY_LIMIT));
+
 kbRoute("POST", "/chat", (e) => {
   const { userLang } = require(`${__hooks}/i18n.js`);
   const { chatRun, chatCfg, chatBrzda, chatChyba, zkontrolujObrazek, zkontrolujPdf, jeRezim } = require(`${__hooks}/chat.js`);
@@ -4548,7 +4624,10 @@ kbRoute("POST", "/node-update", (e) => {
       if (Object.prototype.hasOwnProperty.call(CANONICAL, k)) expected[k] = info.expected[k];
     }
   }
-  const statusOnly = !nodeType && keys.length === 1 && keys[0] === "status";
+  // what a level under "edit" may change on its own work: the status, and a collaborator ("work"
+  // share) also the plan (Richard 17 Dec 2026) and the name of a step they added themselves (Richard 23 Dec 2026)
+  const ownWorkOnly = (lvl, added) => !nodeType && keys.length > 0
+    && keys.every((k) => k === "status" || (lvl === "work" && (k === "plannedOn" || (k === "title" && added))));
   const warn = (what, err) => { try { $app.logger().warn("node-update: " + what + " failed", "map", mapId, "error", String(err)); } catch (e2) { /* the log is a bonus */ } };
   // the lock only for somebody who sees the map (checked again inside, on the fresh load)
   try {
@@ -4581,11 +4660,24 @@ kbRoute("POST", "/node-update", (e) => {
     if (!node) return e.json(404, { error: t(L, "err.nodeNotFound"), code: "node_not_found" });
     const isOrg = map.getString("kind") === "org";
     if (!canEditMap) {
-      // no edit level = the scope of /node-status: the status of one's own work, nothing else
-      if (!statusOnly) return e.json(403, { error: t(L, "err.noWriteAccess"), code: "status_only" });
-      if (!H.nodeIsMine($app, map.id, node, email)) {
-        return e.json(403, { error: t(L, "err.nodeStatusOwnOnly"), code: "own_work_only" });
+      // no edit level = the scope of /node-status: the status of one's own work, and for a
+      // collaborator its plan too; a collaborator also renames or removes a step they ADDED themselves while it is
+      // still their work, and removes it only without sub-steps (Richard 23 Dec 2026) — nothing else
+      const added = level === "work" && H.stepAddedBy(node, email);
+      const renames = !remove && Object.prototype.hasOwnProperty.call(patch, "title");
+      // the refusal names the own-added rule only when that rule is what stands in the way: a removal, or a rename
+      // with nothing else out of scope (a whole dialog with a name in it keeps the general sentence)
+      const ownAddedRule = level === "work" && (remove || (renames && ownWorkOnly(level, true)));
+      if (remove ? !added : !ownWorkOnly(level, added)) {
+        const which = ownAddedRule ? (remove ? "err.workRemoveOwnAddedOnly" : "err.workRenameOwnAddedOnly") : level === "work" ? "err.workUpdateScope" : "err.noWriteAccess";
+        return e.json(403, { error: t(L, which), code: ownAddedRule ? "own_added_only" : "status_only" });
       }
+      if (!H.nodeIsMine($app, map.id, node, email)) {
+        const which = remove ? "err.workRemoveOwnAddedOnly" : renames ? "err.workRenameOwnAddedOnly" : hasStatus ? "err.nodeStatusOwnOnly" : "err.nodePlanOwnOnly";
+        return e.json(403, { error: t(L, which), code: remove || renames ? "own_added_only" : "own_work_only" });
+      }
+      if (remove && H.hasChildSteps(origNodes, origEdges, node.id)) return e.json(403, { error: t(L, "err.workRemoveHasChildren"), code: "has_children" });
+      if (renames && (typeof patch.title !== "string" || !patch.title.trim())) return e.json(400, { error: t(L, "err.titleRequired"), code: "bad_request" });
     } else if (isOrg && !H.smiEditovatOrgStrukturu(e.auth)) {
       // the org chart is edited by an admin or the manager of the structure only — the edit
       // level of the map is not enough (the same refusal as the update hook)
@@ -4601,7 +4693,9 @@ kbRoute("POST", "/node-update", (e) => {
         return e.json(409, { error: t(L, "err.mapConflict"), code: "expected_mismatch", field: k, current: now });
       }
     }
-    const data = canEditMap ? patch : { status: patch.status };
+    const data = canEditMap ? patch : {};
+    // only status / plannedOn / the title of an own added step got this far
+    if (!canEditMap) keys.forEach((k) => { data[k] = k === "title" ? patch.title.trim().slice(0, 200) : patch[k]; });
     let newNodes = remove
       ? origNodes.filter((n) => !n || n.id !== node.id)
       : origNodes.map((n) => (n.id === node.id
@@ -4656,8 +4750,9 @@ kbRoute("POST", "/node-update", (e) => {
 // The step is built the way the client built it (the same defaults, the parent's colour), the
 // tree is laid out by the server's twin of the client's layout (helpers.js layoutTreeServer, held
 // equal by tests/layout-parity.js) in the style the client would have used, and the save goes
-// through the shared writer as in /node-update above. The "edit" level only — the PATCH of the record allowed nobody else.
-// Answers the stored step and its link; the client re-reads the project for the new positions.
+// through the shared writer as in /node-update above. The "edit" level — and a collaborator ("work" share, Richard
+// 17 Dec 2026), whose step is always their own work and carries only H.WORK_ADD_FIELDS (the PATCH of the record stays
+// edit only). Answers the stored step and its link; the client re-reads the project for the new positions.
 kbRoute("POST", "/node-add", (e) => {
   const H = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
@@ -4683,7 +4778,7 @@ kbRoute("POST", "/node-add", (e) => {
     // the lock only for somebody who may add (checked again inside, on the fresh load)
     const preLevel = H.mapAccessLevel($app, pre, e.auth.id, e.auth.email());
     if (preLevel === "" && !pre.getBool("is_public")) return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
-    if (preLevel !== "edit") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
+    if (preLevel !== "edit" && preLevel !== "work") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
   } catch (err) {
     return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
   }
@@ -4698,9 +4793,18 @@ kbRoute("POST", "/node-add", (e) => {
     }
     const email = e.auth.email();
     const isOwner = map.getString("owner") === e.auth.id;
-    if (H.mapAccessLevel($app, map, e.auth.id, email) !== "edit") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
+    const level = H.mapAccessLevel($app, map, e.auth.id, email);
+    if (level !== "edit" && level !== "work") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
     const isOrg = map.getString("kind") === "org";
+    if (isOrg && level !== "edit") return e.json(403, { error: t(L, "err.noWriteAccess"), code: "no_write_access" });
     if (isOrg && !H.smiEditovatOrgStrukturu(e.auth)) return e.json(400, { error: t(L, "err.orgManagerOnly"), code: "org_manager_only" });
+    // a collaborator's new step is their own work: no due date, nobody else on it
+    const work = level === "work";
+    // an empty value sets nothing (Focus's quick add always sends `deadline: ""`) — only a filled field counts
+    if (work && Object.keys(extra).some((k) => !H.emptyValue(extra[k]) && (H.WORK_ADD_FIELDS.indexOf(k) < 0 || (k === "owner" && extra.owner !== email)))) {
+      return e.json(403, { error: t(L, "err.workAddScope"), code: "work_scope" });
+    }
+    const allowedExtra = work ? H.pickFields(extra, H.WORK_ADD_FIELDS) : extra;
     const origNodes = H.jsonVal(map, "nodes", []);
     const origEdges = H.jsonVal(map, "edges", []);
     let parentId = parentAsked;
@@ -4731,7 +4835,7 @@ kbRoute("POST", "/node-add", (e) => {
         apexText: "",
         deadline: "",
         owner: "",
-      }, extra, { title: info.title }), // the title is the checked one, whatever `data` carries
+      }, allowedExtra, { title: info.title }, work ? { owner: email } : {}, work && extra.icon !== undefined ? { icon: H.ikonaUzlu(extra.icon) } : {}), // the title is the checked one, whatever `data` carries
     };
     const newEdge = parentId ? { id: "edge-" + ts, source: parentId, target: newId, type: "deletable" } : null;
     let nodes = origNodes.concat([newNode]);
@@ -5828,6 +5932,29 @@ kbRoute("POST", "/purpose", (e) => {
   let regenerated = false;
   const pocet = arrayOf(new DynamicModel({ c: 0 }));
   $app.db().newQuery("SELECT COUNT(*) as c FROM users").all(pocet);
+  // three levels (Dec 2026): the first administrator's first answer decides where they start — a team in Expert,
+  // a family or "just me" in Everyday (helpers.js startLevel; '' on an older instance or with the rules off).
+  // Saved BEFORE the welcome projects are replaced: the replacement follows the level (Everyday has its own texts,
+  // uvodni_mapa.js MAPA_ZAKLAD), so it is built from the record with the new level, not from e.auth.
+  // The level does not wait for "the only account" as the replacement does: an administrator who invited somebody
+  // before answering (the questionnaire closes with Esc) stayed without one — a family's own administrator outside
+  // Everyday while everybody they invited was in it (checkup 24 Dec 2026)
+  let uiLevel = "";
+  let owner = e.auth;
+  if (replace && !before) {
+    const { startLevel } = require(`${__hooks}/helpers.js`);
+    uiLevel = startLevel($app, "admin", purpose);
+    if (uiLevel) {
+      try {
+        const me = $app.findRecordById("users", e.auth.id);
+        if (me.getString("ui_level") !== uiLevel) { me.set("ui_level", uiLevel); $app.save(me); }
+        owner = me;
+      } catch (err) {
+        uiLevel = "";
+        try { $app.logger().warn("purpose: the starting level was not saved", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+      }
+    }
+  }
   if (replace && !before && purpose !== "team" && pocet[0].c === 1) {
     // první odpověď PRVNÍHO admina z dialogu: nedotčené „team" úvodní projekty
     // (úvodní mapa + druhý zkušební) nahradit variantou pro účel — jen když
@@ -5836,13 +5963,13 @@ kbRoute("POST", "/purpose", (e) => {
       const moje = $app.findRecordsByFilter("goalmaps", "owner = {:o} && archived = false", "created", 50, 0, { o: e.auth.id });
       if (moje.length >= 1 && moje.every((m) => jeNedotcenaUvodniMapa($app, m))) {
         for (const m of moje) $app.delete(m);
-        regenerated = !!zalozUvodniMapu($app, e.auth);
+        regenerated = !!zalozUvodniMapu($app, owner);
       }
     } catch (err) {
       try { $app.logger().warn("purpose: náhrada úvodní mapy selhala", "error", String(err)); } catch (e2) { /* log je bonus */ }
     }
   }
-  return e.json(200, { purpose: purpose, regenerated: regenerated });
+  return e.json(200, { purpose: purpose, regenerated: regenerated, ui_level: uiLevel });
 }, $apis.requireAuth());
 
 // ---------- ORGANIZAČNÍ STRUKTURA (mapa kind='org') ----------
@@ -7178,9 +7305,11 @@ kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
   if (a.error) return e.json(a.status, { error: a.error });
   const info = e.requestInfo().body || {};
   if (JSON.stringify(info).length > 2 * 1024 * 1024) return e.json(413, { error: t(a.lang, "err.bodyTooLarge") });
-  const w = v1WritableMap($app, e.request.pathValue("id"), a.user, "edit", a.lang);
+  // a collaborator ("work" share) adds too — their own tasks only, checked below (Richard 17 Dec 2026)
+  const w = v1WritableMap($app, e.request.pathValue("id"), a.user, "work", a.lang);
   if (w.error) return e.json(w.status, { error: w.error });
   const map = w.map;
+  if (w.level !== "edit" && map.getString("kind") === "org") return e.json(403, { error: t(a.lang, "err.noWriteAccess") });
   // neznámá pole = 400 s výčtem povolených (ne tiché ignorování) — helpers.js V1_BODY_FIELDS
   const H = require(`${__hooks}/helpers.js`);
   const badBody = H.unknownFieldsError(info, H.V1_BODY_FIELDS.addNodes, a.lang);
@@ -7208,6 +7337,11 @@ kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
   }
   const ownerErr = require(`${__hooks}/helpers.js`).resolveTreeOwners($app, info.items, a.user.id, a.lang);
   if (ownerErr) return e.json(400, { error: ownerErr });
+  if (w.level !== "edit") {
+    // every task a collaborator adds is their own: title, description, status, plan; no due date
+    const off = H.workTreeItemsOff(info.items, a.user.email());
+    if (off) return e.json(403, { error: t(a.lang, "err.apiWorkAddScope", { item: off.item, fields: off.keys.join(", "), allowed: H.WORK_ADD_ITEM_FIELDS.join(", ") }) });
+  }
   const conv = treeItemsToNodes(Array.isArray(info.items) ? info.items : [], null, a.lang);
   if (conv.error) return e.json(400, { error: conv.error });
   if (conv.count === 0) return e.json(400, { error: t(a.lang, "err.itemsRequired") });
@@ -7231,7 +7365,7 @@ kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
 // úprava uzlu: allowlist polí; status done může odblokovat čekající uzel →
 // notifikace jako z UI. Pozice se NEMĚNÍ (žádný relayout).
 kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
-  const { apiKeyAuth, v1WritableMap, nodeIsMine, v1SaveMapData, satisfyAutomationRequests, stampAutomationRequesters, jsonVal } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, v1WritableMap, nodeIsMine, stepAddedBy, v1SaveMapData, satisfyAutomationRequests, stampAutomationRequesters, jsonVal } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
@@ -7257,13 +7391,20 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
   // kdo mapu NEEDITUJE (spolupracovník „work" i čtenář „read"/týmový read): JEN
   // `status`, a jen na uzlu se SVOU prací — zrcadlo routy /node-status (právo plyne
   // z práce, Richard 20. 8.; přes klíč potvrzeno 26. 8. 2026 — klíč = jako aplikace).
-  // Cokoli navíc = 403.
+  // Since 17 Dec 2026 (Richard) a collaborator also plans their own work (`planned_on`), as /node-update
+  // does in the app, and since 23 Dec 2026 renames (`title`) a task they added themselves while it is still their
+  // work. Anything more = 403.
   if (w.level !== "edit") {
-    const extra = Object.keys(info).filter((k) => k !== "status" && k !== "base_updated");
-    if (extra.length) return e.json(403, { error: t(a.lang, "err.apiWorkStatusOnly") });
-    if (info.status === undefined) return e.json(400, { error: t(a.lang, "err.statusRequired") }); // bez status = nic k uložení
+    const work = w.level === "work";
+    const added = work && stepAddedBy(origNodes[idx], a.user.email());
+    const renames = info.title !== undefined;
+    const extra = Object.keys(info).filter((k) => k !== "status" && k !== "base_updated" && !(work && k === "planned_on") && !(added && k === "title"));
+    if (extra.length) return e.json(403, { error: t(a.lang, work ? "err.apiWorkScope" : "err.apiWorkStatusOnly") });
+    if (info.status === undefined && !(work && (info.planned_on !== undefined || (added && renames)))) {
+      return e.json(400, { error: t(a.lang, work ? "err.nothingToUpdateWork" : "err.statusRequired") }); // nothing to store
+    }
     if (!nodeIsMine($app, map.id, origNodes[idx], a.user.email())) {
-      return e.json(403, { error: t(a.lang, "err.nodeStatusOwnOnly") });
+      return e.json(403, { error: t(a.lang, renames ? "err.workRenameOwnAddedOnly" : info.status !== undefined ? "err.nodeStatusOwnOnly" : "err.nodePlanOwnOnly") });
     }
   }
   // editor: neznámá pole = 400 s výčtem povolených + nápovědou pro cizí pojmy
@@ -7378,12 +7519,14 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
 // smazání uzlu VČETNĚ podstromu (reorganizace map přes AI); vrchol (apex) mazat
 // nejde a mazání celé mapy přes API neexistuje (jen člověk v UI) — Richard 25.7.
 kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}/delete", (e) => {
-  const { apiKeyAuth, v1WritableMap, v1SaveMapData, jsonVal } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, v1WritableMap, v1SaveMapData, jsonVal, stepAddedBy, nodeIsMine, hasChildSteps } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
   const info = e.requestInfo().body || {};
-  const w = v1WritableMap($app, e.request.pathValue("id"), a.user, "edit", a.lang);
+  // a collaborator ("work") too — only a task they added themselves, still their work and without sub-steps
+  // (Richard 23 Dec 2026, the same as /node-update in the app); checked below
+  const w = v1WritableMap($app, e.request.pathValue("id"), a.user, "work", a.lang);
   if (w.error) return e.json(w.status, { error: w.error });
   const map = w.map;
   const H = require(`${__hooks}/helpers.js`);
@@ -7402,15 +7545,21 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}/delete", (e) => {
   const target = nodes.find((n) => n.id === nodeId);
   if (!target) return e.json(404, { error: t(a.lang, "err.nodeNotFound") });
   if (target.type === "apexNode") return e.json(400, { error: t(a.lang, "err.apexDeleteForbidden") });
+  if (w.level !== "edit") {
+    if (!stepAddedBy(target, a.user.email()) || !nodeIsMine($app, map.id, target, a.user.email())) return e.json(403, { error: t(a.lang, "err.workRemoveOwnAddedOnly") });
+    if (hasChildSteps(nodes, edges, nodeId)) return e.json(403, { error: t(a.lang, "err.workRemoveHasChildren") });
+  }
   const childMap = {};
   edges.forEach((ed) => { (childMap[ed.source] = childMap[ed.source] || []).push(ed.target); });
   const toDelete = {};
+  // A collaborator's step has no sub-steps (above): only notes can hang under it, other people's too, so they stay in
+  // the map, detached, as the app's own delete leaves them (/node-update `remove`). An editor deletes the subtree.
   const stack = [nodeId];
   while (stack.length) {
     const cur = stack.pop();
     if (toDelete[cur]) continue;
     toDelete[cur] = true;
-    (childMap[cur] || []).forEach((k) => stack.push(k));
+    if (w.level === "edit") (childMap[cur] || []).forEach((k) => stack.push(k));
   }
   const keptNodes = nodes.filter((n) => !toDelete[n.id]);
   const keptEdges = edges.filter((ed) => !toDelete[ed.source] && !toDelete[ed.target]);

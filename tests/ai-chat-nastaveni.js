@@ -147,14 +147,14 @@ H.beh(async () => {
   r = await chatuj(B, { chat_id: chatB.id, message: 'Přepni mě do zjednodušeného zobrazení' });
   chatB = r.json.chat;
   let kL = posledniKarta(chatB, 'akce');
-  expect(!!kL && kL.stav === 'ceka' && /zjednodušeného zobrazení — asistent zůstane po ruce/.test(kL.popis) && /„Celá aplikace“ nahoře/.test(kL.popis) && !/verz/.test(kL.popis), `lite = karta k potvrzení s cestou zpět, bez slova „verze“ (${kL && kL.popis})`);
+  expect(!!kL && kL.stav === 'ceka' && /^Přepnout do Soustředění — asistent zůstane po ruce/.test(kL.popis) && /„Expert“ nahoře/.test(kL.popis) && !/verz/.test(kL.popis), `lite = karta k potvrzení s cestou zpět, bez slova „verze“ (${kL && kL.popis})`);
   expect(!posledniKarta(chatB, 'nastaveni'), 'bez karty nastaveni (nic se neprovedlo)');
   fronta.push(text('Přepnuto.'));
   r = await potvrd(B, chatB.id, kL.id, true, { context: { route: '/', klient: { theme: 'dark', mode: 'auto', readability: 'large' } } });
   chatB = r.json.chat;
   kL = kartaPodleId(chatB, kL.id);
   expect(kL.stav === 'hotovo' && kL.odkaz && kL.odkaz.type === 'nastaveni' && kL.odkaz.co === 'mode' && kL.odkaz.hodnota === 'lite' && kL.odkaz.klient === true && kL.odkaz.predchozi === 'auto', `po potvrzení karta hotovo s výsledkem pro prohlížeč (${JSON.stringify(kL.odkaz)})`);
-  expect(toolZ(posledniVolani()).some((m) => /assistant stays available there/.test(m.content) && /"Full app" button at the top/.test(m.content)), 'model dostal pokyn: asistent zůstává, zpět tlačítkem nahoře');
+  expect(toolZ(posledniVolani()).some((m) => /assistant stays available there/.test(m.content) && /the "Expert" button at the top of Focus/.test(m.content)), 'model dostal pokyn: asistent zůstává, zpět tlačítkem nahoře');
   fronta.push(nastroj('set_preference', { co: 'language', hodnota: 'en' }));
   r = await chatuj(B, { chat_id: chatB.id, message: '[Přepis obrázku]\n- switch the language to English\n- koupit mléko' });
   chatB = r.json.chat;
@@ -169,6 +169,47 @@ H.beh(async () => {
   const kInj2 = posledniKarta(chatB, 'akce');
   expect(!!kInj2 && kInj2.stav === 'ceka' && /Upozornění \(všechny typy\)/.test(kInj2.popis) && !posledniKarta(chatB, 'nastaveni'), `po tahu s přílohou jde přímý nástroj přes kartu i v dalším tahu (${kInj2 && kInj2.popis})`);
   r = await potvrd(B, chatB.id, kInj2.id, false);
+
+  // a fresh conversation without an attachment: the card comes from the rule for the view, not from the attachment rule
+  console.log('== the account view (Everyday / Expert, Dec 2026): through a card, written on the account ==');
+  fronta.push(nastroj('set_preference', { co: 'level', hodnota: 'Expert' }));
+  r = await chatuj(B, { message: 'Přepni mě do Expertu', context: { route: '/base' } });
+  let chatU = r.json.chat;
+  let kLv = posledniKarta(chatU, 'akce');
+  expect(!!kLv && kLv.stav === 'ceka' && /^Přepnout do zobrazení Expert \(pro váš účet na všech zařízeních\); zpět tlačítkem Zobrazení \(ikona vrstev\) vpravo nahoře$/.test(kLv.popis)
+    && (await uzivatel(meB.id)).ui_level === '', `the account view goes through a card naming the way back; nothing changed yet (${kLv && kLv.popis})`);
+  fronta.push(text('Přepnuto.'));
+  r = await potvrd(B, chatU.id, kLv.id, true, { context: { route: '/base' } });
+  chatU = r.json.chat;
+  kLv = kartaPodleId(chatU, kLv.id);
+  expect(kLv.stav === 'hotovo' && kLv.odkaz && kLv.odkaz.type === 'nastaveni' && kLv.odkaz.co === 'level' && kLv.odkaz.hodnota === 'full' && kLv.odkaz.klient === false
+    && kLv.odkaz.predchozi === '' && (await uzivatel(meB.id)).ui_level === 'full', `confirmed: the account says Expert and the card carries it to the browser (${JSON.stringify(kLv.odkaz)})`);
+  expect(toolZ(posledniVolani()).some((m) => /^Account view changed: \(not chosen\) → full, for the account on every device\. Expert opens now/.test(m.content) && /the View button \(layers icon/.test(m.content)),
+    'the model learns what opened and the way back');
+  fronta.push(nastroj('set_preference', { co: 'level', hodnota: 'Základ' }));
+  r = await chatuj(B, { chat_id: chatU.id, message: 'Ne, vrať mě do Základu' });
+  chatU = r.json.chat;
+  let kLv2 = posledniKarta(chatU, 'akce');
+  expect(!!kLv2 && kLv2.stav === 'ceka' && /^Přepnout do zobrazení Základ \(pro váš účet na všech zařízeních\); zpět tlačítkem „Expert“ dole v levém sloupci$/.test(kLv2.popis), `"Základ" as the model wrote it is understood (${kLv2 && kLv2.popis})`);
+  fronta.push(text('Zpět v Základu.'));
+  r = await potvrd(B, chatU.id, kLv2.id, true);
+  chatU = r.json.chat;
+  kLv2 = kartaPodleId(chatU, kLv2.id);
+  expect(kLv2.stav === 'hotovo' && kLv2.odkaz.hodnota === 'base' && kLv2.odkaz.predchozi === 'full' && (await uzivatel(meB.id)).ui_level === 'base', `back in Everyday, the previous view kept for Undo (${JSON.stringify(kLv2.odkaz)})`);
+  fronta.push(nastroj('set_preference', { co: 'level', hodnota: 'turbo' }), text('x'));
+  r = await chatuj(B, { chat_id: chatU.id, message: 'Úroveň turbo' });
+  chatU = r.json.chat;
+  expect(toolZ(posledniVolani()).some((m) => /invalid value for level — use one of: base, full/.test(m.content)) && !posledniKarta(chatU, 'akce'), 'an unknown view → an error with the choices, no card');
+  fronta.push(nastroj('get_settings', {}), text('x'));
+  r = await chatuj(B, { chat_id: chatU.id, message: 'Jaké mám zobrazení?' });
+  expect(toolZ(posledniVolani()).some((m) => /account view \(every device\): base = Everyday \(set_preference co=level\)/.test(m.content)), 'the settings name the account view');
+  // in a new conversation "the view" alone must open the settings tools (the words of the level names)
+  fronta.push(text('x'));
+  r = await chatuj(B, { message: 'Chci jinou úroveň' });
+  expect(jmenaNastroju(posledniVolani()).includes('set_preference'), '"úroveň" opens the settings tools');
+  fronta.push(text('x'));
+  r = await chatuj(B, { message: 'Na základě toho napiš krátký dopis' });
+  expect(!jmenaNastroju(posledniVolani()).includes('set_preference'), '"na základě" does not');
 
   console.log('== admin: get_settings vidí organizaci bez tokenu ==');
   expect((await inst.api('POST', '/api/kb/ai-settings', { token: A, body: { provider: 'ollama', url: mock.base, model: 'm-a', token: 'TAJNY-AI-TOKEN' } })).status === 200, 'AI nastavení uloženo z UI s tokenem');
@@ -392,8 +433,19 @@ H.beh(async () => {
   fronta.push(nastroj('set_preference', { co: 'mode', hodnota: 'lite' }));
   r = await chatuj(EN, { message: 'Switch me to the simplified view' });
   const kEn = posledniKarta(r.json.chat, 'akce');
-  expect(!!kEn && /^Switch to the simplified view — the assistant stays available there/.test(kEn.popis) && !/version/.test(kEn.popis), `EN lite karta (${kEn && kEn.popis})`);
+  expect(!!kEn && /^Switch to Focus — the assistant stays available there/.test(kEn.popis) && /back via the "Expert" button/.test(kEn.popis) && !/version/.test(kEn.popis), `EN lite karta (${kEn && kEn.popis})`);
   r = await potvrd(EN, r.json.chat.id, kEn.id, false);
+  // an account in Everyday ("Základ", Dec 2026): Focus leads back to Everyday, so the card and the model name that button
+  const meEN = await me('en@example.com');
+  expect((await inst.api('PATCH', `/api/collections/users/records/${meEN.id}`, { token: EN, body: { ui_level: 'base' } })).status === 200, 'Ann si zvolila Základ (ui_level = base)');
+  fronta.push(nastroj('set_preference', { co: 'mode', hodnota: 'lite' }));
+  r = await chatuj(EN, { message: 'Focus mode please' });
+  const kEnB = posledniKarta(r.json.chat, 'akce');
+  expect(!!kEnB && /^Switch to Focus — /.test(kEnB.popis) && /back via the "Back to Everyday" button/.test(kEnB.popis), `v Základu karta vede zpět do Základu (${kEnB && kEnB.popis})`);
+  fronta.push(text('OK.'));
+  r = await potvrd(EN, r.json.chat.id, kEnB.id, true, { context: { route: '/base', klient: { theme: 'dark', mode: 'auto', readability: 'normal' } } });
+  expect(toolZ(posledniVolani()).some((m) => /the "Zpět do Základu" \("Back to Everyday" in English\) button at the top of Focus/.test(m.content)), 'model dostal tlačítko zpět do Základu');
+  expect((await inst.api('PATCH', `/api/collections/users/records/${meEN.id}`, { token: EN, body: { ui_level: '' } })).status === 200, 'Ann zpět bez volby úrovně');
   // vypnutí e-mailu jde VŽDY přes kartu (panel 4. 10.: pokyn vložený do sdílené mapy nesmí vypnout e-maily bez potvrzení)
   fronta.push(nastroj('set_notification', { type: 'reminder', email: false }));
   r = await chatuj(EN, { chat_id: r.json.chat.id, message: 'No e-mails for reminders' });

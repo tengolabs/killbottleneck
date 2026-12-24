@@ -118,6 +118,7 @@ expect(['cs', 'en'].every((L) => /share_map/.test(P[L].systemSkupiny.nastaveni) 
 console.log('== karta vždy u jazyka, režimu e-mailů, lite a vypnutí e-mailů/všeho (panel 4. 10.: pokyn ze sdílené mapy) ==');
 const sp = NASTROJE.find((n) => n.name === 'set_preference'); const sn = NASTROJE.find((n) => n.name === 'set_notification');
 expect(!!sp.kartaKdyz({ co: 'language', hodnota: 'en' }) && !!sp.kartaKdyz({ co: 'notify_email_mode', hodnota: 'none' }) && !!sp.kartaKdyz({ co: 'mode', hodnota: 'lite' }) && !sp.kartaKdyz({ co: 'theme', hodnota: 'dark' }) && !sp.kartaKdyz({ co: 'readability', hodnota: 'large' }) && !sp.kartaKdyz({ co: 'mode', hodnota: 'full' }), 'set_preference: jazyk, režim e-mailů a lite přes kartu; motiv, čitelnost, plná verze hned s Vrátit');
+expect(!!sp.kartaKdyz({ co: 'level', hodnota: 'full' }) && !!sp.kartaKdyz({ co: 'level', hodnota: 'base' }), 'set_preference: the account view (Everyday / Expert, Dec 2026) always through a card — the screen changes on every device');
 expect(!!sn.kartaKdyz({ type: 'reminder', email: false }) && !!sn.kartaKdyz({ type: 'all', in_app: false }) && !sn.kartaKdyz({ type: 'reminder', in_app: false }) && !sn.kartaKdyz({ type: 'all', in_app: true }) && !sn.kartaKdyz({ type: 'deadline', email: true }), 'set_notification: vypnutí e-mailu nebo všeho přes kartu; jeden typ v aplikaci / zapnutí hned s Vrátit');
 
 console.log('== parita cs/en promptu: stejné klíče, stejné značky, jména nástrojů v promptu existují (panel 4. 10.: drift hlídala jen disciplína) ==');

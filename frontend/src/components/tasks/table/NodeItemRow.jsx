@@ -41,7 +41,10 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
   // what I may do with THIS step (project level + is it my work + instance lock); a denied
   // control stays in its place, greyed, with the reason — the server would refuse it (x7-1)
   const mine = isMyWork(item.map_id, item.node_id);
-  const p = stepPerms(item.map_id, mine);
+  const may = stepPerms(item.map_id, mine);
+  // the row's "+" makes a step called "New sub-goal" and opens it to be renamed, so it needs the rename too: a
+  // collaborator (who adds, but renames nothing) adds with a typed title — the add line of the project below
+  const p = may.addChild && !may.edit ? { ...may, addChild: false } : may;
   // `what` = what the button does; a denied one says both (what + why not)
   const deniedBtn = (action, what) => (p[action] ? {} : {
     'aria-disabled': 'true', 'data-denied': action, title: deniedTitle(what, p.why),

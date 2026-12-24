@@ -14,7 +14,10 @@ import ErrorBoundary from '@/components/ErrorBoundary';
 import ScrollToTop from './components/ScrollToTop';
 import DocumentTitle from '@/components/shared/DocumentTitle';
 import ProtectedRoute, { PageSpinner as Spinner } from '@/components/ProtectedRoute';
-import { shouldUseLite } from '@/lib/liteMode';
+import { resolveLevel } from '@/lib/liteMode';
+// a visit to the full app from Everyday (lib/uiLevel.js BASE_VISIT_KEY) — read here without importing uiLevel: every
+// byte of App.jsx is in the lite bundle (tests/lite-bundle.js)
+const visitFromBase = () => { try { return !!sessionStorage.getItem('kb-base-visit'); } catch { return false; } };
 // Přihlašovací stránky zůstávají v hlavním balíku — jsou to první obrazovky,
 // které nový člověk uvidí, a lazy chunk by tam přidal jen prodlevu navíc.
 import Login from './pages/Login';
@@ -43,6 +46,11 @@ const UserAdmin = lazy(() => import('./pages/UserAdmin'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Organizace = lazy(() => import('./pages/Organizace'));
 const LiteApp = lazy(() => import('./lite/LiteApp'));
+// the Everyday view ("Základ", Dec 2026) — its own lazy chunk, like lite; the bar back to it from a visit too
+const BaseApp = lazy(() => import('./base/BaseApp'));
+const BaseVisitBar = lazy(() => import('./base/BaseVisitBar'));
+// /map/<id> — a link to a project or a task opens in Everyday for a person there (base/MapLink.jsx)
+const MapLink = lazy(() => import('./base/MapLink'));
 // AI chat na boku — líně: do hlavního balíku nepatří; v lite se stáhne až po klepnutí
 const AsistentPanel = lazy(() => import('./components/asistent/AsistentPanel'));
 // stránka asistenta přes celé okno (sandbox iframe) — líně, patří k asistentovi
@@ -58,9 +66,13 @@ const ObrazekVrstva = lazy(() => import('./components/asistent/ObrazekVrstva'));
 // naskočí zjednodušené zobrazení. NEPŘIHLÁŠENÝ vidí vždycky plnou titulku —
 // je to zároveň veřejná landing page. Přepnutí zpět je v lite režimu dole
 // a volba se pamatuje, takže tohle nikoho neuvězní.
+// Three levels (Dec 2026): lib/liteMode.js resolveLevel decides — Focus (this device), Everyday or the
+// full app (the account); an account without a choice behaves exactly as before.
 const HomeOrLite = () => {
   const { user } = useAuth();
-  if (user && shouldUseLite()) return <Navigate to="/lite" replace />;
+  const level = user ? resolveLevel(user) : 'full';
+  if (level === 'focus') return <Navigate to="/lite" replace />;
+  if (level === 'base') return <Navigate to="/base" replace />;
   return <Home />;
 };
 
@@ -82,9 +94,22 @@ const AsistentHost = ({ children }) => {
   // okno stránky /stranka/:id („Otevřít“ z panelu Stránek v nové kartě) je jen ke čtení a sdílení: bez asistenta,
   // bez panelu Dokumentů (nová karta nezná otevřenou stránku → ukazoval prázdné Dokumenty) a bez relaxu (klik-test 25. 10. 2026)
   const strankaOkno = location.pathname.startsWith('/stranka/');
-  const zobrazit = !!user && !lite && !strankaOkno;
+  const panelMounted = useRef(false);
+  // "/" picks the level first (HomeOrLite): an Everyday or Focus account only passes through it, and the full app's
+  // panel mounted for that one render would fetch its code anyway (tests/base-bundle.js, "/" → /base). Only before
+  // the panel was first mounted: the level of an account that never chose one follows the width (lib/liteMode.js),
+  // and a window narrowed on "/" took the open panel away, with what was written in it (ui-brain, ui-relax).
+  const pruchod = location.pathname === '/' && !panelMounted.current && resolveLevel(user) !== 'full';
+  const zobrazit = !!user && !lite && !strankaOkno && !pruchod;
+  const zaklad = location.pathname.startsWith('/base'); // the Everyday view opens the panel from its own field
+  // a visit to the full app from Everyday ("Open the map") → a small bar back (sessionStorage, lib/uiLevel.js)
+  const navsteva = !!user && !lite && !zaklad && !strankaOkno && visitFromBase();
   const liteMounted = useRef(false);
   liteMounted.current = lite && !!user && (liteMounted.current || A.liteOpen);
+  // Everyday mounts the panel at its first opening and then keeps it, closed it draws nothing (AsistentPanel): closing it to
+  // look something up loses nothing — the text being written, an attached file, a reply on its way (F3-01, as Focus does).
+  // Before the first opening nothing of it loads (tests/base-bundle.js); outside Everyday the full app's panel is always there.
+  panelMounted.current = zobrazit && (panelMounted.current || !zaklad || A.open);
   const odsun = zobrazit ? A.odsun : 0; // šířku a práh 640 px počítá kontext (čtou ho i horní lišty)
   const naLevo = A.side === 'left'; // panel on the left (10 Nov 2026) → content shifts right instead of left
   // odchod z lite (odkaz z karty do mapy, karta „celá aplikace") → příště v lite nenaskočí panel sám
@@ -96,7 +121,9 @@ const AsistentHost = ({ children }) => {
         <ErrorBoundary at={location.pathname}>{children}</ErrorBoundary>
       </div>
       <ErrorBoundary side at={location.pathname}>
-        {zobrazit && <Suspense fallback={null}><AsistentPanel /></Suspense>}
+        {/* Everyday mounts the panel at its first opening and keeps it (panelMounted above) */}
+        {panelMounted.current && <Suspense fallback={null}><AsistentPanel zaklad={zaklad} /></Suspense>}
+        {navsteva && <Suspense fallback={null}><BaseVisitBar /></Suspense>}
         {liteMounted.current && <Suspense fallback={null}><AsistentPanel lite /></Suspense>}
       </ErrorBoundary>
       {/* zamčený relax po F5: tmavý závoj z hlavního balíku zakryje mapu, než dojede chunk vrstvy */}
@@ -140,9 +167,10 @@ const AuthenticatedApp = () => {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/oauth/authorize" element={<OAuthAuthorize />} />
         <Route path="/" element={<HomeOrLite />} />
-        <Route path="/map/:id" element={<GoalMapEditor />} />
+        <Route path="/map/:id" element={<MapLink />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/lite/*" element={<LiteApp />} />
+          <Route path="/base/*" element={<BaseApp />} />
           {/* Režim se 27. 7. 2026 přejmenoval z „light" na „lite" („light" v rozhraních
               znamená světlý motiv, a ten killBottleneck má taky). Stará adresa musí dál
               fungovat — lidé si ji mohli uložit na plochu telefonu jako appku. */}

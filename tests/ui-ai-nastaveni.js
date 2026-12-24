@@ -165,8 +165,8 @@ H.beh(async () => {
   while (Date.now() - t0 < 10000 && !/\/lite/.test(page.url())) await sleep(200);
   expect(/\/lite/.test(page.url()) && (await ls('kb-mode')) === 'lite', `po potvrzení aplikace přešla na /lite (${page.url()}, kb-mode ${await ls('kb-mode')})`);
   const t1 = Date.now(); let liteText = '';
-  while (Date.now() - t1 < 10000 && !/Otevřít celou aplikaci/.test(liteText)) { liteText = await page.evaluate(() => document.body.innerText); await sleep(300); }
-  expect(/Otevřít celou aplikaci/.test(liteText) && (await page.$('[data-testid="chat-panel"]')) === null, 'lite se vykreslilo (s cestou zpět) a panel se sám neotevřel (v lite až po klepnutí)');
+  while (Date.now() - t1 < 10000 && !/Otevřít režim Expert/.test(liteText)) { liteText = await page.evaluate(() => document.body.innerText); await sleep(300); }
+  expect(/Otevřít režim Expert/.test(liteText) && (await page.$('[data-testid="chat-panel"]')) === null, 'lite se vykreslilo (s cestou zpět) a panel se sám neotevřel (v lite až po klepnutí)');
   // 4. 10. 2026: asistent v lite JE — tlačítko v hlavičce, panel přes celou obrazovku, tentýž rozhovor
   expect(await cekej('[data-testid="lite-asistent"]'), 'v hlavičce lite je tlačítko Asistent');
   await page.click('[data-testid="lite-asistent"]');

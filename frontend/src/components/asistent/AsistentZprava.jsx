@@ -338,8 +338,9 @@ function KartaAkce({ karta, onPotvrd, onKlientSkin, loading, onOdkaz, najdiPdf, 
           )}
         </div>
       )}
-      {/* nastavení provedené přes kartu (jazyk, režim e-mailů, vypnutí upozornění): výsledek s Vrátit jako u přímé karty */}
-      {stav === 'hotovo' && karta.odkaz && karta.odkaz.type === 'nastaveni' && karta.odkaz.co !== 'mode' && (
+      {/* nastavení provedené přes kartu (jazyk, režim e-mailů, vypnutí upozornění): výsledek s Vrátit jako u přímé karty;
+          the view (Focus, the account view) changed the screen — the card names the way back on the screen instead */}
+      {stav === 'hotovo' && karta.odkaz && karta.odkaz.type === 'nastaveni' && karta.odkaz.co !== 'mode' && karta.odkaz.co !== 'level' && (
         <KartaNastaveni karta={karta.odkaz} onRevert={onRevertNastaveni} />
       )}
     </div>

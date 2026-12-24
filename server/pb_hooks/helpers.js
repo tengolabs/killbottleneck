@@ -3046,7 +3046,7 @@ function canonicalNodeData(d) {
   const src = d || {};
   d = src;
   for (const k of ["title", "description", "color", "icon", "nodeType", "goalType", "apexText", "deadline", "owner",
-    "plannedOn", "pinnedOn", "executorKind", "executorName", "automationNote", "automationRequestedBy", "assignedBy",
+    "plannedOn", "pinnedOn", "executorKind", "executorName", "automationNote", "automationRequestedBy", "assignedBy", "addedBy",
     "deadlineChangeWanted", "deadlineChangeNote", "deadlineChangeRequestedBy", "positionKind", "holder", "deputy"]) {
     const v = src[k];
     if (v == null || typeof v === "string") continue;
@@ -3081,6 +3081,8 @@ function canonicalNodeData(d) {
     // zadavatel úkolu na uzlu — serverové razítko (stampAssignedBy), klientská
     // hodnota se stejně vždy přerazítkuje; tady jen nesmí vypadnout z tvaru
     assignedBy: d.assignedBy || "",
+    // who added the step — a server stamp too (stampAddedBy); it only must not fall out of the shape
+    addedBy: d.addedBy || "",
     // žádost o změnu termínu (žadatele razítkuje server, viz stampDeadlineRequesters)
     deadlineChangeWanted: d.deadlineChangeWanted || "",
     deadlineChangeNote: (d.deadlineChangeNote || "").slice(0, 500),
@@ -3197,7 +3199,8 @@ function treeItemsToNodes(items, idPrefix, lang) {
     if (!Array.isArray(list) || badDeadline || badPlan || unrealDay || overLimit) return;
     if (depth > MAX_TREE_DEPTH) { overLimit = true; return; }
     list.forEach((item, idx) => {
-      if (!item || typeof item !== "object" || badDeadline || badPlan || unrealDay || overLimit) return;
+      // a list is no item (workTreeItemsOff skips it the same way — `[[]]` made a step past its owner check)
+      if (!item || typeof item !== "object" || Array.isArray(item) || badDeadline || badPlan || unrealDay || overLimit) return;
       if (counter >= MAX_TREE_NODES) { overLimit = true; return; }
       const deadline = String(item.deadline || "");
       if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
@@ -3357,6 +3360,54 @@ function unknownTreeItemsError(items, lang) {
   if (!hit) return "";
   const { t } = require(`${__hooks}/i18n.js`);
   return t(lang, "err.unknownItemFields", { item: hit.item, fields: hit.keys.join(", "), allowed: V1_TREE_ITEM_FIELDS.join(", "), hint: hintsFor(hit.keys, V1_TREE_ITEM_FIELDS, lang) });
+}
+// A collaborator ("work" share) adds tasks too (Richard 17 Dec 2026), and each one is their own work:
+// what such a task may carry. A due date stays with the edit level (one set by the adder could be
+// changed by nobody but the project's owner), and so does handing the task to somebody else.
+// The icon too: the assistant gives every new step one (chat.js doplnIkony). Changing a step later stays
+// with the edit level. WORK_ADD_FIELDS = the app's step data (/node-add), WORK_ADD_ITEM_FIELDS = a v1 item.
+const WORK_ADD_FIELDS = ["status", "plannedOn", "description", "icon", "owner"];
+const WORK_ADD_ITEM_FIELDS = ["title", "status", "description", "planned_on", "icon", "owner", "children"];
+// A value that sets nothing: "", null, undefined or false — a client or a model sending `deadline: ""`
+// asks for no due date, so a collaborator is not refused for it (the field is dropped instead).
+const emptyValue = (v) => v === "" || v === null || v === undefined || v === false;
+// Only the listed keys of `obj` (a new object).
+function pickFields(obj, keys) {
+  const out = {};
+  Object.keys(obj || {}).forEach((k) => { if (keys.indexOf(k) >= 0) out[k] = obj[k]; });
+  return out;
+}
+// The items of a v1 tree a collaborator adds (owners already resolved to e-mails by resolveTreeOwners):
+// the first one that does not fit, as { item, keys }, or null — and then every item, nested children
+// included, is put on `email` and keeps only the allowed fields (empty other ones are dropped). Depth
+// capped like treeItemsToNodes.
+function workTreeItemsOff(items, email) {
+  const walk = (list, depth, fn) => {
+    if (!Array.isArray(list) || depth > 50) return null;
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || typeof it !== "object" || Array.isArray(it)) continue;
+      const hit = fn(it, i);
+      if (hit) return hit;
+      const deeper = walk(it.children, depth + 1, fn);
+      if (deeper) return deeper;
+    }
+    return null;
+  };
+  const off = walk(items, 0, (it, i) => {
+    const keys = unknownKeys(it, WORK_ADD_ITEM_FIELDS).filter((k) => !emptyValue(it[k]));
+    const owner = it.owner === undefined || it.owner === null ? "" : String(it.owner);
+    if (owner !== "" && owner !== email) keys.push("owner");
+    return keys.length ? { item: String(it.title || ("#" + (i + 1))).slice(0, 60), keys: keys } : null;
+  });
+  if (!off) {
+    walk(items, 0, (it) => {
+      Object.keys(it).forEach((k) => { if (WORK_ADD_ITEM_FIELDS.indexOf(k) < 0) delete it[k]; });
+      it.owner = email;
+      return null;
+    });
+  }
+  return off;
 }
 // přísný tvar pravidla pro v1/MCP (UI RuleBuilder zůstává tolerantní):
 // neznámé klíče v trigger / conditions[] / actions[] / actions[].items = chyba
@@ -4713,7 +4764,8 @@ const EMAIL_TEXT_FIELDS = ["owner_email", "created_by", "deputy", "assignee_emai
 // address it was sent to; moving it would hand somebody else's invitation to whoever registered the
 // address first and then changed it (security review 18 Nov 2026).
 const EMAIL_SKIP_COLLECTIONS = ["clients", "externi_kontakty", "external_contacts", "map_shares", "share_invites"];
-const EMAIL_NODE_FIELDS = ["owner", "assignedBy", "holder", "deputy", "automationRequestedBy", "deadlineChangeRequestedBy"];
+// addedBy (Dec 2026): who added a step carries a right (a collaborator renames / removes it), so it follows the address too
+const EMAIL_NODE_FIELDS = ["owner", "assignedBy", "addedBy", "holder", "deputy", "automationRequestedBy", "deadlineChangeRequestedBy"];
 // JSON columns outside projects that carry an address as a whole string value: rule actions and
 // conditions (set_owner / notify to a literal address), assignees in template nodes.
 const EMAIL_JSON_COLLECTIONS = ["automation_rules", "templates", "rule_templates"];
@@ -4830,6 +4882,41 @@ function stampAssignedBy(origNodes, nodes, actorEmail) {
     // tiché slití 409 v editoru (stableJson: chybějící klíč ≠ prázdný řetězec)
     return Object.assign({}, n, { data: Object.assign({}, data, { assignedBy: stamp }) });
   });
+}
+
+// Who added a step — a SERVER stamp (Richard 23 Dec 2026: a collaborator may rename or remove a task they added
+// themselves). A step new to this save gets the actor; a step that was there keeps what the server stored — the
+// client's value is never trusted (a forged addedBy on an existing step falls back to the stored one, on a new step to
+// the actor). A step from before the stamp keeps "" = nobody, i.e. the old rule (editors only). Kept as "" rather than
+// a missing key for the same reason as assignedBy (stableJson of the editor's silent 409 merge).
+function stampAddedBy(origNodes, nodes, actorEmail) {
+  const origById = {};
+  for (const n of (Array.isArray(origNodes) ? origNodes : [])) if (n && n.id) origById[n.id] = n;
+  return (Array.isArray(nodes) ? nodes : []).map((n) => {
+    if (!n || n.type === "note") return n;
+    const data = n.data || {};
+    const orig = origById[n.id];
+    // EXACTLY as the account's e-mail (no lowercase): rights pair exactly — `Dup@x.cz` and `dup@x.cz` are two accounts
+    // (the note at autoShareAssignees)
+    const stamp = orig ? String(((orig.data || {}).addedBy) || "") : String(actorEmail || "");
+    if (String(data.addedBy || "") === stamp && data.addedBy !== undefined) return n;
+    return Object.assign({}, n, { data: Object.assign({}, data, { addedBy: stamp }) });
+  });
+}
+
+// Did this person add the step (the stamp above)? Only the stamp — whether the step is still their work is
+// nodeIsMine's question, asked next to it by the routes.
+function stepAddedBy(node, email) {
+  const who = String(((node || {}).data || {}).addedBy || "");
+  return !!who && who === String(email || "");
+}
+
+// Does the step have sub-steps (a link from it to another step)? A collaborator removes only a step without them:
+// removing would detach other people's work under it (Richard 23 Dec 2026; Everyday says so for everybody).
+function hasChildSteps(nodes, edges, nodeId) {
+  const steps = {};
+  for (const n of (Array.isArray(nodes) ? nodes : [])) if (n && n.id && n.type !== "note") steps[n.id] = true;
+  return (Array.isArray(edges) ? edges : []).some((ed) => ed && ed.source === nodeId && steps[ed.target]);
 }
 
 // Kdo smí na uzel sáhnout ve věci termínu: vlastník mapy vždy, jinak jen
@@ -5240,6 +5327,7 @@ function v1SaveMapData(app, map, nodes, edges, lang, relayout, actorEmail, opts)
   // Ne-e-mailový aktér (jméno agenta) se razítkuje vlastníkem mapy.
   const stampActor = String(actorEmail || "").includes("@") ? actorEmail : map.getString("owner_email");
   let stampedNodes = stampAssignedBy(origNodes, norm.nodes, stampActor);
+  stampedNodes = stampAddedBy(origNodes, stampedNodes, stampActor);
   // žádosti o změnu termínu — razítko žadatele + implicitní schválení změnou
   stampedNodes = stampDeadlineRequesters(origNodes, stampedNodes, stampActor);
   const dlRes = satisfyDeadlineRequests(origNodes, stampedNodes);
@@ -6336,6 +6424,33 @@ function instancePurpose(app) {
   } catch (err) { return ""; }
 }
 
+// Three levels (Dec 2026, Richard): the level a NEW account starts in — users.ui_level 'base' (Everyday) or
+// 'full' (Expert). A team: administrators and managers start in Expert, members in Everyday; a family or "just me":
+// everyone in Everyday. '' = the old start (the screen width decides).
+// Only an instance whose FIRST account was created with the rules on follows them (markLevelRules sets
+// instance_settings.ui_level_defaults) — every other instance keeps the old start for everybody, also for people
+// invited later (Richard: "only new registrations"). The first account gets its level from the purpose
+// questionnaire (/api/kb/purpose); without the questionnaire it starts as the administrator of a team.
+// OFF until Everyday becomes the default (Richard: once it is complete and approved): only KB_UI_LEVEL_DEFAULTS=1
+// turns it on (a test instance). Turning the default on later = the test harness (tests/_harness.js) defaults
+// KB_UI_LEVEL_DEFAULTS to 0 like KB_PURPOSE_ASK, the public demo decides its own start, and the variable goes into
+// docs/reference/environment.md.
+function levelRulesSwitch() { return String(env("UI_LEVEL_DEFAULTS") || "").trim() === "1"; }
+function markLevelRules(app) {
+  if (!levelRulesSwitch()) return;
+  // plain SQL: the users create hook must not run instance_settings hooks or validation
+  try { app.db().newQuery("UPDATE instance_settings SET ui_level_defaults = 1").execute(); } catch (err) { /* no field yet: the old start */ }
+}
+function uiLevelDefaultsOn(app) {
+  if (!levelRulesSwitch()) return false;
+  try { return app.findFirstRecordByFilter("instance_settings", "id != ''").getBool("ui_level_defaults"); } catch (err) { return false; }
+}
+function startLevel(app, role, purpose) {
+  if (!uiLevelDefaultsOn(app)) return "";
+  if ((purpose || instancePurpose(app) || "team") !== "team") return "base";
+  return role === "admin" || role === "manager" ? "full" : "base";
+}
+
 // Je to nedotčená úvodní mapa? Jen takovou smí dotazník účelu nahradit
 // variantou pro zvolený účel — a nahrazení MAŽE, takže musí platit PŘÍSNĚ
 // (panel /checkup 25. 8.: první verze koukala jen na uzly s řešitelem → cíl
@@ -6364,10 +6479,13 @@ function zalozUvodniMapu(app, user) {
   // mapu nechce dostat znovu.
   if ((env("UVODNI_MAPA") || "").trim() === "0") return null;
   try {
-    const { MAPA, MAPA2, aiNodes, aiNodes2, nazev, nazev2 } = require(`${__hooks}/uvodni_mapa.js`);
+    const { MAPA2, aiNodes, aiNodes2, nazev, nazev2, welcomeDef } = require(`${__hooks}/uvodni_mapa.js`);
     const { userLang } = require(`${__hooks}/i18n.js`);
     const lang = userLang(user);
-    const def = MAPA[lang] || MAPA.cs;
+    // three levels (Dec 2026): an account that starts in Everyday gets the Everyday welcome project (uvodni_mapa.js
+    // MAPA_ZAKLAD, Richard 23 Dec 2026); the level is on the record before this runs on all three paths (registration,
+    // /invite, /purpose)
+    const def = welcomeDef(user.getString("ui_level"), lang);
     const def2 = MAPA2[lang] || MAPA2.cs;
     const email = user.getString("email");
     const role = user.getString("role") || "user";
@@ -10483,7 +10601,7 @@ function importJednuMapu(app, auth, L, info, opts) {
     if (request) deadlineRequestsDropped++;
     return Object.assign({}, n, { data: Object.assign({}, d, { deadlineChangeWanted: "", deadlineChangeNote: "", deadlineChangeRequestedBy: "", holder: "", deputy: "", positionKind: "" }) });
   });
-  const stamped = stampAssignedBy([], stampAutomationRequesters([], withoutRequests, auth.email()), auth.email());
+  const stamped = stampAddedBy([], stampAssignedBy([], stampAutomationRequesters([], withoutRequests, auth.email()), auth.email()), auth.email());
   // ořez délek jako u autosave (normalizeNodeShapes) — importní cesta ho
   // neměla a 2MB název prošel do DB celý (nález checkup mutace před v0.13.2);
   // canonicalNodeData měnit nejde, drží bit-paritu s FE cleanMap
@@ -11822,6 +11940,134 @@ function zrusApiKlice(app, userId) {
   return n;
 }
 
+// ---------- Everyday view ("Základ", Dec 2026): the projects in the left list ----------
+// Every project the person sees (own, team, shared by name — no public boards, no org map), with what
+// the list shows next to the name: how many steps are open, how many are past their deadline, how many
+// open ones are mine, the progress, and the newest change (who did what). One request for the whole
+// list: the client never downloads the steps of every project. The access-mirror fields go along so
+// the client derives the level with the same lib/permissions.js projectLevel() as everywhere else.
+// The projects of the Everyday view: every map the person sees except public boards and the org map, newest first.
+const BASE_MAP_LIMIT = 300;
+function baseVisibleMaps(app, userId, email) {
+  let maps = [];
+  try {
+    maps = app.findRecordsByFilter(
+      "goalmaps",
+      'archived = false && kind != "org" && (owner = {:uid} || team_access != "" || map_shares_via_map.email ?= {:email})',
+      "-updated", BASE_MAP_LIMIT, 0, { uid: userId, email: email }
+    );
+  } catch (err) { maps = []; }
+  const shareRows = shareRowsFor(app, email);
+  return { maps: maps.filter((m) => userSeesMap(app, m, userId, email, { shareRows: shareRows })), truncated: maps.length >= BASE_MAP_LIMIT };
+}
+// a step with substeps is a group in the Everyday list, not a task of its own — a line to a note does not make one
+// (a task with a note under it stayed out of the numbers and its deadline out of the calendar), nor a line to itself;
+// the same rule as hasChildSteps, mapCompletion and the client's list (base/util.js buildTree)
+function baseGroupIds(nodes, edges) {
+  const steps = {};
+  for (const n of (Array.isArray(nodes) ? nodes : [])) if (n && n.id && n.type !== "note") steps[n.id] = true;
+  const parents = {};
+  for (const ed of (Array.isArray(edges) ? edges : [])) if (ed && steps[ed.source] && steps[ed.target] && ed.source !== ed.target) parents[ed.source] = true;
+  return parents;
+}
+
+function buildBaseProjects(app, userId, email, opts) {
+  const o = opts || {};
+  const untitled = o.untitled || "Untitled";
+  const today = String(o.today || "") || userDay(); // the device's day (X-KB-Day), else the instance's
+  const visible = baseVisibleMaps(app, userId, email);
+  const lc = (v) => String(v || "").trim().toLowerCase();
+  const me = lc(email);
+  const out = [];
+  for (const m of visible.maps) {
+    const nodes = jsonVal(m, "nodes", []);
+    const edges = jsonVal(m, "edges", []);
+    const isProcess = m.getString("kind") === "process";
+    let apex = null;
+    let open = 0, overdue = 0, mine = 0, steps = 0;
+    // the numbers count the tasks, not the groups
+    const parents = baseGroupIds(nodes, edges);
+    for (const n of (Array.isArray(nodes) ? nodes : [])) {
+      if (!n || n.type === "note") continue;
+      const d = n.data || {};
+      if (n.type === "apexNode" || d.nodeType === "apex") { if (!apex) apex = n; continue; }
+      if (parents[n.id]) continue;
+      steps++;
+      if ((d.status || "todo") === "done") continue;
+      open++;
+      const due = String(d.deadline || "").slice(0, 10);
+      if (due && today && due < today) overdue++;
+      if (me && lc(d.owner) === me) mine++;
+    }
+    const c = isProcess ? { pct: null, done: null, total: null } : mapCompletion(nodes, edges);
+    const ad = (apex && apex.data) || {};
+    out.push({
+      id: m.id,
+      title: m.getString("title") || untitled,
+      kind: isProcess ? "process" : "project",
+      color: m.getString("color"),
+      icon: String(ad.icon || ""),
+      goal: String(ad.apexText || ad.title || ""),
+      apex_id: apex ? String(apex.id) : "",
+      updated: m.getString("updated"),
+      created_by_id: m.getString("owner"),
+      created_by: m.getString("owner_email"),
+      shared_with: jsonList(m, "shared_with"),
+      shared_with_edit: jsonList(m, "shared_with_edit"),
+      shared_with_work: jsonList(m, "shared_with_work"),
+      team_access: m.getString("team_access"),
+      steps: steps, open: open, overdue: overdue, mine: mine,
+      pct: c.pct, done: c.done, total: c.total,
+      last: null,
+    });
+  }
+  // the newest movement of work per project — one query per chunk of 40 projects, newest first
+  const byId = {};
+  for (const p of out) byId[p.id] = p;
+  const ids = out.map((p) => p.id);
+  for (let i = 0; i < ids.length; i += 40) {
+    const chunk = ids.slice(i, i + 40);
+    const params = {};
+    const parts = chunk.map((id, k) => { params["m" + k] = id; return "map = {:m" + k + "}"; });
+    let rows = [];
+    try {
+      rows = app.findRecordsByFilter("map_changes",
+        "(" + parts.join(" || ") + ") && (field = 'status' || field = 'created' || field = 'owner' || field = 'deadline' || field = 'deleted')",
+        "-created", 400, 0, params);
+    } catch (err) { rows = []; }
+    for (const r of rows) {
+      const p = byId[r.getString("map")];
+      if (!p || p.last) continue;
+      p.last = { field: r.getString("field"), title: r.getString("title"), from: r.getString("from"), to: r.getString("to"), actor: r.getString("actor_email"), when: r.getString("created") };
+    }
+  }
+  return { projects: out, truncated: visible.truncated };
+}
+
+// The Everyday calendar's task deadlines for the week it shows (Dec 2026, Richard: arrows to the next and the
+// previous week): open tasks with a deadline from..to in the projects of the left list. A group is not a task.
+const BASE_DEADLINE_LIMIT = 300;
+function baseDeadlines(app, userId, email, from, to, opts) {
+  const untitled = (opts && opts.untitled) || "Untitled";
+  const visible = baseVisibleMaps(app, userId, email);
+  const out = [];
+  for (const m of visible.maps) {
+    const nodes = jsonVal(m, "nodes", []);
+    const parents = baseGroupIds(nodes, jsonVal(m, "edges", []));
+    for (const n of (Array.isArray(nodes) ? nodes : [])) {
+      if (!n || n.type === "note" || parents[n.id]) continue;
+      const d = n.data || {};
+      if (n.type === "apexNode" || d.nodeType === "apex" || (d.status || "todo") === "done") continue;
+      const due = String(d.deadline || "").slice(0, 10);
+      if (!due || due < from || due > to) continue;
+      if (out.length >= BASE_DEADLINE_LIMIT) return { deadlines: out, truncated: true };
+      out.push({ map: m.id, project: m.getString("title") || untitled, id: String(n.id),
+        title: String(d.title || d.apexText || "").slice(0, 120) || untitled, deadline: due, owner: String(d.owner || "") });
+    }
+  }
+  return { deadlines: out, truncated: visible.truncated };
+}
+
 module.exports = { afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
   notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
   zrusApiKlice,
@@ -11843,4 +12089,8 @@ module.exports = { afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay
   addOrgPosition, removeOrgPosition, orgSettingsName, deputyValueError, orgAssignmentInvalid,
   // časové připomínky (události + uzly)
   NOTIFY_INSTANT, NOTIFY_EMAIL_DEFAULT_ON, runReminders, eventFireAt, syncNodeReminders,
-  nowLocalMinute, dayMinusDays, minusMinutes, reminderCatchupHours, MAX_EVENTS_PER_USER };
+  nowLocalMinute, dayMinusDays, minusMinutes, reminderCatchupHours, MAX_EVENTS_PER_USER,
+  // the three levels and the Everyday view (feat/zaklad, Dec 2026)
+  uiLevelDefaultsOn, markLevelRules, startLevel, WORK_ADD_FIELDS, WORK_ADD_ITEM_FIELDS, workTreeItemsOff, emptyValue, pickFields, buildBaseProjects, baseDeadlines,
+  // a collaborator renames or removes a task they added (Richard 23 Dec 2026)
+  stampAddedBy, stepAddedBy, hasChildSteps };

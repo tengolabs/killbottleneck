@@ -347,8 +347,10 @@ export function useMapAutosave({
           // actions stayed off until the page was reloaded (code analysis 4, F1-14)
           setIsMapOwner?.(true);
           // B3 — základna patří NOVÉ mapě; nechat v ní uzly té předchozí by
-          // z prvního zásahu pravidla udělalo falešnou kolizi
-          zapamatujServer({ ...newMap, title, color, nodes: newMap.nodes || cleanNodes, edges: newMap.edges || cleanEdges });
+          // z prvního zásahu pravidla udělalo falešnou kolizi. Through takeAnswer like every other save: what the server
+          // settled on its own (the stamp of who added a step) goes onto the canvas and into the fingerprint — without it
+          // the round after create always saw a difference and sent the draft again (ui-template-from-gallery).
+          takeAnswer({ title, color, nodes: cleanNodes, edges: cleanEdges }, newMap);
           // F1-01: žádné skipNextSave — kolo po create MUSÍ proběhnout, aby se
           // odeslalo, co uživatel dopsal BĚHEM letícího create; prázdné kolo
           // zahodí porovnání otisku (po F1-03 je ulozenyOtisk kanonický).

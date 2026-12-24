@@ -370,6 +370,8 @@ function bezId(text) {
 }
 // Práva se ověří PŘED kartou: řešitel (work) / čtenář (read) smí přes API jen stav
 // VLASTNÍHO uzlu (zrcadlo v1 a aplikace) — plán, vkládání, pravidla chtějí edit.
+// Since 17 Dec 2026 (Richard) a collaborator (work) also plans their own work and adds tasks for themselves,
+// without a due date — the same as the routes and the v1 API.
 // Bez toho uživatel potvrdil kartu a teprve pak viděl 403 (tengo 13. 9. 2026).
 function pravaMapy(app, auth, mapRef) {
   const { mapAccessLevel, v1ReadableMap } = require(`${__hooks}/helpers.js`);
@@ -380,18 +382,56 @@ function pravaMapy(app, auth, mapRef) {
 function chybaPrav(app, auth, name, a) {
   const p = pravaMapy(app, auth, a.map_id);
   if (!p || p.level === "edit") return null;
+  const work = p.level === "work";
+  const vMape = `in the map "${p.map.getString("title")}" the user has only "${p.level}" access`;
   if (name === "update_node") {
     const jen = Object.keys(a).filter((k) => !["map_id", "node_id", "note"].includes(k) && a[k] !== undefined);
-    if (jen.length === 1 && jen[0] === "status") {
-      const { nodeIsMine, jsonVal } = require(`${__hooks}/helpers.js`);
-      const nid = uzelId(app, auth, p.map.id, a.node_id);
-      const n = jsonVal(p.map, "nodes", []).find((x) => x.id === nid);
+    const { nodeIsMine, stepAddedBy, jsonVal } = require(`${__hooks}/helpers.js`);
+    const nid = uzelId(app, auth, p.map.id, a.node_id);
+    const n = jsonVal(p.map, "nodes", []).find((x) => x.id === nid);
+    // a collaborator also renames a task they added themselves (Richard 23 Dec 2026 — the same as the routes)
+    const added = work && !!n && stepAddedBy(n, auth.email());
+    const smi = work ? (added ? ["status", "planned_on", "title"] : ["status", "planned_on"]) : ["status"];
+    const co = work ? (added ? "the status, the plan (planned_on) and the title" : "the status and the plan (planned_on)") : "the status";
+    if (jen.length && jen.every((k) => smi.includes(k))) {
       if (n && nodeIsMine(app, p.map.id, n, auth.email())) return null;
-      return `Error: in the map "${p.map.getString("title")}" the user has only "${p.level}" access — the status can be changed only on the user's OWN node (this node is not theirs). Do not offer other changes there.`;
+      return `Error: ${vMape} — ${co} can be changed only on the user's OWN node (this node is not theirs). Do not offer other changes there.`;
     }
-    return `Error: in the map "${p.map.getString("title")}" the user has only "${p.level}" access — only the status of their own node can be changed there, not ${jen.join("/")}. Tell the user plainly and do not offer it again.`;
+    const titulek = work && !added && jen.includes("title") ? " (the title only on a task the user added themselves)" : "";
+    return `Error: ${vMape} — only ${co} of their own node can be changed there${titulek}, not ${jen.join("/")}. Tell the user plainly and do not offer it again.`;
   }
-  return `Error: in the map "${p.map.getString("title")}" the user has only "${p.level}" access — adding nodes, ideas or rules needs edit rights (the map owner can grant them). Tell the user plainly and do not offer it again.`;
+  // a collaborator deletes a task they added themselves, still theirs and without subtasks (Richard 23 Dec 2026)
+  if (work && name === "delete_node") {
+    const { nodeIsMine, stepAddedBy, hasChildSteps, jsonVal } = require(`${__hooks}/helpers.js`);
+    const nid = uzelId(app, auth, p.map.id, a.node_id);
+    const nodes = jsonVal(p.map, "nodes", []);
+    const n = nodes.find((x) => x.id === nid);
+    if (n && stepAddedBy(n, auth.email()) && nodeIsMine(app, p.map.id, n, auth.email())) {
+      if (!hasChildSteps(nodes, jsonVal(p.map, "edges", []), nid)) return null;
+      return `Error: ${vMape} — the task has subtasks, so only the map owner or an editor can delete it. Tell the user plainly and do not offer it again.`;
+    }
+    return `Error: ${vMape} — they can delete only a task they added themselves that is still theirs. Tell the user plainly and do not offer it again.`;
+  }
+  // a collaborator adds tasks — each one their own (owner = the user), without a deadline. The owners are
+  // checked on a copy (resolveTreeOwners rewrites); an unknown one is told by chybaPredKartou.
+  // an idea brings its colour and deadline into the task (napadNaPolozku) and a collaborator's task has neither: the
+  // v1 add refuses it (workTreeItemsOff) — said here, before the card, not after the Yes (checkup 24 Dec 2026)
+  if (work && name === "add_idea_to_map") {
+    const rec = napadZaznam(app, auth, a.idea_id);
+    if (!rec) return null; // the run tells a missing idea
+    const off = require(`${__hooks}/helpers.js`).workTreeItemsOff([napadNaPolozku(rec, auth.email())], auth.email());
+    if (!off) return null;
+    return `Error: ${vMape} — they add only their own tasks without a deadline or a colour; the idea "${off.item}" has: ${off.keys.join(", ")}. Tell the user plainly: the map owner or an editor can put it there as it is, or the user removes that from the idea first. Do not offer it again.`;
+  }
+  if (work && name === "add_nodes") {
+    const H = require(`${__hooks}/helpers.js`);
+    const kopie = JSON.parse(JSON.stringify(Array.isArray(a.items) ? a.items : []));
+    if (H.resolveTreeOwners(app, kopie, auth.id, "en")) return null;
+    const off = H.workTreeItemsOff(kopie, auth.email());
+    if (!off) return null;
+    return `Error: ${vMape} — they can add tasks only for themselves (owner = the user or empty) and without a deadline; the step "${off.item}" has: ${off.keys.join(", ")}. Offer the steps without it (a planned_on is fine), or the map owner can do it. Nothing was written.`;
+  }
+  return `Error: ${vMape} — ${work ? "moving nodes, changing icons and rules need" : "adding nodes, ideas or rules needs"} edit rights (the map owner can grant them). Tell the user plainly and do not offer it again.`;
 }
 // krátké datum pro kartu: cs „21. 9.“, en „21 Sep“ (do 19. 9. 2026 šlo v EN ISO — nález Richarda 17. 9.)
 const MESICE_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

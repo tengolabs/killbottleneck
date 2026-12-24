@@ -203,6 +203,121 @@ const MAPA = {
   },
 };
 
+// ---------- The welcome project for Everyday (Základ) ----------
+// Richard 23 Dec 2026 ("ano" to the draft of 16 Dec): an account that
+// STARTS in Everyday (users.ui_level = "base": a member of a team; everybody in a family or "just me") gets texts about
+// Everyday, not about the map — MAPA above teaches the full app (map colours, icons, templates, the timer, organization
+// settings), most of which a person in Everyday never sees. An Expert start and an existing instance keep MAPA.
+// The same model as MAPA: every item is a task with a PLAN, two a day from today, the person on it, private, tour; the
+// same titles by role and purpose, the same filter (role, purpose). No links into the docs until the help has pages
+// about Everyday (step 6 of the plan). One correction against the draft, reported to Richard: the account menu opens
+// from the gear by the name, not from the name itself (BaseSidebar zb-me).
+const TITLES = ["title", "titleFamily", "titleSolo", "titleClen", "goal", "goalFamily", "goalSolo"];
+function titlesOf(def) {
+  const o = {};
+  for (const k of TITLES) o[k] = def[k];
+  return o;
+}
+
+const MAPA_ZAKLAD = {
+  cs: Object.assign(titlesOf(MAPA.cs), {
+    oblasti: [
+      { id: "n1", title: "Zabydlet se", description: "Ať appka vypadá a chová se podle vás." },
+      { id: "n2", title: "Zapojit ostatní", role: ["admin", "manager"], purpose: ["team", "family"], description: "Společné plány fungují, když je vidí všichni, koho se týkají." },
+      { id: "n3", title: "Rozjet první projekt", description: "Přeneste sem něco, co opravdu řešíte." },
+      { id: "n4", title: "Den pod kontrolou", description: "Můj den, plán a odškrtávání — rutina, která drží." },
+      { id: "n5", title: "Vyzkoušet asistenta", description: "Naplánuje, napíše, nakreslí — a nic nezmění bez vašeho souhlasu." },
+    ],
+    polozky: [
+      { id: "z01", node: "n1", title: "Změnit si vzhled",
+        description: "Vlevo dole klepněte na ozubené kolečko u svého jména → Vzhled. Vyberte si barvy, které vám sednou." },
+      { id: "z02", node: "n1", title: "Nastavit si upozornění",
+        description: "Zvoneček vlevo nahoře → nastavení. Vyberte si, co chcete vědět hned a co počká na souhrn." },
+      { id: "z03", node: "n2", role: ["admin", "manager"], purpose: ["team", "family"], title: "Pozvat kolegy",
+        description: "U úkolu klepněte na řešitele → Pozvat dalšího člověka… Každý dostane vlastní přihlášení.",
+        family: { title: "Pozvat rodinu a přátele" } },
+      { id: "z04", node: "n2", role: ["admin", "manager"], purpose: ["team", "family"], title: "Nasdílet projekt",
+        description: "V projektu tlačítko Sdílet: vyberte lidi a co mohou — číst, spolupracovat, nebo upravovat." },
+      { id: "z05", node: "n2", role: ["admin", "manager"], purpose: ["team", "family"], title: "Předat úkol",
+        description: "U úkolu klepněte na řešitele a vyberte, kdo to udělá. Uvidí ho ve svém Mém dni.",
+        family: { title: "Předat úkol někomu z party" } },
+      { id: "z06", node: "n3", title: "Založit si první projekt",
+        description: "Vlevo + Nový projekt: název, cíl a buď prázdný seznam, nebo ať asistent navrhne úkoly." },
+      { id: "z07", node: "n3", title: "Přidat úkol jedním řádkem",
+        description: "Dole napište úkol a Enter. Přidá se hned, bez asistenta a zdarma." },
+      { id: "z08", node: "n3", title: "Napsat zprávu do projektu",
+        description: "Dole přepněte na Zpráva. Uvidí ji všichni v projektu, pod úkoly v Dění." },
+      { id: "z09", node: "n4", title: "Otevřít Můj den",
+        description: "Vlevo nahoře: co je po termínu, na dnes a na týden — ze všech projektů najednou." },
+      { id: "z10", node: "n4", title: "Odškrtnout první úkol",
+        description: "Kolečko u úkolu = hotovo. Klidně začněte tímhle." },
+      { id: "z11", node: "n4", title: "Naplánovat si, kdy to chcete řešit",
+        description: "U úkolu „Kdy to chci řešit“ → vyberte den; ten den se objeví v Mém dni. Termín je něco jiného: dohoda s někým, mění se v detailu úkolu." },
+      { id: "z12", node: "n4", title: "Podívat se do kalendáře",
+        description: "Vlevo Kalendář: týden dopředu — termíny, události a kdo je pryč." },
+      { id: "z13", node: "n4", title: "Zkusit Soustředění v telefonu",
+        description: "Dole vlevo Soustředění: jen dnešní úkoly, nic dalšího. Zpátky tlačítkem Zpět do Základu." },
+      { id: "z14", node: "n5", title: "Nechat asistenta navrhnout úkoly",
+        description: "Dole přepněte na Asistent a napište třeba „navrhni úkoly k tomuto projektu“. Přidá je, až je odsouhlasíte." },
+      { id: "z15", node: "n5", title: "Nechat asistenta napsat text",
+        description: "Dopis, omluvenka, nabídka, přání… Hotový text najdete v Dokumentech." },
+      { id: "z16", node: "n5", title: "Až budete chtít víc: režim Expert",
+        description: "Mapa, pravidla, procesy, měření času, správa. Dole vlevo Expert — a zpátky stejně snadno." },
+    ],
+  }),
+  en: Object.assign(titlesOf(MAPA.en), {
+    oblasti: [
+      { id: "n1", title: "Settle in", description: "Make the app look and behave the way you like." },
+      { id: "n2", title: "Bring in the others", role: ["admin", "manager"], purpose: ["team", "family"], description: "Shared plans work when everyone involved can see them." },
+      { id: "n3", title: "Start your first project", description: "Bring in something you are actually working on." },
+      { id: "n4", title: "Own your day", description: "My day, a plan and ticking off — a routine that holds." },
+      { id: "n5", title: "Try the assistant", description: "It plans, writes and draws — and changes nothing without your consent." },
+    ],
+    polozky: [
+      { id: "z01", node: "n1", title: "Change the look",
+        description: "Bottom left, tap the gear by your name → Appearance. Pick the colours that suit you." },
+      { id: "z02", node: "n1", title: "Set up notifications",
+        description: "The bell at the top left → settings. Choose what you want to know right away and what can wait for the digest." },
+      { id: "z03", node: "n2", role: ["admin", "manager"], purpose: ["team", "family"], title: "Invite colleagues",
+        description: "On a task, tap the person → Invite another person… Everyone gets their own sign-in.",
+        family: { title: "Invite family and friends" } },
+      { id: "z04", node: "n2", role: ["admin", "manager"], purpose: ["team", "family"], title: "Share a project",
+        description: "The Share button in a project: choose people and what they may do — read, collaborate or edit." },
+      { id: "z05", node: "n2", role: ["admin", "manager"], purpose: ["team", "family"], title: "Hand over a task",
+        description: "On a task, tap the person and choose who does it. They see it in their My day.",
+        family: { title: "Hand a task to someone in the crew" } },
+      { id: "z06", node: "n3", title: "Create your first project",
+        description: "On the left, + New project: a name, a goal, and either an empty list or tasks the assistant suggests." },
+      { id: "z07", node: "n3", title: "Add a task in one line",
+        description: "Type a task at the bottom and press Enter. It is added straight away, without the assistant and free." },
+      { id: "z08", node: "n3", title: "Write a message to the project",
+        description: "Switch the box at the bottom to Message. Everyone in the project sees it under the tasks, in Activity." },
+      { id: "z09", node: "n4", title: "Open My day",
+        description: "Top left: what is overdue, for today and for the week — from all your projects at once." },
+      { id: "z10", node: "n4", title: "Tick off your first task",
+        description: "The circle by a task = done. Feel free to start with this one." },
+      { id: "z11", node: "n4", title: "Plan when you want to do it",
+        description: "On a task, “When I want to do it” → pick a day; it shows up in My day that day. A deadline is something else: an agreement with someone, changed in the task's details." },
+      { id: "z12", node: "n4", title: "Look at the calendar",
+        description: "Calendar on the left: the week ahead — deadlines, events and who is away." },
+      { id: "z13", node: "n4", title: "Try Focus on your phone",
+        description: "Focus at the bottom left: only today's tasks, nothing else. Back with the Back to Everyday button." },
+      { id: "z14", node: "n5", title: "Let the assistant suggest tasks",
+        description: "Switch the box at the bottom to Assistant and write, say, “suggest tasks for this project”. It adds them once you approve." },
+      { id: "z15", node: "n5", title: "Let the assistant write a text",
+        description: "A letter, a note for school, an offer, a greeting… The finished text is in Documents." },
+      { id: "z16", node: "n5", title: "When you want more: Expert mode",
+        description: "The map, rules, processes, time tracking, administration. Expert at the bottom left — and back just as easily." },
+    ],
+  }),
+};
+
+// Which welcome project an account gets: Everyday texts when it starts in Everyday, else the full app's.
+function welcomeDef(level, lang) {
+  const set = level === "base" ? MAPA_ZAKLAD : MAPA;
+  return set[lang] || set.cs;
+}
+
 // Strom pro templateToMapServer: kořen → oblasti → položky. Položka je UZEL
 // s PLÁNEM (offset dnů od dneška, plannedOn) a řešitelem — práce, která svítí
 // v Můj den, ale nikdy nezčervená (rozhodnutí 25. 8. 2026; do té doby termín).
@@ -382,4 +497,4 @@ function nazev2(def2, purpose) {
   return d.title;
 }
 
-module.exports = { MAPA, MAPA2, PURPOSES, aiNodes, aiNodes2, nazev, nazev2 };
+module.exports = { MAPA, MAPA_ZAKLAD, MAPA2, PURPOSES, aiNodes, aiNodes2, nazev, nazev2, welcomeDef };

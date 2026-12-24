@@ -119,17 +119,29 @@ H.beh(async () => {
   tree = (await v1(A, `/maps/${mapId}`)).json.tree;
   expect(r.status === 200 && findNode(tree, 'Krok 2').planned_on === '', `prázdný řetězec plán ruší (${r.status})`);
 
-  // ---------------------------------------------------------------- čtenář s vlastní prací
-  console.log('== čtenář s vlastní prací: jen status, neznámé pole = 403 (ne 400) ==');
+  // ---------------------------------------------------------------- spolupracovník a čtenář s vlastní prací
+  // Assigning work through the API raises a reader to a collaborator (decided 26 Aug 2026, as the app does), and since
+  // 17 Dec 2026 (Richard) a collaborator also plans their own work — so the plan is checked at both levels.
+  console.log('== spolupracovník a čtenář s vlastní prací: status (+ plán u spolupracovníka), neznámé pole = 403 (ne 400) ==');
+  const pristupR = async () => ((await v1(R, `/maps/${mapId}`)).json || {}).access;
   r = await inst.api('POST', '/api/kb/share', { token: A.token, body: { mapId, action: 'share', email: R.email, permission: 'read' } });
   expect(r.status === 200, `sdílení ke čtení (${r.status})`);
   r = await v1(A, `/maps/${mapId}/nodes/${k2.id}`, { owner: R.email, base_updated: await ver(A, mapId) });
-  expect(r.status === 200, `řešitel = čtenář (${r.status} ${errOf(r)})`);
+  const poPrirazeni = await pristupR();
+  expect(r.status === 200 && poPrirazeni === 'work', `řešitel = R; přiřazení přes API ho povýšilo na spolupracovníka (${r.status} ${errOf(r)}, access ${poPrirazeni})`);
   r = await v1(R, `/maps/${mapId}/nodes/${k2.id}`, { status: 'in_progress', priority: 'high', base_updated: await ver(R, mapId) });
-  expect(r.status === 403, `čtenář + priority → 403 (práva před tvarem; nedostane výčet polí, která psát nesmí) (${r.status})`);
+  expect(r.status === 403, `spolupracovník + priority → 403 (práva před tvarem; nedostane výčet polí, která psát nesmí) (${r.status})`);
   r = await v1(R, `/maps/${mapId}/nodes/${k2.id}`, { status: 'in_progress', planned_on: day(0), base_updated: await ver(R, mapId) });
-  expect(r.status === 403, `čtenář + planned_on → 403 (plán přes klíč jen editor) (${r.status})`);
-  r = await v1(R, `/maps/${mapId}/nodes/${k2.id}`, { status: 'in_progress', base_updated: await ver(R, mapId) });
+  const k2po = findNode((await v1(A, `/maps/${mapId}`)).json.tree, 'Krok 2') || {};
+  expect(r.status === 200 && k2po.planned_on === day(0) && k2po.status === 'in_progress', `spolupracovník + planned_on svého uzlu → 200, plán i stav uložené (${r.status} ${errOf(r)}, ${k2po.planned_on})`);
+  r = await inst.api('POST', '/api/kb/share', { token: A.token, body: { mapId, action: 'update_permission', memberEmail: R.email, permission: 'read' } });
+  const zpet = await pristupR();
+  expect(r.status === 200 && zpet === 'read', `vlastník vrátí R na čtení (${r.status}, access ${zpet})`);
+  r = await v1(R, `/maps/${mapId}/nodes/${k2.id}`, { status: 'done', priority: 'high', base_updated: await ver(R, mapId) });
+  expect(r.status === 403, `čtenář + priority → 403 (${r.status})`);
+  r = await v1(R, `/maps/${mapId}/nodes/${k2.id}`, { status: 'done', planned_on: day(1), base_updated: await ver(R, mapId) });
+  expect(r.status === 403, `čtenář + planned_on → 403 (plán přes klíč jen spolupracovník a výš) (${r.status})`);
+  r = await v1(R, `/maps/${mapId}/nodes/${k2.id}`, { status: 'done', base_updated: await ver(R, mapId) });
   expect(r.status === 200, `čtenář jen status svého uzlu → 200 (${r.status} ${errOf(r)})`);
 
   // ---------------------------------------------------------------- Můj den

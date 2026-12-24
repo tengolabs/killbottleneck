@@ -1,5 +1,6 @@
 // v1 API / MCP: API KLÍČ JEDNÁ ZA SVÉHO VLASTNÍKA (krok 4c vlny „sedm pohledů", rozhodnutí 25.–26. 8. 2026).
-// Hlídá tabulku práv 1:1: vlastní/edit/team-edit = plný zápis; work = jen stav vlastního uzlu; read/team-read = jen čtení;
+// Hlídá tabulku práv 1:1: vlastní/edit/team-edit = plný zápis; work = stav a plán vlastního uzlu + nové úkoly sobě bez
+//   termínu (Richard 17. 12. 2026); read/team-read = jen čtení;
 //   cizí soukromá i cizí VEŘEJNÁ mapa = 404; klíč se scope read nikdy nezapíše; role se nečte (člen dostane
 //   /v1/portfolio = svůj rozsah); auto-sdílení řešiteli (work, jen nahoru, ne vlastník/ext kontakt, ne od týmového
 //   editora); MCP get_portfolio = stejná čísla jako stránka Organizace.
@@ -176,7 +177,7 @@ const findNode = (tree, title) => {
     r = await api('/api/kb/node-status', { token: T.token, body: { mapId: M2, nodeId: N2T, status: 'in_progress' } });
     expect(r.status === 200, `…a v aplikaci (/node-status) totéž — 200 (${r.status})`);
 
-    console.log('== work: jen stav vlastního uzlu (zrcadlo /node-status) ==');
+    console.log('== work: stav a plán vlastního uzlu, nové úkoly sobě (zrcadlo /node-update a /node-add) ==');
     base = await ver(W, M1);
     r = await v1(W, `/maps/${M1}/nodes/${N.W}`, { status: 'in_progress', base_updated: base });
     expect(r.status === 200 && r.json.node.status === 'in_progress', `W: status svého uzlu (garant) → 200 (${r.status})`);
@@ -187,11 +188,58 @@ const findNode = (tree, title) => {
     r = await v1(W, `/maps/${M1}/nodes/${N.CIZI}`, { status: 'done', base_updated: base });
     expect(r.status === 403, `W: cizí uzel → 403 (${r.status})`);
     r = await v1(W, `/maps/${M1}/nodes/${N.W}`, { title: 'přejmenováno', base_updated: base });
-    expect(r.status === 403 && /status|stav/i.test(r.json.error || ''), `W: jiné pole než status → 403 (${r.status}: ${r.json.error})`);
+    expect(r.status === 403 && /status|stav/i.test(r.json.error || ''), `W: jiné pole než status (název úkolu, který přidal vlastník) → 403 (${r.status}: ${r.json.error})`);
     r = await v1(W, `/maps/${M1}/nodes/${N.W}`, { status: 'done', deadline: day(9), base_updated: base });
     expect(r.status === 403, `W: status + termín naráz → 403 (${r.status})`);
-    r = await v1(W, `/maps/${M1}/nodes`, { items: [{ title: 'w' }], base_updated: base });
-    expect(r.status === 403, `W: add_nodes → 403 (${r.status})`);
+    // spolupracovník plánuje svou práci a přidává úkoly sobě, bez termínu (Richard 17. 12. 2026)
+    r = await v1(W, `/maps/${M1}/nodes/${N.W}`, { planned_on: day(1), base_updated: base });
+    expect(r.status === 200 && r.json.node.planned_on === day(1) && r.json.node.status === 'in_progress', `W: plán svého uzlu → 200 (${r.status}: ${r.json.error || (r.json.node || {}).planned_on})`);
+    base = r.json.updated || await ver(W, M1);
+    r = await v1(W, `/maps/${M1}/nodes/${N.CIZI}`, { planned_on: day(1), base_updated: base });
+    expect(r.status === 403, `W: plán cizího uzlu → 403 (${r.status})`);
+    r = await v1(W, `/maps/${M1}/nodes`, { items: [{ title: 'W-vlastni', planned_on: day(0), children: [{ title: 'W-pod', owner: W.email }] }], base_updated: base });
+    const wv = r.status === 200 ? findNode(r.json.tree, 'W-vlastni') : null;
+    const wp = r.status === 200 ? findNode(r.json.tree, 'W-pod') : null;
+    expect(r.status === 200 && r.json.added_ids.length === 2 && wv && wv.owner === W.email && wv.planned_on === day(0) && wp && wp.owner === W.email,
+      `W: add_nodes → 200, oba nové úkoly jsou jeho (${r.status}: ${r.json.error || `${wv && wv.owner} / ${wp && wp.owner}`})`);
+    base = r.json.updated || await ver(W, M1);
+    r = await v1(W, `/maps/${M1}/nodes`, { items: [{ title: 'w-termin', deadline: day(5) }], base_updated: base });
+    expect(r.status === 403 && /deadline/.test(r.json.error || ''), `W: add_nodes s termínem → 403 a řekne proč (${r.status}: ${r.json.error})`);
+    r = await v1(W, `/maps/${M1}/nodes`, { items: [{ title: 'w-pro-e', children: [{ title: 'w-pod-e', owner: E.email }] }], base_updated: base });
+    expect(r.status === 403 && /owner/.test(r.json.error || ''), `W: add_nodes s úkolem pro někoho jiného → 403 (${r.status}: ${r.json.error})`);
+    // an empty value sets nothing — a model or an older client sending `deadline: ""` is not refused
+    r = await v1(W, `/maps/${M1}/nodes`, { items: [{ title: 'W-prazdny-termin', deadline: '', planned_on: day(0) }], base_updated: base });
+    const we = r.status === 200 ? findNode(r.json.tree, 'W-prazdny-termin') : null;
+    expect(r.status === 200 && we && we.owner === W.email && !we.deadline, `W: add_nodes s prázdným termínem ("") → 200, jeho a bez termínu (${r.status}: ${r.json.error || (we && we.owner)})`);
+    base = r.json.updated || await ver(W, M1);
+    // a list in the place of an item is no item (checkup 24 Dec 2026): the owner check skipped it and the walk made a
+    // step of it — with no owner, past "every task a collaborator adds is their own"
+    r = await v1(W, `/maps/${M1}/nodes`, { items: [[]], base_updated: base });
+    const poSeznamu = (await api(`/api/collections/goalmaps/records/${M1}`, { method: 'GET', token: ST })).json || {};
+    expect(r.status === 400 && poSeznamu.updated === base, `W: add_nodes s položkou-seznamem [[]] → 400, nic nepřibylo (${r.status}: ${r.json.error || JSON.stringify(r.json.added_ids)})`);
+    // úkol, který spolupracovník SÁM přidal: přejmenuje ho a smaže, dokud je jeho; smaže jen bez podúkolů (Richard 23. 12. 2026).
+    // N-W výše je jeho, ale přidal ho vlastník — přejmenování i smazání zůstává zakázané (kontroly okolo)
+    r = await v1(W, `/maps/${M1}/nodes/${wv && wv.id}`, { title: 'W-vlastni-nove', base_updated: base });
+    expect(r.status === 200 && (r.json.node || {}).title === 'W-vlastni-nove', `W: přejmenování úkolu, který sám přidal → 200 (${r.status}: ${r.json.error || (r.json.node || {}).title})`);
+    base = r.json.updated || await ver(W, M1);
+    r = await v1(W, `/maps/${M1}/nodes/${wv && wv.id}`, { title: 'W-vlastni-nove', description: 'víc', base_updated: base });
+    expect(r.status === 403, `W: název spolu s dalším polem (popis) → 403 (${r.status})`);
+    r = await v1(W, `/maps/${M1}/nodes/${wv && wv.id}/delete`, { base_updated: base });
+    expect(r.status === 403 && /podúkol|subtask/i.test(r.json.error || ''), `W: smazání vlastního přidaného úkolu s podúkolem → 403 a řekne proč (${r.status}: ${r.json.error})`);
+    r = await v1(W, `/maps/${M1}/nodes/${wp && wp.id}/delete`, { base_updated: base });
+    expect(r.status === 200 && r.json.deleted_count === 1, `W: smazání vlastního přidaného úkolu bez podúkolů → 200, jen on (${r.status}: ${r.json.error || r.json.deleted_count})`);
+    base = r.json.updated || await ver(W, M1);
+    r = await v1(W, `/maps/${M1}`);
+    expect(r.status === 200 && !findNode(r.json.tree, 'W-pod') && !!findNode(r.json.tree, 'W-vlastni-nove'), 'W: podúkol je pryč, jeho rodič zůstal');
+    // a note of somebody else under the step (checkup 24 Dec 2026): the collaborator's delete takes the step only and
+    // the note stays in the map, detached — as the app's own delete leaves it (/node-update remove); it went with the step
+    execSync(`docker exec -i ${NAME} sqlite3 /app/pb_data/data.db`, { input: `UPDATE goalmaps SET nodes = json_insert(nodes, '$[#]', json('{"id":"NOTE-V","type":"note","position":{"x":0,"y":0},"data":{"text":"poznámka vlastníka"}}')), edges = json_insert(edges, '$[#]', json('{"id":"e-note-v","source":"${wv && wv.id}","target":"NOTE-V"}')) WHERE id = '${M1}';\n` });
+    r = await v1(W, `/maps/${M1}/nodes/${wv && wv.id}/delete`, { base_updated: base });
+    const poNote = (await api(`/api/collections/goalmaps/records/${M1}`, { method: 'GET', token: ST })).json || {};
+    const note = (poNote.nodes || []).find((n) => n.id === 'NOTE-V');
+    expect(r.status === 200 && r.json.deleted_count === 1 && !!note && !(poNote.nodes || []).some((n) => n.id === (wv && wv.id)) && !(poNote.edges || []).some((ed) => ed.target === 'NOTE-V'),
+      `W: smazání vlastního úkolu s cizí poznámkou → 200, jen úkol; poznámka zůstala, odpojená (${r.status}: ${r.json.error || r.json.deleted_count}; poznámka ${note ? 'je' : 'NENÍ'})`);
+    base = r.json.updated || await ver(W, M1);
     r = await v1(W, `/maps/${M1}/nodes/${N.W}/delete`, { base_updated: base });
     expect(r.status === 403, `W: delete vlastního uzlu → 403 (${r.status})`);
     r = await v1(W, `/maps/${M1}/rules`, { name: 'w', trigger: { type: 'status_changed' }, actions: [] });

@@ -231,7 +231,9 @@
     "deleteFailed": "Smazání se nepovedlo"
   },
   "permissions": {
-    "ownWork": "V tomto projektu můžete u své práce měnit stav, komentovat a navrhnout termín.",
+    "ownWork": "U své práce můžete měnit stav a plán, komentovat a navrhnout termín.",
+    "ownAdded": "Tento úkol jste přidali vy — můžete ho přejmenovat i smazat, měnit stav a plán, komentovat a navrhnout termín.",
+    "ownWorkRead": "U své práce můžete měnit stav, komentovat a navrhnout termín.",
     "othersWork": "Tento úkol není váš — můžete ho jen komentovat a navrhnout jiný termín.",
     "othersRead": "Tento úkol není váš — můžete ho jen číst a komentovat.",
     "readOnly": "Tento projekt můžete jen číst."

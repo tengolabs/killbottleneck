@@ -32,6 +32,8 @@ const PREDVOLBY = {
   language: ["cs", "en"],
   theme: ["light", "dark"],
   mode: ["auto", "lite", "full"],
+  // the account's level (Dec 2026): Everyday or Expert on every device (users.ui_level); Focus stays `mode`, per device
+  level: ["base", "full"],
   readability: ["normal", "large", "titleOnly"],
   align_lock: ["none", "classic", "compact", "bands"],
   notify_email_mode: ["instant", "digest", "none"],
@@ -244,8 +246,8 @@ function ucelNazev(u, L) {
   return (L === "en" ? en : cs)[u] || (L === "en" ? "not set" : "nenastaven");
 }
 function predvolbaNazev(co, L) {
-  const cs = { language: "jazyk", theme: "motiv", mode: "zobrazení", readability: "čitelnost mapy", align_lock: "zámek zarovnání", notify_email_mode: "e-maily s upozorněními", full_name: "celé jméno", display_name: "zobrazované jméno" };
-  const en = { language: "language", theme: "theme", mode: "view", readability: "map readability", align_lock: "alignment lock", notify_email_mode: "notification e-mails", full_name: "full name", display_name: "display name" };
+  const cs = { language: "jazyk", theme: "motiv", mode: "zobrazení", level: "zobrazení účtu", readability: "čitelnost mapy", align_lock: "zámek zarovnání", notify_email_mode: "e-maily s upozorněními", full_name: "celé jméno", display_name: "zobrazované jméno" };
+  const en = { language: "language", theme: "theme", mode: "view", level: "account view", readability: "map readability", align_lock: "alignment lock", notify_email_mode: "notification e-mails", full_name: "full name", display_name: "display name" };
   return (L === "en" ? en : cs)[co] || co;
 }
 function hodnotaNazev(co, v, L) {
@@ -253,7 +255,8 @@ function hodnotaNazev(co, v, L) {
   const T = {
     language: { cs: en ? "Czech" : "čeština", en: en ? "English" : "angličtina" },
     theme: { light: en ? "light" : "světlý", dark: en ? "dark" : "tmavý" },
-    mode: { auto: en ? "automatic (by screen width)" : "automaticky (podle šířky obrazovky)", lite: en ? "simplified view" : "zjednodušené zobrazení", full: en ? "full app" : "celá aplikace" },
+    mode: { auto: en ? "automatic (by screen width)" : "automaticky (podle šířky obrazovky)", lite: en ? "Focus" : "Soustředění", full: "Expert" },
+    level: { base: en ? "Everyday" : "Základ", full: "Expert" },
     readability: { normal: en ? "normal" : "normální", large: en ? "larger" : "větší", titleOnly: en ? "title only" : "jen název" },
     align_lock: { none: en ? "off" : "vypnutý", classic: en ? "classic" : "klasika", compact: en ? "compact" : "kompakt", bands: en ? "bands" : "pásy" },
     notify_email_mode: { instant: en ? "each right away" : "každé hned", digest: en ? "one daily digest" : "jeden denní souhrn", none: en ? "no e-mails" : "žádné e-maily" },
@@ -270,6 +273,8 @@ function hodnotaPredvolby(co, hodnota) {
   let k = v.toLowerCase();
   if (co === "readability" && k === "titleonly") k = "titleOnly";
   if (co === "mode" && (k === "" || k === "automatic")) k = "auto";
+  if (co === "level" && /^(zaklad|základ|everyday|basic|simple|base)$/.test(k)) k = "base";
+  if (co === "level" && /^(expert|full|full app|plná|plna|plná aplikace|plna aplikace|celá aplikace|cela aplikace)$/.test(k)) k = "full";
   if (co === "align_lock" && (k === "" || k === "off")) k = "none";
   if (co === "notify_email_mode" && k === "") k = "instant";
   if (co === "language" && (k === "czech" || k === "cestina" || k === "čeština")) k = "cs";
@@ -283,6 +288,7 @@ function ulozenaPredvolba(co, u) {
   if (co === "notify_email_mode") return u.getString("notify_email_mode") || "instant";
   if (co === "full_name") return u.getString("full_name");
   if (co === "display_name") return u.getString("name");
+  if (co === "level") return u.getString("ui_level"); // '' = never chosen: the old rule (the full app, Focus on a narrow screen)
   return "";
 }
 function klientskaHodnota(ktx, co) {
@@ -307,7 +313,7 @@ function ctiNastaveni(app, auth, ktx, L) {
   const maSmtp = smtp(app);
   const out = ["User settings (the assistant can change these with set_preference / set_notification; the user confirms or can revert):"];
   out.push(`- display name: ${u.getString("name") || "(none)"}; full name: ${u.getString("full_name") || "(none)"}; e-mail: ${u.getString("email")} (e-mail and password cannot be changed by the assistant — user menu → "My account")`);
-  out.push(`- language: ${ulozenaPredvolba("language", u)} · skin: ${u.getBool("skin_rotace") ? "daily (rotates every day)" : (u.getString("skin_id") || "default")} (set_skin) · light/dark theme: ${klient("theme")} (this device) · view: ${klient("mode")} (this device; "lite" = simplified phone view; the assistant is there too) · map readability: ${klient("readability")} (this device) · alignment lock: ${ulozenaPredvolba("align_lock", u)}`);
+  out.push(`- language: ${ulozenaPredvolba("language", u)} · skin: ${u.getBool("skin_rotace") ? "daily (rotates every day)" : (u.getString("skin_id") || "default")} (set_skin) · light/dark theme: ${klient("theme")} (this device) · view: ${klient("mode")} (this device; "lite" = Focus, the simplified phone view; the assistant is there too) · account view (every device): ${({ base: "base = Everyday", full: "full = Expert" })[u.getString("ui_level")] || "not chosen (the full app; Focus by itself on a narrow screen)"} (set_preference co=level) · map readability: ${klient("readability")} (this device) · alignment lock: ${ulozenaPredvolba("align_lock", u)}`);
   out.push(`- notification e-mails: ${maSmtp ? ulozenaPredvolba("notify_email_mode", u) + " (instant | digest | none)" : "e-mail is NOT configured on this instance (notifications are in-app only; the operator sets SMTP)"}`);
   out.push("- notifications (type: in-app / e-mail):");
   for (const typ of NOTIFY_NASTAVITELNE) { const p = predvolbyUpozorneni(u, typ); out.push(`  · ${typ}: ${en(p.in_app)} / ${maSmtp ? en(p.email) : "n/a"}`); }
@@ -630,7 +636,9 @@ function provedNastaveni(app, auth, L, name, a, ktx) {
       const karta = { id: "n_" + $security.randomString(10), type: "nastaveni", co: co, hodnota: h.v, predchozi: "", klient: KLIENTSKE.indexOf(co) >= 0 };
       if (karta.klient) {
         karta.predchozi = klientskaHodnota(ktx, co);
-        const navic = co === "mode" && h.v === "lite" ? " The simplified view opens now; the assistant stays available there (robot button at the top). Back to the full app: the \"Full app\" button at the top of the simplified view." : "";
+        // the way out of Focus (lite/LiteApp.jsx): an account in Everyday goes back there, any other to Expert
+        const zpet = u.getString("ui_level") === "base" ? "\"Zpět do Základu\" (\"Back to Everyday\" in English)" : "\"Expert\"";
+        const navic = co === "mode" && h.v === "lite" ? ` Focus (the simplified view) opens now; the assistant stays available there (robot button at the top). The way back: the ${zpet} button at the top of Focus.` : "";
         return { text: `${predvolbaNazev(co, "en")} switched to ${h.v} on this device (the browser applied it; the card has an undo link).${navic}`, karta: karta };
       }
       karta.predchozi = ulozenaPredvolba(co, u);
@@ -640,8 +648,15 @@ function provedNastaveni(app, auth, L, name, a, ktx) {
       else if (co === "notify_email_mode") body.notify_email_mode = h.v;
       else if (co === "full_name") body.full_name = h.v;
       else if (co === "display_name") body.name = h.v;
+      else if (co === "level") body.ui_level = h.v;
       const r = uloz(body);
       if (r.status !== 200) return { text: chybaHttp(r) };
+      if (co === "level") {
+        // the browser opens the level right away (it leaves Focus on this device too); the way back is the level switch
+        const kam = h.v === "base" ? "Everyday (in Czech „Základ“) opens now" : "Expert opens now";
+        const zpet = h.v === "base" ? "the \"Expert\" button at the bottom of the left column" : "the View button (layers icon, \"Zobrazení\" in Czech) at the top right";
+        return { text: `Account view changed: ${karta.predchozi || "(not chosen)"} → ${h.v}, for the account on every device. ${kam}; the assistant stays available there. The way back: ${zpet}.`, karta: karta };
+      }
       const dal = co === "language" ? ` From now on write in ${h.v === "en" ? "English" : "Czech"}.` : "";
       return { text: `${predvolbaNazev(co, "en")} changed: ${karta.predchozi || "(none)"} → ${h.v || "(none)"}. The card has an undo link.${dal}`, karta: karta };
     }
@@ -859,9 +874,24 @@ function popisNastaveni(app, auth, L, name, a) {
     case "set_preference": {
       const co = String(a.co || "");
       const h = hodnotaPredvolby(co, a.hodnota);
-      if (co === "mode" && h.v === "lite") return cs
-        ? "Přepnout do zjednodušeného zobrazení — asistent zůstane po ruce (tlačítko nahoře); zpět tlačítkem „Celá aplikace“ nahoře"
-        : "Switch to the simplified view — the assistant stays available there (button at the top); back via the \"Full app\" button at the top";
+      if (co === "mode" && h.v === "lite") {
+        // the button that leads out of Focus (lite/LiteApp.jsx): back to Everyday for an account in it, Expert otherwise
+        let zaklad = false;
+        try { zaklad = uzivatel(app, auth).getString("ui_level") === "base"; } catch (err) { /* no record: the usual button */ }
+        const zpet = zaklad ? (cs ? "Zpět do Základu" : "Back to Everyday") : "Expert";
+        return cs
+          ? `Přepnout do Soustředění — asistent zůstane po ruce (tlačítko nahoře); zpět tlačítkem „${zpet}“ nahoře`
+          : `Switch to Focus — the assistant stays available there (button at the top); back via the "${zpet}" button at the top`;
+      }
+      if (co === "level" && h.ok) {
+        // the account's level (Dec 2026): it changes the screen on every device — the card names the way back
+        if (h.v === "base") return cs
+          ? "Přepnout do zobrazení Základ (pro váš účet na všech zařízeních); zpět tlačítkem „Expert“ dole v levém sloupci"
+          : "Switch to the Everyday view (for your account on every device); back via the \"Expert\" button at the bottom of the left column";
+        return cs
+          ? "Přepnout do zobrazení Expert (pro váš účet na všech zařízeních); zpět tlačítkem Zobrazení (ikona vrstev) vpravo nahoře"
+          : "Switch to the Expert view (for your account on every device); back via the View button (layers icon) at the top right";
+      }
       return cs ? `Nastavit ${predvolbaNazev(co, L)}: ${hodnotaNazev(co, h.v, L)}` : `Set ${predvolbaNazev(co, L)}: ${hodnotaNazev(co, h.v, L)}`;
     }
     case "set_notification": {

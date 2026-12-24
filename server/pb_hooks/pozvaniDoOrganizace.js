@@ -30,7 +30,7 @@ function smiZvatDoOrganizace(auth) {
  *                     language (cs|en, volitelné — jinak jazyk zvoucího) }
  */
 function pozviDoOrganizace(app, o) {
-  const { isExternalOwner, userLimitReached, zalozUvodniMapu } = require(`${__hooks}/helpers.js`);
+  const { isExternalOwner, userLimitReached, zalozUvodniMapu, startLevel } = require(`${__hooks}/helpers.js`);
   const { LANGS, userLang } = require(`${__hooks}/i18n.js`);
   const zvouci = o.zvouci;
   if (!smiZvatDoOrganizace(zvouci)) return { ok: false, status: 403, errorKey: "err.inviteAdminManagerOnly" };
@@ -69,6 +69,9 @@ function pozviDoOrganizace(app, o) {
   // pozvánka ho do 4. 11. 2026 nenastavila vůbec a EN kolega dostal pozvánku i uvítání česky (S4-06).
   // Podle něj jde hned pozvánkový mail (mailTemplate userLang) i uvítací mail po prvním přihlášení.
   rec.set("language", LANGS.includes(o.language) ? o.language : userLang(zvouci));
+  // three levels (Dec 2026): where the invited person starts (helpers.js startLevel; '' = the old start)
+  const level = startLevel(app, role);
+  if (level) rec.set("ui_level", level);
   rec.setPassword(tempPassword);
   app.save(rec);
 

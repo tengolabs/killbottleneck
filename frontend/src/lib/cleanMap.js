@@ -70,6 +70,8 @@ export function cleanMapData(nodes, edges, posOf = (n) => n.position) {
         // zadavatel úkolu (kdo první nastavil termín) — razítkuje výhradně
         // server; tady jen nesmí vypadnout z kanonického tvaru při autosave
         assignedBy: n.data.assignedBy || '',
+        // who added the step — a server stamp too (Richard 23 Dec 2026, a collaborator's own added task)
+        addedBy: n.data.addedBy || '',
         // žádost o změnu termínu (razítko žadatele opět drží server)
         deadlineChangeWanted: n.data.deadlineChangeWanted || '',
         deadlineChangeNote: n.data.deadlineChangeNote || '',

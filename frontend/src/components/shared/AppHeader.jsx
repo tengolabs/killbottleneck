@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import TrialBanner from '@/components/shared/TrialBanner';
 import DemoBanner from '@/components/shared/DemoBanner';
 import UserMenu from '@/components/shared/UserMenu';
-import { saveMode, MODE_LITE } from '@/lib/liteMode';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
@@ -12,7 +11,9 @@ import ThemeToggle from '@/components/ThemeToggle';
 import NotificationBell from '@/components/shared/NotificationBell';
 import TimerWidget from '@/components/shared/TimerWidget';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Smartphone, Bot, Files } from 'lucide-react';
+import { ArrowLeft, Layers, Bot, Files } from 'lucide-react';
+// the level switch (Dec 2026): the menu is a lazy chunk of the Everyday view
+const LevelSwitch = lazy(() => import('@/base/LevelSwitch'));
 import { useAsistent } from '@/lib/AsistentContext';
 import { useAiModes, stavAsistenta } from '@/hooks/useAiEnabled';
 import { useOhlasSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
@@ -28,6 +29,7 @@ import { useOhlasSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
 export default function AppHeader({ active, backTo, actions, org: orgProp, onInvited }) {
   const { t, i18n } = useTranslation('nav');
   const { t: tLite } = useTranslation('lite');
+  const [levelAnchor, setLevelAnchor] = useState(null);
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const asistent = useAsistent();
@@ -165,24 +167,23 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
           )}
           <NotificationBell />
           <ThemeToggle />
-          {/* CESTA ZPĚT DO LITE REŽIMU, vidět bez otevírání menu.
-              Richard 27. 7. 2026: „přepnu se do plného režimu jedním klikem
-              a pak se člověk ztratí ve velkém prostředí a nemá šanci zpět."
-              Na úzkém displeji je to jediné rozumné místo — v menu pod avatarem
-              se to na telefonu nedá najít. Na širokém displeji zůstává v menu,
-              aby lišta nebobtnala (anti-bloat pravidlo). */}
+          {/* The level switch (Dec 2026) in place of the old button to the simplified view: Focus · Everyday · Full app.
+              Visible without opening a menu on every width — nobody is locked in a level (Richard 16 Dec 2026). The
+              old reason still holds: on a phone the avatar menu is not where people look for the way out. */}
           {user && (
             <Button
               variant="outline"
               size="icon"
-              className="min-[1024px]:hidden"
-              onClick={() => { saveMode(MODE_LITE); navigate('/lite'); }}
-              title={tLite('switch.toLite')}
-              aria-label={tLite('switch.toLite')}
+              onClick={(e) => setLevelAnchor(e.currentTarget)}
+              title={`${tLite('levels.label')}: ${tLite('levels.full')}`}
+              aria-label={`${tLite('levels.label')}: ${tLite('levels.full')}`}
+              aria-haspopup="menu"
+              data-testid="level-switch"
             >
-              <Smartphone className="w-4 h-4" />
+              <Layers className="w-4 h-4" />
             </Button>
           )}
+          {levelAnchor && <Suspense fallback={null}><LevelSwitch anchor={levelAnchor} current="full" onClose={() => setLevelAnchor(null)} /></Suspense>}
           <UserMenu onInvited={onInvited} />
         </div>
       </div>

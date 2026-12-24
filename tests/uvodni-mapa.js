@@ -20,6 +20,13 @@
 // nahradí, pozvaní účel dědí, přeskočení = team.
 //
 // Hlídá se i to, co by zákazníka poškodilo: mapa musí být SOUKROMÁ.
+//
+// ⭐ 23 Dec 2026 (Richard "ano" to the draft of 16 Dec): an account
+// that STARTS in Everyday (a member of a team; everybody in a family or "just me") gets the Everyday welcome project —
+// texts about Everyday, no links yet. The lists below ARE the approved content (written out here on purpose, not
+// taken from the server module). An Expert start (the first administrator before the questionnaire, a team manager)
+// keeps the full app's project. The level rules are opt-in (KB_UI_LEVEL_DEFAULTS=1, decision 7): everything above the
+// last part runs WITHOUT them and proves that an instance without the rules (every existing one) gets today's project.
 const { execSync } = require('child_process');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -80,6 +87,23 @@ function polozky(mapa) {
 // Očekávané tempo: dvě položky na den, první dvě DNES.
 const ockavaneTerminy = (n) => Array.from({ length: n }, (_, i) => den(Math.floor(i / 2))).sort();
 const nazvyPol = (pol) => pol.map((p) => p.title).join(' | ');
+const serazene = (pol) => pol.map((p) => p.title).sort().join(' | ');
+// the approved Everyday items (UVODNI-ZAKLAD.md): 13 without "Bring in the others", 16 for an administrator or manager
+const ZAKLAD = ['Změnit si vzhled', 'Nastavit si upozornění', 'Založit si první projekt', 'Přidat úkol jedním řádkem',
+  'Napsat zprávu do projektu', 'Otevřít Můj den', 'Odškrtnout první úkol', 'Naplánovat si, kdy to chcete řešit',
+  'Podívat se do kalendáře', 'Zkusit Soustředění v telefonu', 'Nechat asistenta navrhnout úkoly',
+  'Nechat asistenta napsat text', 'Až budete chtít víc: režim Expert'];
+const ZAKLAD_RODINA_SPRAVA = ['Pozvat rodinu a přátele', 'Nasdílet projekt', 'Předat úkol někomu z party'];
+const ZAKLAD_EN = ['Change the look', 'Set up notifications', 'Create your first project', 'Add a task in one line',
+  'Write a message to the project', 'Open My day', 'Tick off your first task', 'Plan when you want to do it',
+  'Look at the calendar', 'Try Focus on your phone', 'Let the assistant suggest tasks', 'Let the assistant write a text',
+  'When you want more: Expert mode'];
+const seznam = (...listy) => [].concat(...listy).sort().join(' | ');
+const bezOdkazu = (pol) => pol.every((p) => !/https?:\/\//.test(p.description));
+async function urovenUctu(email, heslo = HESLO) {
+  const r = await api('POST', '/api/collections/users/auth-with-password', { body: { identity: email, password: heslo } });
+  return (r.json?.record || {}).ui_level || '';
+}
 
 async function main() {
   try {
@@ -355,6 +379,82 @@ async function main() {
     expect(r.json?.regenerated === true && /together/i.test(mapaEn2.title || '') && /Invite family and friends/.test(nazvyPol(polozky(mapaEn2))),
       `anglická rodinná varianta („${mapaEn2.title}")`);
     expect(mapyEn2.some((m) => /Shared joy/.test(m.title || '')), 'anglický druhý projekt: Shared joy');
+
+    // =====================================================================================================
+    console.log('== three levels ON: whoever STARTS in Everyday gets the Everyday welcome project (Richard 23 Dec 2026) ==');
+    const pockej = () => new Promise((res) => setTimeout(res, 1500));
+    const mapyOf = async (token) => (await api('GET', '/api/collections/goalmaps/records', { token })).json?.items || [];
+    const oblastiOf = (m) => (m.nodes || []).filter((n) => n.type === 'goalNode' && !((n.data || {}).plannedOn)).map((n) => (n.data || {}).title).sort().join(' | ');
+    await start('-e KB_UI_LEVEL_DEFAULTS=1');
+    // a team: the first administrator answers "team" → Expert and the full project stays
+    await zaloz('sef@tym.cz');
+    await pockej();
+    const tokSef = await prihlas('sef@tym.cz');
+    r = await api('POST', '/api/kb/purpose', { token: tokSef, body: { purpose: 'team', replace: true } });
+    expect(r.status === 200 && r.json.ui_level === 'full' && r.json.regenerated === false, `team → the administrator starts in Expert, the projects stay (${JSON.stringify(r.json)})`);
+    const sefPol = polozky((await mapyOf(tokSef)).find((m) => /Zaveden/i.test(m.title || '')) || {});
+    expect(sefPol.length >= 14 && /šablon/i.test(nazvyPol(sefPol)) && sefPol.every((p) => /https:\/\//.test(p.description)),
+      `the administrator of a team keeps the full app's project (${sefPol.length})`);
+    // a member who registers → Everyday → the Everyday project, the same model as the full one
+    await api('POST', '/api/collections/users/records', {
+      body: { email: 'clen@tym.cz', password: HESLO, passwordConfirm: HESLO, language: 'cs', name: 'Člen', role: 'user' } });
+    await pockej();
+    const tokClen = await prihlas('clen@tym.cz');
+    expect(await urovenUctu('clen@tym.cz') === 'base', 'a member of a team starts in Everyday');
+    const clenMapy = await mapyOf(tokClen);
+    const clenUv = clenMapy.find((m) => /Vítejte v killBottlenecku/.test(m.title || '')) || {};
+    const clenPol = polozky(clenUv);
+    expect(clenMapy.length === 2 && clenMapy.some((m) => /Lepší pracovní den/.test(m.title || '')), `two projects: the welcome one + the second one (${clenMapy.map((m) => m.title).join(' | ')})`);
+    expect(serazene(clenPol) === seznam(ZAKLAD), `the approved Everyday items, 13 (${clenPol.length}: ${nazvyPol(clenPol)})`);
+    expect(oblastiOf(clenUv) === ['Zabydlet se', 'Rozjet první projekt', 'Den pod kontrolou', 'Vyzkoušet asistenta'].sort().join(' | '),
+      `four areas, without "Zapojit ostatní" (${oblastiOf(clenUv)})`);
+    expect(bezOdkazu(clenPol), 'no links into the docs yet (no help pages about Everyday)');
+    expect(clenPol[0].plan === den(0) && JSON.stringify(clenPol.map((p) => p.plan)) === JSON.stringify(ockavaneTerminy(clenPol.length)),
+      `a plan, two a day from today (${clenPol[0].plan} … ${clenPol[clenPol.length - 1].plan})`);
+    expect(clenPol.every((p) => p.owner === 'clen@tym.cz' && p.deadline === '' && p.tour), 'the member on every item, no deadline, tour');
+    expect((clenUv.nodes || []).every((n) => (n.data || {}).tour === true) && clenUv.is_public === false && (clenUv.shared_with || []).length === 0,
+      'tour on the root and the areas too; private');
+    const clenApex = (clenUv.nodes || []).find((n) => n.type === 'apexNode') || {};
+    expect(((clenApex.data || {}).apexText || (clenApex.data || {}).title) === clenUv.title, 'the root follows the title');
+    const clenDen = (await api('GET', `/api/kb/my-day?today=${den(0)}`, { token: tokClen })).json?.sections?.today || [];
+    expect(clenDen.some((i) => /Změnit si vzhled/.test(i.title || '')), `the first item shows in My day today (${clenDen.map((i) => i.title).join(', ')})`);
+    // /invite: a member → Everyday, a manager of a team → Expert with the full project
+    const pozC = await api('POST', '/api/kb/invite', { token: tokSef, body: { email: 'pozvany@tym.cz', role: 'user' } });
+    const polPozC = polozky((await mapyOf(await prihlas('pozvany@tym.cz', pozC.json?.temp_password))).find((m) => /Vítejte/.test(m.title || '')) || {});
+    expect(serazene(polPozC) === seznam(ZAKLAD), `an invited member gets the Everyday project too (${polPozC.length})`);
+    const pozV = await api('POST', '/api/kb/invite', { token: tokSef, body: { email: 'vedouci@tym.cz', role: 'manager' } });
+    const polPozV = polozky((await mapyOf(await prihlas('vedouci@tym.cz', pozV.json?.temp_password))).find((m) => /Vítejte/.test(m.title || '')) || {});
+    expect(await urovenUctu('vedouci@tym.cz', pozV.json?.temp_password) === 'full' && /Pozvat do instance kolegy/.test(nazvyPol(polPozV)) && /šablon/i.test(nazvyPol(polPozV)),
+      `a manager of a team starts in Expert with the full project (${polPozV.length})`);
+
+    // a family: the first answer from the questionnaire → Everyday, and the replaced projects are the Everyday ones
+    // (the level is saved BEFORE the replacement)
+    await start('-e KB_UI_LEVEL_DEFAULTS=1');
+    await zaloz('mama@rodina.cz');
+    await pockej();
+    const tokMama = await prihlas('mama@rodina.cz');
+    r = await api('POST', '/api/kb/purpose', { token: tokMama, body: { purpose: 'family', replace: true } });
+    expect(r.status === 200 && r.json.regenerated === true && r.json.ui_level === 'base', `family → Everyday, the projects replaced (${JSON.stringify(r.json)})`);
+    const mamaMapy = await mapyOf(tokMama);
+    const mamaUv = mamaMapy.find((m) => m.title === 'Rozjet killBottleneck s blízkými') || {};
+    const mamaPol = polozky(mamaUv);
+    expect(mamaMapy.length === 2 && mamaMapy.some((m) => /Společná radost/.test(m.title || '')), `the family projects (${mamaMapy.map((m) => m.title).join(' | ')})`);
+    expect(serazene(mamaPol) === seznam(ZAKLAD, ZAKLAD_RODINA_SPRAVA), `the administrator of a family: the Everyday items, 16 (${mamaPol.length}: ${nazvyPol(mamaPol)})`);
+    expect(/Zapojit ostatní/.test(oblastiOf(mamaUv)) && bezOdkazu(mamaPol) && !/kolegovi|kolegy/i.test(nazvyPol(mamaPol)), 'with "Zapojit ostatní", no links, no colleagues');
+    const pozD = await api('POST', '/api/kb/invite', { token: tokMama, body: { email: 'dite@rodina.cz', role: 'user' } });
+    const polD = polozky((await mapyOf(await prihlas('dite@rodina.cz', pozD.json?.temp_password))).find((m) => /Vítejte/.test(m.title || '')) || {});
+    expect(serazene(polD) === seznam(ZAKLAD), `a family member: the Everyday items without "Zapojit ostatní" (${polD.length})`);
+
+    // just me, in English
+    await start('-e KB_UI_LEVEL_DEFAULTS=1');
+    await zaloz('solo@home.com', 'en');
+    await pockej();
+    const tokSolo = await prihlas('solo@home.com');
+    r = await api('POST', '/api/kb/purpose', { token: tokSolo, body: { purpose: 'solo', replace: true } });
+    const soloUv = (await mapyOf(tokSolo)).find((m) => m.title === 'Getting started on your own') || {};
+    const soloPol = polozky(soloUv);
+    expect(r.json?.regenerated === true && r.json?.ui_level === 'base', `"just me" → Everyday, the projects replaced (${JSON.stringify(r.json)})`);
+    expect(serazene(soloPol) === seznam(ZAKLAD_EN) && bezOdkazu(soloPol), `the English Everyday items, 13 (${soloPol.length}: ${nazvyPol(soloPol)})`);
   } finally {
     execSync(`docker rm -f ${NAME} 2>/dev/null; true`);
   }

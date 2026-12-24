@@ -28,6 +28,7 @@ import { X, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
 import { useAuth } from '@/lib/AuthContext';
+import { projectLevel, stepPermissions } from '@/lib/permissions';
 import { todayKey } from '@/lib/day';
 import { addNodeToMap } from '@/lib/mapNodes';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
@@ -48,14 +49,12 @@ export default function LiteQuickAdd({ onClose, onAdded }) {
   const me = user?.email || '';
   useEffect(() => {
     if (!me) return undefined; // auth still loading — the filter below needs my e-mail
-    listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived != true', fields: 'id,title,archived,owner_email,shared_with_edit,team_access' })
+    listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived != true', fields: 'id,title,archived,owner_email,shared_with_edit,shared_with_work,team_access' })
       .then((list) => {
-        // Only projects I can WRITE to — a mirror of the goalmaps collection rule
-        // (owner, named "edit" share, team edit). A read-only project used to be
-        // offered too and the write ended with "The requested resource wasn't found"
-        // (feature analysis 5 Nov 2026).
-        const active = (list || []).filter((m) => !m.archived
-          && (m.created_by === me || (m.shared_with_edit || []).includes(me) || m.team_access === 'edit')); // created_by = owner_email (base44Client)
+        // Only projects I can add to — the one rule of lib/permissions.js, a mirror of /api/kb/node-add (owner, named
+        // "edit" share, team edit, and a collaborator: their own task, Richard 17 Dec 2026). A read-only project used
+        // to be offered too and the write ended with "The requested resource wasn't found" (feature analysis 5 Nov 2026).
+        const active = (list || []).filter((m) => !m.archived && stepPermissions({ level: projectLevel(m, { email: me }) }).addChild);
         setMaps(active);
         // výchozí je naposledy použitý projekt; když žádný není, zůstane
         // prázdno = zásobník, takže rychlý zápis nevyžaduje žádné rozhodnutí

@@ -106,8 +106,8 @@
       },
       "mode": {
         "auto": "automatic by screen width",
-        "lite": "simplified view",
-        "full": "full app"
+        "lite": "Focus",
+        "full": "Expert"
       },
       "readability": {
         "normal": "normal",

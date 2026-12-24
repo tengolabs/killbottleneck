@@ -67,6 +67,10 @@ H.beh(async () => {
     const cizi = (await inst.api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Sdílený s B', shared_with: ['b@e2e.cz'], nodes: [ap('Sdílený s B'), { id: 'k1', type: 'goalNode', position: { x: 0, y: 100 }, data: { title: 'Krok kolegy', status: 'todo', owner: 'b@e2e.cz' } }], edges: [{ id: 'e1', source: 'root', target: 'k1' }] } })).json;
     const vlastni = (await inst.api('POST', '/api/collections/goalmaps/records', { token: Bt, body: { title: 'Projekt B', nodes: [ap('Projekt B')], edges: [] } })).json;
     expect(!!cizi.id && !!vlastni.id && (await inst.api('GET', `/api/collections/goalmaps/records/${cizi.id}`, { token: Bt })).status === 200, 'kolega B vidí sdílený projekt a má vlastní');
+    // kdo krok přidal (razítko addedBy, Richard 23. 12. 2026) nese právo přejmenovat a smazat — jde za adresou taky
+    const pridal = await inst.api('POST', '/api/kb/node-add', { token: Bt, body: { mapId: vlastni.id, parentId: 'auto', title: 'Krok od B' } });
+    const pridalId = (pridal.json || {}).nodeId;
+    expect(pridal.status === 200 && ((pridal.json || {}).node || { data: {} }).data.addedBy === 'b@e2e.cz', `B přidal krok s razítkem své adresy (${pridal.status})`);
     const zm = await inst.api('PATCH', `/api/collections/users/records/${bid}`, { token: ST, body: { email: 'b-nova@e2e.cz' } });
     expect(zm.status === 200 && zm.json.email === 'b-nova@e2e.cz', `provozovatel změnil účtu adresu (${zm.status})`);
     const Bn = await inst.login('b-nova@e2e.cz');
@@ -74,6 +78,8 @@ H.beh(async () => {
     const c2 = (await inst.api('GET', `/api/collections/goalmaps/records/${cizi.id}`, { token: ST })).json;
     expect(JSON.stringify(c2.shared_with) === '["b-nova@e2e.cz"]' && ((c2.nodes || []).find((n) => n.id === 'k1') || { data: {} }).data.owner === 'b-nova@e2e.cz', `seznam sdílení i řešitel kroku nesou novou adresu (${JSON.stringify(c2.shared_with)})`);
     const v2 = (await inst.api('GET', `/api/collections/goalmaps/records/${vlastni.id}`, { token: ST })).json;
+    const pridany = (v2.nodes || []).find((n) => n.id === pridalId) || { data: {} };
+    expect(pridany.data.addedBy === 'b-nova@e2e.cz', `razítko „kdo krok přidal“ nese novou adresu (${pridany.data.addedBy})`);
     expect(v2.owner_email === 'b-nova@e2e.cz', `vlastní projekt má vlastníka na nové adrese (${v2.owner_email})`);
     const stareRadky = (await inst.api('GET', `/api/collections/map_shares/records?perPage=1&filter=${encodeURIComponent('email="b@e2e.cz"')}`, { token: ST })).json.totalItems;
     expect(stareRadky === 0, `na staré adrese nezůstal žádný řádek sdílení (${stareRadky})`);

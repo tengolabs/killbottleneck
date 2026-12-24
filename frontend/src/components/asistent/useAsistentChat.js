@@ -10,6 +10,7 @@ import { setSkin, setTheme, hlidejRotaci } from '@/lib/theme';
 import { getBuiltinSkin, skinDne, ROTACE_ID } from '@/lib/skins';
 import { setLang } from '@/lib/lang';
 import { saveMode, MODE_AUTO, MODE_LITE, MODE_FULL } from '@/lib/liteMode';
+import { clearBaseVisit, LEVEL_PATH } from '@/lib/uiLevel';
 import { KLIC_CITELNOST, platnyStupen } from '@/lib/citelnost';
 import { KLIC_ZAMEK } from '@/lib/alignStyles';
 import { serverReason } from '@/lib/serverReason';
@@ -83,6 +84,18 @@ export function aplikujKlienta(k, patchUser, klient, hodnota) {
         else if (v === 'full' && /^\/(lite|light)(\/|$)/.test(window.location.pathname)) klient.navigate('/');
       }
       break;
+    case 'level': {
+      // The account's view (Dec 2026): the server wrote it (Undo writes it from here). The browser opens it the way
+      // the level switch does (lib/uiLevel.js switchLevel): the device follows the account, Focus included.
+      const lv = v === 'base' || v === 'full' ? v : '';
+      if (lv) saveMode(MODE_AUTO);
+      clearBaseVisit();
+      // The account, then the screen: "/" picks the view from the account (App.jsx HomeOrLite). React renders both
+      // updates together (tests/ui-base-asistent.js: Expert opens and stays — also checked without forcing the order).
+      if (patchUser) patchUser({ ui_level: lv });
+      if (klient && klient.navigate) klient.navigate(lv ? LEVEL_PATH[lv] : '/');
+      break;
+    }
     case 'readability':
       ulozKlic(KLIC_CITELNOST, platnyStupen(v));
       try { window.dispatchEvent(new Event('kb-citelnost-changed')); } catch { /* SSR/test */ }
@@ -104,6 +117,7 @@ export function poleProVraceni(k) {
     case 'full_name': return { full_name: p || '' };
     case 'display_name': return { name: p || '' };
     case 'notify_email_mode': return { notify_email_mode: p || '' };
+    case 'level': return { ui_level: p === 'base' || p === 'full' ? p : '' };
     case 'notify': return { notify_prefs: k.predchozi_prefs || {} };
     default: return null;
   }

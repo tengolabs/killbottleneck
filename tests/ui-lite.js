@@ -398,7 +398,8 @@ const clickText = async (page, text, sel = 'button, a') => {
     // myslel, že tím KUPUJE plnou verzi (ceník má tarif „Cloud Start"). Slovo „verze" tu nesmí být.
     const dolni = await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.trim()).filter((x) => /verz/i.test(x)));
     expect(dolni.length === 0, `žádné tlačítko neříká „verze" (${dolni.join(' | ') || 'žádné'})`);
-    expect(await clickText(page, 'Otevřít celou aplikaci'), 'klik na Otevřít celou aplikaci (dole za seznamem)');
+    // Dec 2026: the full app is called "Expert" (Richard 16. 12.: „pro lidi, co si chtějí vše nastavit“)
+    expect(await clickText(page, 'Otevřít režim Expert'), 'klik na Otevřít režim Expert (dole za seznamem)');
     await sleep(2500);
     expect(!page.url().includes('/lite'), `jsme v celé aplikaci (${page.url().replace(BASE, '')})`);
     // volba se pamatuje — další načtení „/" na telefonu už NEsmí přehodit zpět
@@ -413,19 +414,29 @@ const clickText = async (page, text, sel = 'button, a') => {
     // člověk ztratí ve velkém prostředí a nemá šanci se dostat zpět."
     // Na úzkém displeji proto musí být přepnutí přímo v liště, ne schované
     // v menu pod avatarem.
-    const backBtn = await page.$('header button[aria-label="Zjednodušené zobrazení"]');
-    expect(!!backBtn, 'v hlavičce je vidět tlačítko zpět do lite režimu');
-    await backBtn.click();
-    await sleep(2500);
-    expect(page.url().endsWith('/lite'), `jedním klikem zpět v lite režimu (${page.url().replace(BASE, '')})`);
+    // Three levels (Dec 2026, approved plan): the button back to lite became the level switch — still right in the
+    // bar (never under the avatar), two clicks: the switch → „Soustředění".
+    const toFocus = async () => {
+      const sw = await page.$('header [data-testid="level-switch"]');
+      if (!sw) return false;
+      await sw.click();
+      await sleep(1200);
+      const ok = await page.evaluate(() => { const b = [...document.querySelectorAll('[role="menu"] button')].find((x) => /Soustředění/.test(x.innerText)); if (b) b.click(); return !!b; });
+      await sleep(2500);
+      return ok;
+    };
+    const backBtn = await page.$('header [data-testid="level-switch"]');
+    expect(!!backBtn, 'v hlavičce je vidět přepínač zobrazení (cesta zpět do lite bez menu pod avatarem)');
+    expect(await toFocus(), 'přepínač nabízí Soustředění');
+    expect(page.url().endsWith('/lite'), `přepínačem zpět v lite režimu (${page.url().replace(BASE, '')})`);
 
     console.log('== cesta do celé aplikace je i NAHOŘE (Richard 4. 10. 2026) ==');
     // Dolní tlačítko je až za seznamem — na telefonu se k němu musí odrolovat a lidi ho
     // nenašli. Horní je v pevné hlavičce lite nad všemi třemi obrazovkami.
     const horni = await page.$('header [data-testid="lite-to-full-top"]');
-    expect(!!horni, 'v hlavičce lite je tlačítko „Celá aplikace"');
+    expect(!!horni, 'v hlavičce lite je tlačítko „Expert"');
     const horniText = horni ? await horni.evaluate((el) => el.innerText.trim()) : '';
-    expect(horniText === 'Celá aplikace', `nápis horního tlačítka: „${horniText}"`);
+    expect(horniText === 'Expert', `nápis horního tlačítka: „${horniText}"`);
     const horniBox = horni ? await horni.boundingBox() : null;
     expect(horniBox && horniBox.y >= 0 && horniBox.y + horniBox.height <= 120, `horní tlačítko je vidět bez rolování (y=${horniBox && Math.round(horniBox.y)})`);
     await page.evaluate(() => localStorage.removeItem('kb-mode'));
@@ -433,13 +444,12 @@ const clickText = async (page, text, sel = 'button, a') => {
     await sleep(2500);
     expect(!page.url().includes('/lite'), `horní tlačítko vede do celé aplikace (${page.url().replace(BASE, '')})`);
     expect((await page.evaluate(() => localStorage.getItem('kb-mode'))) === 'full', 'horní tlačítko volbu uloží (kb-mode=full)');
-    await (await page.$('header button[aria-label="Zjednodušené zobrazení"]')).click();
-    await sleep(2500);
-    expect(page.url().endsWith('/lite'), 'a zpět do lite jedním klikem');
+    await toFocus();
+    expect(page.url().endsWith('/lite'), 'a zpět do lite přepínačem');
     // horní lišta je i na obrazovce Zprávy (sdílená hlavička)
     await page.goto(`${BASE}/lite/inbox`, { waitUntil: 'networkidle2' });
     await sleep(1500);
-    expect(!!(await page.$('header [data-testid="lite-to-full-top"]')), 'tlačítko „Celá aplikace" je i na obrazovce Zprávy');
+    expect(!!(await page.$('header [data-testid="lite-to-full-top"]')), 'tlačítko „Expert" je i na obrazovce Zprávy');
     expect(!!(await page.$('header button[aria-label="Zpět na dnešní seznam"]')), 'logo (zkratka domů) je i na obrazovce Zprávy');
     // bez AI (vlastní instalace, kontejner nemá chat providera) je tlačítko Asistent ve stavu „AI ještě není připojená“
     // (19. 10. 2026: asistent bez AI ukazuje historii, Dokumenty a relax — ui-ai-chat-bez-ai.js); s AI ui-lite-asistent.js

@@ -285,6 +285,87 @@ H.beh(async () => {
   expect(await cekej('[data-testid="chat-zprava-hlas-prepis"]', 25000, p4) && prepisy.length === pred4 + 1, `na limitu 2 s se nahrávka zastavila a odešla bez kliknutí (${prepisy.length - pred4})`);
   await p4.close();
 
+  console.log('== Everyday (Základ): the field\'s microphone — dictate, the text lands in the field, the person sends it (Dec 2026) ==');
+  const annaId = JSON.parse(Buffer.from(A.split('.')[1], 'base64url').toString()).id;
+  const dilna = (await inst.api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Dílna', owner: annaId, owner_email: 'a@example.com',
+    nodes: [{ id: 'g0', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', title: 'Dílna', apexText: 'Nová dílna do jara', status: 'todo' } }], edges: [] } })).json;
+  const SAID = 'zítra objednat dřevo a zavolat klientovi';
+  const fieldValue = (p) => p.waitForFunction(() => { const i = document.querySelector('[data-testid="zb-input"]'); return i && i.value ? { value: i.value, focus: document.activeElement === i } : null; }, { timeout: 20000 })
+    .then((h) => h.jsonValue(), () => null);
+  const p5 = await novaStranka();
+  await priprav(p5, A);
+  await p5.goto(`${inst.base}/base/p/${dilna.id}`, { waitUntil: 'networkidle2' });
+  expect(await cekej('[data-testid="zb-dict"]', 15000, p5), 'the field has a microphone (the server can transcribe)');
+  await p5.click('[data-testid="zb-dict"]');
+  expect(await cekej('[data-testid="zb-dict-done"]:not([disabled])', 8000, p5) && !(await p5.$('[data-testid="zb-input"]')), 'recording: a bar in the field\'s place, "Done" ready');
+  await sleep(1800);
+  const cas5 = await p5.$eval('[data-testid="zb-dict-time"]', (el) => el.innerText).catch(() => '');
+  expect(/^0:0[1-2] \/ 1:00$/.test(cas5.trim()), `the bar shows the time and the one-minute cap (${cas5})`);
+  const pred5 = prepisy.length;
+  const chatPred5 = volaniChatu.length;
+  await p5.click('[data-testid="zb-dict-done"]');
+  const v5 = await fieldValue(p5);
+  expect(!!v5 && v5.value === SAID && v5.focus, `the transcript is in the field, the caret in it (${JSON.stringify(v5)})`);
+  expect(prepisy.length === pred5 + 1 && /\.webm$/.test(prepisy.at(-1)) && volaniChatu.length === chatPred5, `one transcript of a webm, no assistant asked (${prepisy.length - pred5}, ${prepisy.at(-1)}, ${volaniChatu.length - chatPred5} chat calls)`);
+  const nodesOf = async () => ((await inst.api('GET', `/api/collections/goalmaps/records/${dilna.id}`, { token: A })).json.nodes || []);
+  expect((await nodesOf()).length === 1, 'nothing is added before the person sends it');
+  await p5.focus('[data-testid="zb-input"]');
+  await p5.keyboard.press('Enter');
+  const added = await H.waitFor(async () => (await nodesOf()).find((n) => n.data && n.data.title === SAID) || null, { timeout: 10000, krok: 300 }).catch(() => null);
+  expect(!!added, 'Enter adds the dictated text as a task of the project');
+  // the transcriber down: the recording stays and "Try again" brings the text
+  rezim = 'down';
+  await p5.click('[data-testid="zb-dict"]');
+  await cekej('[data-testid="zb-dict-done"]:not([disabled])', 8000, p5);
+  await sleep(1500);
+  await p5.click('[data-testid="zb-dict-done"]');
+  const failedBar = await cekej('[data-testid="zb-dict-retry"]', 20000, p5);
+  const failedText = failedBar ? await p5.$eval('[data-testid="zb-dict-bar"]', (el) => el.innerText).catch(() => '') : '';
+  expect(failedBar && /Přepis se nepovedl/.test(failedText) && !/192\.168|host\.docker|nejede/.test(failedText), `a failed transcript keeps the recording: "Try again", no service address (${failedText.replace(/\s+/g, ' ')})`);
+  rezim = 'ok';
+  await p5.click('[data-testid="zb-dict-retry"]');
+  const v6 = await fieldValue(p5);
+  expect(!!v6 && v6.value === SAID, `after "Try again" the text is in the field (${JSON.stringify(v6)})`);
+  // "Cancel": nothing transcribed, the field keeps what it had
+  const pred7 = prepisy.length;
+  await p5.click('[data-testid="zb-dict"]');
+  await cekej('[data-testid="zb-dict-cancel"]', 8000, p5);
+  await sleep(700);
+  await p5.click('[data-testid="zb-dict-cancel"]');
+  const kept = await cekej('[data-testid="zb-input"]', 5000, p5) ? await p5.$eval('[data-testid="zb-input"]', (i) => i.value) : '';
+  await sleep(1500);
+  expect(kept === SAID && prepisy.length === pred7, `"Cancel" throws the recording away, the field keeps its text (${kept}; ${prepisy.length - pred7} transcripts)`);
+  // the bar's words are never cut on a phone: whole at 390 px, left out at 320 px (the dot, the time and "Done" say it)
+  const barWords = () => p5.evaluate(() => [...document.querySelectorAll('[data-testid="zb-dict-bar"] .zb-dict-msg')]
+    .filter((m) => m.offsetParent !== null).map((m) => ({ text: m.innerText, cut: m.scrollWidth > m.clientWidth + 1 })));
+  await p5.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await p5.reload({ waitUntil: 'networkidle2' });
+  await cekej('[data-testid="zb-dict"]', 15000, p5);
+  await p5.click('[data-testid="zb-dict"]');
+  await cekej('[data-testid="zb-dict-done"]:not([disabled])', 8000, p5);
+  const words390 = await barWords();
+  expect(words390.length === 1 && !words390[0].cut, `390 px: the recording bar says its word whole (${JSON.stringify(words390)})`);
+  await p5.click('[data-testid="zb-dict-cancel"]');
+  await cekej('[data-testid="zb-input"]', 8000, p5);
+  // a phone 320 px wide: the field, the microphone and the send button side by side, the recording bar inside the screen
+  await p5.setViewport({ width: 320, height: 640, isMobile: true, hasTouch: true });
+  await p5.reload({ waitUntil: 'networkidle2' });
+  await cekej('[data-testid="zb-dict"]', 15000, p5);
+  const row320 = await p5.evaluate(() => {
+    const g = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const i = g('[data-testid="zb-input"]'), m = g('[data-testid="zb-dict"]'), s = g('[data-testid="zb-send"]');
+    return { input: Math.round(i.width), order: i.right <= m.left + 1 && m.right <= s.left + 1, inside: s.right <= innerWidth, mic: Math.round(m.width) };
+  });
+  expect(row320.order && row320.inside && row320.input >= 120 && row320.mic >= 40, `320 px: field, microphone, send in a row inside the screen (${JSON.stringify(row320)})`);
+  await p5.click('[data-testid="zb-dict"]');
+  await cekej('[data-testid="zb-dict-done"]:not([disabled])', 8000, p5);
+  const bar320 = await p5.evaluate(() => [...document.querySelectorAll('[data-testid="zb-dict-bar"] button')].map((b) => b.getBoundingClientRect()).every((r) => r.right <= innerWidth && r.left >= 0));
+  expect(bar320, '320 px: the recording bar\'s buttons are inside the screen');
+  const words320 = await barWords();
+  expect(words320.every((w) => !w.cut), `320 px: no word of the bar is cut (${JSON.stringify(words320)})`);
+  await p5.click('[data-testid="zb-dict-cancel"]');
+  await p5.close();
+
   // 502 = řízený scénář „přepis neběží“ (prohlížeč neúspěšný požadavek vždy zapíše do konzole)
   // 502 = řízené scénáře „přepis neběží“ / „model spadl“, ERR_FAILED a 429 = řízený výpadek sítě a odmítnutí bránou
   expect(chyby.filter((c) => !/NotAllowedError|odmítnuto|status of 502|ERR_FAILED|status of 429/.test(c)).length === 0, `konzole bez chyb (${chyby.slice(0, 3).join(' | ')})`);

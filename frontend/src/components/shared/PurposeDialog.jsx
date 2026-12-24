@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/lib/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { savePurpose } from '@/api/kb';
 import { invalidateKbConfig } from '@/hooks/useKbConfig';
@@ -11,6 +14,7 @@ import { useDialogForm } from '@/hooks/useDialogForm';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { PURPOSES } from '@/lib/purpose';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { leavingApp } from '@/lib/backLayers';
 
 // Dotazník účelu (Richard 25. 8. 2026, analýza „sedm pohledů"): „sólo" se
 // z počtu lidí poznat nedá — každý je při registraci sám a teprve pak zve.
@@ -28,6 +32,8 @@ export default function PurposeDialog() {
   // texty v líném namespace `ucel` — home.json se veze do lite celý a je na stropu
   const nsReady = useLazyNs('ucel');
   const { t } = useTranslation('ucel');
+  const { user, patchUser } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(true);
   const [choice, setChoice] = useState('team');
   // a failure is said; the dialog stays open and the choice can be made again (x1-2)
@@ -40,8 +46,24 @@ export default function PurposeDialog() {
     base44.org.forget();
     invalidateKbConfig(); // účel je i v /api/kb/config (PurposeGate, dotazník)
     setOpen(false);
+    // three levels (Dec 2026): on a new instance the answer decided where the administrator starts (server:
+    // helpers.js startLevel); the app takes it over and the home address (App.jsx HomeOrLite) sends them there
+    const level = r?.ui_level || '';
+    const moved = !!level && level !== user?.ui_level;
+    // flushSync: the account must hold the new level BEFORE the home address decides — after the await React
+    // rendered the navigation first and a phone (narrow → Focus by the old rule) stayed in Focus (uroven-uctu.js)
+    if (moved) flushSync(() => patchUser({ ui_level: level }));
+    const path = window.location.pathname;
+    const home = path === '/' || path.startsWith('/lite') || path.startsWith('/base');
     // nahrazená úvodní mapa → přehled projektů musí načíst znovu
-    if (r?.regenerated) window.location.reload();
+    if (r?.regenerated) {
+      // the closing dialog would step back over its Back guard (lib/backLayers.js) and that step cancels the reload
+      // — the overview then kept the old welcome projects (found 16 Dec 2026, uroven-uctu.js / ui-dotaznik-ucelu.js)
+      leavingApp();
+      if (moved && home) window.location.replace('/'); else window.location.reload();
+      return;
+    }
+    if (moved && home) navigate('/', { replace: true });
   });
 
   if (!open || !nsReady) return null;

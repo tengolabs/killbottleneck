@@ -398,7 +398,7 @@
     "pickMember": "Vybrat člena organizace…",
     "permRead": "Číst",
     "permWork": "Spolupracovat",
-    "permWorkTitle": "Navíc otevře detail každého úkolu a o jiný termín smí požádat i u cizí práce. Stav přepíná dál jen u své.",
+    "permWorkTitle": "Navíc si přidává úkoly a plánuje svou práci, otevře detail každého úkolu a o termín žádá i u cizí práce.",
     "permEdit": "Upravovat",
     "permEditTitle": "Spolusprávce: upravuje mapu a smí ji dál sdílet dalším lidem.",
     "permReadTitle": "Vidí mapu. U své práce otevře detail, komentuje, přepne stav i požádá o jiný termín; cizí úkoly neotevře.",

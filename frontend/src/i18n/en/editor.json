@@ -398,7 +398,7 @@
     "pickMember": "Pick an organization member…",
     "permRead": "View",
     "permWork": "Collaborate",
-    "permWorkTitle": "Additionally opens the detail of every task and can ask for a due-date change even on others' work. Still switches status only on their own work.",
+    "permWorkTitle": "Additionally adds tasks for themselves, plans their own work, opens every task's detail and can ask for a due-date change even on others' work.",
     "permEdit": "Edit",
     "permEditTitle": "Co-manager: edits the map and can share it with others.",
     "permReadTitle": "Views the map. On their own work they open the detail, comment, switch status and can ask for a different due date; they cannot open other tasks.",

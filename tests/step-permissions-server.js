@@ -5,6 +5,11 @@
 //   what it denies, the server must refuse.
 // A change of a server rule without the client (or the other way round) turns this suite red.
 // Second part: a locked instance (KB_PREDPLATNE_SKONCILO=1) refuses every one of the actions.
+// The one decided difference between the two ways below (Richard 17 Dec 2026): a collaborator plans
+// their own work and adds a step through today's routes only — the old way saves the whole project,
+// which stays with the edit level (the older apps that use it do not offer either action). The same for
+// renaming, removing and stashing a step the collaborator added themselves (Richard 23 Dec 2026) — the third part
+// below creates such a step as the collaborator and sends the actions to it.
 const fs = require('fs');
 const path = require('path');
 const H = require('./_harness');
@@ -84,15 +89,25 @@ H.beh(async () => {
     return patchNode(p, id, data).then((r) => (r.status >= 400 && Object.keys(data).join() === 'status'
       ? api('POST', '/api/kb/node-status', { token: me.token, body: { mapId: p.id, nodeId: id, status: data.status } }) : r));
   };
+  // MINE / OTHER carry a deadline: the removal goes to their twin without one (MINE2 / OTHER2); a created step itself
+  const removable = (id) => (/^(MINE|OTHER)$/.test(id) ? `${id}2` : id);
   const SEND = {
     status: (p, id) => change(p, id, { status: 'in_progress' }),
     plan: (p, id) => change(p, id, { plannedOn: tomorrow() }),
-    edit: (p, id) => change(p, id, { title: 'renamed' }),
+    // the details beyond the name (the name is `rename`, its own action since a collaborator renames a step they added)
+    edit: (p, id) => change(p, id, { description: 'changed' }),
+    rename: (p, id) => change(p, id, { title: 'renamed' }),
     assign: (p, id) => change(p, id, { owner: id.startsWith('MINE') ? other.email : me.email }),
     icon: (p, id) => change(p, id, { icon: '🚀' }),
-    addChild: (p, id) => saveNodes(p, (m) => ({ nodes: m.nodes.concat([node('NEW', 'new sub-goal', {})]), edges: m.edges.concat([{ id: 'e-NEW', source: id, target: 'NEW' }]) })),
-    // remove a step without a deadline (a step with a deadline has one more rule: only its assigner)
-    delete: (p, id) => saveNodes(p, (m) => ({ nodes: m.nodes.filter((n) => n.id !== `${id.replace(/2$/, '')}2`), edges: m.edges.filter((e) => e.target !== `${id.replace(/2$/, '')}2`) })),
+    // today's client adds through /api/kb/node-add (lib/mapNodes.js addNodeToMap), the old one saved the whole project
+    addChild: (p, id) => (way === 'route'
+      ? api('POST', '/api/kb/node-add', { token: me.token, body: { mapId: p.id, parentId: id, title: 'new sub-goal' } })
+      : saveNodes(p, (m) => ({ nodes: m.nodes.concat([node('NEW', 'new sub-goal', {})]), edges: m.edges.concat([{ id: 'e-NEW', source: id, target: 'NEW' }]) }))),
+    // remove a step without a deadline (a step with a deadline has one more rule: only its assigner): today's client
+    // through /node-update `remove` (api/kbSend.js nodeRemove), the old one saved the whole project without it
+    delete: (p, id) => (way === 'route'
+      ? api('POST', '/api/kb/node-update', { token: me.token, body: { mapId: p.id, nodeId: removable(id), remove: true } })
+      : saveNodes(p, (m) => ({ nodes: m.nodes.filter((n) => n.id !== removable(id)), edges: m.edges.filter((e) => e.target !== removable(id)) }))),
     defer: (p, id) => SEND.delete(p, id), // stash = the idea (my own record) + the same removal from the map
     attach: (p, id) => api('POST', '/api/collections/node_files/records', { token: me.token, body: { map: p.id, node_id: id, url: 'https://example.com/doc', name: 'doc', size: 0 } }),
     deadlineRequest: (p, id) => api('POST', '/api/kb/deadline-requests', { token: me.token, body: { mapId: p.id, nodeId: id, action: 'request', date: inDays(9), note: 'x' } }),
@@ -100,6 +115,8 @@ H.beh(async () => {
     share: (p, id) => api('POST', '/api/kb/share', { token: me.token, body: { action: 'share', mapId: p.id, email: `third-${id.toLowerCase()}-${++shareSeq}@perm.cz`, permission: 'read', quiet: true } }),
   };
   const accepted = (r) => r.status >= 200 && r.status < 300 && !(r.json && r.json.error);
+  // what only today's routes let a collaborator do (see the header)
+  const routeOnly = (level, action) => level === 'work' && ['plan', 'addChild', 'rename', 'delete', 'defer'].includes(action);
 
   const projects = {};
   for (const level of P.LEVELS) {
@@ -120,10 +137,41 @@ H.beh(async () => {
           await reset(p);
           const r = await SEND[action](p, id);
           line.push(`${action}:${r.status}`);
-          if (accepted(r) !== !!perms[action]) wrong.push(`${action}: client ${perms[action] ? 'ALLOWS' : 'DENIES'}, server ${r.status} ${JSON.stringify(r.json || {}).slice(0, 120)}`);
+          const want = !!perms[action] && !(way === 'legacy' && routeOnly(level, action));
+          if (accepted(r) !== want) wrong.push(`${action}: client ${perms[action] ? 'ALLOWS' : 'DENIES'}${want === !!perms[action] ? '' : ' (route only)'}, server ${r.status} ${JSON.stringify(r.json || {}).slice(0, 120)}`);
         }
         const allowed = P.STEP_ACTIONS.filter((a) => perms[a]).length;
         expect(wrong.length === 0, `${level}/${whose}, ${way}: ${allowed} allowed = accepted, ${P.STEP_ACTIONS.length - allowed} denied = refused (${line.join(' ')})${wrong.length ? ' — ' + wrong.join(' | ') : ''}`);
+      }
+      way = 'route';
+    }
+  }
+
+  console.log('== work: a step the collaborator ADDED — rename, remove and stash it while it is theirs (Richard 23 Dec 2026) ==');
+  {
+    const p = projects.work;
+    const ADDED_ACTIONS = ['status', 'plan', 'edit', 'rename', 'delete', 'defer', 'assign', 'icon'];
+    for (const whose of ['added', 'addedOther']) {
+      const perms = P.stepPermissions({ level: 'work', mine: whose === 'added', added: true });
+      for (way of ['route', 'legacy']) {
+        const line = [];
+        const wrong = [];
+        for (const action of ADDED_ACTIONS) {
+          await reset(p);
+          const made = await api('POST', '/api/kb/node-add', { token: me.token, body: { mapId: p.id, parentId: 'auto', title: 'my added step' } });
+          const id = made.json && made.json.nodeId;
+          if (made.status !== 200 || !id) { wrong.push(`${action}: the collaborator could not add the step (${made.status})`); continue; }
+          if (!made.json.node || made.json.node.data.addedBy !== me.email) wrong.push(`${action}: the stored step is not stamped as added by the collaborator (${JSON.stringify((made.json.node || {}).data || {}).slice(0, 80)})`);
+          if (whose === 'addedOther') {
+            const h = await api('POST', '/api/kb/node-update', { token: boss.token, body: { mapId: p.id, nodeId: id, data: { owner: other.email } } });
+            if (h.status !== 200) { wrong.push(`${action}: handing the step over failed (${h.status})`); continue; }
+          }
+          const r = await SEND[action](p, id);
+          line.push(`${action}:${r.status}`);
+          const want = !!perms[action] && !(way === 'legacy' && routeOnly('work', action));
+          if (accepted(r) !== want) wrong.push(`${action}: client ${perms[action] ? 'ALLOWS' : 'DENIES'}${want === !!perms[action] ? '' : ' (route only)'}, server ${r.status} ${JSON.stringify(r.json || {}).slice(0, 120)}`);
+        }
+        expect(wrong.length === 0, `work/${whose}, ${way}: client = server (${line.join(' ')})${wrong.length ? ' — ' + wrong.join(' | ') : ''}`);
       }
       way = 'route';
     }
