@@ -161,6 +161,10 @@ H.beh(async () => {
   expect(await page.$eval('[data-testid="chat-input"]', (e) => e.value) === 'Naplánuj mi den', 'text zůstal v políčku panelu');
   expect(volani.length === volaniPred, 'ani z lišty nic nešlo modelu');
   await page.setViewport({ width: 1400, height: 900 });
+  // The panel opened from the bar is a phone layer with its own history guard (lib/backLayers.js). In the wider window
+  // it closes and takes the guard back with history.go(-1); a navigation started in that instant is cancelled by the
+  // browser (net::ERR_ABORTED in about 1 run of 15, regression of 24 Dec 2026), so wait until the entry is the page itself.
+  await page.waitForFunction(() => !(window.history.state && window.history.state.kbBackGuard), { timeout: 3000 }).catch(() => {});
   await page.evaluate(() => localStorage.setItem('kb-chat-open', '1'));
   await page.goto(`${cloud.base}/`, { waitUntil: 'networkidle2' });
   expect(await cekej('[data-testid="chat-stav"][data-stav="vypadek"]'), 'zpět na počítači: panel s pruhem');

@@ -7,6 +7,21 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.8 — 2026-12-24
+
+**Undo after Repair is saved again**
+
+**Upgrade notes:** no migration, no new setting.
+
+- **Undo after "Repair" in a map with a broken connection.** A map from an older import can hold a broken connection
+  (a step with two parents, or a loop). The editor then offers "This map has a broken connection → Repair", which
+  detaches the extra connection, and the help says it can be undone. Undo did put the connection back on the canvas,
+  but the server refused the save as new damage ("Changes are not saved"), and nothing else in the map was saved until
+  the next Undo. The server now remembers for 24 hours which connections Repair, or deleting a line by hand, detached
+  in such a map, and saves the same person's Undo that puts them back. The memory has fixed limits per map and for the
+  whole server, and a restart forgets it: past the limits or after a restart, such an Undo is refused as before, and so
+  is any other new damage.
+
 ## v1.18.7 — 2026-12-24
 
 **The assistant asks which one you mean and shows the whole change; notification e-mails are not lost**

@@ -167,33 +167,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     console.log('== už poškozená mapa: nabídne se OPRAVA a jde vzít Zpět ==');
     {
-      // Poškozenou mapu už do databáze přes API nedostaneš (hooky ji odmítnou),
-      // takže se podvrhne až v odpovědi serveru — přesně jako mapa, která v DB
-      // leží z doby PŘED touhle kontrolou.
-      await page.setRequestInterception(true);
-      const podvrh = async (req) => {
-        const url = req.url();
-        if (req.method() !== 'GET' || !url.includes('/api/collections/goalmaps/records')) return req.continue();
-        try {
-          const res = await fetch(url, { headers: { Authorization: auth.token } });
-          const body = await res.json();
-          const rozbij = (m) => {
-            if (!m || m.id !== mapa.id) return m;
-            m.edges = [...(m.edges || []), { id: 'ex', source: 'c', target: 'a' }]; // Alfa dostane druhého rodiče
-            return m;
-          };
-          if (Array.isArray(body.items)) body.items = body.items.map(rozbij); else rozbij(body);
-          return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-        } catch {
-          return req.continue();
-        }
-      };
-      page.on('request', podvrh);
+      // The damage is written straight into the database (sqlite3 in the container, past the hooks, which
+      // rightly refuse it): the state of a map saved before the tree check of 13 Aug 2026. Until v1.18.7 it was
+      // only forged in the server's answer, the database stayed clean and the 400 of the save after Undo was
+      // tolerated as an artefact of the forgery. It was the defect of finding A31: the server refused the Undo as
+      // new damage against the repaired map, so the canvas and the database parted. Since Richard's decision "4A"
+      // (22 Dec 2026) the server remembers the lines a repair detached and the stored map is checked after each step.
+      execSync(`docker exec -i ${NAME} sqlite3 /app/pb_data/data.db`, {
+        input: `UPDATE goalmaps SET edges = json_insert(edges, '$[#]', json_object('id', 'ex', 'source', 'c', 'target', 'a')) WHERE id = '${mapa.id}';\n`,
+      });
+      const storedEdges = async () => ((await (await fetch(`${BASE}/api/collections/goalmaps/records/${mapa.id}`, { headers: { Authorization: auth.token } })).json()).edges || []);
+      const waitStored = async (fn, ms = 10000) => { const t0 = Date.now(); for (;;) { const list = await storedEdges(); if (fn(list)) return list; if (Date.now() - t0 > ms) return null; await sleep(250); } };
+      const hasEx = (list) => list.some((x) => x.id === 'ex' && x.source === 'c' && x.target === 'a');
+      ok(hasEx(await storedEdges()), 'the database holds the damaged map (the line ex: Gama → Alfa, a second parent)');
       const chybPred = chyby.length;
       await otevri();
       ok((await text()).includes('poškozené spojení'), 'poškozená mapa se ohlásí');
       const predOpravou = await pocetHran();
-      ok(predOpravou === 4, `podvržená mapa má 4 hrany (${predOpravou})`);
+      ok(predOpravou === 4, `the damaged map has 4 edges (${predOpravou})`);
       const kliklOpravit = await page.evaluate(() => {
         const b = document.querySelector('[data-repair-map]');
         if (!b) return false;
@@ -204,6 +195,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok(kliklOpravit, 'tlačítko Opravit je vidět a jde zmáčknout');
       await sleep(1200);
       ok(await pocetHran() === 3, `oprava odpojila hranu navíc (${await pocetHran()})`);
+      const repaired = await waitStored((list) => list.length === 3 && !hasEx(list));
+      ok(!!repaired, `the database holds the repaired map: 3 edges, without ex (${JSON.stringify(repaired || await storedEdges()).slice(0, 200)})`);
       // Zpět ji musí vrátit — oprava není nevratná
       const zpet = await page.evaluate(() => {
         const b = [...document.querySelectorAll('button')].find((x) => (x.innerText || '').trim() === 'Zpět');
@@ -215,14 +208,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok(zpet === 'kliknuto', `tlačítko Zpět je aktivní (${zpet})`);
       await sleep(1000);
       ok(await pocetHran() === 4, `Zpět vrátilo stav před opravou (${await pocetHran()})`);
-      // ⚠️ POCTIVÝ CAVEAT: poškození se podvrhuje jen v ODPOVĚDI serveru, v databázi
-      // leží mapa čistá. Autosave takové mapy proto dostane 400 „má více rodičů" —
-      // je to artefakt podvrhu, ne vada: u mapy, která je poškozená i v DB, server
-      // uložení pustí (ověřeno v cleanmap-parity.js, „už poškozená mapa se dál uloží").
-      const noveChyby = chyby.slice(chybPred).filter((c) => !/Neplatn|Invalid map data|400 \(Bad Request\)/.test(c));
-      ok(noveChyby.length === 0, `konzole bez chyb (kromě očekávaného 400 z podvrhu)${noveChyby.length ? ' — ' + noveChyby.slice(0, 3).join(' | ').slice(0, 300) : ''}`);
-      page.off('request', podvrh);
-      await page.setRequestInterception(false);
+      const undone = await waitStored((list) => list.length === 4 && hasEx(list));
+      ok(!!undone, `the Undo is stored as well: the database holds the line ex again (${JSON.stringify(undone || await storedEdges()).slice(0, 200)})`);
+      await sleep(2500); // a refused save would show up by now (autosave 1.2 s)
+      const noveChyby = chyby.slice(chybPred);
+      ok(noveChyby.length === 0, `the console has no errors, no refused save (400) either${noveChyby.length ? ' — ' + noveChyby.slice(0, 3).join(' | ').slice(0, 300) : ''}`);
     }
   } catch (e) {
     fail++; console.log('  ❌ výjimka:', String(e.message || e).slice(0, 200));

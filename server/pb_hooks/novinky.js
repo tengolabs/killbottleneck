@@ -10,6 +10,14 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.8": {
+    cs: [
+      "Zpět po „Opravit“ v mapě s poškozeným spojením se zase uloží — odpojené spojení se vrátí místo hlášky „Změny nejsou uložené“.",
+    ],
+    en: [
+      "Undo after “Repair” in a map with a broken connection is saved again — the detached connection comes back instead of “Changes are not saved”.",
+    ],
+  },
   "v1.18.7": {
     cs: [
       "Asistent se u stejně pojmenovaných úkolů, projektů a lidí zeptá, které myslíte, a karta řekne, pod čím úkol je.",

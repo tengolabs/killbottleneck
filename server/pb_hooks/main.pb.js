@@ -836,6 +836,30 @@ onRecordAfterUpdateSuccess((e) => {
   e.next();
 }, "goalmaps");
 
+// Undo of "Repair" (finding A31, Richard's decision "4A" of 22 Dec 2026): a line remembered as detached may come
+// back only while it has not been back in the stored map since. After EVERY committed save of a map (REST, v1/MCP,
+// rules, the assistant — a model hook, so $app.save too) the remembered lines that are among the saved lines are
+// forgotten, whoever remembered them, and their damage families keep no more units than lines
+// (helpers.forgetRepairLines). A map with nothing remembered costs one read of the app store.
+onRecordAfterUpdateSuccess((e) => {
+  try {
+    require(`${__hooks}/helpers.js`).forgetRepairLines(e.app, e.record);
+  } catch (err) {
+    try { e.app.logger().warn("goalmaps: forgetting the remembered lines that are back failed", "map", e.record.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
+  e.next();
+}, "goalmaps");
+// …and a deleted map takes its remembered lines with it: a new map created under the same id (a client may choose
+// the id) never held them, so they must not come back into it as an Undo (helpers.forgetRepairMap).
+onRecordAfterDeleteSuccess((e) => {
+  try {
+    require(`${__hooks}/helpers.js`).forgetRepairMap(e.app, e.record.id);
+  } catch (err) {
+    try { e.app.logger().warn("goalmaps: forgetting the remembered lines of a deleted map failed", "map", e.record.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
+  e.next();
+}, "goalmaps");
+
 // goalmaps: číslo projektu (#12) přiděluje MODEL hook — chytá i $app.save, tedy
 // všech ~9 cest vzniku mapy (REST, v1 API/MCP/asistent, cron šablon, úvodní mapy,
 // import, org mapa), ne jen REST create. Request hooky níž číslo jen nulují (obrana
@@ -935,7 +959,7 @@ onRecordCreateRequest((e) => {
 
 // goalmaps: pole sdílení smí měnit jen vlastník (sdílený editor edituje jen obsah)
 onRecordUpdateRequest((e) => {
-  const { jsonVal, validateMapData, strukturaZhorsena, satisfyAutomationRequests, stampAutomationRequesters, normalizeNodeShapes, logMapChanges, apexRemoved, deadlineChangeDenied, nodeDeleteDenied, stampAssignedBy, stampDeadlineRequesters, satisfyDeadlineRequests, jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, syncShares, afterMapSave, dispatchQueued } = require(`${__hooks}/helpers.js`);
+  const { jsonVal, validateMapData, strukturaZhorsena, repairUndoAllowed, noteRepairLines, satisfyAutomationRequests, stampAutomationRequesters, normalizeNodeShapes, logMapChanges, apexRemoved, deadlineChangeDenied, nodeDeleteDenied, stampAssignedBy, stampDeadlineRequesters, satisfyDeadlineRequests, jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, syncShares, afterMapSave, dispatchQueued } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
   const orig = e.record.original();
@@ -1053,9 +1077,23 @@ onRecordUpdateRequest((e) => {
   // Mapu, která už kruh nebo druhého rodiče má, musí jít dál ukládat, jinak by
   // se z ní uživatel nedostal ven a shodil by mu i posun uzlu; opravit ji jde
   // tlačítkem v editoru. Zhoršit ji ale nelze.
-  const kriva = strukturaZhorsena(
+  let kriva = strukturaZhorsena(
     jsonVal(orig, "nodes", []), jsonVal(orig, "edges", []),
     jsonVal(e.record, "nodes", []), jsonVal(e.record, "edges", []), L);
+  // Undo of "Repair" (finding A31, Richard's decision "4A" of 22 Dec 2026): lines that an earlier save of
+  // THIS person detached from the damage of the stored map may come back exactly as they were (both their steps
+  // still in the map); counted per kind and node like the rule above, the save may carry no more damage than the
+  // stored map plus the lines put back of each damage family, and no more than the damage this person's saves
+  // took out of it (its units); no NEW line may damage the save, whichever line the rule above flags (a line on a
+  // loop or one of two parent lines of a step must be stored, put back, or a line the family of a line put back
+  // kept); no line another person remembers may come along; and no damage per step — a second parent, more parent
+  // lines, a loop, a line to a step itself — that the map did not have right before this person's earliest
+  // detaching save of the lines put back (helpers.repairUndoAllowed). Only a save refused above looks at that
+  // memory, and a save that is still refused gets today's answer word for word (the reason found above).
+  if (kriva && e.auth && repairUndoAllowed(e.app, e.record.id, e.auth.id,
+    jsonVal(orig, "nodes", []), jsonVal(orig, "edges", []), jsonVal(e.record, "nodes", []), jsonVal(e.record, "edges", []))) {
+    kriva = null;
+  }
   if (kriva) throw new BadRequestError(t(L, "err.invalidMapData", { reason: kriva }));
   // B3: detekce konfliktu (last-write-wins). Když klient pošle base_updated a ten
   // neodpovídá aktuálnímu `updated`, mezitím mapu změnil někdo jiný → 409. Chybějící
@@ -1104,6 +1142,19 @@ onRecordUpdateRequest((e) => {
   try { e.next(); } catch (err) {
     if (require(`${__hooks}/helpers.js`).isMapConflict(err)) throw new ApiError(409, t(L, "err.mapConflict"));
     throw err;
+  }
+  // finding A31: remember the lines this save took out of the damage of the stored map, per damage family with
+  // its units and the lines it kept, and every other damaging line it removed with no family, together with the
+  // damage per step of the map it was saved over (the snapshot an Undo of these lines is checked against) (helpers.js,
+  // noteRepairLines; the lines it put back were forgotten by the goalmaps model hook
+  // forgetRepairLines when the save was committed). A save that did not change the graph (merged below) detached
+  // nothing.
+  if (e.auth && e.record.get("kb_graph_merged") !== true) {
+    try {
+      noteRepairLines(e.app, e.record, orig, e.auth.id, origNodes, origEdges);
+    } catch (err) {
+      try { e.app.logger().warn("goalmaps update: remembering the detached lines failed", "map", e.record.id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    }
   }
   // this request did not change the graph and took over the one stored meanwhile → what
   // differs from `orig` is somebody else's change: no change log, notifications or rules for it here

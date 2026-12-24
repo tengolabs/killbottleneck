@@ -1876,6 +1876,1072 @@ function strukturaZhorsena(origNodes, origEdges, nodes, edges, lang) {
   return null;
 }
 
+// ── UNDO OF "REPAIR": LINES DETACHED FROM A DAMAGED MAP (finding A31) ──────────
+// Richard's decision "4A" of 22 Dec 2026. "Repair" in the editor detaches the extra lines of a map that
+// already has a loop or a second parent (saved before the tree check, or imported) as ONE Undo step, and
+// the autosave stores the repaired map. Undo drew the lines again, but its save was refused as NEW damage
+// (strukturaZhorsena compares with the stored map, clean by then): the canvas showed the damaged map and
+// the database kept the repaired one until a reload. So the server remembers the lines a save took out of the
+// damage of the stored map, and a later save of THE SAME person may put exactly those lines back (id + source +
+// target). The 13 Aug rule itself does not change: it runs first, only a save it refuses is looked at again here,
+// and a save that is still refused gets today's answer word for word (the goalmaps update hook in main.pb.js).
+//  • Damage is counted the way strukturaZhorsena counts it, per kind and node, not per line: "m:<node>" (the node
+//    has a second parent) or "c:<node>" (a loop, or a line to itself, closes at the node). Which of a node's lines the
+//    walk flags depends on the order of the lines, which nobody sees (the editor's Undo puts a line back at its old
+//    place, a rule or the assistant appends a new parent line), so neither side looks at single flagged lines:
+//    - remembering (detachedDamageLines): for every key the save's lines have less of than the stored lines, the
+//      save took lines out of that damage FAMILY, wherever they stood: for "m:X" the lines into X from another step,
+//      for "c:X" the lines that lie on a loop through X in the stored map (both ends among the steps X reaches that
+//      reach X back) and the line the walk closes it with. Those lines are remembered with the key, and with the
+//      family the save's UNITS of it: how much less of the key the save holds, at most one per line of the family
+//      (two parent lines of a node carry one second parent: one unit, whichever of them is gone). Every other
+//      removed line that damaged the stored map (on a loop, or one of two or more parent lines of a step, whatever
+//      the order of the lines: repairDamageKinds; or flagged by the walk) is remembered too, with no family (damage
+//      "", no units): the walk can name the damage it carried at another node, and the person's Undo must not find
+//      it new. So WHICH lines are remembered does not depend on the order of the lines; the keys and units of the
+//      families still follow the walk;
+//    - putting back (repairUndoAllowed): the save may hold at most as many flagged lines of a key as the stored map
+//      holds plus the lines put back of that family, and never more than the person's remembered units of it: not a
+//      loop where a second parent was detached, no third parent, no damage at another node. (The walk still names
+//      a loop after the node at which it closes in line order: a loop whose lines come back in another order can be
+//      named at another node and is refused as before.) A line whose step was deleted meanwhile does not come back.
+//    - the new-line check: no NEW line damages the save (the walk can hide a new line behind the damage it names,
+//      e.g. a new second parent of F behind the loop F → G → F it names, or a new loop B → C → B behind a second
+//      parent of C): every line of the save that lies on a loop, or that is one of two or more parent lines of a step
+//      (repairDamageKinds, whatever the order of the lines), must be a stored line, a line put back (a remembered
+//      line, families or not), or a line the family of a line put back KEPT when it was detached (the other parent
+//      lines of its node, the other lines on its loop, both their steps in the save): the person's editor may still
+//      hold such a line after a colleague removed it, and its Undo must reach the conflict check of the editor
+//      (409, "keep my changes").
+//    - the snapshot check: no damage per step that the map did not have right before the person's EARLIEST detaching
+//      save of the lines put back. The walk names a line into a step that already has a parent "m:X" before it looks
+//      for a loop, so a line put back could close a NEW loop with a line stored after the Repair (B → C back while a
+//      colleague hung B under C), and a kept line could come back next to a loop or a second parent the map never
+//      had. Every detaching save keeps the damage per step of the map it was saved over (its snapshot,
+//      repairNodeDamage: the steps with two or more parent lines and how many, the loops, the lines to a step
+//      itself; independent of the order of the lines), shared by the records of that save; the save may hold no
+//      second parent the snapshot did not have, no more parent lines of a step than it had, no loop that does not
+//      lie inside one of its loops, no line to a step itself it did not have (repairDamageCovered).
+//    - another person's line: a line another person remembers may come back only through that person; a save that
+//      holds it, not stored and not put back by this person, is refused.
+//  • A line can come back only while it has not been back in the stored map since it was detached: after EVERY
+//    committed save of the map (REST, v1/MCP, rules, the assistant: a model hook in main.pb.js) the remembered
+//    lines that are among the saved lines are forgotten, whoever remembered them (forgetRepairLines). A deleted
+//    map takes all its remembered lines with it (forgetRepairMap). The units of a family never exceed its lines
+//    still remembered: a family whose lines are back, forgotten, expired or over a cap takes its units and its
+//    kept lines along.
+//  • Recognised from the save itself (damage of the stored map is gone), not from a client flag: any client
+//    version, and also a damaging line deleted by hand (Delete, or with its step).
+//  • Kept in the app store, the memory of this process: never in a record, so no read, export, copy,
+//    template or API answer can carry it. A restart forgets it — such an Undo is refused as before the fix.
+//  • One store entry per map (repairMemoryKey); every remembered line and unit names the person whose save detached
+//    it, and only that person may put it back. REPAIR_MEMORY_MS from the detaching save; detached again = remembered
+//    again, with the snapshot of that latest save.
+//  • Limits. Each of them makes the memory hold less, so an Undo it would have allowed is refused as before the fix
+//    (today's answer word for word) and the map is never damaged:
+//    - a line whose id, source or target is longer than REPAIR_MEMORY_MAX_PART characters is never remembered and is
+//      never a kept line, and a save that holds such a line, neither stored nor put back, is refused; a step id that
+//      long names no damage family (the lines of such a family are remembered with no family);
+//    - one detaching save makes at most REPAIR_MEMORY_MAX records and REPAIR_MEMORY_MAX_KEEP kept lines of its
+//      families; detachedDamageLines counts both from per-step and per-loop counts before it builds anything (a map
+//      with many loop keys in one loop would otherwise make every line of the loop once per key). A save over either is
+//      remembered as nothing: none of its lines, families or its snapshot; what the memory held about the lines it
+//      detached goes as a line detached again replaces it, and the saving person's other records of the map go too,
+//      as they would go for room before the save's own records (repairNoted);
+//    - per map at most REPAIR_MEMORY_MAX records, REPAIR_MEMORY_MAX_KEEP kept lines (the oldest families lose theirs),
+//      REPAIR_MEMORY_MAX_SNAP characters of snapshots and REPAIR_MEMORY_MAX_BYTES characters of the whole entry. A save
+//      that would go over the records, the characters of the snapshots or of the entry makes room from the saving
+//      person's own records: the oldest first, then those of this save that come first, and a snapshot goes with the
+//      last record of its save; another person's records and snapshots never go for room (repairFit). So a save whose
+//      snapshot does not fit next to the other people's is remembered as nothing. For REPAIR_MEMORY_MS after records of
+//      a map went for room or a save was remembered as nothing, a save that holds a line neither stored nor put back by
+//      this person is refused, whether the entry still has records or not (the marker `evicted`): the line may be one
+//      of them;
+//    - all maps together at most REPAIR_MEMORY_MAX_TOTAL characters and REPAIR_MEMORY_MAX_MAPS maps, counted in one
+//      index entry (REPAIR_MEMORY_INDEX, one short row per map): over either the entries of the least recently written
+//      maps go; whenever the index is written, the entries with nothing alive any more go too, and the rows it wrote
+//      are checked against the entries afterwards: a row another save made stale meanwhile is written again
+//      (repairIndexUpdate);
+//    - the stored lines are looked at only where they can name damage (detachedDamageLines). A stored map over the
+//      limits of a map (more than REPAIR_MAP_MAX_STEPS steps or REPAIR_MAP_MAX_LINES lines, validateMapData: the editor,
+//      v1/MCP and import never store one, a template run can) is read no further than the lengths of its lists. A
+//      stored map with no damage by kinds (repairDamageKinds: no line to a step itself, no step with two or more parent
+//      lines, no loop) has nothing to detach, except where the step limit of the walk may count a chain through steps
+//      that are not cards as a loop (repairStepLimitFlags). A save that changes the lines of a map over the limits, or
+//      removes a line the step limit may flag, is remembered as nothing: the entry of the map keeps no record of
+//      anybody and counts as full, because which remembered line it detached again is not looked at.
+//  • The lock of the store: PocketBase holds the lock of the whole app store while a setFunc callback runs, and the
+//    same store holds the collection cache. So an entry is read with get, its new value is computed outside the lock,
+//    and setFunc only swaps it in while the entry still holds what was read (repairCas); a lost race reads and
+//    computes again.
+// Hot path (every autosave): the REST note costs one string comparison for a save with the same lines. Otherwise it
+// costs, for a stored map within the limits of a map, one linear pass over the stored lines for their damage by kinds;
+// the saved lines are read only when the stored map is damaged (or may be flagged by the step limit), and the walk of
+// the tree rule runs over the stored and the saved lines only when the save removed a line that damages the stored map
+// (or that the step limit may flag in a damaged map). A stored map over the limits costs no more than the lengths of
+// its lists and the write of an entry that counts as full. The model hook costs one read of the store for a map with
+// nothing remembered, and no write while nothing of the map's memory came back or expired; the check runs only for a
+// save the 13 Aug rule refuses. Apart from the walk of the tree rule itself, the work of a save grows linearly with its
+// lines and with the entry of its map.
+const REPAIR_MEMORY_MS = 24 * 60 * 60 * 1000;
+const REPAIR_MEMORY_MAX = 2000; // records of a map, and of one detaching save (the line limit of a map, validateMapData)
+const REPAIR_MEMORY_MAX_KEEP = 20000; // kept lines of all remembered families of a map (the newest families keep theirs), and of the families of one save
+const REPAIR_MEMORY_MAX_SNAP = 262144; // characters of snapshot JSON per map (bytes for ASCII ids; a save makes room from its person's own records)
+const REPAIR_MEMORY_MAX_PART = 200; // characters of each of the id, source and target of a remembered line (the apps make far shorter ids)
+const REPAIR_MEMORY_MAX_BYTES = 524288; // characters of the entry of a map as stored (its lines, units and snapshots as JSON)
+const REPAIR_MEMORY_MAX_TOTAL = 8388608; // characters of the entries of all maps together, with their rows in the index
+const REPAIR_MEMORY_MAX_MAPS = 1024; // maps with an entry (the index: at most 1024 rows of about 60 characters)
+const REPAIR_MEMORY_INDEX = "map:repair-index"; // { mapId: [characters, last write ms, newest record ms] }; no map id can name it
+const REPAIR_MEMORY_EMPTY = JSON.stringify({ lines: [], units: [], snaps: [] }); // an entry with nothing left: it goes from the store
+const REPAIR_MAP_MAX_STEPS = 1000; // steps of a stored map whose lines the memory looks at: the limit of validateMapData (the editor, v1/MCP, import)
+const REPAIR_MAP_MAX_LINES = 2000; // lines of such a map: the limit of validateMapData
+// The key of a line: its id, source and target as JSON text, so that no id can make two different lines one key.
+function repairLineKey(e) {
+  return JSON.stringify([String(e.id), String(e.source), String(e.target)]);
+}
+function repairMemoryKey(mapId) {
+  return "map:repair:" + mapId;
+}
+// A damage family: the lines one save of one person took out of one damage key ("by", "damage", "at" of the save).
+function repairFamilyKey(x) {
+  return JSON.stringify([String(x.by), String(x.damage), String(x.at)]);
+}
+// A detaching save of one person ("by", "at"): its records and its snapshot carry the same key.
+function repairSnapKey(x) {
+  return JSON.stringify([String(x.by), String(x.at)]);
+}
+// A line the memory does not take: its id, source or target is longer than REPAIR_MEMORY_MAX_PART characters.
+function repairPartTooLong(e) {
+  return String(e.id).length > REPAIR_MEMORY_MAX_PART || String(e.source).length > REPAIR_MEMORY_MAX_PART
+    || String(e.target).length > REPAIR_MEMORY_MAX_PART;
+}
+// The length of a snapshot as it is counted against REPAIR_MEMORY_MAX_SNAP (its damage as JSON text).
+function repairSnapSize(s) {
+  return JSON.stringify([s.mp, s.loops, s.self]).length;
+}
+// { lines, units, snaps } with the units of every family capped at the number of its lines (a family without lines
+// goes), each family with the lines it kept (`keep`, repairLineKey strings); over REPAIR_MEMORY_MAX_KEEP kept lines in
+// all, the oldest families lose theirs (a save may then hold fewer lines it does not put back: stricter, never looser).
+// Every detaching save keeps one snapshot (`snaps`: { by, at, n, mp, loops, self }, the damage per step of the map it
+// was saved over, n = its repairSnapSize); a snapshot without a record of its save goes. A save never writes more than
+// REPAIR_MEMORY_MAX_SNAP characters of snapshots (repairFit); for an entry written otherwise, the oldest snapshots go
+// first over it, and their records stay: such a record cannot restore (repairUndoAllowed finds no snapshot to compare
+// with) but still keeps its line from other people (stricter, never looser). `evicted`, the time records of the map
+// last went for room or a save was remembered as nothing (repairNoted), stays while any record does or while the entry
+// counts as full; `full`, the time the entry last began to count as full (repairNoted), stays for REPAIR_MEMORY_MS
+// (readRepairMemory), with records or without.
+function normalizeRepairMemory(lines, units, snaps, evicted, full) {
+  const live = Object.create(null);
+  for (const x of lines) live[repairSnapKey(x)] = true;
+  const have = Object.create(null);
+  const keptSnaps = [];
+  let size = 0;
+  const all = Array.isArray(snaps) ? snaps : [];
+  for (let i = all.length - 1; i >= 0; i--) { // the newest first
+    const s = all[i];
+    const k = repairSnapKey(s);
+    if (live[k] !== true || have[k] === true) continue;
+    size += s.n;
+    if (size > REPAIR_MEMORY_MAX_SNAP) break;
+    have[k] = true;
+    keptSnaps.push(s);
+  }
+  keptSnaps.reverse();
+  const count = Object.create(null);
+  for (const x of lines) { const f = repairFamilyKey(x); count[f] = (count[f] || 0) + 1; }
+  const sum = Object.create(null);
+  const first = [];
+  for (const u of units) {
+    const f = repairFamilyKey(u);
+    if (!(f in sum)) { sum[f] = 0; first.push(u); }
+    sum[f] += u.units;
+  }
+  const families = [];
+  for (const u of first) {
+    const f = repairFamilyKey(u);
+    const n = Math.min(sum[f], count[f] || 0);
+    if (n > 0) families.push({ damage: u.damage, by: u.by, at: u.at, units: n, keep: Array.isArray(u.keep) ? u.keep : [] });
+  }
+  let total = 0;
+  for (let i = families.length - 1; i >= 0; i--) { // the newest families first
+    total += families[i].keep.length;
+    if (total > REPAIR_MEMORY_MAX_KEEP) families[i].keep = [];
+  }
+  const out = { lines: lines, units: families, snaps: keptSnaps };
+  if (evicted > 0 && (lines.length || full > 0)) out.evicted = evicted;
+  if (full > 0) out.full = full;
+  return out;
+}
+// The memory of a map that has not expired yet: { lines: [{ id, source, target, damage, by, at }],
+// units: [{ damage, by, at, units, keep }], snaps: [{ by, at, n, mp, loops, self }], evicted, full }, normalized. Anything of
+// another shape is left out, and so is a line too long for the memory (repairPartTooLong); an entry written before the
+// keys were JSON text keeps its old `keep` strings, which match no line any more (stricter, never looser). `stats`, when
+// given, learns whether a line was left out because it expired (stats.expired).
+function readRepairMemory(raw, now, stats) {
+  let v = null;
+  try { v = raw ? JSON.parse(String(raw)) : null; } catch (err) { v = null; }
+  if (!v || typeof v !== "object") v = null;
+  const shaped = (v && Array.isArray(v.lines) ? v.lines : []).filter((x) => x && typeof x.id === "string" && typeof x.source === "string"
+    && typeof x.target === "string" && typeof x.damage === "string" && typeof x.by === "string" && !repairPartTooLong(x));
+  const lines = shaped.filter((x) => now - Number(x.at || 0) < REPAIR_MEMORY_MS);
+  if (stats) stats.expired = lines.length < shaped.length;
+  const units = (v && Array.isArray(v.units) ? v.units : []).filter((u) => u && typeof u.damage === "string" && typeof u.by === "string"
+    && Number.isInteger(u.units) && u.units > 0 && now - Number(u.at || 0) < REPAIR_MEMORY_MS)
+    .map((u) => ({ damage: u.damage, by: u.by, at: u.at, units: u.units, keep: Array.isArray(u.keep) ? u.keep.filter((k) => typeof k === "string") : [] }));
+  const snaps = (v && Array.isArray(v.snaps) ? v.snaps : []).filter((s) => s && typeof s.by === "string" && Array.isArray(s.mp)
+    && Array.isArray(s.loops) && Array.isArray(s.self) && now - Number(s.at || 0) < REPAIR_MEMORY_MS)
+    .map((s) => ({ by: s.by, at: s.at, n: Number.isInteger(s.n) && s.n > 0 ? s.n : repairSnapSize(s), mp: s.mp, loops: s.loops, self: s.self }));
+  const evicted = v && Number.isFinite(v.evicted) && now - v.evicted < REPAIR_MEMORY_MS ? v.evicted : 0;
+  const full = v && Number.isFinite(v.full) && now - v.full < REPAIR_MEMORY_MS ? v.full : 0;
+  return normalizeRepairMemory(lines, units, snaps, evicted, full);
+}
+// The lines the tree rule flags, each with the damage it carries: the walk of poskozeneHrany (the same lines in
+// the same order for the same reasons; map-repair-undo.js compares the two on many maps), giving the index of the
+// line in `edges` and its damage as strukturaZhorsena counts it ("m:" + node for a second parent, "c:" + node for
+// a loop or a line to itself). [{ index, damage }]
+function repairDamageOf(nodes, edges) {
+  const parentOf = Object.create(null); // a node "__proto__" would hit an inherited property
+  const strop = (Array.isArray(nodes) ? nodes.length : 0) + 1;
+  const out = [];
+  if (!Array.isArray(edges)) return out;
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i];
+    if (!e || typeof e.source !== "string" || typeof e.target !== "string" || !e.source || !e.target) continue;
+    const duvod = duvodOdmitnutiMapy(parentOf, e.source, e.target, strop);
+    if (!duvod) { parentOf[e.target] = e.source; continue; }
+    out.push({ index: i, damage: (duvod === "multiParent" ? "m:" : "c:") + e.target });
+  }
+  return out;
+}
+// Which steps lie on a loop with each other in the graph of `edges`: step → the number of its strongly connected
+// component (two steps share a number when each reaches the other along the lines). One pass over the lines for
+// all loops of a map (Kosaraju, without recursion: a map may have 2000 lines).
+function repairLoopComponents(edges) {
+  const out = Object.create(null); // a node "__proto__" would hit an inherited property
+  const into = Object.create(null);
+  const steps = [];
+  const known = Object.create(null);
+  const add = (n) => { if (known[n] !== true) { known[n] = true; steps.push(n); } };
+  for (const e of Array.isArray(edges) ? edges : []) {
+    if (!e || typeof e.source !== "string" || typeof e.target !== "string" || !e.source || !e.target) continue;
+    (out[e.source] = out[e.source] || []).push(e.target);
+    (into[e.target] = into[e.target] || []).push(e.source);
+    add(e.source);
+    add(e.target);
+  }
+  // 1) the order in which a walk along the lines finishes the steps
+  const visited = Object.create(null);
+  const finished = [];
+  for (const start of steps) {
+    if (visited[start] === true) continue;
+    visited[start] = true;
+    const stack = [[start, 0]];
+    while (stack.length) {
+      const top = stack[stack.length - 1];
+      const next = out[top[0]] || [];
+      if (top[1] < next.length) {
+        const m = next[top[1]++];
+        if (visited[m] !== true) { visited[m] = true; stack.push([m, 0]); }
+      } else { finished.push(top[0]); stack.pop(); }
+    }
+  }
+  // 2) against the lines, the last finished first: each walk collects one component
+  const comp = Object.create(null);
+  let c = 0;
+  for (let i = finished.length - 1; i >= 0; i--) {
+    if (comp[finished[i]] !== undefined) continue;
+    comp[finished[i]] = c;
+    const todo = [finished[i]];
+    while (todo.length) {
+      const n = todo.pop();
+      for (const m of into[n] || []) if (comp[m] === undefined) { comp[m] = c; todo.push(m); }
+    }
+    c++;
+  }
+  return comp;
+}
+// The damage each line of `edges` carries, whatever the order of the lines: "l" the line lies on a loop (a line to
+// itself, or its two ends in one strongly connected component), "p" its target has two or more parent lines from
+// other steps (a second parent, whichever of them the walk keeps), "lp" both, "" the line does not damage the map.
+// The walk of the 13 Aug rule flags at least one line of every loop and all parent lines of a step but one, and
+// no other line (except where its step limit counts a loop: repairDamageOf). One string per line, by index. `loops`,
+// when the caller has it, is repairLoopComponents(edges).
+function repairDamageKinds(edges, loops) {
+  if (!Array.isArray(edges)) return [];
+  const ok = (e) => !!e && typeof e.source === "string" && typeof e.target === "string" && !!e.source && !!e.target;
+  const parents = Object.create(null); // a node "__proto__" would hit an inherited property
+  for (const e of edges) if (ok(e) && e.source !== e.target) parents[e.target] = (parents[e.target] || 0) + 1;
+  const comp = loops || repairLoopComponents(edges);
+  return edges.map((e) => {
+    if (!ok(e)) return "";
+    if (e.source === e.target) return "l";
+    return (comp[e.source] === comp[e.target] ? "l" : "") + (parents[e.target] >= 2 ? "p" : "");
+  });
+}
+// Where the step limit of the walk of the 13 Aug rule may flag a line of `edges`: jePredekMapy counts a chain of more
+// lines than the cards of the map + 1 (`limit`) above the source of a line as a loop, and so flags a line that damages
+// nothing by kinds. Such a chain needs more steps than the limit, so it runs through steps that are not cards. Returns
+// null when the lines name no more steps than the limit (no chain can reach it); otherwise a function (step → true when
+// a line from that step may be flagged). For a map with no damage by kinds (`damaged` false) the lines form a forest
+// and the answer is exact: true when the step lies at least `limit` lines below the top of its chain (the walk keeps
+// only some of those lines when it reaches the line, so it may still not flag it). For a damaged map it is true for
+// every step. Linear in the lines.
+function repairStepLimitFlags(nodes, edges, damaged) {
+  const limit = (Array.isArray(nodes) ? nodes.length : 0) + 1;
+  const ok = (e) => !!e && typeof e.source === "string" && typeof e.target === "string" && !!e.source && !!e.target;
+  const parentOf = Object.create(null); // a node "__proto__" would hit an inherited property
+  const seen = Object.create(null);
+  let steps = 0;
+  for (const e of Array.isArray(edges) ? edges : []) {
+    if (!ok(e)) continue;
+    if (seen[e.source] !== true) { seen[e.source] = true; steps++; }
+    if (seen[e.target] !== true) { seen[e.target] = true; steps++; }
+    if (e.source !== e.target) parentOf[e.target] = e.source;
+  }
+  if (steps <= limit) return null;
+  if (damaged) return () => true;
+  // no damage by kinds: every step has at most one parent line and no chain closes, so each step's depth (the lines
+  // between it and the top of its chain) is found once
+  const depth = Object.create(null);
+  for (const s of Object.keys(seen)) {
+    const path = [];
+    let cur = s;
+    while (cur !== undefined && depth[cur] === undefined) {
+      path.push(cur);
+      if (path.length > steps) return () => true; // a closed chain would be damage by kinds: never here
+      cur = parentOf[cur];
+    }
+    let d = cur === undefined ? -1 : depth[cur];
+    for (let i = path.length - 1; i >= 0; i--) depth[path[i]] = ++d;
+  }
+  return (step) => depth[step] >= limit;
+}
+// The damage of a map per step, whatever the order of its lines (what the snapshot check compares):
+// { mp: [[step, its parent lines], ...] for every step with two or more parent lines from other steps,
+//   loops: [[step, ...], ...] the strongly connected components of two or more steps,
+//   self: [step, ...] the steps with a line to themselves }, each list sorted (the same map gives the same value in
+// every order of its lines). Every line the walk of the 13 Aug rule looks at counts (a string source and target), and
+// each of its two ends is a step of the graph whether or not the map has a card of that id, as that walk treats it: a
+// loop through a missing card is a loop for the walk and for the editor's notice too.
+function repairNodeDamage(edges) {
+  const ok = (e) => !!e && typeof e.source === "string" && typeof e.target === "string" && !!e.source && !!e.target;
+  const parents = Object.create(null); // a node "__proto__" would hit an inherited property
+  const self = Object.create(null);
+  const list = [];
+  for (const e of Array.isArray(edges) ? edges : []) {
+    if (!ok(e)) continue;
+    list.push(e);
+    if (e.source === e.target) self[e.source] = true;
+    else parents[e.target] = (parents[e.target] || 0) + 1;
+  }
+  const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const mp = Object.keys(parents).filter((x) => parents[x] >= 2).sort(byText).map((x) => [x, parents[x]]);
+  const comp = repairLoopComponents(list);
+  const members = Object.create(null);
+  for (const x of Object.keys(comp)) (members[comp[x]] = members[comp[x]] || []).push(x);
+  const loops = [];
+  for (const c of Object.keys(members)) if (members[c].length >= 2) loops.push(members[c].sort(byText));
+  loops.sort((a, b) => byText(a[0], b[0]));
+  return { mp: mp, loops: loops, self: Object.keys(self).sort(byText) };
+}
+// The snapshot check: is every damage per step of `now` damage `was` had (both repairNodeDamage)? Every step with two or
+// more parent lines had two or more in `was` and has no more of them now; every loop of two or more steps lies inside
+// one loop of `was`; a step with a line to itself had one in `was`.
+function repairDamageCovered(now, was) {
+  const parents = Object.create(null);
+  for (const p of was.mp) parents[p[0]] = p[1];
+  for (const p of now.mp) if (!(parents[p[0]] >= p[1])) return false;
+  const loopOf = Object.create(null);
+  for (let i = 0; i < was.loops.length; i++) for (const x of was.loops[i]) loopOf[x] = i;
+  for (const c of now.loops) {
+    const i = loopOf[c[0]];
+    if (i === undefined) return false;
+    for (const x of c) if (loopOf[x] !== i) return false;
+  }
+  const self = Object.create(null);
+  for (const x of was.self) self[x] = true;
+  for (const x of now.self) if (self[x] !== true) return false;
+  return true;
+}
+// What a save took out of the damage of the stored map (Richard's decision "4A"; per damage key, not per line).
+// For every key the walk counts less of in the saved lines than in the stored ones, the removed lines of that
+// damage FAMILY in the stored map, wherever they stood in the lines:
+//  - "m:X" (X has a second parent): every removed line into X from another step;
+//  - "c:X" (a loop closes at X): every removed line the walk names "c:X" and every removed line whose two ends lie on
+//    a loop with X in the stored graph (the strongly connected component of X, repairLoopComponents). Which line of a
+//    loop closes it, and which parent line of a step the walk follows, depend on the order of the lines; the steps on
+//    a loop do not.
+// Returns those lines as [{ id, source, target, damage }] in the order of the stored lines (a line of two families
+// once per family, in the order the walk first names the keys; a removed line that damaged the stored map in no family
+// once, with damage ""), as its property `units` { damage → how much less of it the save holds, at most the number of
+// the family's lines }, and as its property `keep` { damage → the lines of the family the save kept (repairLineKey):
+// for "m:X" the other lines into X from another step, for "c:X" the other lines on the loop component of X, one list
+// shared by the "c:" families of a component }. The lines are matched as a multiset on id + source + target. The memory
+// takes no line with a part longer than REPAIR_MEMORY_MAX_PART (repairPartTooLong): such a line is neither returned
+// nor a kept line, and a step id that long names no family (its removed lines are returned with no family).
+// The bounds of one save: the records it returns and the kept lines of all its families (a family's list counted once
+// per family) are counted first, from per-step and per-component counts, in time linear in the lines and the keys;
+// over REPAIR_MEMORY_MAX records or REPAIR_MEMORY_MAX_KEEP kept lines nothing is built: the result is empty and its
+// property `over` holds the lines the save detached (repairLineKey → true), so that what the memory holds about them
+// goes (repairNoted). `savedEdges` and `savedNodes` (the record after the save; the stored nodes when it has none) may be
+// functions that return them: they are called only when the stored map has damage at all (or a line the step limit of
+// the walk may flag).
+// The stored lines are looked at only where they can name damage, so that the memory adds no walk of the tree rule to
+// a save of a sound map or of a map over the limits:
+//  - a stored map with more than REPAIR_MAP_MAX_STEPS steps or REPAIR_MAP_MAX_LINES lines (the limits of
+//    validateMapData; a template run can store one) is read no further than the lengths of its lists: the result is
+//    empty and its property `unread` is true, and the save is remembered as nothing (repairNoted);
+//  - otherwise the damage of the stored map by kinds comes first, in linear time (repairDamageKinds). With none, the
+//    walk flags a line only through its step limit (repairStepLimitFlags): when no line can reach it, or the save removed
+//    none that can, the save detached nothing; when it removed one that can, the result is `unread` as well;
+//  - for a damaged stored map, the removed lines come next: none removed, or none that damages the map by kinds where
+//    the step limit can flag nothing, and the save detached nothing, without a walk; the saved lines are walked only
+//    within the limits of a map (a REST save always is), otherwise the result is `unread`.
+function detachedDamageLines(origNodes, origEdges, savedEdges, savedNodes) {
+  const out = [];
+  out.units = Object.create(null);
+  out.keep = Object.create(null);
+  if (!Array.isArray(origEdges) || !origEdges.length) return out;
+  if (origEdges.length > REPAIR_MAP_MAX_LINES || (Array.isArray(origNodes) && origNodes.length > REPAIR_MAP_MAX_STEPS)) {
+    out.unread = true; // over the limits of a map: no line of it is read
+    return out;
+  }
+  // the damage of the stored map by kinds: a sound stored map has nothing to detach (the path of nearly every save),
+  // unless the step limit of the walk may flag one of its lines
+  const loops = repairLoopComponents(origEdges);
+  const kinds = repairDamageKinds(origEdges, loops);
+  let damaged = false;
+  for (let i = 0; i < kinds.length && !damaged; i++) if (kinds[i]) damaged = true;
+  const deep = repairStepLimitFlags(origNodes, origEdges, damaged);
+  if (!damaged && deep === null) return out;
+  const saved = typeof savedEdges === "function" ? savedEdges() : savedEdges;
+  const savedCount = Object.create(null); // line → its copies among the saved lines
+  for (const e of Array.isArray(saved) ? saved : []) {
+    if (e && typeof e === "object") { const k = repairLineKey(e); savedCount[k] = (savedCount[k] || 0) + 1; }
+  }
+  const gone = Object.create(null); // index in origEdges → true
+  let any = false;
+  for (let i = 0; i < origEdges.length; i++) {
+    const e = origEdges[i];
+    if (!e || typeof e !== "object") continue;
+    const k = repairLineKey(e);
+    if (savedCount[k] > 0) savedCount[k]--; else { gone[i] = true; any = true; }
+  }
+  if (!any) return out;
+  if (!damaged) {
+    // no damage by kinds: the walk could flag a removed line only through its step limit; such a save is not remembered
+    for (let i = 0; i < origEdges.length; i++) {
+      const e = origEdges[i];
+      if (gone[i] !== true || !e || typeof e.source !== "string" || typeof e.target !== "string" || !e.source || !e.target) continue;
+      if (deep(e.source)) { out.unread = true; break; }
+    }
+    return out;
+  }
+  if (deep === null) {
+    // the step limit flags nothing: only a removed line that damages the map by kinds can be in a family or remembered
+    let hit = false;
+    for (let i = 0; i < origEdges.length && !hit; i++) if (gone[i] === true && kinds[i]) hit = true;
+    if (!hit) return out;
+  }
+  const nodesAfter = typeof savedNodes === "function" ? savedNodes() : savedNodes;
+  if ((Array.isArray(saved) && saved.length > REPAIR_MAP_MAX_LINES) || (Array.isArray(nodesAfter) && nodesAfter.length > REPAIR_MAP_MAX_STEPS)) {
+    out.unread = true; // the saved lines are over the limits of a map: they are not walked
+    return out;
+  }
+  const flagged = repairDamageOf(origNodes, origEdges);
+  // how much less of each damage key of the stored map the saved lines hold
+  const less = Object.create(null);
+  const keys = []; // in the order the walk first names them
+  const named = Object.create(null); // index → the damage the walk names the line with
+  for (const f of flagged) {
+    if (!(f.damage in less)) { less[f.damage] = 0; keys.push(f.damage); }
+    less[f.damage]++;
+    named[f.index] = f.damage;
+  }
+  for (const f of repairDamageOf(Array.isArray(nodesAfter) ? nodesAfter : origNodes, Array.isArray(saved) ? saved : [])) {
+    if (f.damage in less) less[f.damage]--;
+  }
+  // a key names a family when the save holds less of it and the id of its step is not too long for the memory
+  const formsFamily = (k) => less[k] > 0 && k.length - 2 <= REPAIR_MEMORY_MAX_PART;
+  const valid = (e) => !!e && typeof e === "object" && typeof e.id === "string" && typeof e.source === "string"
+    && typeof e.target === "string" && !!e.source && !!e.target;
+  // the loops of the stored map (found above), used when a loop family can form
+  let comp = null;
+  for (const k of keys) if (k.charAt(0) === "c" && formsFamily(k)) { comp = loops; break; }
+  const onLoop = (e) => comp !== null && comp[e.source] === comp[e.target];
+  // one pass over the lines, counting per step (the lines into it from another step) and per loop component (the
+  // lines with both ends in it): the removed lines [all, those the memory takes] and the kept lines the memory takes;
+  // and per "c:X" the removed lines the walk names with it outside the component of X
+  const intoN = Object.create(null), loopN = Object.create(null), outsideN = Object.create(null);
+  const keptIntoN = Object.create(null), keptLoopN = Object.create(null);
+  const count = (o, k, taken) => { const v = o[k] || (o[k] = [0, 0]); v[0]++; if (taken) v[1]++; };
+  for (let i = 0; i < origEdges.length; i++) {
+    const e = origEdges[i];
+    if (!valid(e)) continue;
+    const taken = !repairPartTooLong(e);
+    if (gone[i] !== true) {
+      if (!taken) continue;
+      if (e.source !== e.target) keptIntoN[e.target] = (keptIntoN[e.target] || 0) + 1;
+      if (onLoop(e)) keptLoopN[comp[e.source]] = (keptLoopN[comp[e.source]] || 0) + 1;
+      continue;
+    }
+    if (e.source !== e.target) count(intoN, e.target, taken);
+    if (onLoop(e)) count(loopN, comp[e.source], taken);
+    else if (named[i] !== undefined && named[i].charAt(0) === "c") count(outsideN, named[i], taken);
+  }
+  // the families from the counts: the lines of each (for its units), the records it makes and the lines it keeps
+  const famSize = Object.create(null); // key → the number of lines of its family, for the keys that form one
+  const loopKeys = Object.create(null); // component → its "c:" keys whose families hold its removed loop lines (key order)
+  let records = 0, keptKeys = 0;
+  for (const k of keys) {
+    if (!formsFamily(k)) continue;
+    const node = k.slice(2);
+    let size, taken, keep;
+    if (k.charAt(0) === "c") {
+      const c = comp[node];
+      const l = loopN[c] || [0, 0], o = outsideN[k] || [0, 0];
+      size = l[0] + o[0];
+      taken = l[1] + o[1];
+      keep = keptLoopN[c] || 0;
+      if (l[0] > 0) (loopKeys[c] = loopKeys[c] || []).push(k);
+    } else {
+      const m = intoN[node] || [0, 0];
+      size = m[0];
+      taken = m[1];
+      keep = keptIntoN[node] || 0;
+    }
+    if (!size) continue; // the count fell without a line of the family going (another order of the lines)
+    famSize[k] = size;
+    records += taken;
+    keptKeys += keep;
+  }
+  const mKey = (e) => (e.source !== e.target && famSize["m:" + e.target] > 0 ? "m:" + e.target : null);
+  const cKeys = (i, e) => (onLoop(e) ? loopKeys[comp[e.source]] || []
+    : named[i] !== undefined && named[i].charAt(0) === "c" && famSize[named[i]] > 0 ? [named[i]] : []);
+  // every other removed line that damaged the stored map (on a loop, one of two or more parent lines of a step:
+  // repairDamageKinds, whatever the order of the lines; or flagged by the walk) is remembered too, with no family
+  // ("" = no damage key, no units): the walk may name the damage it carried at another node (a second parent hidden
+  // behind a loop it names, a loop hidden behind a second parent), and its Undo must not count as a NEW line
+  const alone = Object.create(null); // index → a removed damaging line in no family
+  for (let i = 0; i < origEdges.length; i++) {
+    const e = origEdges[i];
+    if (gone[i] !== true || !valid(e) || mKey(e) !== null || cKeys(i, e).length) continue;
+    if (named[i] === undefined && !kinds[i]) continue;
+    alone[i] = true;
+    if (!repairPartTooLong(e)) records++;
+  }
+  if (records > REPAIR_MEMORY_MAX || keptKeys > REPAIR_MEMORY_MAX_KEEP) {
+    // over the bounds of one save: nothing is built, only the lines it detached are named
+    out.over = Object.create(null);
+    for (let i = 0; i < origEdges.length; i++) {
+      const e = origEdges[i];
+      if (gone[i] !== true || !valid(e) || repairPartTooLong(e)) continue;
+      if (alone[i] === true || mKey(e) !== null || cKeys(i, e).length) out.over[repairLineKey(e)] = true;
+    }
+    return out;
+  }
+  // the kept lines the memory takes, one list per step with a "m:" family and one per component with "c:" families
+  const keptInto = Object.create(null), keptLoop = Object.create(null);
+  for (const k of keys) {
+    if (!(famSize[k] > 0)) continue;
+    if (k.charAt(0) === "c") keptLoop[comp[k.slice(2)]] = []; else keptInto[k.slice(2)] = [];
+  }
+  for (let i = 0; i < origEdges.length; i++) {
+    const e = origEdges[i];
+    if (gone[i] === true || !valid(e) || repairPartTooLong(e)) continue;
+    if (e.source !== e.target && keptInto[e.target]) keptInto[e.target].push(repairLineKey(e));
+    if (onLoop(e) && keptLoop[comp[e.source]]) keptLoop[comp[e.source]].push(repairLineKey(e));
+  }
+  for (const k of keys) {
+    if (!(famSize[k] > 0)) continue;
+    out.keep[k] = k.charAt(0) === "c" ? keptLoop[comp[k.slice(2)]] : keptInto[k.slice(2)];
+    out.units[k] = Math.min(less[k], famSize[k]);
+  }
+  // the records in the order of the stored lines, a line of several families once per family in key order
+  const pos = Object.create(null);
+  for (let j = 0; j < keys.length; j++) pos[keys[j]] = j;
+  for (let i = 0; i < origEdges.length; i++) {
+    const e = origEdges[i];
+    if (gone[i] !== true || !valid(e) || repairPartTooLong(e)) continue; // a line too long is never remembered
+    const m = mKey(e);
+    const cs = cKeys(i, e);
+    const of = [];
+    let placed = m === null;
+    for (const k of cs) {
+      if (!placed && pos[m] < pos[k]) { of.push(m); placed = true; }
+      of.push(k);
+    }
+    if (!placed) of.push(m);
+    if (!of.length && alone[i] === true) of.push("");
+    for (const k of of) out.push({ id: e.id, source: e.source, target: e.target, damage: k });
+  }
+  return out;
+}
+// Before a save that the 13 Aug rule refuses (strukturaZhorsena against the stored map): is it a save of this
+// person that puts back lines this person's saves took out of the damage, and adds no other damage? The lines put
+// back are the lines of the save that the stored map does not have (a multiset match on id + source + target) and
+// that equal a line this person detached (each remembered line once per damage key it was remembered with); both
+// ends of each must be steps of the save (a step deleted meanwhile: refused as today). Damage is counted per kind
+// and node, as the 13 Aug rule counts it, and not per line: each "m:<node>" / "c:<node>" is a budget — the stored
+// map's count of it plus the lines put back of that family, but no more than this person's remembered units of it
+// (two parent lines of a node put back = one second parent). A second parent cannot come back as a loop, no third
+// parent comes along, and no other node gets damage. The new-line check: every line that lies on a loop of the save
+// or is one of two or more parent lines of a step (repairDamageKinds) is a stored line, a line put back, or a line a
+// family of the lines put back kept when it was detached, with both steps in the save. A line of the save that is
+// neither stored nor put back by this person refuses the save when another person remembers it (only that person may
+// bring it back), when it is too long for the memory (nobody's Undo can bring it), or while records of the map went
+// for room or a save was remembered as nothing in the last REPAIR_MEMORY_MS (it may be one of them; `evicted`, `full`).
+// The snapshot check: the save may hold no damage per step (repairNodeDamage, whatever the order of the lines) that the
+// map did not have right before this person's EARLIEST detaching save among the records put back, kept as that save's
+// snapshot (repairDamageCovered).
+function repairUndoAllowed(app, mapId, userId, origNodes, origEdges, nodes, edges) {
+  if (!mapId || !userId || !Array.isArray(edges) || !edges.length) return false;
+  const memory = readRepairMemory(app.store().get(repairMemoryKey(mapId)), Date.now());
+  const mine = memory.lines.filter((x) => x.by === userId);
+  if (!mine.length) return false;
+  const units = Object.create(null); // damage → this person's remembered units of it
+  const keepOf = Object.create(null); // family → the lines it kept
+  for (const u of memory.units) {
+    if (u.by !== userId) continue;
+    units[u.damage] = (units[u.damage] || 0) + u.units;
+    keepOf[repairFamilyKey(u)] = u.keep;
+  }
+  const stored = Object.create(null);
+  for (const e of Array.isArray(origEdges) ? origEdges : []) {
+    if (e && typeof e === "object") { const k = repairLineKey(e); stored[k] = (stored[k] || 0) + 1; }
+  }
+  // line → this person's records of a copy of it, one list per damage it was remembered with (oldest first, `next` =
+  // the record a further copy takes); a list leaves `open` once it has no record left, so that a copy costs only the
+  // lists still open and the check stays linear in the save and the records
+  const open = Object.create(null);
+  const listOf = Object.create(null); // line → damage → its list
+  for (const x of mine) {
+    const k = repairLineKey(x);
+    const byDamage = listOf[k] || (listOf[k] = Object.create(null));
+    let l = byDamage[x.damage];
+    if (!l) {
+      l = byDamage[x.damage] = { damage: x.damage, records: [], next: 0 };
+      (open[k] = open[k] || []).push(l);
+    }
+    l.records.push(x);
+  }
+  const theirs = Object.create(null); // the lines other people remember
+  for (const x of memory.lines) if (x.by !== userId) theirs[repairLineKey(x)] = true;
+  const steps = Object.create(null); // the ids of the save's nodes (a node "__proto__" would hit an inherited property)
+  for (const n of Array.isArray(nodes) ? nodes : []) if (n && typeof n === "object" && typeof n.id === "string") steps[n.id] = true;
+  const back = Object.create(null); // damage → the lines put back of that family
+  const used = Object.create(null); // the families of the lines put back
+  const isNew = []; // index in edges → neither a stored line nor a line put back
+  let any = false;
+  let first = null; // the record of the earliest detaching save among the lines put back
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i];
+    if (!e || typeof e !== "object") continue;
+    const k = repairLineKey(e);
+    if (stored[k] > 0) { stored[k]--; continue; }
+    const lists = open[k];
+    let carried = false;
+    if (lists && lists.length) {
+      let left = 0;
+      for (const l of lists) {
+        const x = l.records[l.next++];
+        used[repairFamilyKey(x)] = true;
+        back[l.damage] = (back[l.damage] || 0) + 1;
+        if (first === null || Number(x.at) < Number(first.at)) first = x;
+        carried = true;
+        if (l.next < l.records.length) lists[left++] = l;
+      }
+      lists.length = left;
+    }
+    if (!carried) { // not remembered, or a further copy of a line: judged as new
+      if (theirs[k] === true || repairPartTooLong(e) || memory.evicted > 0 || memory.full > 0) return false;
+      isNew[i] = true;
+      continue;
+    }
+    if (steps[e.source] !== true || steps[e.target] !== true) return false; // its step is gone: the line would dangle
+    any = true;
+  }
+  if (!any) return false;
+  // the new-line check: no NEW line damages the save, whichever line the walk flags
+  const kinds = repairDamageKinds(edges);
+  let keptLines = null; // the lines the families of the lines put back kept
+  for (let i = 0; i < edges.length; i++) {
+    if (isNew[i] !== true || !kinds[i]) continue;
+    if (!keptLines) {
+      keptLines = Object.create(null);
+      for (const f in used) for (const k of keepOf[f] || []) keptLines[k] = true;
+    }
+    const e = edges[i];
+    if (keptLines[repairLineKey(e)] !== true || steps[e.source] !== true || steps[e.target] !== true) return false;
+  }
+  const budget = Object.create(null); // "m:<node>" / "c:<node>" → how many flagged lines the save may hold
+  for (const f of repairDamageOf(origNodes, origEdges)) budget[f.damage] = (budget[f.damage] || 0) + 1;
+  for (const d in back) budget[d] = (budget[d] || 0) + Math.min(back[d], units[d] || 0);
+  for (const f of repairDamageOf(nodes, edges)) {
+    if (!(budget[f.damage] > 0)) return false; // more of this damage than the stored map and the lines put back carry
+    budget[f.damage]--;
+  }
+  // the snapshot check: no damage per step that the map did not have right before the earliest detaching save of the
+  // lines put back; a record whose snapshot is gone cannot restore
+  let was = null;
+  for (const s of memory.snaps) if (s.by === userId && Number(s.at) === Number(first.at)) { was = s; break; }
+  if (!was) return false;
+  return repairDamageCovered(repairNodeDamage(edges), was);
+}
+// After a successful REST save of `record` by `userId` (`orig` = the stored row before it, origNodes / origEdges
+// parsed from it): remember the lines the save took out of the damage families, with the units of each family, and
+// the damage per step of the map the save was made over (origEdges), one snapshot shared by the records of this save.
+// A save over the bounds of one save (detachedDamageLines) is remembered as nothing (repairNoted), and so is a save
+// whose stored lines were not looked at (a stored map over the limits of a map, or a line the step limit of the walk
+// may flag: detachedDamageLines, `unread`).
+function noteRepairLines(app, record, orig, userId, origNodes, origEdges) {
+  if (!userId || !record || !record.id) return;
+  if (!Array.isArray(origEdges) || !origEdges.length || record.getString("edges") === orig.getString("edges")) return;
+  const gone = detachedDamageLines(origNodes, origEdges, () => jsonVal(record, "edges", []), () => jsonVal(record, "nodes", null));
+  let save;
+  if (gone.unread) {
+    save = { by: userId, unread: true };
+  } else if (gone.over) {
+    save = { by: userId, over: true, goneKeys: gone.over };
+  } else {
+    if (!gone.length) return;
+    const goneKeys = Object.create(null);
+    for (const x of gone) goneKeys[repairLineKey(x)] = true;
+    const damage = repairNodeDamage(origEdges);
+    save = { by: userId, gone: gone, goneKeys: goneKeys, damage: damage, n: repairSnapSize(damage) };
+  }
+  repairMemoryWrite(app.store(), record.id, Date.now(), (raw, now) => repairNoted(raw, now, save));
+}
+// The entry of a map after the detaching save `save` ({ by, gone, goneKeys, damage, n } of noteRepairLines,
+// { by, over, goneKeys } for a save over the bounds of one save, or { by, unread } for a save whose stored lines were
+// not looked at), made from the entry as read (`raw`): { text, newest }, or null when there is nothing to write.
+// A save whose stored lines were not looked at is remembered as nothing, and as it is not known which remembered lines
+// it detached again, no record of the map stays, whoever made it (with its families and snapshots); the time of the
+// save becomes the time of the last eviction and the time the entry counts as full since.
+// A save is remembered as nothing when it went over the bounds of one save, and while the entry counts as full: none
+// of its lines, families or its snapshot is kept, the lines it detached lose what was remembered about them (as a line
+// detached again does), the saving person's other records of the map go too (as they would go for room before any
+// record of the save, repairFit), and the time of the save becomes the time of the last eviction (`evicted`) and the
+// time the entry counts as full since (`full`). The entry counts as full for REPAIR_MEMORY_MS after a save that was
+// remembered as nothing or whose snapshot took room the records alone did not need: the code before this fix kept
+// records of such a save, so without the bounds the entry would still be filled with them, and a later save would
+// make room from its person's records; nothing is kept until those records would have expired.
+function repairNoted(raw, now, save) {
+  if (save.unread) {
+    const none = normalizeRepairMemory([], [], [], now, now);
+    return { text: JSON.stringify(none), newest: repairNewest(none) };
+  }
+  const memory = readRepairMemory(raw, now);
+  // a line detached again replaces what is remembered about it, whoever detached it before (the same line
+  // twice in the map = two copies); the snapshot of the earlier save goes with its last record
+  const lines = memory.lines.filter((x) => save.goneKeys[repairLineKey(x)] !== true);
+  if (save.over || memory.full > 0) {
+    const rest = normalizeRepairMemory(lines.filter((x) => x.by !== save.by), memory.units, memory.snaps, now, now);
+    return { text: JSON.stringify(rest), newest: repairNewest(rest) };
+  }
+  // the families and the snapshot of this save: `at` keeps them apart from this person's earlier ones (two saves
+  // within 1 ms)
+  let at = now;
+  for (const x of memory.lines) if (x.by === save.by && Number(x.at) >= at) at = Number(x.at) + 1;
+  for (const s of memory.snaps) if (s.by === save.by && Number(s.at) >= at) at = Number(s.at) + 1;
+  for (const x of save.gone) lines.push({ id: x.id, source: x.source, target: x.target, damage: x.damage, by: save.by, at: at });
+  const units = memory.units.slice();
+  for (const d of Object.keys(save.gone.units)) units.push({ damage: d, by: save.by, at: at, units: save.gone.units[d], keep: save.gone.keep[d] || [] });
+  const snaps = memory.snaps.concat([{ by: save.by, at: at, n: save.n, mp: save.damage.mp, loops: save.damage.loops, self: save.damage.self }]);
+  const fit = repairFit(lines, units, snaps, save.by);
+  const next = normalizeRepairMemory(fit.lines, units, snaps, fit.evicted ? now : memory.evicted, fit.cut ? now : 0);
+  if (!next.lines.length && !next.full) return raw === null ? null : { text: REPAIR_MEMORY_EMPTY, newest: 0 };
+  return { text: JSON.stringify(next), newest: repairNewest(next) };
+}
+// Room in the entry of a map for the records of a save of `by`: over REPAIR_MEMORY_MAX records,
+// REPAIR_MEMORY_MAX_BYTES characters or REPAIR_MEMORY_MAX_SNAP characters of snapshots, records of `by` go in the order
+// of `lines` (its oldest first, then the records of this save that come first) until the rest fits; another person's
+// records and snapshots never go for room. A family and a snapshot go with the last record of theirs
+// (normalizeRepairMemory), so the snapshot of this save stays only with all its records: a save whose snapshot does not
+// fit next to the others is not kept at all. The characters are counted per record, family and snapshot as JSON, never
+// fewer than the entry normalizeRepairMemory makes of them; the snapshots of the saves with a record left are counted
+// as normalizeRepairMemory counts them (`n` of the last snapshot of each save). { lines, evicted: any went,
+// cut: a record went that the records and the characters of the entry alone would have kept }
+function repairFit(lines, units, snaps, by) {
+  const famSize = Object.create(null); // family → the characters of its unit
+  for (const u of units) { const f = repairFamilyKey(u); famSize[f] = (famSize[f] || 0) + JSON.stringify(u).length + 1; }
+  const snapSize = Object.create(null); // save → the characters of its snapshot
+  const snapN = Object.create(null); // save → its snapshot as counted against REPAIR_MEMORY_MAX_SNAP
+  for (const s of snaps) {
+    const k = repairSnapKey(s);
+    snapSize[k] = (snapSize[k] || 0) + JSON.stringify(s).length + 1;
+    snapN[k] = s.n;
+  }
+  const famCount = Object.create(null);
+  const snapCount = Object.create(null);
+  const lineSize = [];
+  let size = REPAIR_MEMORY_EMPTY.length + 64; // the frame of the entry and the times of the last eviction and of `full`
+  let snapTotal = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const x = lines[i];
+    lineSize[i] = JSON.stringify(x).length + 1;
+    size += lineSize[i];
+    const f = repairFamilyKey(x);
+    if (!famCount[f]) size += famSize[f] || 0;
+    famCount[f] = (famCount[f] || 0) + 1;
+    const k = repairSnapKey(x);
+    if (!snapCount[k]) { size += snapSize[k] || 0; snapTotal += snapN[k] || 0; }
+    snapCount[k] = (snapCount[k] || 0) + 1;
+  }
+  let count = lines.length;
+  let evicted = false;
+  let cut = false;
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const x = lines[i];
+    if (x.by === by && (count > REPAIR_MEMORY_MAX || size > REPAIR_MEMORY_MAX_BYTES || snapTotal > REPAIR_MEMORY_MAX_SNAP)) {
+      if (count <= REPAIR_MEMORY_MAX && size <= REPAIR_MEMORY_MAX_BYTES) cut = true; // only the snapshots need this room
+      count--;
+      size -= lineSize[i];
+      const f = repairFamilyKey(x);
+      if (--famCount[f] === 0) size -= famSize[f] || 0;
+      const k = repairSnapKey(x);
+      if (--snapCount[k] === 0) { size -= snapSize[k] || 0; snapTotal -= snapN[k] || 0; }
+      evicted = true;
+      continue;
+    }
+    out.push(x);
+  }
+  return { lines: out, evicted: evicted, cut: cut };
+}
+// The time of the newest record of a memory, or the time its entry began to count as full when that is later (0 when
+// it has neither): the entry holds something alive until REPAIR_MEMORY_MS after it.
+function repairNewest(memory) {
+  let t = memory.full > 0 ? Number(memory.full) : 0;
+  for (const x of memory.lines) if (Number(x.at) > t) t = Number(x.at);
+  return t;
+}
+// After ANY committed save of a map (the goalmaps model hook in main.pb.js, so REST, v1/MCP, rules and the
+// assistant alike): a remembered line that is among the saved lines is back in the stored map and is forgotten,
+// whoever remembered it, and its family keeps no more units than lines. A line may come back through the memory
+// only while it has not been back since it was detached.
+function forgetRepairLines(app, record) {
+  if (!record || !record.id) return;
+  const store = app.store();
+  const raw = repairStoreGet(store, repairMemoryKey(record.id));
+  if (raw === null) return; // nothing remembered for this map: the path of nearly every save
+  const edges = jsonVal(record, "edges", []);
+  const saved = Object.create(null);
+  if (Array.isArray(edges)) for (const e of edges) if (e && typeof e === "object" && !repairPartTooLong(e)) saved[repairLineKey(e)] = true;
+  repairMemoryWrite(store, record.id, Date.now(), (cur, now) => repairForgotten(cur, now, saved), raw);
+}
+// The entry of a map after a committed save whose lines are `saved` (line → true), made from the entry as read: the
+// remembered lines among them are forgotten. { text, newest }, or null (no write) when no remembered line is among
+// them and no record has expired. An entry that still counts as full stays without records.
+function repairForgotten(raw, now, saved) {
+  if (raw === null) return null;
+  const stats = {};
+  const memory = readRepairMemory(raw, now, stats);
+  if (!memory.lines.length && !memory.full) return { text: REPAIR_MEMORY_EMPTY, newest: 0 };
+  const left = memory.lines.filter((x) => saved[repairLineKey(x)] !== true);
+  if (left.length === memory.lines.length && !stats.expired) return null;
+  const next = normalizeRepairMemory(left, memory.units, memory.snaps, memory.evicted, memory.full);
+  if (!next.lines.length && !next.full) return { text: REPAIR_MEMORY_EMPTY, newest: 0 };
+  return { text: JSON.stringify(next), newest: repairNewest(next) };
+}
+// A deleted map takes its remembered lines with it (the goalmaps delete hook in main.pb.js): a new map created
+// under the same id within the 24 h never held those lines, so they must not come back into it as an Undo.
+function forgetRepairMap(app, mapId) {
+  if (!mapId) return;
+  const store = app.store();
+  if (repairStoreGet(store, repairMemoryKey(mapId)) === null) return; // nothing remembered: the path of nearly every delete
+  store.remove(repairMemoryKey(mapId));
+  repairIndexUpdate(store, mapId, null, 0, Date.now());
+}
+// The value under `key` in the app store, null when there is none.
+function repairStoreGet(store, key) {
+  const v = store.get(key);
+  return v === undefined ? null : v;
+}
+// Writes `next` under `key` only while the key still holds `raw` (null = no entry), the value the caller read and
+// computed `next` from; true = written.
+// ⚠️ Nothing but a comparison inside setFunc: PocketBase holds the lock of the whole app store while the callback runs
+// and the same store holds the collection cache, so a record lookup, a store call or a log line there stops the
+// instance (deadlock, measured 17 Nov 2026), and parsing or writing JSON there makes every request that reads a
+// collection wait (finding A31, measured 23 Dec 2026).
+function repairCas(store, key, raw, next) {
+  let written = false;
+  store.setFunc(key, (cur) => {
+    if ((cur === undefined ? null : cur) !== raw) return cur;
+    written = true;
+    return next;
+  });
+  return written;
+}
+// Writes the entry of a map: `compute(raw, now)` makes the new entry ({ text, newest }, or null = nothing to write)
+// from the entry as read (`first`, when the caller has just read it), outside the lock of the store, and repairCas
+// swaps it in while the entry still holds what was read. A lost race reads and computes again, at most three times
+// in all; then, as the last resort, the entry is computed under the lock. An entry with nothing left goes from the
+// store; the index follows (repairIndexUpdate).
+function repairMemoryWrite(store, mapId, now, compute, first) {
+  const key = repairMemoryKey(mapId);
+  let next = null;
+  let written = false;
+  for (let attempt = 0; attempt < 3 && !written; attempt++) {
+    const raw = attempt === 0 && first !== undefined ? first : repairStoreGet(store, key);
+    next = compute(raw, now);
+    if (next === null) return;
+    written = repairCas(store, key, raw, next.text);
+  }
+  if (!written) {
+    // ⚠️ the last resort: `compute` runs under the lock of the whole app store, so it may only work on JSON and lists
+    // (no store call, no record lookup, no log line: the instance would stop, deadlock measured 17 Nov 2026); the
+    // caps bound its work (REPAIR_MEMORY_MAX_BYTES)
+    store.setFunc(key, (cur) => {
+      next = compute(cur === undefined ? null : cur, now);
+      return next === null ? cur : next.text;
+    });
+    if (next === null) return;
+  }
+  if (next.text === REPAIR_MEMORY_EMPTY) {
+    // nothing left: the key goes, so the store keeps no entry for the map (unless another save wrote it meanwhile)
+    if (repairStoreGet(store, key) === REPAIR_MEMORY_EMPTY) store.remove(key);
+    repairIndexUpdate(store, mapId, null, 0, now);
+  } else {
+    repairIndexUpdate(store, mapId, next.text, next.newest, now);
+  }
+}
+// The rows of the index (REPAIR_MEMORY_INDEX as read): mapId → [characters of its entry, the time of its last write,
+// the time of its newest record]; anything else in it is left out.
+function repairIndexRows(raw) {
+  let v = null;
+  try { v = raw ? JSON.parse(String(raw)) : null; } catch (err) { v = null; }
+  const rows = Object.create(null);
+  if (!v || typeof v !== "object" || Array.isArray(v)) return rows;
+  for (const id of Object.keys(v)) {
+    const r = v[id];
+    if (Array.isArray(r) && r.length === 3 && Number.isFinite(r[0]) && Number.isFinite(r[1]) && Number.isFinite(r[2])) rows[id] = r;
+  }
+  return rows;
+}
+// The maps whose entries go so that all entries, with their rows in the index (the map id and at most 48 more
+// characters each), stay within REPAIR_MEMORY_MAX_TOTAL characters and REPAIR_MEMORY_MAX_MAPS maps: the least recently
+// written first, never `keep`.
+function repairIndexOver(rows, keep) {
+  const ids = Object.keys(rows);
+  let total = 0;
+  for (const id of ids) total += rows[id][0] + id.length + 48;
+  let count = ids.length;
+  const out = [];
+  if (total <= REPAIR_MEMORY_MAX_TOTAL && count <= REPAIR_MEMORY_MAX_MAPS) return out;
+  ids.sort((a, b) => rows[a][1] - rows[b][1]);
+  for (const id of ids) {
+    if (total <= REPAIR_MEMORY_MAX_TOTAL && count <= REPAIR_MEMORY_MAX_MAPS) break;
+    if (id === keep) continue;
+    total -= rows[id][0] + id.length + 48;
+    count--;
+    out.push(id);
+  }
+  return out;
+}
+// A map whose row says its newest record has expired, checked against its entry: null when the entry holds nothing
+// that is still alive (the entry goes from the store, unless another save wrote it meanwhile), otherwise the row of
+// what it holds (its writer brings its own row as well).
+function repairExpiredRow(store, mapId, row, now) {
+  const key = repairMemoryKey(mapId);
+  const raw = repairStoreGet(store, key);
+  if (raw === null) return null;
+  const memory = readRepairMemory(raw, now);
+  if (memory.lines.length || memory.full > 0) return [raw.length, row[1], repairNewest(memory)];
+  if (repairCas(store, key, raw, REPAIR_MEMORY_EMPTY) && repairStoreGet(store, key) === REPAIR_MEMORY_EMPTY) store.remove(key);
+  return null;
+}
+// Keeps the index of the remembered maps in step after the entry of `mapId` was written (`expected` = the text written,
+// null = the entry was removed; `newest` = the time of its newest record): the row of the map follows unless the entry
+// changed again since (the save that changed it brings its own row); a map whose row says its newest record has
+// expired goes once its entry confirms it (repairExpiredRow); and over REPAIR_MEMORY_MAX_TOTAL characters or
+// REPAIR_MEMORY_MAX_MAPS maps the entries of the least recently written maps go, never the entry of `mapId`
+// (repairIndexOver). The index is written the way an entry is (repairCas; after three lost races under the lock); the
+// entries over the caps go once it is written, and then the rows of all these maps are checked (repairIndexCheck).
+function repairIndexUpdate(store, mapId, expected, newest, now) {
+  let over = [];
+  const touched = [mapId];
+  const seenTouched = Object.create(null);
+  seenTouched[mapId] = true;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const raw = repairStoreGet(store, REPAIR_MEMORY_INDEX);
+    const own = repairStoreGet(store, repairMemoryKey(mapId)) === expected;
+    const seen = repairIndexRows(raw);
+    const expired = [];
+    for (const id of Object.keys(seen)) {
+      if (id !== mapId && now - seen[id][2] >= REPAIR_MEMORY_MS) {
+        expired.push([id, repairExpiredRow(store, id, seen[id], now)]);
+        if (seenTouched[id] !== true) { seenTouched[id] = true; touched.push(id); }
+      }
+    }
+    // the new index made from the index as it is (`cur`): JSON and lists only, so that it may also run under the lock
+    const plan = (cur) => {
+      const rows = cur === raw ? seen : repairIndexRows(cur);
+      if (own && expected === null) delete rows[mapId];
+      else if (own) rows[mapId] = [expected.length, now, newest];
+      for (const x of expired) { if (x[1] === null) delete rows[x[0]]; else rows[x[0]] = x[1]; }
+      over = repairIndexOver(rows, mapId);
+      for (const id of over) delete rows[id];
+      return JSON.stringify(rows);
+    };
+    if (attempt < 3) {
+      if (repairCas(store, REPAIR_MEMORY_INDEX, raw, plan(raw))) break;
+    } else {
+      // ⚠️ the last resort after three lost races: `plan` runs under the lock of the whole app store (JSON of one short
+      // row per map; no store call, no record lookup, no log line: the instance would stop, deadlock measured 17 Nov 2026)
+      store.setFunc(REPAIR_MEMORY_INDEX, (cur) => plan(cur === undefined ? null : cur));
+    }
+  }
+  for (const id of over) store.remove(repairMemoryKey(id));
+  repairIndexCheck(store, touched.concat(over), mapId, now);
+}
+// The rows of the maps `ids` checked against their entries right after the index was written: another save may have
+// changed or removed one of these entries between the reads the write was planned from and the write itself (its own
+// row can then land before this write and be overwritten). A row that names a map without an entry goes; the row of
+// an entry gets its length (and the time of what it holds alive) again. A fix is written like the index (repairCas);
+// over the caps the least recently written entries go (never `keep`) and are checked in the next round; at most three
+// rounds, the last under the lock, where a row another writer changed since this check read it is left to that writer.
+function repairIndexCheck(store, ids, keep, now) {
+  let check = ids;
+  for (let round = 0; round < 3 && check.length; round++) {
+    const raw = repairStoreGet(store, REPAIR_MEMORY_INDEX);
+    const seen = repairIndexRows(raw);
+    const fix = [];
+    const done = Object.create(null);
+    for (const id of check) {
+      if (done[id] === true) continue;
+      done[id] = true;
+      const cur = repairStoreGet(store, repairMemoryKey(id));
+      const row = seen[id];
+      if (cur === null) {
+        if (row) fix.push([id, null, row]);
+      } else if (!row || row[0] !== cur.length) {
+        fix.push([id, [cur.length, now, repairNewest(readRepairMemory(cur, now))], row || null]);
+      }
+    }
+    if (!fix.length) return;
+    let over = [];
+    // JSON and lists only (it may run under the lock): under the lock a row that is no longer the row read stays
+    const plan = (cur, locked) => {
+      const rows = cur === raw ? seen : repairIndexRows(cur);
+      for (const f of fix) {
+        if (locked && JSON.stringify(rows[f[0]] || null) !== JSON.stringify(f[2])) continue;
+        if (f[1] === null) delete rows[f[0]]; else rows[f[0]] = f[1];
+      }
+      over = repairIndexOver(rows, keep);
+      for (const id of over) delete rows[id];
+      return JSON.stringify(rows);
+    };
+    if (round < 2) {
+      if (!repairCas(store, REPAIR_MEMORY_INDEX, raw, plan(raw, false))) { over = []; continue; } // lost a race: check again
+    } else {
+      store.setFunc(REPAIR_MEMORY_INDEX, (cur) => plan(cur === undefined ? null : cur, true));
+    }
+    for (const id of over) store.remove(repairMemoryKey(id));
+    check = fix.map((f) => f[0]).concat(over);
+  }
+}
+
 // MCP/v1: jednotná autentizace API klíčem (Authorization: Bearer kb_user_...).
 // PŘECHOD: bereme i staré `fm_user_` klíče — v běžících instancích jsou vydané
 // a v databázi je z nich jen otisk, takže je nejde „přepsat na nové".
@@ -10762,7 +11828,7 @@ module.exports = { afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,
   instanceDay, userDay, withUserDay, dayFromRequest, shiftDay, USER_DAY_HEADER, dayMath,
-  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, emailsByName, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
+  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, emailsByName, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, repairUndoAllowed, noteRepairLines, forgetRepairLines, forgetRepairMap, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
   buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, nodeAssigner, mayChangeDeadline, recurrenceOfRecord, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, queueAgentRun, dispatchQueuedAgentRuns, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
   stampDeadlineRequesters, satisfyDeadlineRequests,
   billingNacti, billingKompletni,
