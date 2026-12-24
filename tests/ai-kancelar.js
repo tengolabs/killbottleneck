@@ -87,6 +87,12 @@ H.beh(async () => {
   expect(fronta.length === 0, `fronta podvrženého modelu je po sekci prázdná (${fronta.length})`);
 
   console.log('== open_tools na už otevřenou skupinu: poznámka modelu místo 8 kol naprázdno (místní model, 2. 11. 2026) ==');
+  // a deck or a card whose text does not fit is refused, not cut (review of 23 Dec 2026)
+  for (const [name, args] of [['draft_presentation', { title: 'Dlouhá', text: OSNOVA + '\n' + 'x'.repeat(20001) }], ['draft_card', { kind: 'invitation', title: 'Dlouhá', text: 'x'.repeat(20001) }]]) {
+    fronta.push(nastroj(name, args), text('Je moc dlouhá.'));
+    const x = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'udělej prezentaci a pozvánku' } }), heard = toolZ(posledni()).pop().content;
+    expect(x.status === 200 && /at most 20000 characters and this text has 20\d\d\d — nothing was saved/.test(heard) && !karty(x.json.chat, 'soubor').length, `${name}: a text that does not fit is refused, not cut ("${heard.slice(0, 120)}")`);
+  }
   fronta.push(nastroj('open_tools', { group: 'kancelar' }), nastroj('open_tools', { group: 'kancelar' }), nastroj('draft_card', { kind: 'invitation', title: 'Den otevřených dveří', text: 'Přijďte.', date: '28. 11. 2026 10:00', place: 'Dílna' }), text('Pozvánka je hotová.'));
   const predOpen = volani.length;
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Udělej pozvánku jako PDF. Akce: Den otevřených dveří. Kdy: 28. 11. 2026 10:00. Kde: Dílna.' } });

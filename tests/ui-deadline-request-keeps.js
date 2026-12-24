@@ -41,6 +41,8 @@ H.beh(async () => {
   const popis = (z) => `wanted="${z.wanted}" by="${z.by}" status=${z.status} title="${z.title}"`;
   const ceka = (fn, what, ms = 10000) => E.cekej(fn, ms, what);
   const dialogText = (Q) => Q.page.evaluate(() => { return [...document.querySelectorAll('[role="dialog"]')].map((x) => x.innerText || '').join('\n'); });
+  // the request is in the database a moment before the browser has the answer → wait for the sentence, do not read it once
+  const says = (Q, re, not) => ceka(async () => { const t = await dialogText(Q); return re.test(t) && !(not && not.test(t)); }, String(re));
   const oknoKonfliktu = (Q) => Q.page.evaluate(() => /Mapa byla mezitím změněna/.test(document.body.innerText));
   const pruhCizi = (Q) => Q.page.evaluate(() => /Mapu mezitím změnil někdo jiný/.test(document.body.innerText));
   const chybaToast = async (Q) => (await Q.toasty()).filter((x) => /nepodařilo|nepovedlo|Something went wrong/i.test(x));
@@ -87,7 +89,7 @@ H.beh(async () => {
   expect(await posliZadost(P), 'Petr: "Navrhnout jiný termín" › day 15 › "Odeslat žádost"');
   expect(await ceka(async () => !!(await zadost(A.id, 'k1')).wanted, 'request in DB'), `the request is in the database (${popis(await zadost(A.id, 'k1'))})`);
   const wantedA = (await zadost(A.id, 'k1')).wanted;
-  expect(/Navrhli jste/.test(await dialogText(P)), 'the dialog says "Navrhli jste…"');
+  expect(await says(P, /Navrhli jste/), 'the dialog says "Navrhli jste…"');
   expect(await zmenStavVDialogu(P, 'Probíhá'), 'Petr: status → Probíhá in the same dialog');
   expect(await ulozDialog(P), 'Petr: "Uložit"');
   expect(await ceka(async () => (await zadost(A.id, 'k1')).status === 'in_progress', 'status in DB'), 'the status is saved');
@@ -97,7 +99,7 @@ H.beh(async () => {
 
   console.log('== Tasks page: the reopened dialog tells the truth; a withdrawn request does not come back ==');
   expect(await otevriZUkolu('Krok jedna'), 'Petr: the dialog of k1 again (no reload of the page)');
-  expect(/Navrhli jste/.test(await dialogText(P)), 'the reopened dialog shows the request');
+  expect(await says(P, /Navrhli jste/), 'the reopened dialog shows the request');
   expect(await P.klikText('Vzít zpět', '[role="dialog"]'), 'Petr: "Vzít zpět"');
   expect(await ceka(async () => !(await zadost(A.id, 'k1')).wanted, 'request withdrawn in DB'), 'the request is withdrawn in the database');
   expect((await chybaToast(P)).length === 0, `withdrawing raised no error (${(await chybaToast(P)).join(' | ')})`);
@@ -107,7 +109,7 @@ H.beh(async () => {
   z = await zadost(A.id, 'k1');
   expect(z.wanted === '' && z.by === '', `the withdrawn request did NOT come back with the save (${popis(z)})`);
   expect(await otevriZUkolu('Krok jedna PO STAŽENÍ'), 'Petr: the dialog once more');
-  expect(!/Navrhli jste/.test(await dialogText(P)) && /Navrhnout jiný termín/.test(await dialogText(P)), 'the dialog offers "Navrhnout jiný termín" again');
+  expect(await says(P, /Navrhnout jiný termín/, /Navrhli jste/), 'the dialog offers "Navrhnout jiný termín" again');
   await P.page.keyboard.press('Escape');
 
   console.log('== map editor: request, change in the same dialog, save → no conflict, the request stays ==');
@@ -140,7 +142,7 @@ H.beh(async () => {
   console.log('== map editor: the dialog tells the truth and "Vzít zpět" works; then a save does not bring it back ==');
   expect(await P.otevriDialog('k1'), 'Petr: dialog of k1 again');
   await kategorie(P, 'Zadání');
-  expect(/Navrhli jste/.test(await dialogText(P)), 'the dialog shows the request');
+  expect(await says(P, /Navrhli jste/), 'the dialog shows the request');
   expect(await P.klikText('Vzít zpět', '[role="dialog"]'), 'Petr: "Vzít zpět"');
   expect(await ceka(async () => !(await zadost(B.id, 'k1')).wanted, 'withdrawn in DB'), 'the request is withdrawn in the database (no 403)');
   expect((await chybaToast(P)).length === 0, `no error message (${(await chybaToast(P)).join(' | ')})`);
@@ -154,7 +156,7 @@ H.beh(async () => {
   expect((await oknoKonfliktu(P)) === false, 'no conflict dialog');
   expect(await P.otevriDialog('k1'), 'Petr: dialog of k1 once more');
   await kategorie(P, 'Zadání');
-  expect(!/Navrhli jste/.test(await dialogText(P)), 'the dialog no longer claims a request');
+  expect(await says(P, /Navrhnout jiný termín/, /Navrhli jste/), 'the dialog no longer claims a request');
   await P.page.keyboard.press('Escape');
 
   console.log('== the assigner: a declined request does not come back with the next save ==');
@@ -164,7 +166,7 @@ H.beh(async () => {
   await S.otevriMapu(C.id);
   expect(await S.otevriDialog('k1'), 'the assigner: dialog of k1');
   await kategorie(S, 'Zadání');
-  expect(/navrhuje termín/.test(await dialogText(S)), 'the dialog shows the request to decide');
+  expect(await says(S, /navrhuje termín/), 'the dialog shows the request to decide');
   expect(await S.klikText('Zamítnout', '[role="dialog"]'), 'the assigner: "Zamítnout"');
   expect(await ceka(async () => !(await zadost(C.id, 'k1')).wanted, 'declined in DB'), 'the request is declined in the database');
   await kategorie(S, 'Základ');

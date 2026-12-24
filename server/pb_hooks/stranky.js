@@ -9,7 +9,7 @@
 // v aplikaci je iframe sandbox bez allow-same-origin → stránka běží jako cizí původ a nedosáhne
 // na přihlášení (localStorage) ani API instance. HTML se proto nepřepisuje (jen \u0000 pryč).
 //
-// Velké HTML NEJDE přes argumenty nástroje v tahu chatu (strop 1500 tokenů, historie, pending
+// Velké HTML NEJDE přes argumenty nástroje v tahu chatu (strop délky jedné odpovědi (MAX_OUTPUT), historie, pending
 // 19 kB, Cloudflare utne odpověď ~100 s): nástroj jen zadá (stav „ceka“), prohlížeč pak zavolá
 // POST /chat/stranka/napsat a server v samostatném požadavku nechá model bez nástrojů napsat
 // celý dokument („page writer“, napsat()); výsledek přijde panelu přes PocketBase realtime.
@@ -49,7 +49,6 @@ function chybaS(status, klic, params) {
 }
 function ocisti(s, max) { return String(s == null ? "" : s).replace(/\u0000/g, "").slice(0, max); }
 function radek(s, max) { return ocisti(s, max * 2).replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max); }
-function norm(s) { return require(`${__hooks}/helpers.js`).normText(s); }
 // délka v bajtech UTF-8 (goja nemá Buffer/TextEncoder); strop KB_PAGE_KB je v bajtech, ne znacích
 function utf8Delka(s) {
   const str = String(s || "");
@@ -212,18 +211,16 @@ function dtoSeznamu(rec, userId) {
   d.owner = rec.getString("user");
   return d;
 }
-// Odkaz od modelu: id NEBO název (přesný; `presne`=false dovolí i jednoznačný podřetězec)
-function podleOdkazu(app, userId, ref, presne) {
-  const byId = najdi(app, userId, ref);
-  if (byId) return byId;
-  const n = norm(ref);
-  if (!n) return null;
-  const rows = seznam(app, userId, { limit: MAX_SEZNAM });
-  const stejne = rows.filter((r) => norm(r.getString("title")) === n);
-  if (stejne.length) return stejne[0];
-  if (presne) return null;
-  const cast = rows.filter((r) => { const t = norm(r.getString("title")); return t && (t.includes(n) || n.includes(t)); });
-  return cast.length === 1 ? cast[0] : null;
+// Odkaz od modelu: id NEBO název (přesný; `presne`=false dovolí i jednoznačný podřetězec); nejednoznačné → null a chybaOdkazu je vypíše
+const JMENA = () => require(`${__hooks}/names.js`);
+const podleOdkazu = (app, userId, ref, presne) => JMENA().findText({ najdi, seznam }, app, userId, ref, presne).rec;
+const chybaOdkazu = (app, userId, ref, presne) => JMENA().textError({ najdi, seznam, startOf }, "pages", app, userId, ref, presne); // why there is none: a sentence for the model
+// what a page begins with: its main heading (the menu above it is alike on every page); not written yet = what it was asked for
+function startOf(rec) {
+  const html = rec.getString("html");
+  const h1 = html.search(/<h1[\s>]/i);
+  const from = h1 >= 0 ? h1 : html.search(/<body[\s>]/i);
+  return textBezTagu(html.slice(Math.max(0, from), Math.max(0, from) + 6000), 200) || rec.getString("zadani").slice(0, 200);
 }
 function pocet(app, userId) {
   try { return app.countRecords("ai_pages", $dbx.hashExp({ user: userId })); } catch (err) { return 0; }
@@ -864,15 +861,16 @@ const STAV_TEXT = { ceka: "queued", pise: "being written", hotovo: "ready", chyb
 function nastrojSeznam(app, userId) {
   const rows = seznam(app, userId, { limit: 30 });
   if (!rows.length) return "The user has no pages yet.";
+  const which = JMENA().tellApart({ startOf }, rows);
   return rows.map((r) => {
     const sdil = r.getString("share_token") ? "shared by link" : "not shared";
     const n = lideIds(r).length;
-    return `• ${r.getString("title")} (${STAV_TEXT[r.getString("stav")] || r.getString("stav")}, ${sdil}${r.get("team_visible") ? ", visible to team" : ""}${n ? `, shared with ${n} ${n === 1 ? "person" : "people"}` : ""}, updated ${r.getString("updated").slice(0, 10)})`;
+    return `• ${r.getString("title")} (${STAV_TEXT[r.getString("stav")] || r.getString("stav")}, ${sdil}${r.get("team_visible") ? ", visible to team" : ""}${n ? `, shared with ${n} ${n === 1 ? "person" : "people"}` : ""}, updated ${r.getString("updated").slice(0, 10)}${which(r)})`;
   }).join("\n");
 }
 function nastrojCteni(app, userId, ref) {
   const rec = podleOdkazu(app, userId, ref);
-  if (!rec) return `Error: page "${String(ref || "")}" not found (use list_pages; pass the exact title).`;
+  if (!rec) return chybaOdkazu(app, userId, ref);
   const stav = rec.getString("stav");
   const hl = [`Title: ${rec.getString("title")}`, `Status: ${STAV_TEXT[stav] || stav}`,
     `Sharing: ${rec.getString("share_token") ? "public link ON" : "no public link"}${rec.get("team_visible") ? ", visible to team" : ""}${lideDto(app, rec).length ? ", shared with: " + lideDto(app, rec).map((u) => u.name ? `${u.name} (${u.email})` : u.email).join(", ") : ""}`,
@@ -905,7 +903,7 @@ function v1Chyba(e, user, err) {
 module.exports = {
   poRestartu,
   MAX_TITLE, MAX_ZADANI, MAX_SEZNAM, STAVY, TOKEN_RE, ODDELOVAC, W,
-  limity, dto, dtoSeznamu, sAutory, najdi, najdiCitelnou, seznam, seznamTymu, podleOdkazu, pocet,
+  limity, dto, dtoSeznamu, sAutory, najdi, najdiCitelnou, seznam, seznamTymu, startOf, podleOdkazu, chybaOdkazu, pocet,
   zaloz, zadejPrepis, ulozHtml, prejmenuj, vratit, smazat, sdileni, nastavTym, sdilejS, lideIds, lideDto, podleTokenu, verejnaAdresa,
   doplnChat, vratitTah, odpovedChyby, vytahniHtml, textBezTagu, slozZadani, napsat, nastrojSeznam, nastrojCteni, utf8Delka, radek, ocisti, v1Dto, v1Chyba,
 };

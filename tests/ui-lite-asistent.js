@@ -126,6 +126,26 @@ H.beh(async () => {
   await sleep(500);
   expect((await page.$('[data-testid="chat-tab"]')) === null, 'po zavření v širokém lite okně není ouško plné appky');
 
+  // The English names of the looks are longer: the page was 327 px wide on a 320 px phone, the assistant with it, and the
+  // send button stood at the very edge (review of 23 Dec 2026)
+  console.log('== a narrow phone (320 px): nothing is wider than the screen, in both languages ==');
+  for (const language of ['en', 'cs']) {
+    const r = await inst.api('PATCH', `/api/collections/users/records/${me.id}`, { token: A, body: { language } });
+    await page.setViewport({ width: 320, height: 740, isMobile: true, hasTouch: true });
+    await page.goto(`${inst.base}/lite`, { waitUntil: 'networkidle2' });
+    await sleep(1000);
+    const wide = () => page.evaluate(() => Math.max(window.innerWidth, document.documentElement.scrollWidth));
+    const look = await page.$eval('[data-skin-select]', (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), e.selectedOptions[0].text, Math.max(...[...e.options].map((o) => o.text.length))]; });
+    const list = await wide();
+    await page.click('[data-testid="lite-asistent"]');
+    const open = await cekej('[data-testid="chat-panel"]');
+    await sleep(500);
+    const send = await page.$eval('[data-testid="chat-form"]', (f) => Math.round(Math.max(...[...f.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().right))));
+    expect(r.status === 200 && list === 320 && look[1] <= 320, `${language}: the list is as wide as the phone (${list} px, the look ${JSON.stringify(look)})`);
+    expect(open && (await wide()) === 320 && send <= 316, `${language}: and the assistant too (${await wide()} px, the last button ends at ${send})`);
+    await page.click('[data-testid="chat-zavrit"]');
+  }
+
   console.log('== karta „celá aplikace" z lite odvede do plné appky ==');
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await page.goto(`${inst.base}/lite`, { waitUntil: 'networkidle2' });

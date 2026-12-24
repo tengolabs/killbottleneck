@@ -203,13 +203,17 @@ function smtpSink({ greetAfter = 0 } = {}) {
   });
   const hotovo = new Promise((r) => server.listen(0, '0.0.0.0', r));
   const sink = {
-    maily, port: null,
+    maily, port: null, tick: null,
     // nastaví instanci SMTP na jímku (přes host.docker.internal → instance potřebuje addHostGateway)
-    zapoj: async (inst, superToken, { appURL } = {}) => inst.api('PATCH', '/api/settings', { token: superToken, body: {
-      meta: { appName: 'killBottleneck', appURL: appURL || inst.base, senderName: 'killBottleneck', senderAddress: 'noreply@killbottleneck.com' },
-      smtp: { enabled: true, host: 'host.docker.internal', port: sink.port, tls: false },
-    } }),
-    cekejNaMail: (pred, ms = 5000) => waitFor(() => maily.find(pred), { timeout: ms, popis: 'e-mail v jímce' }),
+    zapoj: async (inst, superToken, { appURL } = {}) => {
+      // notification e-mails leave with the minute tick → whoever waits for one asks for the tick instead of waiting a minute
+      sink.tick = () => inst.api('POST', '/api/kb/run-notify-mails', { token: superToken, body: {} });
+      return inst.api('PATCH', '/api/settings', { token: superToken, body: {
+        meta: { appName: 'killBottleneck', appURL: appURL || inst.base, senderName: 'killBottleneck', senderAddress: 'noreply@killbottleneck.com' },
+        smtp: { enabled: true, host: 'host.docker.internal', port: sink.port, tls: false },
+      } });
+    },
+    cekejNaMail: (pred, ms = 5000) => waitFor(async () => { if (!maily.find(pred) && sink.tick) await sink.tick(); return maily.find(pred); }, { timeout: ms, popis: 'e-mail v jímce' }),
     close: () => new Promise((r) => server.close(() => r())),
   };
   uklid.push(sink.close);
@@ -304,4 +308,19 @@ async function vyberZListy(page, co, polozka) {
 
 const { appDialogy } = require('./_app-dialogy');
 
-module.exports = { PW, SU, sleep, expect, ok, pocty, preskoceno, KOD_PRESKOCENO, zkusit, waitFor, waitHealthy, startInstance, apiPathFirst, apiBaseFirst, smtpSink, httpMock, browser, cizihoPuvodu, finish, beh, MUTACE, vyberZListy, appDialogy };
+// runs in the page: contrast of the element's own text against what is painted behind it
+const CONTRAST_FN = `(el) => {
+  const parse = (c) => { const m = /rgba?\\(([\\d.]+)[, ]+([\\d.]+)[, ]+([\\d.]+)(?:[,/ ]+([\\d.]+%?))?\\)/.exec(c || ''); if (!m) return null; let a = m[4] === undefined ? 1 : (String(m[4]).endsWith('%') ? parseFloat(m[4]) / 100 : Number(m[4])); return [Number(m[1]), Number(m[2]), Number(m[3]), a]; };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat([1]);
+  const layers = [];
+  for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
+  let bg = [255, 255, 255, 1];
+  for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
+  const fgRaw = parse(getComputedStyle(el).color);
+  const fg = over(fgRaw, bg);
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const a = lum(fg), b = lum(bg);
+  return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+}`;
+
+module.exports = { CONTRAST_FN, PW, SU, sleep, expect, ok, pocty, preskoceno, KOD_PRESKOCENO, zkusit, waitFor, waitHealthy, startInstance, apiPathFirst, apiBaseFirst, smtpSink, httpMock, browser, cizihoPuvodu, finish, beh, MUTACE, vyberZListy, appDialogy };

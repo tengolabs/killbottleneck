@@ -491,11 +491,11 @@ H.beh(async () => {
   fronta.push(nastroj('update_node', { map_id: 'Týmový sklad', node_id: 'Inventura', owner: 'b@example.com' }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Inventuru předej Bořkovi.' } });
   akce = karty(r.json.chat, 'akce').at(-1) || {};
-  expect(!!tymD.id && akce.popis === 'Předat „Inventura“ (Týmový sklad): a@example.com → b@example.com', `předání v týmové mapě: kdo → komu, bez věty o přístupu (${akce.popis})`);
+  expect(!!tymD.id && akce.popis === 'Předat „Inventura“ (Týmový sklad): Anna → Bořek (b@example.com)', `předání v týmové mapě: kdo → komu, bez věty o přístupu (${akce.popis})`);
   fronta.push(nastroj('update_node', { map_id: 'Revize', node_id: 'Po termínu A', owner: 'b@example.com' }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'A tohle taky Bořkovi.' } });
   akce = karty(r.json.chat, 'akce').at(-1) || {};
-  expect(akce.popis === 'Předat „Po termínu A“ (Revize): a@example.com → b@example.com (b@example.com tím dostane přístup k projektu)', `předání v soukromé mapě přizná nasdílení (${akce.popis})`);
+  expect(akce.popis === 'Předat „Po termínu A“ (Revize): Anna → Bořek (b@example.com tím dostane přístup k projektu)', `předání v soukromé mapě přizná nasdílení (${akce.popis})`);
 
   console.log('== Příprava na schůzku: otázka od aplikace hned (projekt z mapy první); co se pohnulo; práce kolegy jen z map, které vidím ==');
   const predPr = volani.length;

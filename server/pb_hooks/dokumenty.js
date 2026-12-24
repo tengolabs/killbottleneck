@@ -204,25 +204,20 @@ function seznam(app, userId, opt) {
   } catch (err) { return []; }
 }
 
-// Odkaz od modelu: id NEBO název (modely si id pletou — viz chat.js bezId); nejednoznačné → null
+// Odkaz od modelu: id NEBO název (modely si id pletou — viz chat.js bezId); nejednoznačné → null a chybaOdkazu je vypíše
 // `presne` = jen id nebo přesný název (bez ohledu na velikost písmen a diakritiku) — pro PŘEPIS:
 // podřetězec by mohl potichu trefit jiný dokument (checkup 1. 10.: karta ukazovala jiný název)
-function podleOdkazu(app, userId, ref, presne) {
-  const byId = najdi(app, userId, ref);
-  if (byId) return byId;
-  const n = norm(ref);
-  if (!n) return null;
-  const rows = seznam(app, userId, { limit: MAX_SEZNAM });
-  const stejne = rows.filter((r) => norm(r.getString("title")) === n);
-  if (stejne.length) return stejne[0]; // nejnovější se stejným názvem (seznam je od nejnovějšího)
-  if (presne) return null;
-  const cast = rows.filter((r) => { const t = norm(r.getString("title")); return t && (t.includes(n) || n.includes(t)); });
-  return cast.length === 1 ? cast[0] : null;
-}
+const JMENA = () => require(`${__hooks}/names.js`);
+const startOf = (rec) => rec.getString("text");
+const podleOdkazu = (app, userId, ref, presne) => JMENA().findText({ najdi, seznam }, app, userId, ref, presne).rec;
+const chybaOdkazu = (app, userId, ref, presne) => JMENA().textError({ najdi, seznam, startOf }, "documents", app, userId, ref, presne); // why there is none: a sentence for the model
 
 function snimek(rec) {
   return { title: rec.getString("title"), text: rec.getString("text"), email_to: rec.getString("email_to"), email_subject: rec.getString("email_subject"), meta: jsonPole(rec, "meta", null) || {} };
 }
+
+// What the assistant hears for a text that does not fit: it is refused, never cut ("" = it fits).
+const textTooLong = (text) => (text.length > MAX_TEXT ? `Error: a document holds at most ${MAX_TEXT} characters and this text has ${text.length} — nothing was saved. Shorten it, or write it as two documents.` : "");
 
 // Nový dokument nebo změna existujícího. `data` = {kind, title, text, email_to, email_subject, map, meta};
 // u změny se mění jen pole, která přišla (undefined = beze změny). Vrací záznam.
@@ -376,11 +371,12 @@ const DRUH_TEXT = { note: "note", email: "e-mail", summary: "summary", meeting: 
 function nastrojSeznam(app, userId) {
   const rows = seznam(app, userId, { limit: 30 });
   if (!rows.length) return "The user has no documents yet.";
-  return rows.map((r) => `• ${r.getString("title")} (${DRUH_TEXT[r.getString("kind")] || "text"}, updated ${r.getString("updated").slice(0, 10)})`).join("\n");
+  const which = JMENA().tellApart({ startOf }, rows);
+  return rows.map((r) => `• ${r.getString("title")} (${DRUH_TEXT[r.getString("kind")] || "text"}, updated ${r.getString("updated").slice(0, 10)}${which(r)})`).join("\n");
 }
 function nastrojCteni(app, userId, ref) {
   const rec = podleOdkazu(app, userId, ref);
-  if (!rec) return `Error: document "${String(ref || "")}" not found (use list_documents; pass the exact title).`;
+  if (!rec) return chybaOdkazu(app, userId, ref);
   const hlavicka = [`Title: ${rec.getString("title")}`, `Kind: ${DRUH_TEXT[rec.getString("kind")] || "text"}`];
   if (rec.getString("email_to")) hlavicka.push(`To: ${rec.getString("email_to")}`);
   if (rec.getString("email_subject")) hlavicka.push(`Subject: ${rec.getString("email_subject")}`);
@@ -390,7 +386,7 @@ function nastrojCteni(app, userId, ref) {
 }
 
 module.exports = {
-  MAX_TEXT, MAX_TITLE, MAX_DOKUMENTU, MAX_META, DRUHY, SKUPINY, SABLONY, ocistiMeta,
-  dto, sProjekty, projects, najdi, seznam, podleOdkazu, uloz, vratit, smazat, pridejObrazek, doplnChat, vratitTah, snimek,
+  textTooLong, MAX_TEXT, MAX_TITLE, MAX_DOKUMENTU, MAX_META, DRUHY, SKUPINY, SABLONY, ocistiMeta,
+  dto, sProjekty, projects, najdi, seznam, startOf, podleOdkazu, chybaOdkazu, uloz, vratit, smazat, pridejObrazek, doplnChat, vratitTah, snimek,
   rozdelPredmet, nazevZTextu, odpovedChyby, jeZastupny, norm, radek, nastrojSeznam, nastrojCteni,
 };

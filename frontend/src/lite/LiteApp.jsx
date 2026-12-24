@@ -57,7 +57,7 @@ export default function LiteApp() {
   const { t } = useTranslation('lite');
   const { t: tCommon } = useTranslation('common');
   const { t: tNav } = useTranslation('nav'); // „Asistent" = tentýž nápis jako v hlavičce plné appky (nav je v hlavním balíku)
-  const { user, isLoadingAuth, patchUser } = useAuth();
+  const { user, patchUser } = useAuth();
   // Asistent i v lite (Richard 4. 10. 2026). Tlačítko podle stavAsistenta — i při výpadku AI / bez AI (19. 10. 2026);
   // /api/kb/config se na /lite volá už kvůli skinu, takže žádný požadavek navíc. Panel sám je
   // líný chunk a stáhne se až po klepnutí — proto se tu nic z components/asistent NEimportuje.
@@ -159,8 +159,6 @@ export default function LiteApp() {
       patchUser(pole);
     }
   };
-
-  if (!isLoadingAuth && !user) return <Navigate to="/login" replace />;
 
   return (
     // ⚠️ pb-32, ne pb-20. Spodní lišta je pevná a od 6. 8. 2026 pod ní přibyl
@@ -283,13 +281,14 @@ export default function LiteApp() {
           >
             {themeNow === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
-          <label className="flex items-center gap-2">
+          {/* min-w-0: a long name of the look ("A different one every day") made the page wider than a 320 px phone */}
+          <label className="flex min-w-0 items-center gap-2">
             <Palette className="w-3.5 h-3.5" /> {t('skins.label')}
             <select
               data-skin-select
               value={user?.skin_rotace ? ROTACE_ID : (user?.skin_id || DEFAULT_SKIN_ID)}
               onChange={changeSkin}
-              className="kb-tap border rounded-md bg-card text-foreground text-xs px-2 py-1.5"
+              className="kb-tap min-w-0 border rounded-md bg-card text-foreground text-xs px-2 py-1.5"
             >
               <option value={ROTACE_ID}>{t('skins.rotace')}</option>
               {BUILTIN_SKINS.map((s) => (

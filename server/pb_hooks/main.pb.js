@@ -40,7 +40,7 @@ onMailerRecordPasswordResetSend((e) => {
     let kdo = zvouciEmail;
     try {
       const zvouci = e.app.findFirstRecordByData("users", "email", zvouciEmail);
-      const jmeno = zvouci.getString("full_name");
+      const jmeno = String(zvouci.getString("full_name") || zvouci.getString("name") || "").trim();
       if (jmeno) kdo = jmeno + " (" + zvouciEmail + ")";
     } catch (err) { /* zvoucí už neexistuje → stačí e-mail */ }
     // Pozvánka vzniklá SDÍLENÍM projektu řekne, o jaký projekt jde — jinak
@@ -1924,8 +1924,8 @@ cronAdd("reminders", "* * * * *", () => {
   } catch (err) {
     try { $app.logger().warn("reminders: běh selhal", "error", String(err)); } catch (e2) { /* log je bonus */ }
   }
-  // the same minute tick sends the notification e-mails that waited for the final state of
-  // their row (a change that may still be rewritten or taken back inside the coalescing window)
+  // the same minute tick sends the notification e-mails: the new ones, those that waited for the final state of
+  // their row, and those the mail server did not take the last time
   try {
     const { runDeferredNotifyMails } = require(`${__hooks}/helpers.js`);
     const m = runDeferredNotifyMails($app);
@@ -2234,13 +2234,14 @@ kbRoute("POST", "/run-reminders", (e) => {
   if (!e.hasSuperuserAuth()) {
     return e.json(404, { error: "Not found." }); // neprozrazovat existenci routy
   }
-  const { runReminders } = require(`${__hooks}/helpers.js`);
+  const { runReminders, runDeferredNotifyMails } = require(`${__hooks}/helpers.js`);
   const info = e.requestInfo().body || {};
-  return e.json(200, { sent: runReminders($app, { at: info.at }) });
+  const sent = runReminders($app, { at: info.at });
+  runDeferredNotifyMails($app); // the minute tick hands over their e-mails right after them
+  return e.json(200, { sent: sent });
 });
 
-// manual run of the notification e-mails that wait for the end of the coalescing window (suites +
-// debugging) — superuser only. `at` (ms since the epoch) fakes "now"; honoured only with KB_TEST_CLOCK=1.
+// manual run of the notification e-mails that wait for the minute tick (suites + debugging) — superuser only. `at` (ms since the epoch) fakes "now"; honoured only with KB_TEST_CLOCK=1.
 kbRoute("POST", "/run-notify-mails", (e) => {
   if (!e.hasSuperuserAuth()) {
     return e.json(404, { error: "Not found." }); // do not reveal the route

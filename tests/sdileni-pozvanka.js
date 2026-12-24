@@ -264,6 +264,9 @@ const sdilej = (token, body) => api('POST', '/api/kb/share', { token, body: { ac
 
     console.log('-- admin sdílí BEZ potvrzení → jen mail, účet NEvzniká --');
     maily.length = 0;
+    // the sender only has the display name filled in: the mail names the person all the same (24 Dec 2026)
+    const jmenoAdm = await api('PATCH', `/api/collections/users/records/${ADM.record.id}`, { token: ADM.token, body: { full_name: '', name: 'Adam Zobrazený' } });
+    expect(jmenoAdm.json.name === 'Adam Zobrazený' && jmenoAdm.json.full_name === '', `admin má jen zobrazované jméno (${jmenoAdm.status})`);
     r = await sdilej(ADM.token, { mapId: MA.id, email: 'cizi2@example.com' });
     expect(r.json.invite === 'sent' && r.json.can_invite_to_org === true && r.json.member?.registered === false && !r.json.temp_password,
       `admin bez invite_to_org: pozvánka, bez účtu (${JSON.stringify([r.json.invite, r.json.can_invite_to_org, r.json.member?.registered])})`);
@@ -272,6 +275,7 @@ const sdilej = (token, body) => api('POST', '/api/kb/share', { token, body: { ac
     if (pro('cizi2@example.com')[0]) {
       const txt = dekoduj(pro('cizi2@example.com')[0].raw);
       expect(/Odpovězte na tento e-mail/.test(txt), 'mail: „odpovězte sdílejícímu" (ten zvát umí)');
+      expect(/Adam Zobrazený \(adm@example\.com\)/.test(txt), 'mail jmenuje i člověka, který má jen zobrazované jméno');
     }
 
     console.log('-- quiet (zadání práce) na zavřené instanci NIKDY nezakládá účet --');

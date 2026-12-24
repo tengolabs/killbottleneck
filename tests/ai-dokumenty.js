@@ -211,6 +211,12 @@ H.beh(async () => {
   const kDl = karty(r.json.chat, 'koncept').pop();
   expect(!!kDl.doc_id && !/NOT saved/.test(toolZ(posledniVolani()).pop().content), 'předmět 260 znaků: dokument uložen (dřív „plno“ a nic)');
   await inst.api('POST', '/api/kb/chat/dokument/smazat', { token: A, body: { id: kDl.doc_id } });
+  // a text that does not fit was cut at 20,000 characters and "saved": its end was gone without a word (review of 23 Dec 2026)
+  const howMany = async () => (await inst.api('GET', '/api/kb/chat/dokumenty', { token: A })).json.dokumenty.length, before = await howMany();
+  fronta.push(nastroj('draft_text', { kind: 'other', title: 'Smlouva', text: 'x'.repeat(20001) }), text('Je moc dlouhá.'));
+  r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'napiš celou smlouvu jako dokument' } });
+  const heard = toolZ(posledniVolani()).pop().content;
+  expect(/at most 20000 characters and this text has 20001 — nothing was saved/.test(heard) && await howMany() === before, `a new document that does not fit is refused, not cut ("${heard.slice(0, 160)}")`);
   // export „Stáhnout všechna moje data“ nese dokumenty
   const ex = await inst.api('GET', '/api/kb/export', { token: A });
   expect(ex.status === 200 && Array.isArray(ex.json.documents) && ex.json.documents.some((x) => x.title === 'Poptávka spárovek') && ex.json.counts.documents === ex.json.documents.length, `export všech dat obsahuje dokumenty (${ex.status}, ${ex.json && ex.json.counts && ex.json.counts.documents})`);
@@ -289,7 +295,7 @@ H.beh(async () => {
   // dlouhý přepis v tahu s PDF by přetekl ai_chats.pending (20 kB) a app.save by zahodil celý tah
   fronta.push(nastroj('update_document', { document: 'Souhrn týdne', text: 'ž'.repeat(7000) }), text('Nejde to.'));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Podívej se a uprav dokument', pdf_text: [{ page: 1, text: 'Faktura 100 Kč' }], pdf_name: 'f.pdf', pdf_pages: 1 } });
-  expect(r.status === 200 && !karty(r.json.chat, 'akce').length && toolZ(posledniVolani()).some((m) => m.tool_name === 'update_document' && /too long to confirm/.test(m.content)), `dlouhý přepis v tahu s PDF → chyba pro model, tah se neztratí (${r.status})`);
+  expect(r.status === 200 && !karty(r.json.chat, 'akce').length && toolZ(posledniVolani()).some((m) => m.tool_name === 'update_document' && /too long for a confirmation card/.test(m.content) && /in a new conversation/.test(m.content)), `dlouhý přepis v tahu s PDF → chyba pro model, tah se neztratí (${r.status})`);
 
   console.log('== druhý model uprostřed tahu spadne → tah opakuje první a dokument druhého se vrátí ==');
   const instHy = await H.startInstance({ slug: 'dokumenty-druhy', addHostGateway: true, env: {

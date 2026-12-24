@@ -6,6 +6,10 @@
 // click in the bell and the row in the daily digest), and opens each of them in the app as the person who got it.
 // An address the suite does not know fails it: whoever adds a link says here what it must show.
 //
+// The person need not be signed in: an e-mail is often opened weeks after the last visit. A project link used to end on
+// "Map not found" and the others on a sign-in form that forgot where the person was going (23 Dec 2026). Now each asks for
+// the sign-in and then shows the very thing.
+//
 // Run: KB_TEST_IMAGE=<image> node product/tests/mail-links-open.js
 'use strict';
 const fs = require('fs');
@@ -64,7 +68,7 @@ H.beh(async () => {
   const mail = async (name, who, address, must, act) => {
     const from = sink.maily.length;
     await act();
-    const raw = await H.waitFor(() => sentTo(address, from).find((m) => addressesOf(m).some((a) => must.test(a))), { timeout: 12000, popis: name }).catch(() => null);
+    const raw = await H.waitFor(async () => { await sink.tick(); return sentTo(address, from).find((m) => addressesOf(m).some((a) => must.test(a))); }, { timeout: 12000, popis: name }).catch(() => null);
     if (raw) addressesOf(raw).forEach((a) => add(who, a, name));
     const all = raw ? addressesOf(raw) : [].concat(...sentTo(address, from).map(addressesOf));
     expect(!!raw, `${name}: ${all.map(brief).join('  ') || 'nothing came'}`);
@@ -190,6 +194,7 @@ H.beh(async () => {
     [/^\/map\/\w+$/, 'the project', () => ({ page: [PROJECT, LATE] })],
     [/^\/kalendar\?udalost=(\w+)$/, 'the detail of the event', (m) => ({ dialog: [m[1] === meeting.id ? MEETING : m[1] === far.id ? FAR : OWN] })],
     [/^\/kalendar$/, 'the calendar', () => ({ page: ['Kalendář'] })],
+    [/^\/lite$/, 'what to do today, in the simplified view', () => ({ page: ['Co mám dnes dělat', TASK] })],
     [/^\/notifications$/, 'the notifications', () => ({ page: ['Notifikace', 'Zpráva '] })],
     [/^\/admin\/users$/, 'the people of the organization', () => ({ page: ['Správa organizace', MAIL.petr] })],
     [/^\/admin\/users\?pozvat=/, 'the invitation with the address filled in', () => ({ dialog: [OUTSIDER] })],
@@ -218,10 +223,11 @@ H.beh(async () => {
   };
 
   const { browser } = await H.browser({ konzole: false });
+  const DESKTOP = { width: 1400, height: 900 }, PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true };
   const session = async (token, viewport) => {
     const ctx = await browser.createBrowserContext();
     const page = await ctx.newPage();
-    await page.setViewport(viewport || { width: 1400, height: 900 });
+    await page.setViewport(viewport || DESKTOP);
     if (token) {
       await page.evaluateOnNewDocument((tk, day) => { // signed in; the morning aquarium must not cover the page
         localStorage.setItem('pocketbase_auth', JSON.stringify({ token: tk, record: {} }));
@@ -253,7 +259,7 @@ H.beh(async () => {
   expect(!wrong && new URL(pages.eva.url()).pathname === '/', `/my-day → the home page with My day (${wrong || new URL(pages.eva.url()).pathname})`);
 
   console.log('== the same on a phone ==');
-  const phone = await session(E, { width: 390, height: 844, isMobile: true, hasTouch: true });
+  const phone = await session(E, PHONE);
   for (const address of [button.slice(inst.base.length) || '/', '/my-day']) {
     wrong = await opens(phone, address, { page: ['Co mám dnes dělat', TASK] }); // My day of the simplified view
     expect(!wrong && new URL(phone.url()).pathname === '/lite', `${address} → what to do today, in the simplified view (${wrong || new URL(phone.url()).pathname})`);
@@ -262,4 +268,57 @@ H.beh(async () => {
   expect(!wrong, `a step from an e-mail opens its window ${wrong}`);
   wrong = await opens(phone, `/tasks?task=${task.id}`, { dialog: [TASK] });
   expect(!wrong, `a task from an e-mail opens its window ${wrong}`);
+
+  console.log('== not signed in: the sign-in first, then the very same thing ==');
+  const jwt = (id, exp) => ['{"alg":"HS256","typ":"JWT"}', JSON.stringify({ id, exp, type: 'auth', collectionId: '_pb_users_auth_' }), 'x'].map((s) => Buffer.from(s).toString('base64url')).join('.');
+  const seconds = Math.floor(Date.now() / 1000);
+  const NOT_SIGNED = { 'never signed in here': () => '', 'the sign-in has expired': (id) => jwt(id, seconds - 3600), 'the server refuses the sign-in': (id) => jwt(id, seconds + 3600) };
+  const press = (page, name) => page.evaluate((text) => { const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === text); if (b) b.click(); return !!b; }, name);
+  const FORM = { page: ['Vítejte zpět'], sel: '#password' }, OFFER = { page: ['Pro otevření projektu se přihlaste.'] };
+  const waitLook = async (page, want) => { let w = ''; for (const until = Date.now() + 15000; Date.now() < until; await sleep(200)) { w = await look(page, want); if (!w || w === '404 page') break; } return w; };
+  const fillIn = async (page, who) => { await page.type('#email', MAIL[who]); await page.type('#password', H.PW); await page.keyboard.press('Enter'); };
+  const cases = [
+    ['eva', `/map/${map.id}?node=late&open=1`, 'never signed in here'], ['eva', `/map/${map.id}?node=late&open=1`, 'the sign-in has expired', PHONE], ['eva', `/map/${map.id}`, 'the server refuses the sign-in'],
+    ['eva', `/tasks?task=${task.id}`, 'the sign-in has expired'], ['eva', `/kalendar?udalost=${meeting.id}`, 'never signed in here'], ['eva', '/notifications', 'the server refuses the sign-in'],
+    ['jana', `/admin/users?pozvat=${encodeURIComponent(OUTSIDER)}`, 'the sign-in has expired'], ['eva', '/lite', 'never signed in here', PHONE],
+  ];
+  let signedInByForm = null;
+  for (const [who, address, how, viewport] of cases) {
+    const page = await session('', viewport), id = uid[who];
+    await page.evaluateOnNewDocument((token, person, day) => {
+      localStorage.setItem('kb-relax-rano:' + person, day);
+      if (token && !sessionStorage.getItem('seeded')) localStorage.setItem('pocketbase_auth', JSON.stringify({ token, record: { id: person } }));
+      sessionStorage.setItem('seeded', '1');
+    }, NOT_SIGNED[how](id), id, today());
+    const isProject = address.startsWith('/map/');
+    const asked = await opens(page, address, isProject ? OFFER : FORM);
+    if (isProject && viewport && !asked) {
+      const size = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Přihlásit se'); const r = b ? b.getBoundingClientRect() : { width: 0, height: 0 }; return [Math.round(r.width), Math.round(r.height)]; });
+      expect(size[0] >= 44 && size[1] >= 44, `the button is big enough for a finger (${size.join(' × ')})`);
+    }
+    const form = isProject && !asked ? ((await press(page, 'Přihlásit se')) ? await waitLook(page, FORM) : 'no sign-in button') : asked;
+    if (!form) await fillIn(page, who);
+    const shown = form ? 'not reached' : await waitLook(page, SHOWS.find((s) => s[0].test(address))[2](address.match(SHOWS.find((s) => s[0].test(address))[0]), who));
+    expect(!asked && !form && !shown, `${how}${viewport ? ', on a phone' : ''}: ${brief(address)} asks for the sign-in, then shows it (${[asked && 'asked: ' + asked, form && 'form: ' + form, shown && 'then: ' + shown].filter(Boolean).join(' | ') || 'yes'})`);
+    if (address.startsWith('/tasks')) signedInByForm = page; else await page.browserContext().close();
+  }
+  // a public map can be read without the sign-in; its own button comes back to it
+  need('public link', await api('POST', '/api/kb/share', { token: J, body: { action: 'toggle_public', mapId: map.id, is_public: true } }));
+  const visitor = await session('');
+  await visitor.evaluateOnNewDocument((person, day) => localStorage.setItem('kb-relax-rano:' + person, day), uid.eva, today());
+  wrong = await opens(visitor, `/map/${map.id}`, { page: ['Veřejně sdílená mapa', LATE] });
+  if (!wrong) wrong = (await press(visitor, 'Přihlásit se')) ? await waitLook(visitor, FORM) : 'no sign-in button';
+  if (!wrong) { await fillIn(visitor, 'eva'); await H.waitFor(() => visitor.evaluate(() => location.pathname !== '/login'), { timeout: 15000 }).catch(() => {}); wrong = await waitLook(visitor, { page: [LATE] }); }
+  const back = new URL(visitor.url()).pathname;
+  expect(!wrong && back === `/map/${map.id}` && !(await visitor.evaluate(() => document.body.innerText)).includes('Veřejně sdílená mapa'), `a public map: its sign-in button comes back to the same map, now as a member (${wrong || back})`);
+  await visitor.browserContext().close();
+  // who signs out on purpose goes nowhere: the next person at the same computer starts on the home page
+  await signedInByForm.goto(inst.base + '/tasks', { waitUntil: 'networkidle2' });
+  await signedInByForm.waitForSelector('[data-user-menu]', { visible: true, timeout: 15000 }).then((b) => b.click());
+  await signedInByForm.waitForSelector('[role="menuitem"]', { visible: true, timeout: 8000 });
+  await signedInByForm.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].find((m) => /^Odhlásit/.test(m.innerText.trim())).click());
+  wrong = await waitLook(signedInByForm, FORM);
+  await sleep(1500);
+  const after = new URL(signedInByForm.url());
+  expect(!wrong && after.pathname === '/login' && !after.search, `signed out on purpose from the list of tasks → the plain sign-in (${wrong || after.pathname + after.search})`);
 }, { nazev: 'MAIL LINKS OPEN' });

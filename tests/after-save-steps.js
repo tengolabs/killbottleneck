@@ -290,39 +290,43 @@ H.beh(async () => {
     expect(rounds === 4 && same(log.slice().sort(), ['ok@0', 'ok@1', 'ok@2', 'skipped@3']), `the chain ends at the depth the documentation promises (${rounds} agent runs; ${log})`);
   }
 
-  console.log('== a slow mail server holds up nobody else in the project ==');
+  console.log('== a slow mail server holds up nobody ==');
   {
     const sink = await H.smtpSink({ greetAfter: 3000 });
     await sink.zapoj(inst, su);
     const worker = Object.keys(who).find((id) => who[id] === 'worker');
-    await api('PATCH', `/api/collections/users/records/${worker}`, { token: su, body: { notify_prefs: { node_unblocked: { in_app: true, email: true } } } });
-    for (const way of ['node-update', 'node-status', 'agent']) {
-      const map = await project(...WAITING), before = sink.maily.length;
-      const first = (await FINISH[way](map, 'a'))();
-      await H.sleep(300);
-      const second = await (await FINISH['node-update'](map, 'b'))();
-      const meanwhile = sink.maily.length - before; // the others are answered before the mail server has even said hello
-      const r = await first;
+    // the e-mail leaves with the minute tick — also for who does not want these notices in the bell
+    for (const [bell, way] of [[true, 'node-update'], [false, 'node-update'], [false, 'node-status'], [false, 'agent']]) {
+      await api('PATCH', `/api/collections/users/records/${worker}`, { token: su, body: { notify_prefs: { node_unblocked: { in_app: bell, email: true } } } });
+      const map = await project(...WAITING), before = sink.maily.length, finish = await FINISH[way](map, 'a'), t0 = Date.now();
+      const r = await finish(), ms = Date.now() - t0;
+      const notice = async () => (await rows('notifications', map)).find((x) => x.type === 'node_unblocked') || {};
+      const waits = await notice();
+      await sink.tick();
       const all = await waitFor(() => sink.maily.length - before, { popis: 'the e-mail' }).catch(() => 0);
-      expect(r.status === 200 && second.status === 200 && meanwhile === 0 && all === 1, `${way}: the e-mail goes out after the project is unlocked, once (${r.status} ${second.status}; e-mails before the other answer ${meanwhile}, in all ${all})`);
-      const row = (await rows('notifications', map)).find((x) => x.type === 'node_unblocked');
-      expect(!!row && row.emailed === true, `${way}: the notice knows its e-mail has gone (${row && row.emailed})`);
+      const row = await notice();
+      expect(r.status === 200 && ms < 2500 && waits.emailed === false && all === 1 && row.emailed === (bell || undefined), `${way}, the bell ${bell ? 'on' : 'off'}: nobody waits for the mail server (saved in ${ms} ms), the e-mail follows, once (${all}), and ${bell ? 'the notice knows it' : 'leaves no row behind'} (${row.emailed})`);
     }
-    // the request waits for the mail server so long that its queued run falls to the minute cron as well: whoever of the
-    // two takes it first calls the agent (4 s), the other one leaves it alone
+  }
+
+  console.log('== a queued run is sent once ==');
+  {
+    // the request calls a slow agent first (4 s), so its second run falls to the minute cron as well: whoever of the two
+    // takes it first calls the agent (another 4 s), the other one leaves it alone
+    const SLOW = { ...ROBOT, executorName: 'Robot slow' };
     const cron = () => api('POST', '/api/crons/agent_run_dispatch', { token: su });
     for (const ahead of ['the cron', 'the request']) {
-      const map = await project({ ...WAITING[0], r: { ...ROBOT, executorName: 'Robot slow' } }, WAITING[1].concat([['apex', 'r']]));
-      await rule(map, 'a', [{ type: 'set_status', target: 'r', status: 'in_progress' }]);
-      const from = hooks.length, first = (await FINISH['node-status'](map, 'a'))();
-      const run = await waitFor(async () => (await rows('agent_runs', map))[0], { popis: 'the queued run' });
+      const map = await project({ a: {}, first: SLOW, r: SLOW }, [['apex', 'a'], ['apex', 'first'], ['apex', 'r']]);
+      await rule(map, 'a', ['first', 'r'].map((target) => ({ type: 'set_status', target, status: 'in_progress' })));
+      const from = hooks.length, request = (await FINISH['node-status'](map, 'a'))();
+      const run = await waitFor(async () => (await rows('agent_runs', map)).find((x) => x.node_id === 'r'), { popis: 'the queued run' });
       await api('PATCH', `/api/collections/agent_runs/records/${run.id}`, { token: su, body: { started: '2026-01-01 00:00:00.000Z' } });
       if (ahead === 'the cron') await cron();
-      const hook = await hookFor(map, 'r', from), open = await Promise.race([first.then(() => false), H.sleep(20).then(() => true)]);
+      const hook = await hookFor(map, 'r', from), open = await Promise.race([request.then(() => false), H.sleep(20).then(() => true)]);
       if (ahead === 'the request') await cron();
-      await first;
+      await request;
       await H.sleep(500);
-      const calls = hooks.slice(from).filter((h) => h.map_id === map).length, r = await callback(hook)();
+      const calls = hooks.slice(from).filter((h) => h.map_id === map && h.node_id === 'r').length, r = await callback(hook)();
       expect(open && calls === 1 && r.status === 200, `${ahead} takes a queued run first → its agent is called once and may answer (request still open ${open}, ${calls} calls, answer ${r.status})`);
     }
   }
@@ -330,6 +334,6 @@ H.beh(async () => {
   // a step of the list that throws is only logged, never shown to anybody: the suite must not pass over it
   await waitFor(async () => (await api('GET', '/api/logs?perPage=1', { token: su })).json.totalItems > 0, { popis: 'the server log' });
   await H.sleep(3500); // the server writes its log in batches
-  const failed = (await api('GET', `/api/logs?perPage=5&filter=${encodeURIComponent('message ~ "after saving a project" || message ~ "sharing with the new solvers" || message ~ "after unlocking the project"')}`, { token: su })).json;
+  const failed = (await api('GET', `/api/logs?perPage=5&filter=${encodeURIComponent('message ~ "after saving a project" || message ~ "sharing with the new solvers"')}`, { token: su })).json;
   expect(failed.totalItems === 0, `no step of the list failed on the way (${failed.totalItems}: ${(failed.items || []).map((x) => `${x.message} ${JSON.stringify(x.data)}`).join('; ').slice(0, 300)})`);
 }, { nazev: 'AFTER-SAVE' });

@@ -61,15 +61,6 @@ function zmenyText(nazev, dni, d) {
   if (casti.length === 1) casti.push("No movement in this period.");
   return casti.join("\n\n");
 }
-// člen instance podle e-mailu nebo jména (jak ho vypsal list_people)
-function najdiCloveka(app, ref) {
-  const H = require(`${__hooks}/helpers.js`);
-  const r = String(ref || "").trim().toLowerCase();
-  if (!r) return null;
-  const lide = H.memberRows(app);
-  return lide.find((m) => String(m.email || "").toLowerCase() === r)
-    || lide.find((m) => [m.name, m.full_name].some((x) => x && String(x).trim().toLowerCase() === r)) || null;
-}
 // otevřená práce kolegy JEN v mapách, které vidí uživatel (vlastní, týmové, sdílené mu — ne veřejné)
 function praceClovekaText(app, auth, kdo, dnes) {
   const { jsonVal, dayMath } = require(`${__hooks}/helpers.js`);
@@ -140,13 +131,13 @@ function vykonej(app, auth, L, name, args, ktx) {
   switch (name) {
     case "get_project_changes": {
       const r = H.v1ReadableMap(app, SPOL().mapaId(app, auth, a.map_id), auth); // bez veřejných map (jako /map-changes)
-      if (!r) return { text: "Error: map not found or not accessible." };
+      if (!r) return { text: SPOL().mapError(app, auth, a.map_id) };
       const dni = [7, 14, 30].includes(Number(a.days)) ? Number(a.days) : 14;
       return { text: M.DATA_FENCE + "\n\n" + zmenyText(r.map.getString("title"), dni, H.mapChangeGroups(app, r.map.id, dni)) };
     }
     case "get_person_work": {
-      const kdo = najdiCloveka(app, a.person);
-      if (!kdo) return { text: `Error: "${SPOL().ocisti(a.person, 80)}" is not a member — use an e-mail or a name exactly as listed by list_people.` };
+      const kdo = SPOL().findMember(app, a.person).rec;
+      if (!kdo) return { text: SPOL().memberError(app, a.person, `Error: "${SPOL().ocisti(a.person, 80)}" is not a member — use an e-mail or a name exactly as listed by list_people.`) };
       return { text: M.DATA_FENCE + "\n\n" + praceClovekaText(app, auth, kdo, H.userDay()) };
     }
     case "get_team_work": {
@@ -180,4 +171,4 @@ function overZapis() { return null; }
 
 function popisAkce() { return ""; }
 
-module.exports = { NASTROJE, vykonej, overZapis, popisAkce, tydenData, tydenText, zmenyText, najdiCloveka, praceClovekaText, tymText };
+module.exports = { NASTROJE, vykonej, overZapis, popisAkce, tydenData, tydenText, zmenyText, praceClovekaText, tymText };

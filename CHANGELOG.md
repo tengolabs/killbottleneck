@@ -7,6 +7,58 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.18.7 — 2026-12-24
+
+**The assistant asks which one you mean and shows the whole change; notification e-mails are not lost**
+
+**Upgrade notes:** two small migrations of the notifications (a bigger limit for the details of a row; rows that only carry
+an e-mail are not listed), one new optional setting `KB_CHAT_MAX_TOKENS`. Notification e-mails leave with the minute tick, no
+longer inside the request.
+
+- **Two things of the same name.** The assistant asks which task, project, person, rule, event, client, document or page
+  you mean, and the card says what the task stands under (a project shows its number, a document the day of its last
+  change and how it begins, a rule what it does). With "Issue the invoice" under every customer it
+  used to answer that there is no such task, "Smith / Call back" could tick off another customer's "Call back", and with
+  two active projects of one name it changed an archived one. The API and MCP give the e-mails of both members when two of
+  them have the name that was sent (the answer used to be that nobody of that name is a member).
+- **The card shows the whole change** before you confirm it: the lines that come and those that disappear in a
+  document, a description or the memory, a rule in words with the day it sets and the text it sends, an event with its
+  place and note, every idea with its description, how many subtasks go with a deleted task. Whoever gets a task, an
+  invitation or a notification is written with the e-mail. A rule also says who gets into the project through it and, when it is
+  changed or deleted, what it has done until now. Long texts open with "Show all of it". When a task, an event, an idea, a
+  document or a rule already is the way you ask for, there is no card.
+- **An older card does not overwrite what others wrote meanwhile.** Your Yes writes only what the card says. When somebody
+  changes the text or the rule it describes between the card and your Yes, their change stays and the card says so; the same
+  when more tasks would be deleted than it said. A title, a deadline or an assignee is set to the one on the card.
+- **"Done." means all of it.** When a part of the request could not be done — two tasks of that name, somebody who is not a
+  member — the assistant goes on after your Yes and says so. It used to end with "Done.".
+- **A rule about a person works with the name too.** "Tasks of Jane Smith" was saved as it was written and never applied to
+  anything; the name is now turned into the member's address, and somebody who is not a member is refused.
+- **A long text comes whole.** The assistant may write about four pages in one go (twice as much as before) and a longer
+  document in parts; when an answer does not fit, it says so and offers to continue. A long document used to end with
+  nothing after several attempts, and an answer cut in the middle of a sentence looked finished.
+- **Nothing is cut silently.** A memory over 8,000 characters, a document or a presentation over 20,000, the text for a page
+  over 16,000 or more than 30 ideas at once are refused or split; the end used to disappear. An idea put into a project keeps its
+  whole description — everything over 2,000 characters used to be lost with it.
+- **A photo in the conversation.** Saving to the memory, noting an idea or rewriting a document needs your Yes also in later
+  messages of a conversation with a photo, so nothing written in the picture is done on its own. Evening planning stays as it was.
+- **A new shared calendar says who will see it** — the whole team, or only you and the people you chose. The assistant
+  claimed that everybody sees a calendar meant for two people.
+- **Notification e-mails are not lost.** Saving a comment no longer waits for the mail server, and when the server is down,
+  the e-mails wait for it, two days at most ("due today" only that day). The app looks every minute whether the server
+  answers again; then they leave in the order they were written. A refused address or a server that falls silent in the
+  middle of one e-mail holds up nobody else's. Failed attempts are in the log, see
+  [When e-mails do not arrive](https://killbottleneck.com/guide/configuration#when-e-mails-do-not-arrive).
+- **The English phone version fits a 320 px screen.** A long name of a look made the page 7 px wider than the phone.
+- **A very deep project over MCP.** `get_map` of a project with hundreds of steps one under another crashed the server for lack
+  of memory. Steps deeper than 20 levels are indented like the twentieth.
+- **A big change reaches everybody.** When some 40 tasks of one person were deleted at once (or 80 moved), that person was
+  not told, and neither were others touched by the same change. A notice whose details do not fit arrives without them.
+- **A link from an e-mail works when you are not signed in.** You sign in and the very task, event or page opens. A project
+  used to say "Map not found" without offering the sign-in, and after signing in the other links ended on the home page.
+- **An invitation e-mail names the person who sends it** also when only the display name is filled in — for an invitation to the
+  organisation and for a shared project. It used to show just the e-mail address.
+
 ## v1.18.6 — 2026-12-23
 
 **My day fits narrow screens, "Away today" says names, the assistant's questions come whole**

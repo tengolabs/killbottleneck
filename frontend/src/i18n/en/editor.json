@@ -37,6 +37,7 @@
   },
   "notFound": {
     "message": "Map not found.",
+    "signIn": "Sign in to open the project.",
     "backToOverview": "Back to overview"
   },
   "toolbar": {

@@ -141,7 +141,7 @@ const AuthenticatedApp = () => {
         <Route path="/oauth/authorize" element={<OAuthAuthorize />} />
         <Route path="/" element={<HomeOrLite />} />
         <Route path="/map/:id" element={<GoalMapEditor />} />
-        <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
+        <Route element={<ProtectedRoute />}>
           <Route path="/lite/*" element={<LiteApp />} />
           {/* Režim se 27. 7. 2026 přejmenoval z „light" na „lite" („light" v rozhraních
               znamená světlý motiv, a ten killBottleneck má taky). Stará adresa musí dál

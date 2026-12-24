@@ -673,8 +673,8 @@ H.beh(async () => {
   expect(!(await textPanelu()).includes('[Přepis obrázku]'), 'technická značka přepisu se uživateli neukazuje');
   expect(/z tabule/.test(await page.$eval('[data-testid="chat-msg"][data-role="user"]', (el) => el.innerText)), 'doprovodný text je v bublině');
   expect(!(await nahledVPolicku()) && await page.$eval('[data-testid="chat-input"]', (el) => el.value) === '', 'po odeslání je políčko prázdné');
-  const detailUI = await page.$eval('[data-testid="chat-akce-detail"]', (el) => el.innerText).catch(() => '');
-  expect(/koupit pilu/.test(detailUI) && /web pro dílnu/.test(detailUI), `karta vypíše všechny položky (${detailUI})`);
+  const radkyUI = await page.$$eval('[data-testid="chat-akce-strom-uzel"]', (els) => els.map((el) => el.innerText.replace(/\s+/g, ' ').trim())).catch(() => []);
+  expect(radkyUI.join('|') === '• koupit pilu|• web pro dílnu', `karta vypíše všechny položky (${radkyUI.join('|')})`);
   const vImg = volaniVize.slice(predVizeUI).pop();
   const vImgUser = vImg && vImg.messages.filter((m) => m.role === 'user').pop();
   expect(!!vImgUser && Array.isArray(vImgUser.images) && /^\/9j\//.test(vImgUser.images[0]), 'vision model dostal obrázek zmenšený prohlížečem na JPEG');

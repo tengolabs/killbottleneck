@@ -6,6 +6,7 @@ import { forgetKbConfig } from '@/hooks/useKbConfig';
 import { LANGS, setLang } from '@/lib/lang';
 import { syncSkin } from '@/lib/theme';
 import { leavingApp } from '@/lib/backLayers';
+import { loginAddress } from '@/lib/safeNext';
 
 // Zachovává rozhraní původního Base44 AuthContextu (user, isAuthenticated,
 // isLoadingAuth, authError, logout, navigateToLogin, ...), ale stojí nad
@@ -122,11 +123,10 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false);
     setAuthError({ type: 'auth_required', message: 'Authentication required' });
     if (leavingOnPurpose) return; // their own sign-out is on its way
-    const { pathname, search } = window.location;
-    if (AUTH_PAGES.some((p) => pathname.startsWith(p))) return;
+    if (AUTH_PAGES.some((p) => window.location.pathname.startsWith(p))) return;
     try { sessionStorage.setItem(SESSION_ENDED_KEY, '1'); } catch { /* the note is a courtesy */ }
     leavingApp();
-    window.location.replace(`/login?next=${encodeURIComponent(pathname + search)}`); // the dead page must not wait behind the form
+    window.location.replace(loginAddress()); // the dead page must not wait behind the form
   };
 
   // Quiet re-check of a running session: no spinner, no login record. One at a time.

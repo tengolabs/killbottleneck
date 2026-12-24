@@ -86,6 +86,7 @@ import TitleStrip from '@/components/goal-map/editor/TitleStrip';
 import LeftRail from '@/components/goal-map/editor/LeftRail';
 import EditorDialogs from '@/components/goal-map/editor/EditorDialogs';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { loginAddress } from '@/lib/safeNext';
 import { useBusy } from '@/hooks/useBusy';
 import TrialBanner from '@/components/shared/TrialBanner';
 import { useWriteLock } from '@/hooks/useWriteLock';
@@ -1705,11 +1706,15 @@ function EditorContent({ mapId, personalMap = false }) {
 
   if (notFound) {
     return (
-      <div className="h-screen flex flex-col items-center justify-center gap-4">
-        <p className="text-muted-foreground">{t('notFound.message')}</p>
-        <Button onClick={() => navigate('/')}>
-          <ArrowLeft className="w-4 h-4" /> {t('notFound.backToOverview')}
-        </Button>
+      <div className="h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <p className="text-muted-foreground">{t(user ? 'notFound.message' : 'notFound.signIn')}</p>
+        {user ? (
+          <Button className="kb-tap" onClick={() => navigate('/')}>
+            <ArrowLeft className="w-4 h-4" /> {t('notFound.backToOverview')}
+          </Button>
+        ) : (
+          <Button className="kb-tap" onClick={() => navigate(loginAddress())}>{t('auth:login.submit')}</Button>
+        )}
       </div>
     );
   }

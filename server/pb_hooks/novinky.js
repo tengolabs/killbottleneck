@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.18.7": {
+    cs: [
+      "Asistent se u stejně pojmenovaných úkolů, projektů a lidí zeptá, které myslíte, a karta řekne, pod čím úkol je.",
+      "Karta asistenta před potvrzením ukáže celou změnu: co přibude, co zmizí a co přesně pravidlo udělá.",
+      "Dlouhý text napíše asistent celý; když se odpověď nevejde, řekne to a nabídne pokračování.",
+      "E-mail s oznámením se neztratí, ani když pošta chvíli nejde, a o velké změně v projektu se dozví všichni.",
+      "Odkaz z e-mailu vás po přihlášení dovede přímo k danému úkolu nebo události.",
+    ],
+    en: [
+      "When several tasks, projects or people share a name, the assistant asks which one you mean, and the card says what the task stands under.",
+      "Before you confirm, the assistant's card shows the whole change: what is added, what disappears and exactly what a rule will do.",
+      "The assistant writes a long text whole; when an answer does not fit, it says so and offers to continue.",
+      "A notification e-mail is not lost when the mail is down for a while, and a big change in a project reaches everybody.",
+      "A link in an e-mail takes you straight to the task or event once you sign in.",
+    ],
+  },
   "v1.18.6": {
     cs: [
       "Můj den se na telefonu i vedle otevřeného asistenta vejde na šířku a štítky se nepřekrývají.",

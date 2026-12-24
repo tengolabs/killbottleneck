@@ -89,7 +89,8 @@ function jenKdyz(jenKdy, app) {
 function ocisti(s, max) {
   return String(s == null ? "" : s).replace(/\u0000/g, "").trim().slice(0, max);
 }
-function norm(s) { return require(`${__hooks}/helpers.js`).normText(s); }
+const SPOL = () => require(`${__hooks}/chat-spolecne.js`);
+const { shorten } = require(`${typeof __hooks !== "undefined" ? __hooks : __dirname}/chat-cards.js`);
 const uvoz = (text, L) => (L === "en" ? `"${text}"` : `„${text}“`);
 function sVlastnimTokenem(ktx) {
   const token = ktx && ktx.sessionAuth ? String(ktx.sessionAuth) : "";
@@ -121,36 +122,28 @@ function clenove(app) {
   const H = require(`${__hooks}/helpers.js`);
   try { return H.memberRows(app); } catch (err) { return []; }
 }
-// člen podle e-mailu, přezdívky nebo celého jména (bez diakritiky, bez velikosti písmen); nejednoznačné = null
-function clen(app, ref) {
-  const n = norm(ref);
-  if (!n) return null;
-  const rows = clenove(app);
-  const mail = rows.filter((m) => norm(m.email) === n);
-  if (mail.length === 1) return mail[0];
-  const jmena = rows.filter((m) => norm(m.name) === n || norm(m.full_name) === n);
-  return jmena.length === 1 ? jmena[0] : null;
-}
+// člen podle e-mailu, přezdívky nebo celého jména (bez diakritiky, bez velikosti písmen); nejednoznačné = null (memberError je vypíše)
+const clen = (app, ref) => SPOL().findMember(app, ref).rec;
 function agenti(app) {
   try { return app.findRecordsByFilter("ai_agents", "id != ''", "name", 200, 0); } catch (err) { return []; }
 }
 function agent(app, ref) {
-  const n = norm(ref);
-  if (!n) return null;
-  const rows = agenti(app).filter((r) => norm(r.getString("name")) === n || r.id === String(ref));
-  return rows.length === 1 ? rows[0] : null;
+  const rows = agenti(app);
+  return rows.find((r) => r.id === String(ref)) || require(`${__hooks}/names.js`).findByName(rows, ref, (r) => r.getString("name"), { exact: true }).rec;
 }
 function pozice(app) {
   const H = require(`${__hooks}/helpers.js`);
   const map = H.findOrgMap(app);
   return { map: map, rows: map ? H.orgStructureRows(map) : [] };
 }
+// pozice podle názvu nebo id uzlu; stejně pojmenované rozliší nadřízená („Servis / Technik“). Jen přesně — částečná
+// shoda by mohla odebrat jinou.
 function poziceDle(app, ref) {
-  const n = norm(ref);
-  if (!n) return null;
-  const rows = pozice(app).rows.filter((p) => norm(p.title) === n || p.node_id === String(ref));
-  return rows.length === 1 ? rows[0] : null;
+  const p = pozice(app);
+  const n = SPOL().stepsOf(p.map).find(ref, true).rec;
+  return (n && p.rows.find((r) => r.node_id === n.id)) || null;
 }
+const chybaPozice = (app, ref, otherwise) => (poziceDle(app, ref) ? null : SPOL().stepsOf(pozice(app).map).error(ref, otherwise, true) || otherwise);
 // ---- sdílení projektu (mapy) — stejná pravidla jako dialog Sdílet: adresné sdílení spravuje vlastník
 // nebo spolusprávce („Upravovat“ z map_shares), týmový přístup jen vlastník, org mapa se tudy nesdílí ----
 function mapyKeSdileni(app, auth) {
@@ -166,22 +159,20 @@ function mapyKeSdileni(app, auth) {
   return rows;
 }
 // mapa podle id, čísla projektu („#12“) nebo názvu (přesně, pak jednoznačná částečná shoda) — jen ty, které uživatel SMÍ sdílet
-function mapaKeSdileni(app, auth, ref) {
-  let id = String(ref || "").trim();
-  if (!id) return null;
+function najdiKeSdileni(app, auth, ref) {
+  const id = String(ref || "").trim();
+  if (!id) return { rec: null, candidates: [] };
   const rows = mapyKeSdileni(app, auth);
-  const cislo = /^#?(\d{1,9})$/.exec(id);
-  if (cislo) { const c = rows.find((m) => String(m.getInt("project_number")) === cislo[1]); if (c) return c; }
-  const podleId = rows.find((m) => m.id === id);
-  if (podleId) return podleId;
-  id = id.replace(/^#\d{1,9}\s+/, ""); // „#12 Název“ z list_maps
-  const n = norm(id);
-  const presne = rows.filter((m) => norm(m.getString("title")) === n);
-  if (presne.length === 1) return presne[0];
-  if (presne.length > 1) return null;
-  const cast = rows.filter((m) => { const x = norm(m.getString("title")); return x.includes(n) || (x.length >= 3 && n.includes(x)); });
-  return cast.length === 1 ? cast[0] : null;
+  const cislo = SPOL().projectNumber(id);
+  const numbered = cislo ? rows.find((m) => m.getInt("project_number") === cislo.number) : null;
+  const jedna = (numbered && cislo.fits(numbered.getString("title")) ? numbered : null) || rows.find((m) => m.id === id);
+  if (jedna) return { rec: jedna, candidates: [] };
+  if (!cislo || !cislo.title) return require(`${__hooks}/names.js`).findByName(rows, id, (m) => m.getString("title"));
+  const f = SPOL().numberAgainstTitle(id, cislo, numbered, rows.map((m) => ({ id: m.id, title: m.getString("title") })));
+  const rec = (m) => rows.find((r) => r.id === m.id);
+  return { rec: f.rec ? rec(f.rec) : null, candidates: f.candidates.map(rec), why: f.why };
 }
+function mapaKeSdileni(app, auth, ref) { return najdiKeSdileni(app, auth, ref).rec; }
 // adresát sdílení: e-mail (i bez účtu — jako v dialogu), nebo člen instance podle jména/přezdívky
 function adresatSdileni(app, ref) {
   const s = String(ref || "").trim();
@@ -207,11 +198,15 @@ function pravoNazev(p, L) {
 function vlastnikEmail(app, map) {
   try { return app.findRecordById("users", map.getString("owner")).getString("email").toLowerCase(); } catch (err) { return ""; }
 }
-const MAPA_KE_SDILENI_CHYBA = (ref) => `Error: project "${String(ref || "")}" not found among the projects the user may share — only the owner or a co-manager (edit access) shares a project. Use list_maps (pass the exact title or the project number like "#12"); if the project exists but the user is not its owner or co-manager, tell them plainly that its owner shares it.`;
+const chybaKeSdileni = (app, auth, ref) => {
+  const { candidates: vic, why } = najdiKeSdileni(app, auth, ref);
+  if (vic.length) return SPOL().severalProjects(ref, vic.map((m) => ({ id: m.id, title: m.getString("title"), number: m.getInt("project_number"), updated: m.getString("updated").slice(0, 10), archived: m.getBool("archived") })), why);
+  return `Error: project "${String(ref || "")}" not found among the projects the user may share — only the owner or a co-manager (edit access) shares a project. Use list_maps (pass the exact title or the project number like "#12"); if the project exists but the user is not its owner or co-manager, tell them plainly that its owner shares it.`;
+};
 function ctiSdileni(app, auth, a) {
   const H = require(`${__hooks}/helpers.js`);
   const m = mapaKeSdileni(app, auth, a.map_id);
-  if (!m) return { text: MAPA_KE_SDILENI_CHYBA(a.map_id) };
+  if (!m) return { text: chybaKeSdileni(app, auth, a.map_id) };
   const vsichni = clenove(app); const podleMailu = {};
   for (const c of vsichni) podleMailu[String(c.email || "").toLowerCase()] = c;
   const lide = H.jsonList(m, "shared_with").map((e) => {
@@ -370,7 +365,10 @@ function ctiStrukturu(app, auth) {
   const p = pozice(app);
   if (!p.map) return { text: "The org structure does not exist yet. An administrator or the org structure manager creates it with add_org_position (the first position creates the structure)." };
   if (!p.rows.length) return { text: "The org structure exists but has no positions yet (add_org_position)." };
-  return { text: "Org structure (positions by hierarchy; refer to a position by its exact title):\n" + p.rows.map((r) => `${"  ".repeat(r.depth || 0)}• ${r.title || "(untitled)"} [${r.position_kind}] — holder: ${r.holder || "vacant"}${r.deputy ? `, deputy: ${r.deputy}` : ""}`).join("\n") };
+  // three technicians under one head: each with the name that means only that one — the tools count "[2]" in their own order
+  const steps = SPOL().stepsOf(p.map);
+  const goesBy = (r) => { const name = steps.label({ id: r.node_id }); return name && name !== r.title ? `, refer to it as "${name}"` : ""; };
+  return { text: "Org structure (positions by hierarchy; refer to a position by its exact title, or by the longer name where one is given):\n" + p.rows.map((r) => `${"  ".repeat(r.depth || 0)}• ${r.title || "(untitled)"} [${r.position_kind}]${goesBy(r)} — holder: ${r.holder || "vacant"}${r.deputy ? `, deputy: ${r.deputy}` : ""}`).join("\n") };
 }
 
 // ---------- kontroly PŘED kartou (write/client) — model dostane chybu hned, uživatel nepotvrzuje, co server odmítne ----------
@@ -381,7 +379,7 @@ function overNastaveni(app, auth, name, a) {
   switch (name) {
     case "set_map_public": {
       const m = mapaKeSdileni(app, auth, a.map_id);
-      if (!m) return MAPA_KE_SDILENI_CHYBA(a.map_id);
+      if (!m) return chybaKeSdileni(app, auth, a.map_id);
       if (m.getString("owner") !== auth.id) return `Error: the public link of "${m.getString("title")}" is controlled only by its owner. Tell the user plainly.`;
       if (typeof a.public !== "boolean") return "Error: pass public true or false.";
       if (m.getBool("is_public") === a.public) return `Error: the public link of "${m.getString("title")}" is already ${a.public ? "on" : "off"}; nothing to change.`;
@@ -402,7 +400,7 @@ function overNastaveni(app, auth, name, a) {
     }
     case "share_map": case "unshare_map": case "set_team_access": {
       const m = mapaKeSdileni(app, auth, a.map_id);
-      if (!m) return MAPA_KE_SDILENI_CHYBA(a.map_id);
+      if (!m) return chybaKeSdileni(app, auth, a.map_id);
       const t = m.getString("title");
       if (name === "set_team_access") {
         if (m.getString("owner") !== auth.id) return `Error: team access of "${t}" can be changed only by its owner (a co-manager manages the named list only). Tell the user plainly.`;
@@ -411,7 +409,8 @@ function overNastaveni(app, auth, name, a) {
         return null;
       }
       const email = adresatSdileni(app, a.member);
-      if (!email) return `Error: member "${String(a.member || "")}" not found — pass an e-mail address, or the exact name of a member of this instance (list_people).`;
+      if (!email) return SPOL().memberError(app, a.member, `Error: member "${String(a.member || "")}" not found — pass an e-mail address, or the exact name of a member of this instance (list_people).`);
+      a.member = email; // the card says who gets in, and a Yes said later means that person — not whoever goes by the name then
       if (email === String(auth.email() || "").toLowerCase()) return "Error: the user cannot share a project with themselves.";
       if (email === vlastnikEmail(app, m)) return `Error: ${email} is the owner of "${t}" and has full access already.`;
       const soucasne = pravoSdileni(m, email);
@@ -447,7 +446,8 @@ function overNastaveni(app, auth, name, a) {
     }
     case "update_member": {
       const m = clen(app, a.member);
-      if (!m) return `Error: member "${String(a.member || "")}" not found (use get_settings or list_people; pass the exact e-mail).`;
+      if (!m) return SPOL().memberError(app, a.member, `Error: member "${String(a.member || "")}" not found (use get_settings or list_people; pass the exact e-mail).`);
+      a.member = m.email; // see share_map
       const poleRole = ["role", "is_ai_manager", "is_org_manager"].filter((k) => a[k] !== undefined);
       if (!poleRole.length && a.deputy === undefined) return "Error: pass at least one change: role, is_ai_manager, is_org_manager or deputy.";
       if (a.role !== undefined && ROLE.indexOf(a.role) < 0) return `Error: role must be one of ${ROLE.join(", ")}.`;
@@ -457,8 +457,9 @@ function overNastaveni(app, auth, name, a) {
         const d = String(a.deputy || "").trim();
         if (d) {
           const dz = clen(app, d);
-          if (!dz) return `Error: deputy "${d}" is not a member of this instance (use the exact e-mail from get_settings / list_people).`;
+          if (!dz) return SPOL().memberError(app, d, `Error: deputy "${d}" is not a member of this instance (use the exact e-mail from get_settings / list_people).`);
           if (dz.id === m.id) return "Error: a member cannot be their own deputy.";
+          a.deputy = dz.email;
         }
         if (!H.jeAdmin(auth) && m.id !== auth.id && (m.role === "admin" || m.is_ai_manager || m.is_org_manager)) return "Error: the org structure manager cannot set a deputy for an administrator or another manager — an administrator does that.";
       }
@@ -523,26 +524,28 @@ function overNastaveni(app, auth, name, a) {
     case "add_org_position": {
       if (!H.smiEditovatOrgStrukturu(auth)) return "Error: only an administrator or the org structure manager edits the org structure.";
       if (!ocisti(a.title, 120)) return "Error: title is required.";
-      if (a.parent && !poziceDle(app, a.parent)) return `Error: parent position "${String(a.parent)}" not found (use get_org_structure; pass the exact title, or omit parent for a top-level position).`;
-      return null;
+      return a.parent ? chybaPozice(app, a.parent, `Error: parent position "${String(a.parent)}" not found (use get_org_structure; pass the exact title, or omit parent for a top-level position).`) : null;
     }
     case "update_org_position": {
       if (!H.smiEditovatOrgStrukturu(auth)) return "Error: only an administrator or the org structure manager edits the org structure.";
-      if (!poziceDle(app, a.position)) return `Error: position "${String(a.position || "")}" not found (use get_org_structure; pass the exact title).`;
+      const chyba = chybaPozice(app, a.position, `Error: position "${String(a.position || "")}" not found (use get_org_structure; pass the exact title).`);
+      if (chyba) return chyba;
       const pole = ["holder", "deputy", "position_kind", "title"].filter((k) => a[k] !== undefined);
       if (!pole.length) return "Error: pass at least one change: holder, deputy, position_kind or title.";
       if (a.position_kind !== undefined && ["position", "function"].indexOf(a.position_kind) < 0) return "Error: position_kind must be \"position\" or \"function\".";
       for (const k of ["holder", "deputy"]) {
         if (a[k] === undefined) continue;
         const v = String(a[k] || "").trim();
-        if (v && !clen(app, v)) return `Error: ${k} "${v}" is not a member of this instance (use the exact e-mail).`;
+        const m = v ? clen(app, v) : null;
+        if (v && !m) return SPOL().memberError(app, v, `Error: ${k} "${v}" is not a member of this instance (use the exact e-mail).`);
+        if (m) a[k] = m.email;
       }
       if (a.title !== undefined && !ocisti(a.title, 120)) return "Error: title must not be empty.";
       return null;
     }
     case "remove_org_position": {
       if (!H.smiEditovatOrgStrukturu(auth)) return "Error: only an administrator or the org structure manager edits the org structure.";
-      return poziceDle(app, a.position) ? null : `Error: position "${String(a.position || "")}" not found (use get_org_structure; pass the exact title).`;
+      return chybaPozice(app, a.position, `Error: position "${String(a.position || "")}" not found (use get_org_structure; pass the exact title).`);
     }
     case "order_membership": {
       if (!H.jeAdmin(auth)) return "Error: only an administrator orders the membership.";
@@ -820,25 +823,36 @@ function vysledekKlientaSkin(v, a) {
 // ---------- texty karet (cs/en) ----------
 function popisNastaveni(app, auth, L, name, a) {
   const cs = L !== "en";
-  const q = (s) => uvoz(ocisti(s, 80), L);
+  const q = (s) => uvoz(shorten(s, 500), L);
+  // of more things of one name the card says which one: a project by its number, a position by what stands above it, a
+  // person by the e-mail
+  const project = () => { const m = mapaKeSdileni(app, auth, a.map_id); return q(m ? SPOL().pojmenovani(app, auth).nazevMapy(m.id) : a.map_id); };
+  // of more positions of one title also who holds it: "Technician [2]" alone says nothing to a person
+  const position = (ref) => {
+    const p = poziceDle(app, ref);
+    if (!p) return q(ref);
+    const { map, rows } = pozice(app);
+    const same = rows.filter((r) => SPOL().klicKroku(r.title) === SPOL().klicKroku(p.title)).length > 1;
+    const holder = p.holder ? (cs ? "drží ji " : "held by ") + SPOL().jmenaLidi(app, auth).sEmailem(p.holder) : (cs ? "neobsazená" : "vacant");
+    return q(SPOL().quotedName(SPOL().stepsOf(map).label({ id: p.node_id }))) + (same ? ` (${holder})` : "");
+  };
+  const person = (ref, nobody) => { const m = String(ref || "").trim() ? clen(app, ref) : null; return m ? SPOL().jmenaLidi(app, auth).sEmailem(m.email) : shorten(ref, 254) || nobody; };
   switch (name) {
     case "set_map_public": {
-      const m = mapaKeSdileni(app, auth, a.map_id);
-      const t = q(m ? m.getString("title") : String(a.map_id || ""));
+      const t = project();
       return cs ? (a.public ? `Zapnout veřejný odkaz na projekt ${t} — uvidí ho kdokoli s adresou této instalace (jen ke čtení)` : `Vypnout veřejný odkaz na projekt ${t}`)
         : (a.public ? `Turn ON the public link of the project ${t} — anyone with this instance's address can view it (read only)` : `Turn OFF the public link of the project ${t}`);
     }
     case "mark_notifications_read": return cs ? "Označit všechna upozornění jako přečtená" : "Mark all notifications as read";
     case "report_problem": return cs ? `Odeslat vývojářům ${a.kind === "napad" ? "nápad na zlepšení" : "hlášení chyby"}` : `Send the developers ${a.kind === "napad" ? "an improvement idea" : "a bug report"}`;
     case "share_map": case "unshare_map": case "set_team_access": {
-      const m = mapaKeSdileni(app, auth, a.map_id);
-      const t = q(m ? m.getString("title") : String(a.map_id || ""));
+      const t = project();
       if (name === "set_team_access") {
         const acc = String(a.access || "");
         if (acc === "none" || !acc) return cs ? `Zrušit týmový přístup k projektu ${t}` : `Remove the team access to the project ${t}`;
         return cs ? `Dát celému týmu přístup k projektu ${t}: ${pravoNazev(acc, L)}` : `Give the whole team ${pravoNazev(acc, L)} access to the project ${t}`;
       }
-      const email = adresatSdileni(app, a.member) || ocisti(a.member, 120);
+      const email = adresatSdileni(app, a.member) || shorten(a.member, 254);
       if (name === "unshare_map") return cs ? `Odebrat ${email} přístup k projektu ${t}` : `Remove ${email}'s access to the project ${t}`;
       return cs ? `Nasdílet projekt ${t} uživateli ${email} — právo ${pravoNazev(String(a.permission), L)}` : `Share the project ${t} with ${email} — ${pravoNazev(String(a.permission), L)}`;
     }
@@ -859,17 +873,17 @@ function popisNastaveni(app, auth, L, name, a) {
     }
     case "invite_member": {
       const role = a.role && ROLE.indexOf(a.role) >= 0 ? a.role : "user";
-      const email = ocisti(a.email, 120).toLowerCase(); // routa /invite adresu zmenšuje — karta má ukázat, co se uloží
+      const email = shorten(a.email, 254).toLowerCase(); // routa /invite adresu zmenšuje — karta má ukázat, co se uloží
       return cs ? `Pozvat do týmu ${email} jako ${roleNazev(role, L)}` : `Invite ${email} as ${roleNazev(role, L)}`;
     }
     case "update_member": {
       const m = clen(app, a.member);
-      const kdo = m ? m.email : ocisti(a.member, 120);
+      const kdo = m ? m.email : shorten(a.member, 254);
       const z = [];
       if (a.role !== undefined) z.push(cs ? `role ${m ? roleNazev(m.role, L) + " → " : ""}${roleNazev(a.role, L)}` : `role ${m ? roleNazev(m.role, L) + " → " : ""}${roleNazev(a.role, L)}`);
       if (a.is_ai_manager !== undefined) z.push(cs ? `správce AI agentů ${a.is_ai_manager ? "ano" : "ne"}` : `AI agents manager ${a.is_ai_manager ? "yes" : "no"}`);
       if (a.is_org_manager !== undefined) z.push(cs ? `správce struktury ${a.is_org_manager ? "ano" : "ne"}` : `org structure manager ${a.is_org_manager ? "yes" : "no"}`);
-      if (a.deputy !== undefined) z.push(cs ? `zástupce ${String(a.deputy || "").trim() || "žádný"}` : `deputy ${String(a.deputy || "").trim() || "none"}`);
+      if (a.deputy !== undefined) z.push((cs ? "zástupce " : "deputy ") + person(a.deputy, cs ? "žádný" : "none"));
       return cs ? `Změnit u ${kdo}: ${z.join(" · ")}` : `Change for ${kdo}: ${z.join(" · ")}`;
     }
     case "update_organization": {
@@ -904,40 +918,55 @@ function popisNastaveni(app, auth, L, name, a) {
       return id ? (cs ? `Nastavit výchozí vzhled instance: ${id}` : `Set the default skin of the instance: ${id}`) : (cs ? "Zrušit výchozí vzhled instance" : "Remove the default skin of the instance");
     }
     case "set_billing": {
-      const z = ["company", "ico", "dic", "street", "city", "zip", "email"].filter((k) => a[k] !== undefined).map((k) => `${{ company: cs ? "firma" : "company", ico: "IČO", dic: "DIČ", street: cs ? "ulice" : "street", city: cs ? "město" : "city", zip: "PSČ", email: "e-mail" }[k]} ${ocisti(a[k], 120) || "—"}`);
+      const z = ["company", "ico", "dic", "street", "city", "zip", "email"].filter((k) => a[k] !== undefined).map((k) => `${{ company: cs ? "firma" : "company", ico: "IČO", dic: "DIČ", street: cs ? "ulice" : "street", city: cs ? "město" : "city", zip: "PSČ", email: "e-mail" }[k]} ${shorten(a[k], 300) || "—"}`);
       return (cs ? "Uložit fakturační údaje: " : "Save the billing details: ") + z.join(", ");
     }
     case "save_ai_agent": {
       const ex = agent(app, a.name);
       const en = a.enabled !== undefined ? !!a.enabled : (ex ? ex.getBool("enabled") : true);
-      return cs ? `${ex ? "Upravit" : "Založit"} AI agenta ${q(a.name)} (${ocisti(a.webhook_url !== undefined ? a.webhook_url : (ex ? ex.getString("webhook_url") : ""), 100)}, ${en ? "zapnutý" : "vypnutý"})` : `${ex ? "Update" : "Create"} the AI agent ${q(a.name)} (${ocisti(a.webhook_url !== undefined ? a.webhook_url : (ex ? ex.getString("webhook_url") : ""), 100)}, ${en ? "enabled" : "disabled"})`;
+      return cs ? `${ex ? "Upravit" : "Založit"} AI agenta ${q(a.name)} (${shorten(a.webhook_url !== undefined ? a.webhook_url : (ex ? ex.getString("webhook_url") : ""), 2000)}, ${en ? "zapnutý" : "vypnutý"})` : `${ex ? "Update" : "Create"} the AI agent ${q(a.name)} (${shorten(a.webhook_url !== undefined ? a.webhook_url : (ex ? ex.getString("webhook_url") : ""), 2000)}, ${en ? "enabled" : "disabled"})`;
     }
     case "delete_ai_agent": return cs ? `Smazat AI agenta ${q(a.name)} — nejde vrátit` : `Delete the AI agent ${q(a.name)} — cannot be undone`;
     case "add_org_position": {
-      const p = a.parent ? poziceDle(app, a.parent) : null;
+      const p = a.parent ? position(a.parent) : "";
       const bez = pozice(app).map ? "" : (cs ? " (založí organizační strukturu)" : " (creates the org structure)");
-      return cs ? `Přidat pozici ${q(a.title)}${p ? ` pod ${q(p.title)}` : " na nejvyšší úroveň"}${bez}` : `Add the position ${q(a.title)}${p ? ` under ${q(p.title)}` : " at the top level"}${bez}`;
+      return cs ? `Přidat pozici ${q(a.title)}${p ? ` pod ${p}` : " na nejvyšší úroveň"}${bez}` : `Add the position ${q(a.title)}${p ? ` under ${p}` : " at the top level"}${bez}`;
     }
     case "update_org_position": {
-      const pz = poziceDle(app, a.position);
       const z = [];
-      if (a.holder !== undefined) z.push(cs ? `držitel ${String(a.holder || "").trim() || "nikdo"}` : `holder ${String(a.holder || "").trim() || "vacant"}`);
-      if (a.deputy !== undefined) z.push(cs ? `zástupce ${String(a.deputy || "").trim() || "žádný"}` : `deputy ${String(a.deputy || "").trim() || "none"}`);
+      if (a.holder !== undefined) z.push((cs ? "držitel " : "holder ") + person(a.holder, cs ? "nikdo" : "vacant"));
+      if (a.deputy !== undefined) z.push((cs ? "zástupce " : "deputy ") + person(a.deputy, cs ? "žádný" : "none"));
       if (a.position_kind !== undefined) z.push(cs ? `druh ${a.position_kind === "function" ? "funkce" : "pozice"}` : `kind ${a.position_kind}`);
       if (a.title !== undefined) z.push(cs ? `název ${q(a.title)}` : `title ${q(a.title)}`);
-      return cs ? `Upravit pozici ${q(pz ? pz.title : a.position)}: ${z.join(" · ")}` : `Update the position ${q(pz ? pz.title : a.position)}: ${z.join(" · ")}`;
+      return cs ? `Upravit pozici ${position(a.position)}: ${z.join(" · ")}` : `Update the position ${position(a.position)}: ${z.join(" · ")}`;
     }
     case "remove_org_position": {
-      const pz = poziceDle(app, a.position);
-      return cs ? `Odebrat pozici ${q(pz ? pz.title : a.position)} z organizační struktury` : `Remove the position ${q(pz ? pz.title : a.position)} from the org structure`;
+      return cs ? `Odebrat pozici ${position(a.position)} z organizační struktury` : `Remove the position ${position(a.position)} from the org structure`;
     }
     case "order_membership": return cs ? "Objednat roční členství Cloud Start převodem — vznikne závazná objednávka, faktura přijde e-mailem" : "Order the yearly Cloud Start membership by bank transfer — a binding order is created, the invoice arrives by e-mail";
     default: return name;
   }
 }
+// chat.js onlyChanges: what a Yes would only write again
+function storedAs(app, auth, name, a) {
+  const H = require(`${__hooks}/helpers.js`);
+  const word = (v) => (v == null ? "" : String(v).trim());
+  const as = (now) => Object.keys(now).map((k) => [[k], () => word(a[k]) === word(now[k])]);
+  switch (name) {
+    case "update_member": { const { role, is_ai_manager, is_org_manager, deputy } = clen(app, a.member); return as({ role, is_ai_manager, is_org_manager, deputy }); }
+    case "update_organization": {
+      let org = null;
+      try { org = app.findFirstRecordByFilter("org_settings", "id != ''"); } catch (err) { org = null; }
+      return as({ name: org ? org.getString("name") : "", purpose: H.instancePurpose(app) });
+    }
+    case "update_org_position": { const { title, holder, deputy, position_kind } = poziceDle(app, a.position); return as({ title, holder, deputy, position_kind }); }
+    case "set_billing": { const b = H.billingNacti(app) || {}; return as(Object.fromEntries(["company", "ico", "dic", "street", "city", "zip", "email"].map((k) => [k, b[k]]))); }
+    default: return [];
+  }
+}
 function detailNastaveni(app, auth, L, name, a) {
   const cs = L !== "en";
-  if (name === "report_problem") return ocisti(a.text, 300);
+  if (name === "report_problem") return shorten(a.text, 5000);
   if (name === "share_map" || name === "unshare_map") {
     const m = mapaKeSdileni(app, auth, a.map_id);
     const email = adresatSdileni(app, a.member);
@@ -953,9 +982,9 @@ function detailNastaveni(app, auth, L, name, a) {
   if (name === "invite_member" && !smtp(app)) return cs ? "Bez e-mailu: dočasné heslo se ukáže jednou po potvrzení — předejte ho osobně." : "No e-mail on this instance: a temporary password is shown once after confirming — hand it over in person.";
   if (name === "save_ai_agent") {
     const z = [];
-    if (a.description !== undefined) z.push(ocisti(a.description, 200));
-    if (Array.isArray(a.allowed_emails)) z.push((cs ? "smí spouštět: " : "may run it: ") + (a.allowed_emails.length ? a.allowed_emails.slice(0, 20).map((x) => ocisti(x, 80)).join(", ") + (a.allowed_emails.length > 20 ? " …" : "") : (cs ? "kdokoli z instance" : "anyone on the instance")));
-    return z.join(" · ").slice(0, 600);
+    if (a.description !== undefined) z.push(a.description ? shorten(a.description, 500) : (cs ? "bez popisu" : "no description"));
+    if (Array.isArray(a.allowed_emails)) z.push((cs ? "smí spouštět: " : "may run it: ") + (a.allowed_emails.map((x) => shorten(x, 254)).join(", ") || (cs ? "kdokoli z instance" : "anyone on the instance")));
+    return z.join("\n");
   }
   if (name === "update_member") {
     const m = clen(app, a.member);
@@ -971,5 +1000,5 @@ function detailNastaveni(app, auth, L, name, a) {
 
 module.exports = {
   NASTROJE_NASTAVENI, jeNastaveni, roleOk, jenKdyz, PREDVOLBY, KLIENTSKE, NOTIFY_NASTAVITELNE, SKINY, ROLE, UCELY, AI_PROVIDERS, PRAVA_SDILENI, mapaKeSdileni, adresatSdileni,
-  sVlastnimTokenem, BEZ_TOKENU, overNastaveni, provedNastaveni, popisNastaveni, detailNastaveni, vysledekKlientaSkin, ctiNastaveni, ctiStrukturu, clen, agent, poziceDle,
+  sVlastnimTokenem, BEZ_TOKENU, overNastaveni, storedAs, provedNastaveni, popisNastaveni, detailNastaveni, vysledekKlientaSkin, ctiNastaveni, ctiStrukturu, clen, agent, poziceDle,
 };

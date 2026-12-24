@@ -248,6 +248,12 @@ H.beh(async () => {
     await sleep(4500); // PocketBase writes its log in batches
     const l2 = JSON.stringify((await i2.api('GET', '/api/logs?perPage=200&sort=-created', { token: S2 })).json || {}) + i2.logs(300);
     expect(/failed 3 times today/.test(l2), 'v logu je varování o vzdání se do zítřka');
+    // the notifications of that day come with the next digest (review of 23 Dec 2026; the window used to move on and they never came)
+    const dny = (await i2.api('GET', `/api/collections/mail_budget/records?filter=${encodeURIComponent('day ~ "digest:"')}`, { token: S2 })).json.items || [];
+    const rucne = await i2.api('POST', '/api/kb/run-email-digests', { token: S2 });
+    for (let i = 0; i < 20 && sink.maily.length === pred; i++) await sleep(300);
+    const prisly = sink.maily.slice(pred).map((x) => x.replace(/=\n/g, ''));
+    expect(dny.length === 1 && dny[0].sent === -1 && prisly.length === 1 && prisly[0].includes('StropXQ9'), `the day is closed as not sent (${dny.map((d) => d.sent).join()}) and the next digest brings what it could not (${rucne.status}, e-mails ${prisly.length})`);
   });
 
   console.log('== M1-02: úklid mail_budget ==');

@@ -5,6 +5,7 @@
 // vykonej / overZapis / popisAkce. ⚠️ PocketBase JSVM: require() uvnitř funkcí (líné přístupové funkce níže).
 const HOOKS = typeof __hooks !== "undefined" ? __hooks : __dirname; // mimo PocketBase (testy v node) složka souboru
 const SPOL = () => require(`${HOOKS}/chat-spolecne.js`);
+const { shorten, treeRows, untitled, UNTITLED } = require(`${HOOKS}/chat-cards.js`);
 
 const RULE_TRIGGER = {
   type: "object",
@@ -104,20 +105,24 @@ function stabilni(v) {
   if (v && typeof v === "object") return "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined && v[k] !== null && v[k] !== "").map((k) => JSON.stringify(k) + ":" + stabilni(v[k])).join(",") + "}";
   return JSON.stringify(v === undefined ? null : v);
 }
+// A rule from the model as v1 would store it, or null. On a deep copy — validateRuleInput rewrites create_subnodes owners in
+// place. map = null: a template.
+function asStored(app, auth, map, a) {
+  const { validateRuleInput } = require(`${__hooks}/helpers.js`);
+  const x = JSON.parse(JSON.stringify(map ? withNodeIds(app, auth, a, []) : a));
+  const body = { name: String(a.name || "").trim() || "rule", trigger: x.trigger, actions: x.actions, conditions: x.conditions };
+  if (map && a.node_id) body.node_id = SPOL().uzelId(app, auth, map.id, a.node_id);
+  const v = validateRuleInput(app, map, body, map ? { strict: true, userId: auth.id } : { strict: true, template: true });
+  return v && !v.error && v.data ? v.data : null;
+}
+// everything a rule says and does, for a comparison; whether it is switched on is not a part of it
+const wholeRule = (r) => stabilni({ name: r.name, node_id: r.node_id || "", trigger: r.trigger || {}, conditions: r.conditions || [], actions: r.actions || [] });
 function chybaDuplicity(app, auth, a) {
   try {
-    const { validateRuleInput, v1ReadableMap } = require(`${__hooks}/helpers.js`);
+    const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
     const mid = SPOL().mapaId(app, auth, a.map_id);
     const r = mid ? v1ReadableMap(app, mid, auth) : null;
     if (!r) return null;
-    // normalised like v1 does it; on a deep copy — validateRuleInput rewrites create_subnodes owners in place
-    const normalizuj = (args) => {
-      const x = JSON.parse(JSON.stringify(withNodeIds(app, auth, args, [])));
-      const body = { name: String(args.name || "").trim() || "rule", trigger: x.trigger, actions: x.actions, conditions: x.conditions };
-      if (args.node_id) body.node_id = SPOL().uzelId(app, auth, mid, args.node_id);
-      const v = validateRuleInput(app, r.map, body, { strict: true, userId: auth.id });
-      return v && !v.error && v.data ? v.data : null;
-    };
     // the free wording of a notification is not part of what the rule does: the same rule said a second time comes
     // with another sentence from the model and used to be created twice
     const bezTextu = (acts) => (Array.isArray(acts) ? acts : []).map((y) => {
@@ -138,7 +143,7 @@ function chybaDuplicity(app, auth, a) {
     for (const p of (a.__pendingRules || [])) {
       if (p && SPOL().mapaId(app, auth, p.map_id) === mid && doslovne(p) === tento) return `Error: the same rule is already proposed on a card above ("${SPOL().ocisti(p.name, 120)}") — do not propose it twice.`;
     }
-    const nove = normalizuj(a);
+    const nove = asStored(app, auth, r.map, a);
     if (!nove) return null;
     const novy = klic(nove);
     const R = require(`${__hooks}/rules-api.js`);
@@ -156,23 +161,70 @@ function chybaDuplicity(app, auth, a) {
 const STAV_NAZEV = { cs: { todo: "Založeno", in_progress: "Probíhá", done: "Hotovo" }, en: { todo: "To do", in_progress: "In progress", done: "Done" } };
 const DNY_CS = ["", "každé pondělí", "každé úterý", "každou středu", "každý čtvrtek", "každý pátek", "každou sobotu", "každou neděli"];
 const DNY_EN = ["", "every Monday", "every Tuesday", "every Wednesday", "every Thursday", "every Friday", "every Saturday", "every Sunday"];
-function vetaPravidla(app, auth, a, cs) {
-  const { nazevUzlu } = SPOL().pojmenovani(app, auth);
-  const q = (s) => (cs ? `„${s}“` : `"${s}"`);
-  const krok = (ref) => {
-    const s = String(ref === undefined || ref === null ? "" : ref).trim();
-    if (!s) return "";
-    let t = "";
-    // a step proposed in this reply: its own title — a lookup could hit a similar existing step by a partial match
-    if ((a.__planned || []).some((x) => SPOL().klicKroku(x) === SPOL().klicKroku(s))) return SPOL().ocisti(s, 60);
-    if (a.map_id) { try { t = nazevUzlu(a.map_id, s); } catch (err) { t = ""; } }
-    return SPOL().ocisti(t && t.charAt(0) !== "?" ? t : s, 60);
+// the packages an "offer the assistant" action opens — the names of the rule editor (i18n rules.assistModes)
+const ASSIST_NAMES = {
+  cs: { rozbor: "Rozebrat projekt / úkol", po_schuzce: "Po schůzce", priprava: "Příprava na schůzku", revize: "Týdenní revize", trideni: "Roztřídit poznámky", porada: "Ranní porada", nocni: "Noční plánování" },
+  en: { rozbor: "Review the project / task", po_schuzce: "After the meeting", priprava: "Meeting prep", revize: "Weekly review", trideni: "Sort notes", porada: "Morning briefing", nocni: "Evening planning" },
+};
+// how the card writes the title of a step and a state
+const quoted = (s, cs) => (cs ? `„${s}“` : `"${s}"`);
+const stateName = (s, cs) => (cs ? STAV_NAZEV.cs : STAV_NAZEV.en)[s] || String(s || "");
+function stepTitle(app, auth, a, ref) {
+  const s = String(ref === undefined || ref === null ? "" : ref).trim();
+  if (!s) return "";
+  // a step proposed in this reply: its own title — a lookup could hit a similar existing step by a partial match
+  if (isPlanned(a, s)) return shorten(s, 200);
+  let t = "";
+  if (a.map_id) { try { t = SPOL().pojmenovani(app, auth).nazevUzlu(a.map_id, s); } catch (err) { t = ""; } }
+  return shorten(t && t.charAt(0) !== "?" ? t : s, 200);
+}
+// what a set_deadline action does: another day of a rhythm, a number of days from the moment the rule fires, or a day
+function deadlineWords(x, cs) {
+  if (x.advance) {
+    const r = { freq: x.advance, every: x.every, days: x.days, day: x.month_day };
+    // a month without a given day keeps the day of the deadline — which one, only the step knows
+    const rhythm = x.advance !== "monthly" || Number.isInteger(x.month_day) ? rytmusText(r, "", cs ? "cs" : "en")
+      : x.every > 1 ? (cs ? `každý ${x.every}. měsíc` : `every ${x.every} months`) : (cs ? "každý měsíc" : "every month");
+    return cs ? `termín se posune dál (${rhythm})` : `the deadline moves on (${rhythm})`;
+  }
+  if (x.relative_days !== undefined && x.relative_days !== null) {
+    const n = Number(x.relative_days);
+    if (!n) return cs ? "termín se nastaví na ten den" : "the deadline is set to that day";
+    return cs ? `termín se nastaví na ${n} ${n === 1 ? "den" : n < 5 ? "dny" : "dní"} od té chvíle` : `the deadline is set to ${n} ${n === 1 ? "day" : "days"} from then`;
+  }
+  const day = `${SPOL().datumKratce(x.date, cs ? "cs" : "en")} ${String(x.date || "").slice(0, 4)}`.trim();
+  return cs ? `termín se nastaví na ${day}` : `the deadline is set to ${day}`;
+}
+// the conditions of a rule in words, but the one the sentence says itself ("a task under X")
+function conditionWords(app, auth, a, cs) {
+  const F = cs ? { status: "stav", owner: "zodpovědná osoba", deadline: "termín", executor_kind: "vykonavatel", parent: "nadřazený úkol" }
+    : { status: "status", owner: "owner", deadline: "deadline", executor_kind: "executor", parent: "parent task" };
+  const O = cs ? { eq: "je", ne: "není", empty: "je prázdné", not_empty: "není prázdné", before: "je před", after: "je po" }
+    : { eq: "is", ne: "is not", empty: "is empty", not_empty: "is not empty", before: "is before", after: "is after" };
+  const value = (c) => {
+    if (c.op === "empty" || c.op === "not_empty") return "";
+    const v = String(c.value === undefined ? "" : c.value);
+    if (c.field === "status") return ` ${stateName(v, cs)}`;
+    if (c.field === "deadline") return ` ${SPOL().datumKratce(v, cs ? "cs" : "en")} ${v.slice(0, 4)}`;
+    if (c.field === "parent") return ` ${quoted(stepTitle(app, auth, a, v), cs)}`;
+    if (c.field === "executor_kind") return ` ${require(`${__hooks}/helpers.js`).normalizeExecutorKind(v) === "human" ? (cs ? "člověk" : "a person") : (cs ? "automatizace" : "an automation")}`;
+    return ` ${SPOL().jmenaLidi(app, auth).sEmailem(shorten(v, 254))}`;
   };
-  const st = (s) => (cs ? STAV_NAZEV.cs : STAV_NAZEV.en)[s] || String(s || "");
+  return furtherConditions(a).map((c) => `${F[c.field] || c.field} ${O[c.op] || c.op}${value(c)}`);
+}
+const conditionsOf = (a) => (Array.isArray(a.conditions) ? a.conditions.filter(Boolean) : []);
+const actionsOf = (a) => (Array.isArray(a.actions) ? a.actions.filter(Boolean) : []);
+const underStep = (a) => (a.node_id ? undefined : conditionsOf(a).find((c) => c.field === "parent" && c.op === "eq" && c.value)); // on one given step the sentence has no place for it
+const furtherConditions = (a) => conditionsOf(a).filter((c) => c !== underStep(a));
+// `said` = e-mails of those the sentence about access right behind this one names with the address
+function vetaPravidla(app, auth, a, cs, said) {
+  const q = (s) => quoted(s, cs);
+  const krok = (ref) => stepTitle(app, auth, a, ref);
+  const st = (s) => stateName(s, cs);
   const t = a.trigger || {};
-  const conds = Array.isArray(a.conditions) ? a.conditions.filter(Boolean) : [];
-  const pod = conds.filter((c) => c.field === "parent" && c.op === "eq" && c.value).map((c) => krok(c.value))[0] || "";
-  const dalsi = conds.filter((c) => !(c.field === "parent" && c.op === "eq")).length;
+  const pod = krok((underStep(a) || {}).value);
+  const dalsi = furtherConditions(a).length;
+  const days = Number.isInteger(t.days) ? t.days : 1; // left out = one day (helpers.js, the scheduled rules)
   // "u kroku …" (where) and "krok …" (subject)
   const u = a.node_id ? (cs ? `u úkolu ${q(krok(a.node_id))}` : `on the task ${q(krok(a.node_id))}`)
     : pod ? (cs ? `u úkolu pod ${q(pod)}` : `on a task under ${q(pod)}`) : (cs ? "u kteréhokoli úkolu" : "on any task");
@@ -181,16 +233,19 @@ function vetaPravidla(app, auth, a, cs) {
   const hod = Number.isInteger(t.hour) ? `${t.hour}:00` : "";
   let kdy;
   switch (t.type) {
-    case "node_status_changed": kdy = cs ? `Když ${u} dáte ${st(t.status)}` : `When you set ${st(t.status)} ${u}`; break;
+    case "node_status_changed": kdy = t.status ? (cs ? `Když ${u} dáte ${st(t.status)}` : `When you set ${st(t.status)} ${u}`)
+      : (cs ? `Když se ${u} změní stav` : `When the status changes ${u}`); break;
     case "node_unblocked": kdy = cs ? `Když se ${co} uvolní (to, na co čekal, je hotové)` : `When ${co} is unblocked (what it waited for is done)`; break;
     case "deadline_approaching": kdy = t.when === "overdue"
-      ? (cs ? `Když je ${co} ${t.days || 1} d po termínu` : `When ${co} is ${t.days || 1} d overdue`)
-      : (!t.days ? (cs ? `V den termínu (${co})` : `On the deadline day (${co})`) : (cs ? `${t.days} d před termínem (${co})` : `${t.days} d before the deadline (${co})`)); break;
+      ? (cs ? `Když je ${co} ${days || 1} d po termínu` : `When ${co} is ${days || 1} d overdue`)
+      : (!days ? (cs ? `V den termínu (${co})` : `On the deadline day (${co})`) : (cs ? `${days} d před termínem (${co})` : `${days} d before the deadline (${co})`)); break;
     case "node_created": kdy = cs ? `Když přibude nový úkol${pod ? ` pod ${q(pod)}` : ""}` : `When a new task is added${pod ? ` under ${q(pod)}` : ""}`; break;
     case "file_uploaded": kdy = cs ? `Když se ${u} nahraje soubor` : `When a file is uploaded ${u}`; break;
     case "schedule": kdy = t.freq === "weekly"
       ? (cs ? `${(DNY_CS[t.weekday] || "každý týden").replace(/^./, (c) => c.toUpperCase())}${hod ? ` v ${hod}` : ""}` : `${(DNY_EN[t.weekday] || "every week").replace(/^./, (c) => c.toUpperCase())}${hod ? ` at ${hod}` : ""}`)
-      : (cs ? `Každý den${hod ? ` v ${hod}` : ""}` : `Every day${hod ? ` at ${hod}` : ""}`); break;
+      : (cs ? `Každý den${hod ? ` v ${hod}` : ""}` : `Every day${hod ? ` at ${hod}` : ""}`);
+      if (a.node_id) kdy += ` ${u}`;
+      break;
     default: kdy = cs ? "Když nastane zvolená událost" : "When the chosen event happens";
   }
   if (dalsi) kdy += cs ? " (a platí další podmínky)" : " (and further conditions hold)";
@@ -200,26 +255,39 @@ function vetaPravidla(app, auth, a, cs) {
     if (tg === "parent") return cs ? "nadřazený úkol" : "the parent task";
     return q(krok(tg));
   };
+  // the position a notification goes to — by its title in the organization structure
+  const position = (ref) => {
+    const H = require(`${__hooks}/helpers.js`);
+    const org = H.findOrgMap(app);
+    const id = ref.slice(ref.indexOf(":") + 1);
+    const row = org ? H.orgStructureRows(org).find((r) => r.node_id === id) : null;
+    return row ? ` ${q(shorten(SPOL().quotedName(row.title), 200))}` : "";
+  };
+  // always with the e-mail: anybody may call themselves "Jan Novák", and a rule sends work and notifications for good
+  const who = SPOL().jmenaLidi(app, auth);
+  const person = (x) => ((said || []).includes(x) ? who.bare(x) : who.sEmailem(x));
   const komu = (to) => {
     const s = String(to || "");
     if (s === "node_owner") return cs ? "řešiteli úkolu" : "the task owner";
     if (s === "map_owner") return cs ? "vlastníkovi projektu" : "the project owner";
     if (s === "deputy_of_node_owner") return cs ? "zástupci řešitele" : "the owner's deputy";
-    if (/^deputy_of_position:/.test(s)) return cs ? "zástupci na pozici" : "the deputy of a position";
-    if (/^position:/.test(s)) return cs ? "držiteli pozice" : "the holder of a position";
-    return SPOL().ocisti(s, 80);
+    if (/^deputy_of_position:/.test(s)) return (cs ? "zástupci na pozici" : "the deputy of the position") + position(s);
+    if (/^position:/.test(s)) return (cs ? "držiteli pozice" : "the holder of the position") + position(s);
+    return person(shorten(s, 254));
   };
-  // nominative for "dostane řešitele: …" (komu() is the dative of "upozornění komu")
+  // nominative for "dostane řešitele: …" (komu() is the dative of "upozornění komu"); a name is not declined, so what a
+  // person gets is said with the nominative as well: "upozornění dostane Jana Malá"
   const kdo = (to) => {
     const s = String(to || "");
     if (s === "node_owner") return "řešitel úkolu";
     if (s === "map_owner") return "vlastník projektu";
     if (s === "deputy_of_node_owner") return "zástupce řešitele";
-    if (/^deputy_of_position:/.test(s)) return "zástupce na pozici";
-    if (/^position:/.test(s)) return "držitel pozice";
-    return SPOL().ocisti(s, 80);
+    if (/^deputy_of_position:/.test(s)) return `zástupce na pozici${position(s)}`;
+    if (/^position:/.test(s)) return `držitel pozice${position(s)}`;
+    return person(shorten(s, 254));
   };
-  const akce = (Array.isArray(a.actions) ? a.actions.filter(Boolean) : []).slice()
+  const isPerson = (to) => String(to || "").includes("@");
+  const akce = actionsOf(a).slice()
     .sort((x, y) => (x.type === "move_node" ? 0 : 1) - (y.type === "move_node" ? 0 : 1))
     .map((x) => {
       const c = cil(x);
@@ -227,12 +295,20 @@ function vetaPravidla(app, auth, a, cs) {
         case "move_node": return cs ? `přesune se pod ${q(krok(x.to))}` : `it moves under ${q(krok(x.to))}`;
         case "set_status": return c ? (cs ? `${c} dostane ${st(x.status)}` : `${c} gets ${st(x.status)}`)
           : (cs ? (x.status === "todo" ? `vrátí se na ${st(x.status)}` : `přepne se na ${st(x.status)}`) : `it is set to ${st(x.status)}`);
-        case "set_owner": return cs ? `${c || "úkol"} dostane řešitele: ${kdo(x.owner)}` : `${c || "the task"} gets the owner ${komu(x.owner)}`;
-        case "set_deadline": return cs ? `${c ? c + ": " : ""}posune se termín` : `${c ? c + ": " : ""}the deadline moves`;
-        case "create_subnodes": return cs ? `přibudou podúkoly (${(x.items || []).length})` : `subtasks are added (${(x.items || []).length})`;
-        case "notify": return cs ? `přijde upozornění ${komu(x.to)}` : `${komu(x.to)} gets a notification`;
-        case "run_agent": return cs ? `spustí se agent ${q(SPOL().ocisti(x.agent_name, 60))}` : `the agent ${q(SPOL().ocisti(x.agent_name, 60))} runs`;
-        case "offer_assistant": return cs ? `přijde nabídka asistenta ${komu(x.to || "node_owner")}` : `${komu(x.to || "node_owner")} gets an assistant offer`;
+        case "set_owner": return !x.owner ? (cs ? `${c || "úkol"} zůstane bez řešitele` : `${c || "the task"} is left without an owner`)
+          : cs ? `${c || "úkol"} dostane řešitele: ${kdo(x.owner)}` : `${c || "the task"} gets the owner ${komu(x.owner)}`;
+        case "set_deadline": return `${c ? c + ": " : ""}${deadlineWords(x, cs)}`;
+        case "create_subnodes": {
+          const under = x.parent && x.parent !== "trigger_node" ? q(krok(x.parent)) : "";
+          return cs ? `${under ? `pod ${under} ` : ""}přibudou podúkoly (${(x.items || []).length})` : `subtasks are added${under ? ` under ${under}` : ""} (${(x.items || []).length})`; // which ones: the rows of the card
+        }
+        case "notify": return !cs ? `${komu(x.to)} gets a notification` : isPerson(x.to) ? `upozornění dostane ${kdo(x.to)}` : `přijde upozornění ${komu(x.to)}`;
+        case "run_agent": return cs ? `spustí se agent ${q(shorten(x.agent_name, 100))}` : `the agent ${q(shorten(x.agent_name, 100))} runs`;
+        case "offer_assistant": {
+          const what = q((cs ? ASSIST_NAMES.cs : ASSIST_NAMES.en)[x.mode] || (cs ? ASSIST_NAMES.cs : ASSIST_NAMES.en).rozbor);
+          const to = x.to || "node_owner";
+          return !cs ? `${komu(to)} gets the assistant offer ${what}` : isPerson(to) ? `nabídku asistenta ${what} dostane ${kdo(to)}` : `přijde nabídka asistenta ${what} ${komu(to)}`;
+        }
         case "reset_subtree": return cs ? `jeho podúkoly se vrátí na ${st("todo")}` : `its subtasks go back to ${st("todo")}`;
         default: return "";
       }
@@ -241,6 +317,27 @@ function vetaPravidla(app, auth, a, cs) {
   const spoj = akce.length === 1 ? akce[0] : akce.slice(0, -1).join(", ") + (cs ? " a " : " and ") + akce[akce.length - 1];
   return `${kdy}, ${spoj}.`;
 }
+
+// Whoever gets a task from a rule gets into the project as well, with the rights of the rule's author (helpers.js
+// executeRuleActions) — said on the card like for a task handed over right away. A deputy or a holder of a position is only
+// known when the rule runs.
+function handedTo(a) {
+  const given = [];
+  for (const x of actionsOf(a)) {
+    if (x.type === "set_owner" && x.owner) given.push(String(x.owner));
+    if (x.type === "create_subnodes") SPOL().vlastniciStromu(x.items, given);
+  }
+  return given;
+}
+function accessWords(app, auth, a, cs) {
+  const { jmenaLidi, komuSeNasdili, sdiliSePridelenim, vetaNasdileni } = SPOL();
+  const given = handedTo(a);
+  const later = given.some((x) => /^(deputy_of_|position:)/.test(x)) && sdiliSePridelenim(app, auth, a.map_id);
+  return vetaNasdileni(cs, komuSeNasdili(app, auth, a.map_id, given).map(jmenaLidi(app, auth).sEmailem))
+    + (later ? (cs ? " (kdo úkol dostane, dostane i přístup k projektu)" : " (whoever gets the task gets access to the project too)") : "");
+}
+// what the rule does and whom it lets into the project
+const ruleWords = (app, auth, a, cs) => vetaPravidla(app, auth, a, cs, SPOL().komuSeNasdili(app, auth, a.map_id, handedTo(a))) + accessWords(app, auth, a, cs);
 
 const isPlanned = (a, ref) => !!ref && (a.__planned || []).some((t) => SPOL().klicKroku(t) === SPOL().klicKroku(ref));
 // Pravidlo „blíží se termín“, které by nikdy nevystřelilo nebo by nikomu nepřišlo, se nezaloží —
@@ -435,10 +532,8 @@ function novyTerminRytmu(r, md, termin) {
 function stavRytmu(app, auth, a) {
   const H = require(`${__hooks}/helpers.js`);
   const R = require(`${__hooks}/rules-api.js`);
-  const mid = SPOL().mapaId(app, auth, a.map_id);
-  if (!mid) return { chyba: `Error: map "${String(a.map_id || "")}" not found or not accessible (use list_maps; pass the id or the exact title).` };
-  const nid = SPOL().uzelId(app, auth, mid, a.node_id);
-  if (!nid) return { chyba: `Error: step "${String(a.node_id || "")}" not found in the map (use get_map; pass the node id or its exact title).` };
+  const { mid, nid, error } = SPOL().projectStep(app, auth, a, { word: "step" });
+  if (error) return { chyba: error };
   let map;
   try { map = app.findRecordById("goalmaps", mid); } catch (err) { return { chyba: "Error: map not found." }; }
   if (!H.mapEditAccess(app, map, auth)) return { chyba: "Error: only editors of the map can change how a step repeats." };
@@ -471,7 +566,7 @@ function vykonej(app, auth, L, name, args, ktx) {
     case "list_rules": {
       const R = require(`${__hooks}/rules-api.js`);
       let map;
-      try { map = app.findRecordById("goalmaps", SPOL().mapaId(app, auth, a.map_id) || "-"); } catch (err) { return { text: "Error: map not found (use list_maps; pass the id or the exact title)." }; }
+      try { map = app.findRecordById("goalmaps", SPOL().mapaId(app, auth, a.map_id) || "-"); } catch (err) { return { text: SPOL().mapError(app, auth, a.map_id) }; }
       if (!H.mapEditAccess(app, map, auth)) return { text: "Error: rules are visible only to editors of the map." };
       const r = R.listRules(app, map);
       const rules = (r.body && r.body.rules) || [];
@@ -493,9 +588,10 @@ function vykonej(app, auth, L, name, args, ktx) {
           if (r.status !== 200) return { text: SPOL().chybaV1(r) };
           return { text: `Rule deleted from "${SPOL().titulMapy(app, auth, a.map_id)}".` };
         }
+        const error = stepError(app, auth, a); // without the step it watches the rule would start to work for the whole project
+        if (error) return { text: error };
         const ra = withNodeIds(app, auth, a);
-        const body = { name: a.name, trigger: a.trigger, actions: ra.actions, conditions: ra.conditions || [] };
-        body.node_id = a.node_id ? SPOL().uzelId(app, auth, mid, a.node_id) : "";
+        const body = { name: a.name, trigger: a.trigger, actions: ra.actions, conditions: ra.conditions || [], node_id: a.node_id ? SPOL().uzelId(app, auth, mid, a.node_id) : "" };
         const r = v1("POST", `/v1/maps/${encodeURIComponent(mid)}/rules/${encodeURIComponent(rid)}`, body);
         if (r.status !== 200) return { text: SPOL().chybaV1(r) };
         return { text: `Rule updated: ${M.renderRule(r.json.rule || {})}${kdyVystreli(app, auth, a)}`, karta: { type: "vysledek", map_id: mid, map_title: "" } };
@@ -519,13 +615,12 @@ function vykonej(app, auth, L, name, args, ktx) {
     }
     case "create_rule": {
       const mid = SPOL().mapaId(app, auth, a.map_id);
-      if (!mid) return { text: `Error: map "${String(a.map_id || "")}" not found or not accessible (use list_maps; pass the id or the exact title).` };
-      const nid = a.node_id ? SPOL().uzelId(app, auth, mid, a.node_id) : "";
-      if (a.node_id && !nid) return { text: `Error: node "${String(a.node_id)}" not found in the map (use get_map; pass the node id or its exact title).` };
+      const error = mid ? stepError(app, auth, a) : SPOL().mapError(app, auth, a.map_id);
+      if (error) return { text: error };
       return SPOL().sDocasnymKlicem(app, auth, (v1) => {
         const ra = withNodeIds(app, auth, a);
         const body = { name: a.name, trigger: a.trigger, actions: ra.actions };
-        if (nid) body.node_id = nid;
+        if (a.node_id) body.node_id = SPOL().uzelId(app, auth, mid, a.node_id);
         if (ra.conditions) body.conditions = ra.conditions;
         const r = v1("POST", `/v1/maps/${encodeURIComponent(mid)}/rules`, body);
         if (r.status !== 200) return { text: SPOL().chybaV1(r) };
@@ -584,69 +679,137 @@ function vykonej(app, auth, L, name, args, ktx) {
   }
 }
 
+// null = the rule is there; more rules of that name go by their ids
+function ruleError(app, auth, mid, a) {
+  const { ambiguous, option } = require(`${__hooks}/names.js`);
+  const f = SPOL().findRule(app, mid, a.rule_id);
+  if (f.rec) return null;
+  // what each of them does tells them apart, their name does not
+  return f.candidates.length ? ambiguous(a.rule_id, "rules", f.candidates, (r) => option(r.id, [r.name, r.enabled ? "switched on" : "switched off", vetaPravidla(app, auth, storedSteps(app, auth, r, a.map_id, false), false)]))
+    : `Error: rule "${String(a.rule_id || "")}" not found in "${SPOL().titulMapy(app, auth, a.map_id)}" (use list_rules; pass the id or the exact name).`;
+}
+
+// null = the template is there
+function templateError(app, ref) {
+  const { ambiguous, option } = require(`${__hooks}/names.js`);
+  const f = SPOL().findTemplate(app, ref);
+  if (f.rec) return null;
+  return f.candidates.length ? ambiguous(ref, "rule templates", f.candidates, (t) => option(t.id, [t.name, `by ${t.created_by}`, `changed ${String(t.updated).slice(0, 10)}`]))
+    : `Error: template "${String(ref || "")}" not found (list_rule_templates; pass the id or the exact name).`;
+}
+
+// every step the rule names has to be there: the one it watches, where it moves things, what it changes
+function stepError(app, auth, a) {
+  const { chybaUzlu } = SPOL().kontrolyZapisu(app, auth);
+  let error = null;
+  const check = (ref) => { if (ref && !error && !isPlanned(a, ref)) error = chybaUzlu(a.map_id, ref, "step"); return ref; };
+  check(a.node_id);
+  mapStepRefs(a, check);
+  return error;
+}
+
+// A rule keeps people by the e-mail and compares by it: "owner is Eva Malá" was saved and never applied to anything, "the task
+// goes to Eva Malá" gave it to nobody (23 Dec 2026). The name is turned into the address here, in place — the card shows it and
+// Yes stores it.
+const ROLES = /^(trigger_node|node_owner|map_owner|deputy_of_node_owner|(deputy_of_)?position:.*)$/;
+function peopleError(app, auth, a) {
+  let error = null;
+  const address = (ref) => {
+    const s = String(ref === undefined || ref === null ? "" : ref).trim();
+    if (!s || s.includes("@") || ROLES.test(s)) return ref;
+    if (/^(me|já|ja)$/i.test(s)) return auth.email();
+    if (/^(none|nikdo|nobody|-)$/i.test(s)) return "";
+    const m = SPOL().findMember(app, s).rec;
+    if (m) return m.email;
+    error = error || SPOL().memberError(app, s, `Error: "${SPOL().ocisti(s, 120)}" is not a member of this instance, so the rule would never apply. Use the exact e-mail (list_people), or node_owner / map_owner. Nothing was written.`);
+    return ref;
+  };
+  for (const c of conditionsOf(a)) if (c.field === "owner" && (c.op === "eq" || c.op === "ne")) c.value = address(c.value);
+  for (const x of actionsOf(a)) {
+    if (x.type === "set_owner" && x.owner !== undefined) x.owner = address(x.owner);
+    if ((x.type === "notify" || x.type === "offer_assistant") && x.to !== undefined) x.to = address(x.to);
+  }
+  return error;
+}
+
 function overZapis(app, auth, name, a) {
-  const { chybaMapy, chybaUzlu } = SPOL().kontrolyZapisu(app, auth);
+  const { chybaMapy } = SPOL().kontrolyZapisu(app, auth);
+  if (WITH_ACTIONS.includes(name)) {
+    if (actionsOf(a).some((x) => x.type === "create_subnodes" && untitled(x.items))) return UNTITLED;
+    const error = peopleError(app, auth, a);
+    if (error) return error;
+  }
   switch (name) {
     // a deadline rule on a step proposed in this reply: the step (and its deadline) exists only after "Do all" —
     // checking it now would read some other step of the map
-    case "create_rule": return chybaMapy(a.map_id) || (isPlanned(a, a.node_id) ? null : chybaUzlu(a.map_id, a.node_id)) || chybaTvaruPravidla(app, auth, withNodeIds(app, auth, a, a.__planned)) || chybaDuplicity(app, auth, a) || (isPlanned(a, a.node_id) ? null : chybaTerminovehoPravidla(app, auth, a));
+    case "create_rule": return chybaMapy(a.map_id) || stepError(app, auth, a) || chybaTvaruPravidla(app, auth, withNodeIds(app, auth, a, a.__planned)) || chybaDuplicity(app, auth, a) || (isPlanned(a, a.node_id) ? null : chybaTerminovehoPravidla(app, auth, a));
     case "update_rule": case "delete_rule": {
       const mid = SPOL().mapaId(app, auth, a.map_id);
       const rid = SPOL().pravidloId(app, mid, a.rule_id);
-      if (!rid) return `Error: rule "${String(a.rule_id || "")}" not found in "${SPOL().titulMapy(app, auth, a.map_id)}" (use list_rules; pass the id or the exact name).`;
+      if (!rid) return ruleError(app, auth, mid, a);
       if (name === "delete_rule") return null;
-      return (isPlanned(a, a.node_id) ? null : chybaUzlu(a.map_id, a.node_id)) || chybaTvaruPravidla(app, auth, withNodeIds(app, auth, a, a.__planned), "update_rule") || (isPlanned(a, a.node_id) ? null : chybaTerminovehoPravidla(app, auth, a));
+      return stepError(app, auth, a) || chybaTvaruPravidla(app, auth, withNodeIds(app, auth, a, a.__planned), "update_rule") || (isPlanned(a, a.node_id) ? null : chybaTerminovehoPravidla(app, auth, a));
     }
     case "save_rule_template": {
       const H = require(`${__hooks}/helpers.js`);
-      if (a.template_id && !SPOL().sablonaDto(app, a.template_id)) return `Error: template "${String(a.template_id)}" not found (list_rule_templates).`;
+      if (a.template_id) { const e0 = templateError(app, a.template_id); if (e0) return e0; }
       const t = String(a.name || "").trim();
       if (!t || t.length > 120) return "Error: name is required (max 120 characters).";
-      if (!a.template_id && SPOL().sablonaDto(app, t) && SPOL().sablonaDto(app, t).name === t) return `Error: a template named "${t}" already exists — pass its template_id to change it.`;
+      if (!a.template_id && (SPOL().sablonaDto(app, t) || {}).name === t) return `Error: a template named "${t}" already exists — pass its template_id to change it.`;
       try {
         const v = H.validateRuleInput(app, null, { name: t, trigger: a.trigger, actions: a.actions, conditions: a.conditions }, { strict: true, template: true });
         if (v && v.error) return `Error: invalid template — ${v.error}.`;
       } catch (err) { /* validace šablony bez mapy není dostupná — zkontroluje routa v1 */ }
       return null;
     }
-    case "delete_rule_template": return SPOL().sablonaDto(app, a.template_id) ? null : `Error: template "${String(a.template_id || "")}" not found (list_rule_templates; pass the id or the exact name).`;
+    case "delete_rule_template": return templateError(app, a.template_id);
     case "set_step_rhythm": return chybaMapy(a.map_id) || chybaRytmu(app, auth, a);
-    case "set_rule_enabled": return chybaMapy(a.map_id) || (SPOL().pravidloId(app, SPOL().mapaId(app, auth, a.map_id), a.rule_id) ? null : `Error: rule "${String(a.rule_id || "")}" not found in "${SPOL().titulMapy(app, auth, a.map_id)}" (use list_rules; pass the id or the exact name).`);
+    case "set_rule_enabled": return chybaMapy(a.map_id) || ruleError(app, auth, SPOL().mapaId(app, auth, a.map_id), a);
     default: return null;
   }
 }
 
+// the rule a tool points at as it is stored now, or null
+const storedRule = (app, auth, a) => SPOL().findRule(app, SPOL().mapaId(app, auth, a.map_id), a.rule_id).rec;
+// the name of a rule or a template for the card, between its quotation marks
+const nameOf = (r) => shorten(SPOL().quotedName(r.name), 120);
+// the name of what is going to be rewritten, and the new one when it changes
+function renamed(stored, a, cs) {
+  const q = (s) => quoted(nameOf({ name: s }), cs);
+  return stored && stored.name !== SPOL().ocisti(a.name, Infinity) ? `${q(stored.name)} (${cs ? "nově" : "now"} ${q(a.name)})` : q(a.name);
+}
+
 function popisAkce(app, auth, L, name, a) {
   const cs = L !== "en";
-  const { nazevMapy } = SPOL().pojmenovani(app, auth);
+  const { nazevMapy, nazevUzlu } = SPOL().pojmenovani(app, auth);
   switch (name) {
     case "create_rule": return cs
-      ? `Nové pravidlo „${SPOL().ocisti(a.name, 120)}“ v projektu „${nazevMapy(a.map_id)}“: ${vetaPravidla(app, auth, a, cs)}`
-      : `New rule "${SPOL().ocisti(a.name, 120)}" in "${nazevMapy(a.map_id)}": ${vetaPravidla(app, auth, a, cs)}`;
+      ? `Nové pravidlo „${shorten(a.name, 120)}“ v projektu „${nazevMapy(a.map_id)}“: ${ruleWords(app, auth, a, cs)}`
+      : `New rule "${shorten(a.name, 120)}" in "${nazevMapy(a.map_id)}": ${ruleWords(app, auth, a, cs)}`;
     case "set_rule_enabled": {
-      // název pravidla na kartě (podle id i názvu) — dřív karta říkala jen „Vypnout pravidlo v projektu“ (panel 4. 10. 2026)
-      const R = require(`${__hooks}/rules-api.js`);
-      let nazev = String(a.rule_id || "");
-      try { const mid = SPOL().mapaId(app, auth, a.map_id); const rules = ((R.listRules(app, app.findRecordById("goalmaps", mid)) || {}).body || {}).rules || []; const r = rules.find((x) => x.id === SPOL().pravidloId(app, mid, a.rule_id)); if (r) nazev = r.name; } catch (err) { /* název = odkaz modelu */ }
+      const rule = storedRule(app, auth, a);
+      const nazev = nameOf(rule || { name: a.rule_id });
+      // what it does is on the line below; whom it lets into the project belongs to the decision itself
+      const access = rule && a.enabled ? accessWords(app, auth, Object.assign({}, rule, { map_id: a.map_id }), cs) : "";
       return cs
-        ? `${a.enabled ? "Zapnout" : "Vypnout"} pravidlo „${SPOL().ocisti(nazev, 120)}“ v projektu „${nazevMapy(a.map_id)}“`
-        : `${a.enabled ? "Enable" : "Disable"} the rule "${SPOL().ocisti(nazev, 120)}" in "${nazevMapy(a.map_id)}"`;
+        ? `${a.enabled ? "Zapnout" : "Vypnout"} pravidlo „${nazev}“ v projektu „${nazevMapy(a.map_id)}“${access}`
+        : `${a.enabled ? "Enable" : "Disable"} the rule "${nazev}" in "${nazevMapy(a.map_id)}"${access}`;
     }
     case "update_rule": return cs
-      ? `Změnit pravidlo „${SPOL().ocisti(a.name, 120)}“ v projektu „${nazevMapy(a.map_id)}“: ${vetaPravidla(app, auth, a, cs)}`
-      : `Change the rule "${SPOL().ocisti(a.name, 120)}" in "${nazevMapy(a.map_id)}": ${vetaPravidla(app, auth, a, cs)}`;
+      ? `Změnit pravidlo ${renamed(storedRule(app, auth, a), a, cs)} v projektu „${nazevMapy(a.map_id)}“: ${ruleWords(app, auth, a, cs)}`
+      : `Change the rule ${renamed(storedRule(app, auth, a), a, cs)} in "${nazevMapy(a.map_id)}": ${ruleWords(app, auth, a, cs)}`;
     case "delete_rule": {
-      const R = require(`${__hooks}/rules-api.js`);
-      let nazev = String(a.rule_id || "");
-      try { const rules = ((R.listRules(app, app.findRecordById("goalmaps", SPOL().mapaId(app, auth, a.map_id))) || {}).body || {}).rules || []; const r = rules.find((x) => x.id === SPOL().pravidloId(app, SPOL().mapaId(app, auth, a.map_id), a.rule_id)); if (r) nazev = r.name; } catch (err) { /* název zůstane z argumentu */ }
-      return cs ? `Smazat pravidlo „${SPOL().ocisti(nazev, 120)}“ z projektu „${nazevMapy(a.map_id)}“ — nejde vrátit` : `Delete the rule "${SPOL().ocisti(nazev, 120)}" from "${nazevMapy(a.map_id)}" — cannot be undone`;
+      const nazev = nameOf(storedRule(app, auth, a) || { name: a.rule_id });
+      return cs ? `Smazat pravidlo „${nazev}“ z projektu „${nazevMapy(a.map_id)}“ — nejde vrátit` : `Delete the rule "${nazev}" from "${nazevMapy(a.map_id)}" — cannot be undone`;
     }
-    case "save_rule_template": return cs
-      ? `${a.template_id ? "Změnit" : "Uložit"} šablonu pravidla „${SPOL().ocisti(a.name, 120)}“: ${vetaPravidla(app, auth, a, cs)}`
-      : `${a.template_id ? "Change" : "Save"} the rule template "${SPOL().ocisti(a.name, 120)}": ${vetaPravidla(app, auth, a, cs)}`;
+    case "save_rule_template": {
+      const which = renamed(a.template_id ? SPOL().sablonaDto(app, a.template_id) : null, a, cs);
+      return cs ? `${a.template_id ? "Změnit" : "Uložit"} šablonu pravidla ${which}: ${vetaPravidla(app, auth, a, cs)}`
+        : `${a.template_id ? "Change" : "Save"} the rule template ${which}: ${vetaPravidla(app, auth, a, cs)}`;
+    }
     case "set_step_rhythm": {
       const st = stavRytmu(app, auth, a);
-      const uzel = SPOL().ocisti(st.uzel ? ((st.uzel.data || {}).title || "") : String(a.node_id || ""), 80);
+      const uzel = shorten(st.uzel ? nazevUzlu(a.map_id, a.node_id) : a.node_id, 200);
       if (String(a.freq) === "none") return cs ? `Přestat opakovat „${uzel}“ v projektu „${nazevMapy(a.map_id)}“ (termín zůstane)` : `Stop repeating "${uzel}" in "${nazevMapy(a.map_id)}" (deadline stays)`;
       const v = rytmusZArgumentu(a, st.termin || "");
       if (v.chyba) return "";
@@ -655,11 +818,64 @@ function popisAkce(app, auth, L, name, a) {
       return cs ? `Opakovat „${uzel}“ ${rytmusText(v.rytmus, termin, "cs")} (projekt „${nazevMapy(a.map_id)}“)${kdy}` : `Repeat "${uzel}" ${rytmusText(v.rytmus, termin, "en")} (in "${nazevMapy(a.map_id)}")${kdy}`;
     }
     case "delete_rule_template": {
-      const t = SPOL().sablonaDto(app, a.template_id);
-      return cs ? `Smazat šablonu pravidla „${SPOL().ocisti(t ? t.name : a.template_id, 120)}“ z knihovny` : `Delete the rule template "${SPOL().ocisti(t ? t.name : a.template_id, 120)}" from the library`;
+      const nazev = nameOf(SPOL().sablonaDto(app, a.template_id) || { name: a.template_id });
+      return cs ? `Smazat šablonu pravidla „${nazev}“ z knihovny` : `Delete the rule template "${nazev}" from the library`;
     }
     default: return "";
   }
 }
 
-module.exports = { NASTROJE, vykonej, overZapis, popisAkce, withNodeIds, mapStepRefs, vetaPravidla, chybaDuplicity, rytmusText, novyTerminRytmu, RULE_TRIGGER, RULE_CONDITION, RULE_ACTION, chybaTvaruPravidla, terminovaPravidlaUzly, chybaTerminovehoPravidla, kdyVystreli };
+const WITH_ACTIONS = ["create_rule", "update_rule", "save_rule_template"];
+const WITH_RULE = ["update_rule", "delete_rule", "set_rule_enabled"];
+// a stored rule holds ids of steps; one that is gone from the project is called so
+function storedSteps(app, auth, rule, mapRef, cs) {
+  const steps = mapRef ? SPOL().mapSteps(app, auth, SPOL().mapaId(app, auth, mapRef)) : null;
+  const gone = cs ? "smazaný úkol" : "a deleted task";
+  const ref = (id) => (!id || !steps || steps.find(id).rec ? id : gone);
+  return Object.assign(mapStepRefs(rule, ref), { map_id: mapRef, node_id: ref(rule.node_id), __planned: [gone] });
+}
+// Below the sentence: what a notification will say, what else has to hold, and what the rule that is changed, deleted or
+// switched does now (of two rules of one name only this tells which one it is). A text of the model stays on one row — a line
+// break in it could draw a false "Only when".
+const oneRow = (s) => String(s).replace(/\s*[\n\r\u2028\u2029]+\s*/g, " ⏎ ");
+function detailAkce(app, auth, L, name, a) {
+  const cs = L !== "en";
+  const besides = (rule) => {
+    const conds = conditionWords(app, auth, rule, cs);
+    return actionsOf(rule).filter((x) => x.type === "notify" && x.message).map((x) => `${cs ? "Text upozornění" : "Text of the notification"}: ${quoted(shorten(x.message, 500), cs)}`)
+      .concat(conds.length ? [`${cs ? "Jen když" : "Only when"}: ${conds.join(" · ")}`] : []);
+  };
+  const rows = WITH_ACTIONS.includes(name) ? besides(a) : [];
+  const now = WITH_RULE.includes(name) ? storedRule(app, auth, a) : name === "save_rule_template" && a.template_id ? SPOL().sablonaDto(app, a.template_id) : null;
+  if (now) {
+    const rule = storedSteps(app, auth, now, a.map_id, cs);
+    rows.push(`${WITH_ACTIONS.includes(name) ? (cs ? "Dosud" : "Until now") : (cs ? "Co dělá" : "What it does")}: ${[vetaPravidla(app, auth, rule, cs)].concat(besides(rule)).join(" ")}`);
+  }
+  return rows.map(oneRow).join("\n");
+}
+// the rows of the card: the subtasks the rule will add
+function stromAkce(app, auth, L, name, a) {
+  if (!WITH_ACTIONS.includes(name)) return null;
+  const rows = treeRows([].concat.apply([], actionsOf(a).filter((x) => x.type === "create_subnodes" && Array.isArray(x.items)).map((x) => x.items)));
+  const who = SPOL().jmenaLidi(app, auth);
+  for (const r of rows) if (r.o) r.o = who(r.o);
+  return rows;
+}
+// chat.js onlyChanges: what a Yes would only write again
+function storedAs(app, auth, name, a) {
+  if (name === "set_rule_enabled") { const rule = storedRule(app, auth, a); return [[["enabled"], () => !!rule && rule.enabled === !!a.enabled]]; }
+  const rule = seenRule(app, auth, name, a);
+  if (!rule) return [];
+  const map = a.map_id ? app.findRecordById("goalmaps", SPOL().mapaId(app, auth, a.map_id)) : null;
+  const same = () => { const next = asStored(app, auth, map, a); return !!next && wholeRule(next) === wholeRule(rule); };
+  return [[["name", "node_id", "trigger", "conditions", "actions"], same]];
+}
+// The rule a card describes: what it rewrites, or what it switches on. A Yes said later must not count for another one that
+// somebody has made of it meanwhile (chat.js changedMeanwhile).
+function seenRule(app, auth, name, a) {
+  if (name === "save_rule_template") return a.template_id ? SPOL().sablonaDto(app, a.template_id) : null;
+  return name === "update_rule" || (name === "set_rule_enabled" && a.enabled) ? storedRule(app, auth, a) : null;
+}
+const seenNow = (app, auth, name, a) => { const rule = seenRule(app, auth, name, a); return rule ? wholeRule(rule) : ""; };
+
+module.exports = { NASTROJE, vykonej, overZapis, storedAs, seenNow, popisAkce, detailAkce, stromAkce, withNodeIds, mapStepRefs, vetaPravidla, chybaDuplicity, rytmusText, novyTerminRytmu, RULE_TRIGGER, RULE_CONDITION, RULE_ACTION, chybaTvaruPravidla, terminovaPravidlaUzly, chybaTerminovehoPravidla, kdyVystreli };

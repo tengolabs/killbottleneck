@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useLayer } from '@/hooks/useLayer';
 import { Button } from '@/components/ui/button';
+import { loginAddress } from '@/lib/safeNext';
 import { Loader2, Archive, ArchiveRestore } from 'lucide-react';
 
 // Dialog konfliktu verzí + informační pruhy nad lištou (veřejná mapa,
@@ -54,7 +55,7 @@ export default function ConflictBanners({
       {isPublicView && (
         <div className="h-9 bg-amber-50 border-b border-amber-200 dark:bg-amber-950/40 dark:border-amber-900 flex items-center justify-center gap-3 px-4 text-sm shrink-0">
           <span className="text-amber-800 dark:text-amber-300 font-medium">{t('banner.publicMap')}</span>
-          <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => navigate('/login')}>{t('banner.login')}</Button>
+          <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => navigate(loginAddress())}>{t('banner.login')}</Button>
         </div>
       )}
       {archived && (

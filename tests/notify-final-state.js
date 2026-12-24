@@ -8,7 +8,8 @@
 //       text; a row taken back sends none; a read row is still e-mailed; the daily e-mail cap
 //       holds; the other kinds (assignment, comment) are e-mailed at once as before
 //   F4  a write made by a rule names the RULE, not its author — and the author is told as well
-//   F5  three or more steps of one person changed by one write = ONE row leading to the project
+//   F5  three or more steps of one person changed by one write = ONE row leading to the project —
+//       also when there are 150 of them (the row used to be too big to be stored and nobody was told)
 //   F6  who is removed from a meeting hears the name and the time they knew
 //   F9  a step deleted and brought back under the same id, but different → "changed"
 // Exact counts and texts. Runs with the production window (10 min); the clock of the deferred
@@ -323,6 +324,19 @@ H.beh(async () => {
     `one e-mail for the two bulk writes, with the final text (sent ${sent}, Hana ${mailsTo('hana', from).length})`);
   expect(/<h1[^>]*>Projekt „Harmonogram“<\/h1>/.test(bulk) && bulk.includes(`Otevřít projekt: ${APP}/map/${B.id}`) && !bulk.includes(`${APP}/map/${B.id}?node=`), 'its heading and button are the project\'s');
   await markRead('lucie', 'jana', 'petr', 'emily', 'tomas');
+  // the size: 150 steps of Hana, and Tomáš comes after her — the bigger the change, the surer nobody heard about it
+  const MANY = Array.from({ length: 150 }, (_, i) => node(`node-17664960${10000 + i}-a1b2`, { title: `Krok ${i + 1}`, owner: 'hana@e2e.cz', deadline: D1 }));
+  const TRE = ['t1', 't2', 't3'].map((id) => node(id, { title: `Tři ${id}`, owner: 'tomas@e2e.cz', deadline: D1 }));
+  const B3 = await makeMap('jana', 'Velký', MANY.concat(TRE));
+  await markRead('hana', 'tomas');
+  await save('jana', B3.id, patchNodes(Object.fromEntries(MANY.concat(TRE).map((n) => [n.id, { deadline: D2 }]))));
+  l = await bell('hana', ofKind('changed')); t = await bell('tomas', ofKind('changed'));
+  expect(l.length === 1 && l[0].text === 'Jana Dvořáková: úkoly „Krok 1“, „Krok 2“ a 148 dalších v projektu „Velký“ mají změněný termín' && t.length === 1, `150 steps moved at once → she is told, and so is the next one (${l.length}: ${(l[0] || {}).text}; ${t.length})`);
+  await markRead('hana', 'tomas');
+  await save('jana', B3.id, removeNodes(...MANY.concat(TRE).map((n) => n.id)));
+  l = await bell('hana', ofKind('deleted')); t = await bell('tomas', ofKind('deleted'));
+  expect(l.length === 1 && l[0].text === 'Jana Dvořáková: úkoly „Krok 1“, „Krok 2“ a 148 dalších v projektu „Velký“ smazány' && t.length === 1, `150 steps deleted at once → the same (${l.length}: ${(l[0] || {}).text}; ${t.length})`);
+  await markRead('hana', 'tomas', 'jana');
 
   console.log('== F6: removed from a meeting → the name and time the person knew ==');
   r = await inst.api('POST', '/api/kb/events/save', { token: T.jana, body: { title: 'Porada stavby', day: M1, time: '09:00', participants: ['lucie@e2e.cz', 'petr@e2e.cz'] } });

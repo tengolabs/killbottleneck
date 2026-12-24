@@ -160,7 +160,7 @@ function teplota(opts) {
 
 // ---------- OpenAI-kompatibilní (/chat/completions) ----------
 // Uvažující modely (o-series, gpt-5* vč. GPT-5.6 Luna) odmítají temperature ≠ 1 i max_tokens → bohaté
-// tělo u nich VŽDY skončilo 400 a každé volání šlo dvakrát; strop 1500 tokenů jim navíc spolkne přemýšlení
+// tělo u nich VŽDY skončilo 400 a každé volání šlo dvakrát; strop délky (MAX_OUTPUT v chat.js) jim navíc spolkne přemýšlení
 // a vrátí prázdno (finish_reason length). Poznají se podle jména, nebo podle toho, že odpověď nesla
 // reasoning_tokens / že odmítly max_tokens či teplotu — instance si to pamatuje ($app.store, klíč base|model).
 // Dostanou rovnou holé tělo s rezervou KB_AI_REASONING_BUDGET (4000) a reasoning_effort KB_AI_REASONING_EFFORT
@@ -512,14 +512,24 @@ function volaniZTextu(content, nastroje, stats) {
   return { calls: calls, content: zbytek };
 }
 
+// The service stopped the reply at the length limit (OpenAI finish_reason, Ollama done_reason): the text ends wherever it
+// ran out and the last tool call may be half a JSON. llmChatTools says so (`cut`), the turn loop then tells the model and
+// the user — until 23 Dec 2026 nobody knew (code analysis 6, S4-01).
+const isCut = (reason) => String(reason || "") === "length";
+// a cut tool call the service could not parse and handed over as text — not an answer for the user
+const LEAKED_CALL = /^\s*(?:\[\s*Tool\s*:|<tool_call|<function=|\{\s*"name"\s*:)/;
+
 function zDratu(calls, argsJsouRetezec, nastroje, stats) {
   const out = [];
   for (const c of Array.isArray(calls) ? calls : []) {
     const f = (c && c.function) || {};
     if (!f.name) continue;
+    const id = String(c.id || ("call_" + $security.randomString(8)));
     let args = f.arguments;
     if (argsJsouRetezec || typeof args === "string") {
-      try { args = JSON.parse(String(args || "{}")); } catch (err) { args = { _parse_error: String(args).slice(0, 200) }; }
+      // not JSON (cut off in the middle, or broken by the model): the call is only marked — there is nothing to run and the
+      // model has to hear why (chat.js, unreadableCallError)
+      try { args = JSON.parse(String(args || "{}")); } catch (err) { out.push({ id: id, name: String(f.name), args: {}, unreadable: true }); continue; }
     }
     if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
     const def = (nastroje || []).find((n) => n && n.name === f.name);
@@ -529,10 +539,12 @@ function zDratu(calls, argsJsouRetezec, nastroje, stats) {
       if (stats) stats.xmlOprava = (stats.xmlOprava || 0) + opraveno;
       try { $app.logger().warn("llm: prosáklé XML v argumentech nástroje opraveno", "tool", String(f.name), "pole", String(opraveno)); } catch (err) { /* log je bonus (testy v node) */ }
     }
-    out.push({ id: String(c.id || ("call_" + $security.randomString(8))), name: String(f.name), args: args });
+    out.push({ id: id, name: String(f.name), args: args });
   }
   return out;
 }
+// Returns { content, toolCalls, stats, cut } — cut = the reply hit the length limit. It may then be completely empty: a tool
+// call that did not fit is thrown away by some services (Ollama).
 function llmChatTools(cfg, zpravyIn, nastroje, opts) {
   const o = opts || {};
   const lang = o.lang === "en" ? "en" : "cs";
@@ -556,24 +568,26 @@ function llmChatTools(cfg, zpravyIn, nastroje, opts) {
     let toolCalls = zDratu(m.tool_calls, true, nastroje, stats);
     let content = String(m.content || m.refusal || "");
     if (!toolCalls.length) { const z = volaniZTextu(content, nastroje, stats); if (z) { toolCalls = zDratu(z.calls, false, nastroje, stats); content = z.content; } }
-    if (!content && !toolCalls.length) {
+    const cut = isCut(volba && volba.finish_reason);
+    if (cut && !toolCalls.length && LEAKED_CALL.test(content)) content = "";
+    const u = (res.json && res.json.usage) || {};
+    const reasoned = !!(m.reasoning_content || m.reasoning) || Number((u.completion_tokens_details || {}).reasoning_tokens) > 0;
+    if (!content && !toolCalls.length && (reasoned || !cut)) {
       // diagnostika do logu (1. 11. 2026): co model poslal — důvod konce, tokeny, DÉLKA přemýšlení (reasoning_content u llama-server);
       // text přemýšlení se neloguje — nese data uživatele a provozní log není pod RLS (/checkup 2. 11. 2026)
       try {
-        const uu = (res.json && res.json.usage) || {};
         $app.logger().warn("llm: prázdná odpověď modelu s nástroji (openai)", "model", model, "keys", Object.keys(m).join(","), "finish", String((volba && volba.finish_reason) || ""),
-          "out", String(uu.completion_tokens || 0), "reasoningLen", String(String(m.reasoning_content || m.reasoning || "").length));
+          "out", String(u.completion_tokens || 0), "reasoningLen", String(String(m.reasoning_content || m.reasoning || "").length));
       } catch (err) { /* log je bonus */ }
-      if (volba && volba.finish_reason === "length") throw new Error(msg(lang, "emptyThinking"));
+      if (cut) throw new Error(msg(lang, "emptyThinking"));
       const e = new Error(msg(lang, "emptyReply")); e.emptyReply = true; throw e;
     }
-    const u = (res.json && res.json.usage) || {};
     stats.model = model; stats.in = u.prompt_tokens || null; stats.out = u.completion_tokens || null;
     // cachovaný prefix promptu: OpenAI/DeepSeek/AKI = usage.prompt_tokens_details.cached_tokens,
     // llama-server (rig) navíc timings.cache_n — bez toho se úspora cache nedá měřit z instance
     const det = u.prompt_tokens_details || {}; const tim = (res.json && res.json.timings) || {};
     stats.cached = Number(det.cached_tokens || tim.cache_n || 0) || 0;
-    return { content: content, toolCalls: toolCalls, stats: stats };
+    return { content: content, toolCalls: toolCalls, stats: stats, cut: cut };
   }
   const { env } = require(`${__hooks}/helpers.js`);
   const base = trimSlashes((cfg && cfg.url) || env("AI_URL") || "http://localhost:11434");
@@ -596,16 +610,19 @@ function llmChatTools(cfg, zpravyIn, nastroje, opts) {
   let toolCalls = zDratu(m.tool_calls, false, nastroje, stats);
   let content = String(m.content || "");
   if (!toolCalls.length) { const z = volaniZTextu(content, nastroje, stats); if (z) { toolCalls = zDratu(z.calls, false, nastroje, stats); content = z.content; } }
-  if (!content && !toolCalls.length) {
-    // diagnostika do logu: co model vlastně poslal (klíče, důvod konce, tokeny)
+  const cut = isCut(res.json && res.json.done_reason);
+  if (cut && !toolCalls.length && LEAKED_CALL.test(content)) content = "";
+  if (!content && !toolCalls.length && (m.thinking || !cut)) {
+    // diagnostika do logu: co model vlastně poslal (klíče, důvod konce, tokeny); z přemýšlení jen DÉLKA — text nese data
+    // uživatele a provozní log není pod RLS (jako u větve OpenAI výš; S4-11)
     try {
       $app.logger().warn("llm: prázdná odpověď modelu s nástroji", "model", model, "keys", Object.keys(m).join(","),
-        "done_reason", String(res.json.done_reason || ""), "eval", String(res.json.eval_count || 0), "thinking", String(m.thinking || "").slice(0, 200));
+        "done_reason", String(res.json.done_reason || ""), "eval", String(res.json.eval_count || 0), "thinkingLen", String(String(m.thinking || "").length));
     } catch (err) { /* log je bonus */ }
     const e = new Error(msg(lang, "emptyReply")); e.emptyReply = true; throw e;
   }
   stats.model = model; stats.in = res.json.prompt_eval_count || null; stats.out = res.json.eval_count || null;
-  return { content: content, toolCalls: toolCalls, stats: stats };
+  return { content: content, toolCalls: toolCalls, stats: stats, cut: cut };
 }
 
 // ---------- přepis obrázku (vision, 16. 9. 2026) ----------

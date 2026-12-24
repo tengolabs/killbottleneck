@@ -13,7 +13,7 @@ const SPOL = () => require(`${HOOKS}/chat-spolecne.js`);
 // argument → what it points at (steps are separate, they live inside the project). map_id first: rules are looked up in it.
 const TARGET_ARGS = {
   map_id: "map", map: "map", rule_id: "rule", template_id: "template", event_id: "event", calendar: "calendar",
-  idea_id: "idea", idea: "idea", document: "document", page: "page",
+  idea_id: "idea", idea: "idea", document: "document", page: "page", position: "position", parent: "position",
 };
 const SHARING = ["share_map", "unshare_map", "set_team_access", "set_map_public"]; // looked up among the projects the user may share
 
@@ -31,14 +31,10 @@ function lookUp(app, auth, name, kind, ref, a, mapId) {
     case "idea": return id(S.napadZaznam(app, auth, ref));
     case "document": return id(require(`${HOOKS}/dokumenty.js`).podleOdkazu(app, auth.id, ref, true));
     case "page": return id(require(`${HOOKS}/stranky.js`).podleOdkazu(app, auth.id, ref, true));
+    // "Technician [2]" is the second one only as long as nobody removes the first
+    case "position": return /_org_position$/.test(name) ? (require(`${HOOKS}/chat-nastaveni.js`).poziceDle(app, ref) || {}).node_id || "" : "";
     default: return "";
   }
-}
-
-function stepsOf(app, auth, mapId) {
-  const { v1ReadableMap, jsonVal } = require(`${HOOKS}/helpers.js`);
-  const r = v1ReadableMap(app, mapId, auth);
-  return r ? jsonVal(r.map, "nodes", []) : [];
 }
 
 // a copy of the arguments with every reference to a step of the project replaced by fn(reference)
@@ -49,14 +45,14 @@ function withSteps(a, fn) {
 }
 
 const word = (ref) => String(ref == null ? "" : ref);
-const isApexWord = (ref) => word(ref).trim().toLowerCase() === "apex";
+const isApexWord = (ref) => require(`${HOOKS}/names.js`).isApexRef(ref);
 
 // the id a reference had when the card was drawn; "" = the word "apex", or a step from an earlier card
 const stepId = (steps, ref) => ((steps || []).find((p) => p[0] === word(ref)) || [])[1] || "";
 
-// When the card is drawn: { args: { argument: id }, steps: [[reference, id]], items: [id] } — or null when the tool
-// points at nothing that exists (a new project, a setting). `planned` = titles of steps proposed on an earlier card of
-// the same reply: they come to life only with that card, so they stay titles.
+// When the card is drawn: { args: { argument: id }, steps: [[reference, id]], later: [reference], items: [id] } — or null
+// when the tool points at nothing that exists (a new project, a setting). `planned` = titles of steps proposed on an
+// earlier card of the same reply: they come to life only with that card, so they stay titles (`later`).
 function bindTargets(app, auth, name, args, planned) {
   const S = SPOL();
   const a = args || {};
@@ -72,18 +68,22 @@ function bindTargets(app, auth, name, args, planned) {
   }
   const out = { args: ids };
   if (ids.map_id) {
-    const nodes = stepsOf(app, auth, ids.map_id);
+    const project = S.mapSteps(app, auth, ids.map_id);
     const plannedKeys = (planned || []).map(S.klicKroku);
     const steps = [];
+    const later = [];
     withSteps(a, (ref) => {
       const key = word(ref);
-      const n = isApexWord(key) || plannedKeys.indexOf(S.klicKroku(key)) >= 0 ? null : S.uzelVSeznamu(nodes, key);
+      if (isApexWord(key)) return ref;
+      if (plannedKeys.indexOf(S.klicKroku(key)) >= 0) { if (later.indexOf(key) < 0) later.push(key); return ref; }
+      const n = project.find(key).rec;
       if (n && !steps.some((p) => p[0] === key)) steps.push([key, n.id]);
       return ref;
     });
     if (steps.length) out.steps = steps;
+    if (later.length) out.later = later;
     // icons for many steps at once: ids by position, the titles would only double the size of the card
-    if (name === "set_node_icons" && Array.isArray(a.items)) out.items = a.items.map((it) => (S.uzelVSeznamu(nodes, it && it.node_id) || {}).id || "");
+    if (name === "set_node_icons" && Array.isArray(a.items)) out.items = project.all(a.items.map((it) => it && it.node_id)).map((n) => (n || {}).id || "");
     if (name === "delete_reminder") {
       const all = S.pripominkyUzlu(app, auth, ids.map_id, stepId(steps, a.node_id));
       const r = a.reminder_id ? all.find((x) => x.id === String(a.reminder_id)) : all[0];
@@ -121,16 +121,22 @@ function exactArgs(app, auth, L, action) {
     if (i >= 0) return gone(L, "idea", a.idea_ids[i]);
     out.idea_ids = ids.idea_ids;
   }
-  if (!target.steps && !target.items) return { args: out };
-  const nodes = stepsOf(app, auth, ids.map_id);
-  const isThere = (id) => nodes.some((n) => n && n.id === id);
+  if (!target.steps && !target.later && !target.items) return { args: out };
+  const project = S.mapSteps(app, auth, ids.map_id);
+  const isThere = (id) => (project.find(id).rec || {}).id === id;
   let missing = null;
   const exact = withSteps(out, (ref) => {
     const id = stepId(target.steps, ref);
-    if (!id) return ref;
+    if (!id) {
+      if ((target.later || []).indexOf(word(ref)) < 0) return ref;
+      // the card with this step was declined (or not confirmed yet): a step whose name is only similar is not the one
+      const f = project.find(ref, true);
+      if (!f.rec && !f.candidates.length && missing === null) missing = word(ref);
+      return f.rec ? f.rec.id : ref;
+    }
     // imported projects use "apex" as the real id of the goal, which the tools read as a keyword — there the title
     // stays, as long as it still means the same step
-    const same = isApexWord(id) ? (S.uzelVSeznamu(nodes, ref) || {}).id === id : isThere(id);
+    const same = isApexWord(id) ? (project.find(ref).rec || {}).id === id : isThere(id);
     if (!same && missing === null) missing = word(ref);
     return isApexWord(id) ? ref : id;
   });

@@ -126,7 +126,7 @@ const predmetZ = (raw) => {
     await api('POST', '/api/collections/users/confirm-password-reset', { body: { token: tok, password: PW, passwordConfirm: PW } });
     const pozv = await api('POST', '/api/collections/users/auth-with-password', { body: { identity: 'kolega@firma.cz', password: PW } });
     // mail podle PŘÍJEMCE: s KB_NOTIFY_EMAIL_DEFAULT=1 dostane zvoucí zároveň oznámení o vstupu
-    const mailPro = async (komu) => { const re = new RegExp('^To:.*' + komu.replace(/\./g, '\\.'), 'mi'); for (let i = 0; i < 24; i++) { const m = maily.find((x) => re.test(x)); if (m) return m; await sleep(500); } return ''; };
+    const mailPro = async (komu) => { const re = new RegExp('^To:.*' + komu.replace(/\./g, '\\.'), 'mi'); for (let i = 0; i < 24; i++) { const m = maily.find((x) => re.test(x)); if (m) return m; await api('POST', '/api/kb/run-notify-mails', { token: ST, body: {} }); await sleep(500); } return ''; };
     maily.length = 0;
     await api('POST', '/api/collections/loginlogs/records', { token: pozv.json.token, body: {} });
     zachyceno.push({ soubor: 'uvitaci.html', popis: 'Uvítací mail po prvním vstupu', raw: await mailPro('kolega@firma.cz') });

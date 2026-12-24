@@ -18,3 +18,6 @@ export function safeNext(raw) {
     return "/";
   }
 }
+
+// The sign-in page that comes back to where the person was going (a link from an e-mail, a page whose sign-in ended).
+export const loginAddress = ({ pathname, search } = window.location) => `/login?next=${encodeURIComponent(pathname + search)}`;

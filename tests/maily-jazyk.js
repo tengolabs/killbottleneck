@@ -212,6 +212,11 @@ const predmetZ = (raw) => {
         senderName: 'killBottleneck', senderAddress: 'noreply@killbottleneck.com' },
     } });
     expect(naHosting.status === 200, `instance se tváří jako tengo.killbottleneck.com (${naHosting.status})`);
+    // an account that only has the display name filled in is named in the invitation too (24 Dec 2026)
+    const jenZobrazovane = await api('PATCH', `/api/collections/users/records/${zvouciId}`,
+      { token: UT, body: { full_name: '', name: 'Jana Zobrazená' } });
+    expect(jenZobrazovane.status === 200 && jenZobrazovane.json.full_name === '' && jenZobrazovane.json.name === 'Jana Zobrazená',
+      `zvoucí má jen zobrazované jméno (${jenZobrazovane.status})`);
     maily.length = 0;
     const inv2 = await api('POST', '/api/kb/invite', { token: UT, body: { email: 'pozvany2@example.com', role: 'user' } });
     expect(inv2.status === 200, `druhá pozvánka odešla (${inv2.status})`);
@@ -222,6 +227,7 @@ const predmetZ = (raw) => {
     // organizace je na ZAČÁTKU předmětu (Richard 24. 10. 2026: všechny maily začínají názvem organizace)
     expect(/^Tengo: cesky@example\.com vás zve do killBottlenecku$/.test(predmet2),
       `předmět = zvoucí + organizace (${predmet2})`);
+    expect(/Jana Zobrazená \(cesky@example\.com\)/.test(hos), 'pozvánka jmenuje i člověka, který má jen zobrazované jméno');
     expect(/organizace tengo/.test(hos), 'předmět i nadpis jmenují organizaci');
     expect(/Organizace:[\s\S]{0,200}tengo/.test(hos), 'kartička pojmenuje slovo, které se zadává při přihlášení');
     expect(/https:\/\/tengo\.killbottleneck\.com/.test(hos), 'nese adresu své instance');

@@ -218,7 +218,7 @@ const notifs = async (token, filter) => (await api(
     });
     const mapaProMail = await mkMap('MAILOVA');
     await api('POST', '/api/flowmap/share', { token: A, body: { action: 'share', mapId: mapaProMail.id, email: 'c@example.com' } });
-    await sleep(2000);
+    await api('POST', '/api/kb/run-notify-mails', { token: ST, body: {} }); // the e-mail of a row leaves with the minute tick
     const ucetPred = (await api('GET', '/api/collections/mail_budget/records', { token: ST })).json;
     const radekPred = ((ucetPred || {}).items || []).find((x) => x.user === bId2);
     expect(!!radekPred && Number(radekPred.sent) > 0, `odeslaný mail se zapsal do účetnictví (${radekPred ? radekPred.sent : 'CHYBÍ'})`);

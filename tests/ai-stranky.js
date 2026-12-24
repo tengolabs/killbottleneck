@@ -70,6 +70,12 @@ H.beh(async () => {
   const defC = posledniVolani().tools.find((t) => t.function.name === 'create_page').function;
   expect(/You do NOT write the HTML yourself/.test(defC.description) && defC.parameters.required.join() === 'title,brief', 'popis create_page: model HTML nepíše; povinné title + brief');
 
+  // what does not fit is refused: the end of the content would be missing on the page (review of 23 Dec 2026)
+  fronta.push(nastroj('create_page', { title: 'Dlouhá', brief: 'Celý článek.', content: 'x'.repeat(16001) }), text('Je moc dlouhý.'));
+  r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'udělej z toho webovou stránku' } });
+  const heard = posledniVolani().messages.filter((m) => m.role === 'tool').pop().content;
+  expect(r.status === 200 && /at most 16000 characters and this has 160\d\d — nothing was started/.test(heard) && !karty(r.json.chat, 'stranka').length, `a page from a text that does not fit is refused, not cut ("${heard.slice(0, 140)}")`);
+
   console.log('== create_page = zadání (ceka) + karta jen s id; model nedostane HTML ==');
   fronta.push(nastroj('create_page', { title: 'Prezentace Q4', brief: 'Tři slajdy pro vedení: shrnutí, čísla, další kroky. Tmavý styl.', content: 'Tržby 12,4 mil. Kč (+8 %). Marže 31 %. Nový sklad od ledna.' }), text('Stránku píšu, za chvíli bude v panelu.'));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Udělej mi prezentaci výsledků Q4 pro vedení' } });

@@ -253,7 +253,7 @@ H.beh(async () => {
     expect((await api('GET', `/api/collections/buffer_nodes/records/${other.id}`)).status === 200 && !(await readMap(site.id)).nodes.some((n) => /Plot/.test(n.data.title)), 'add_idea_to_map: "Plot u silnice" stays in the stash');
     nothingDone(r, 'add_idea_to_map', /^Nápad/);
 
-    // two documents with the same title: the card showed the newer one
+    // two documents with the same title (the assistant asks which one — ai-same-names.js): the card is about the newer one
     const doc = async (body) => {
       queue.length = 0; queue.push(tool('draft_text', { kind: 'other', title: 'Zápis z porady', text: body }), text('Je v dokumentech.'));
       const x = await api('POST', '/api/kb/chat', { message: 'Napiš zápis z porady' });
@@ -261,7 +261,7 @@ H.beh(async () => {
     };
     const older = await doc('starší zápis'); await H.sleep(1100); const newer = await doc('novější zápis');
     expect(!!older.id && !!newer.id && older.id !== newer.id, 'two documents called "Zápis z porady"');
-    p = await propose(tool('delete_document', { document: 'Zápis z porady' }), 'Smaž dokument Zápis z porady');
+    p = await propose(tool('delete_document', { document: newer.id }), 'Smaž dokument Zápis z porady');
     expect(!!p.card, `card: ${p.card && p.card.popis}`);
     await api('POST', '/api/kb/chat/dokument/smazat', { id: newer.id });
     r = await confirm(p);

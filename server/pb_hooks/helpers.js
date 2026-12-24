@@ -712,14 +712,23 @@ function resolveOwner(app, value, userId, lang, cache) {
   const shody = c.emails.filter((m) => m.toLowerCase() === lower);
   if (shody.length > 1) return { error: t(lang, "err.ownerAmbiguous", { owner: v.slice(0, 120), list: shody.join(", ") }) };
   if (shody.length === 1) return { owner: shody[0] };
+  const named = emailsByName(app, v);
+  if (named.length > 1) return { error: t(lang, "err.nameShared", { name: v.slice(0, 120), list: named.slice(0, 8).join(", ") }) };
   // nabídka blízkých shod: stejná část před @, nebo společný začátek 3 znaků
   const local = lower.split("@")[0];
-  const near = c.emails.filter((m) => {
+  const near = named.concat(c.emails.filter((m) => {
     const ml = m.toLowerCase().split("@")[0];
-    return ml === local || (local.length >= 3 && ml.indexOf(local.slice(0, 3)) === 0);
-  }).slice(0, 5);
+    return !named.includes(m) && (ml === local || (local.length >= 3 && ml.indexOf(local.slice(0, 3)) === 0));
+  })).slice(0, 5);
   const hint = near.length ? t(lang, "err.ownerHintSimilar", { list: near.join(", ") }) : t(lang, "err.ownerHintList");
   return { error: t(lang, "err.ownerUnknown", { owner: v.slice(0, 120), hint: hint }) };
+}
+
+// People are given by e-mail. A name instead of one is no stranger: the answer says whose it is — for two members of one name
+// "not a member" was simply untrue (review of 23 Dec 2026). → the e-mails of those with exactly this name
+function emailsByName(app, name) {
+  const f = require(`${__hooks}/names.js`).findByName(memberRows(app), name, (m) => [m.name, m.full_name], { exact: true });
+  return (f.rec ? [f.rec] : f.candidates).map((m) => m.email);
 }
 
 // totéž pro celou osnovu (create_map / add_nodes): první chyba vyhrává, jinak
@@ -1046,19 +1055,48 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
   // i.e. at 1 or 2 a.m. in Prague — x10-2); the count below starts at that day's local midnight
   const capDay = instanceDay(new Date(nowMs));
   const capDayStart = pbDateString(new Date(Number(capDay.slice(0, 4)), Number(capDay.slice(5, 7)) - 1, Number(capDay.slice(8, 10))));
-  let savedRec = null;
-  // A row with a sub-kind may still be rewritten or taken back inside the coalescing window
-  // (due date moved again, a meeting moved back, "done" reopened). Its e-mail therefore waits
-  // for the end of that window and says the row's FINAL state; a row taken back sends none
-  // (runDeferredNotifyMails, the minute cron). The wait lives on the row itself: extra.mail =
-  // { at, title, project } with `emailed` still false. Without a row (the bell switched off)
-  // or without a window there is nothing to wait for and the e-mail goes at once, as before.
-  const deferMail = !!kind && !always && !dedupKey && B.coalesceMin > 0 && ch.inApp && ch.email && app.settings().smtp.enabled;
-  if (deferMail) rowExtra.mail = Object.assign({ at: nowMs + B.coalesceMin * 60 * 1000 }, notifyMailSubject({ params: params, lists: lists }));
-  const hasExtra = Object.keys(rowExtra).length > 0;
+  // An e-mail leaves with the minute tick (runDeferredNotifyMails), never from the request that caused it: the mail client
+  // has no time limit, so a mail server that takes the connection and then says nothing held the person's save for as long
+  // as it stayed silent (23 Dec 2026). The wait lives on the row itself: extra.mail = { at, title, project } with `emailed`
+  // still false. A row with a sub-kind may still be rewritten or taken back inside the coalescing window (due date moved
+  // again, a meeting moved back, "done" reopened): its e-mail waits for the end of that window and says the row's FINAL
+  // state; a row taken back sends none. Who has the bell switched off for this kind gets a row that only carries the e-mail
+  // (`only`): nobody sees it, the access rules of the collection leave it out.
+  const mails = ch.email && app.settings().smtp.enabled;
+  if (mails) {
+    const mayChange = ch.inApp && !!kind && !dedupKey && B.coalesceMin > 0;
+    rowExtra.mail = Object.assign({ at: nowMs + (mayChange ? B.coalesceMin * 60 * 1000 : 0) }, notifyMailSubject({ params: params, lists: lists }), ch.inApp ? {} : { only: true },
+      /AllDay/.test(textKey) ? { today: true } : {}); // "tomorrow (25 Dec)" is true today only
+  }
+  const newRow = () => {
+    const rec = new Record(app.findCollectionByNameOrId("notifications"));
+    rec.set("user", user.id);
+    rec.set("type", type);
+    if (taskId) rec.set("task", taskId);
+    if (mapId) rec.set("map", mapId);
+    if (nodeId) rec.set("node_id", nodeId);
+    if (eventId) rec.set("event_id", eventId);
+    if (Object.keys(rowExtra).length > 0) rec.set("extra", rowExtra); // {asistent: režim} → klient otevře asistenta v balíčku; {kind} → sub-kind
+    rec.set("text", text);
+    rec.set("count", 1);
+    rec.set("read", !ch.inApp);
+    return rec;
+  };
+  const sentBefore = (err) => /UNIQUE|unique/i.test(String(err && err.message ? err.message : err));
+  // The details may not fit into their columns: a colleague gave a step an id of 210,000 characters and nobody was told that
+  // their work had been deleted together with it (review of 23 Dec 2026). The notice goes out without them.
+  const store = (rec) => {
+    try { app.save(rec); } catch (err) {
+      if (sentBefore(err)) throw err;
+      const { mail, asistent } = rowExtra;
+      rec.set("extra", Object.assign({}, kind ? { kind: kind } : {}, mail ? { mail: mail } : {}, asistent ? { asistent: asistent } : {}));
+      rec.set("node_id", String(nodeId || "").length > 255 ? "" : nodeId || "");
+      rec.set("text", text.slice(0, 1000));
+      app.save(rec);
+    }
+  };
 
   if (ch.inApp) {
-    const col = app.findCollectionByNameOrId("notifications");
 
     // 1) SLÉVÁNÍ DÁVEK: další událost stejného typu ve stejném projektu pro
     // téhož člověka v okně navýší počítadlo nepřečtené notifikace místo nového
@@ -1092,7 +1130,7 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
             // the waiting e-mail stays with the row (same time) and learns what the row is about now
             const prevExtra = jsonVal(prev, "extra", {}) || {};
             const mail = prevExtra.mail && typeof prevExtra.mail === "object"
-              ? { mail: Object.assign({ at: prevExtra.mail.at }, notifyMailSubject(merged)) } : {};
+              ? { mail: Object.assign({}, prevExtra.mail, notifyMailSubject(merged)) } : {};
             if (merged.extra) prev.set("extra", Object.assign({}, merged.extra, kind ? { kind: kind } : {}, mail));
             else if (mail.mail) prev.set("extra", Object.assign({}, prevExtra, mail));
           } else {
@@ -1113,7 +1151,8 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
     let overflowed = false;
     try {
       const cnt = arrayOf(new DynamicModel({ c: 0 }));
-      app.db().newQuery("SELECT COUNT(*) as c FROM notifications WHERE user = {:u} AND created >= {:d}")
+      // rows that only carry an e-mail nobody took yet are not in the bell (the kind is switched off there)
+      app.db().newQuery("SELECT COUNT(*) as c FROM notifications WHERE user = {:u} AND created >= {:d} AND COALESCE(CASE WHEN json_valid(extra) THEN json_extract(extra, '$.mail.only') END, 0) = 0")
         .bind({ u: user.id, d: capDayStart }).all(cnt);
       overflowed = !always && cnt[0].c >= B.dailyCap;
     } catch (err) { /* počítadlo je pojistka — při chybě normální insert */ }
@@ -1127,7 +1166,7 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
         of.set("read", false);
         app.save(of);
       } catch (err) {
-        const rec = new Record(col);
+        const rec = new Record(app.findCollectionByNameOrId("notifications"));
         rec.set("user", user.id);
         rec.set("type", "overflow");
         rec.set("text", i18n.t(lang, "notify.overflowDaily", { n: 1, itemWord: i18n.plural(lang, 1, "notification") }));
@@ -1139,50 +1178,37 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
       return; // nad strop ani e-mail — souhrn je jediný signál
     }
 
-    const rec = new Record(col);
-    rec.set("user", user.id);
-    rec.set("type", type);
-    if (taskId) rec.set("task", taskId);
-    if (mapId) rec.set("map", mapId);
-    if (nodeId) rec.set("node_id", nodeId);
-    if (eventId) rec.set("event_id", eventId);
-    if (hasExtra) rec.set("extra", rowExtra); // {asistent: režim} → klient otevře asistenta v balíčku; {kind} → sub-kind
-    rec.set("text", text);
-    rec.set("count", 1);
-    rec.set("read", false);
+    const rec = newRow();
     rec.set("dedup_key", dedupKey || "");
     if (dedupKey) {
       // UNIQUE violation = tuhle notifikaci už jsme poslali → tiše končíme (i e-mail,
       // ať se po restartu cronu neposílá podruhé). Výjimka se NESMÍ propagovat:
       // v request hooku po e.next() by z ní byl HTTP 500 nad už uloženým záznamem.
       try {
-        app.save(rec);
+        store(rec);
       } catch (err) {
         // Očekávané je UNIQUE violation (posláno už dřív) — to je v pořádku
         // a mlčí se. Cokoli jiného je vada a musí být vidět: neznámá hodnota
         // `type` takhle tiše zahodila celé oznámení o nové verzi (18. 8. 2026)
         // a v logu po ní nezbylo nic.
-        const zprava = String(err && err.message ? err.message : err);
-        if (!/UNIQUE|unique/i.test(zprava)) {
-          try { app.logger().warn("notify: záznam se neuložil", "type", type, "error", zprava); } catch (e2) { /* log je bonus */ }
+        if (!sentBefore(err)) {
+          try { app.logger().warn("notify: záznam se neuložil", "type", type, "error", String(err && err.message ? err.message : err)); } catch (e2) { /* log je bonus */ }
         }
         return;
       }
     } else {
-      app.save(rec);
+      store(rec);
     }
-    savedRec = rec;
+    return;
   }
 
-  if (onlyMerge) return;
-  if (deferMail && savedRec) return; // the e-mail waits for the row's final state
-  if (ch.email && app.settings().smtp.enabled) {
+  if (!onlyMerge && mails) {
     // 3) DENNÍ E-MAILOVÝ STROP: e-mail je nejdražší kanál na důvěru.
     // ⚠️ Počítá se z kolekce `mail_budget`, NE z příznaku `emailed` na
     // notifikacích: ty si uživatel smí MAZAT, takže smazáním si počítadlo
     // vynuloval a posílal dál (reprodukováno 5. 8. 2026: strop 2 → 4 maily).
     // `mail_budget` je zamčená (všechna pravidla null), takže se k ní nedostane.
-    if (!always && notifyMailCapReached(app, user.id, capDay)) return;
+    if (notifyMailCapReached(app, user.id, capDay)) return;
     // E-mail-only příjemce (zvoneček vypnutý): dedup závoru nesla jen kolekce
     // notifications, takže mu termínový e-mail chodil znovu po každém restartu
     // cronu (nález S2-02, 27. 8. 2026). Závora = řádek mail_budget s
@@ -1191,7 +1217,7 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
     // a ten pak nepřišel už nikdy (panel 27. 8.). Když se závora
     // neuloží z JINÉHO důvodu než UNIQUE, e-mail se pošle a chyba zaloguje —
     // tiché „nikdy neposlat" je horší než výjimečná duplicita (past S2-01).
-    if (dedupKey && !ch.inApp && ch.email) {
+    if (dedupKey) {
       try {
         const zavora = new Record(app.findCollectionByNameOrId("mail_budget"));
         zavora.set("user", user.id);
@@ -1204,22 +1230,7 @@ function notify(app, { email, actorEmail, type, taskId, mapId, nodeId, eventId, 
         try { app.logger().warn("notify: závora e-mailu se neuložila", "type", type, "error", zprava); } catch (e2) { /* log je bonus */ }
       }
     }
-    const send = () => {
-      const sent = sendNotifyMail(app, user, lang, text,
-        { type: type, mapId: mapId, nodeId: nodeId, eventId: eventId, taskId: taskId, extra: rowExtra }, { params: params, lists: lists });
-      if (!sent || !savedRec) return;
-      try { // on a fresh load: the row may have taken a later notice in meanwhile
-        const row = app.findRecordById("notifications", savedRec.id);
-        row.set("emailed", true);
-        app.save(row);
-      } catch (err) { /* the flag is informative */ }
-    };
-    if (!mailsAfterUnlock) send();
-    else mailsAfterUnlock.push(() => { if (always || !notifyMailCapReached(app, user.id, capDay)) send(); });
-    // Uživatel s vypnutou in-app notifikací nemá řádek, na který by se dal
-    // příznak zapsat — ale strop se dnes počítá z `mail_budget` výš, takže
-    // to nevadí a NEZAKLÁDÁME kvůli tomu falešnou notifikaci (dřív tu byla
-    // a ukusovala z in-app stropu i lidem, co si in-app vypnuli).
+    store(newRow());
   }
 }
 
@@ -1241,11 +1252,37 @@ function notifyMailCapReached(app, userId, capDay) {
 }
 
 // One notification e-mail: the same look as the system e-mails, the button opens the thing the
-// text talks about. Counts the e-mail into the day's budget. Returns true when it was handed
-// to the mail server; a failure is swallowed — the row in the bell is the notification.
-function sendNotifyMail(app, user, lang, text, target, spec) {
+// text talks about. Counts the e-mail into the day's budget. Returns "" when the mail server took
+// it, otherwise what went wrong — the caller keeps the e-mail for later (keepNotifyMail).
+// The server answers, it only does not take this one e-mail: no such mailbox, a full one, an address it does not
+// understand, a text it takes for spam, "come back later". Anything else — no connection, silence, closing down (421), a
+// refused login (454, 53x) — concerns everybody.
+const mailRefused = (failure) => { const m = /^(?:GoError: )?([45]\d\d)\b/.exec(failure); return !!m && !/^(421|454|53\d)$/.test(m[1]); };
+// 421 = closing down, or "nothing more for this mailbox now" — the e-mails of the next people tell which
+const mailClosing = (failure) => /^(?:GoError: )?421\b/.test(failure);
+// No answer once the connection was open: the server may have taken the e-mail and only not said so. Every other failure is certain.
+const mailUnsure = (failure) => !/^(?:GoError: )?\d{3}\b|\b(?:dial|lookup|refused|tls|x509|certificate|unencrypted|wrong host|support AUTH)\b/i.test(failure);
+// What the mail server says to a new connection: "greets" (220), "silent" = takes the connection and says nothing, "no" =
+// anything else — no connection, hangs up at once, is closing down. Asked only after something went wrong, never before an ordinary
+// e-mail: a server that does not greet has certainly taken nothing, and the moment it greets again the waiting e-mails may leave.
+// The mail client cannot be asked, it has no time limit, so a system tool opens the connection, waits for the greeting (some
+// servers take half a minute) and says QUIT. An encrypted port (465) greets only inside TLS and a system without the tool cannot
+// look: "greets" then, which takes nothing away — each e-mail waits for its own turn.
+function mailServerSays(app) {
+  const smtp = app.settings().smtp, wait = env("TEST_CLOCK") === "1" ? 1 : 100, from = Date.now();
+  if (smtp.tls) return "greets";
+  try {
+    $os.cmd("nc", "-w", String(wait), smtp.host, String(smtp.port), "-e", "sh", "-c", `read -r -t ${wait} line; printf 'QUIT\\r\\n'; case "$line" in 220*) exit 0;; esac; exit 7`).run();
+    return "greets";
+  } catch (err) {
+    const why = String((err && err.message) || err);
+    if (!/exit status|signal:/.test(why)) return "greets"; // no such tool here
+    return /exit status 7\b/.test(why) && Date.now() - from >= wait * 1000 ? "silent" : "no";
+  }
+}
+// `capDay` = the day whose cap it uses up: the one it was due.
+function sendNotifyMail(app, user, lang, text, target, spec, capDay) {
   const i18n = require(`${__hooks}/i18n.js`);
-  const capDay = instanceDay();
   try {
     // jednotný vzhled se systémovými maily (mailTemplate.js) — jinak by
     // uživatel dostával dvě různě vypadající pošty z jedné aplikace
@@ -1270,7 +1307,7 @@ function sendNotifyMail(app, user, lang, text, target, spec) {
     });
     app.newMailClient().send(message);
   } catch (err) {
-    return false; // e-mail je bonus — in-app notifikace už je uložená
+    return String((err && err.message) || err || "unknown error");
   }
   // účet do zamčené evidence (viz strop výš) — tohle je zdroj pravdy
   try {
@@ -1285,52 +1322,204 @@ function sendNotifyMail(app, user, lang, text, target, spec) {
       app.save(nove);
     }
   } catch (e2) { /* účetnictví je pojistka, ne podmínka odeslání */ }
-  return true;
+  return "";
 }
 
-// The e-mails that waited for the final state of their row (see `deferMail` in notify()).
-// Called by the minute cron `reminders` and the superuser route /run-notify-mails. A row whose
-// window is over is sent as it stands NOW — the text it ended with; a row that was taken back
-// no longer exists, so nothing goes out for it. Read or unread does not matter (the e-mail
-// used to leave at once, before anybody could read the row). The daily e-mail cap and the
-// person's current e-mail preferences hold at the moment of sending. The mark is removed
-// BEFORE the e-mail leaves: a crash in between loses one e-mail, never sends one twice.
+// A change of a notification on a fresh load: handing over an e-mail may take long, and meanwhile the person read the
+// row or a later notice was written into it. A row deleted meanwhile needs nothing.
+function changeNotification(app, id, change) {
+  let row;
+  try { row = app.findRecordById("notifications", id); } catch (err) { return; }
+  try { change(row); app.save(row); } catch (err) {
+    try { app.logger().warn("notify: a notification was not updated", "notification", id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+  }
+}
+
+// The mail server did not take the e-mail → it stays with its row and is tried again, later and later (the caller saves
+// the row). `since` = when it was due for the first time, the age limit counts from there; `tries` = attempts so far.
+// `hold`: the reason concerns everybody and the e-mail certainly did not leave → nobody overtakes it, so that after an outage they
+// leave in the order they were written and the last one says what holds (review of 24 Dec 2026).
+//   "down" = the server did not even greet: its turn comes the minute it does (sendWaitingNotifyMails)
+//   "busy" = it greets, but takes nothing from anybody — a refused login, closing down: a quarter of an hour at most
+// `unsure` = the attempts the server may have the e-mail from. Each may have delivered one more copy, so their pauses grow up to
+// four hours — but only with them, not with those that certainly brought nothing (hours when nobody listened).
+// Returns the time of the next attempt.
+const notifyMailPause = (n, most) => Math.min([2, 5, 15, 30, 60, 120][n] || 240, most); // minutes after the n-th attempt, from 0
+function keepNotifyMail(app, row, mail, nowMs, failure, hold) {
+  const tries = (Number(mail.tries) || 0) + 1, unsure = !hold && mailUnsure(failure);
+  const waits = Object.assign({}, mail, { since: Number(mail.since) || Number(mail.at) || nowMs, tries: tries });
+  if (hold) waits.hold = hold; else delete waits.hold;
+  if (unsure) waits.unsure = (Number(mail.unsure) || 0) + 1;
+  const pause = unsure ? notifyMailPause(waits.unsure - 1, 240) : notifyMailPause(tries - 1, hold === "busy" || mailClosing(failure) ? 15 : 60);
+  const next = waits.at = nowMs + pause * 60 * 1000;
+  row.set("extra", Object.assign({}, jsonVal(row, "extra", {}) || {}, { mail: waits }));
+  try {
+    app.logger().warn("notify: an e-mail was not taken by the mail server, it will be tried again",
+      "type", row.getString("type"), "notification", row.id, "attempts", tries, "nextInMinutes", pause, "orWhenItGreets", hold === "down", "error", String(failure).replace(/[^\s<>"'()]+@[^\s<>"'()]+/g, "(address)").slice(0, 200)); // servers like to repeat whose mailbox it is
+  } catch (err) { /* the log is a bonus */ }
+  return next;
+}
+
+// A refused e-mail: it may be the address, or just this one message (`refused` in extra.mail). The person's e-mails that were
+// refused before wait for the same moment, so the server is asked about them once a turn, not once for each; a turn starts with
+// the one that was tried the fewest times (sendWaitingNotifyMails). Those not refused yet are tried on their own — a message the
+// server takes for spam must not hold up the rest (review of 23 Dec 2026).
+function refusedNotifyMail(app, userId, id, mail, nowMs, failure) {
+  let next = 0;
+  changeNotification(app, id, (row) => { next = keepNotifyMail(app, row, Object.assign({}, mail, { refused: true }), nowMs, failure); });
+  if (!next) return;
+  const waiting = app.findRecordsByFilter("notifications", "user = {:u} && id != {:id} && emailed = false && extra.mail.at > 0", "", 500, 0, { u: userId, id: id }) || [];
+  const together = (row) => { const mail = (jsonVal(row, "extra", {}) || {}).mail; return !!mail && !!mail.refused && Number(mail.at) < next; };
+  for (const o of waiting.filter(together)) {
+    changeNotification(app, o.id, (row) => {
+      const extra = jsonVal(row, "extra", {}) || {};
+      if (together(row)) row.set("extra", Object.assign({}, extra, { mail: Object.assign({}, extra.mail, { at: next }) }));
+    });
+  }
+}
+
+// How late an e-mail may still arrive: "due today", "the holiday is tomorrow" are true only on the day they were written, a timed
+// reminder may be as late as the reminder itself (KB_REMINDER_CATCHUP_H), nothing more than two days.
+const NOTIFY_MAIL_MAX_AGE_H = 48;
+function notifyMailTooLate(type, mail, nowMs) {
+  const since = Number(mail.since) || Number(mail.at);
+  if (type === "deadline" || mail.today) return instanceDay(new Date(since)) !== instanceDay(new Date(nowMs));
+  const hours = NOTIFY_INSTANT.includes(type) ? Math.min(NOTIFY_MAIL_MAX_AGE_H, Math.max(1, reminderCatchupHours())) : NOTIFY_MAIL_MAX_AGE_H;
+  return nowMs - since > hours * 3600 * 1000;
+}
+
+// The e-mails that wait with their row (see `mails` in notify()). Called by the minute cron
+// `reminders` and the superuser route /run-notify-mails. A row whose time has come is sent as it
+// stands NOW — the text it ended with; a row that was taken back no longer exists, so nothing goes
+// out for it. Read or unread does not matter. The daily e-mail cap and the person's current e-mail
+// preferences hold at the moment of sending. The mark is removed BEFORE the e-mail leaves: a crash
+// in between loses one e-mail, never sends one twice; an e-mail the server refused gets it back.
+// A server that is down ends the run and nobody overtakes the e-mail it ended with (`hold`, keepNotifyMail); a refused e-mail holds
+// up neither other people nor the rest of that person's e-mails, "closing down" from a server that still greets is believed when
+// three people in a row hear it.
 // opts.nowMs fakes "now" for the suites — honoured only with KB_TEST_CLOCK=1.
-const NOTIFY_MAIL_MAX_AGE_H = 48; // older waiting e-mails (a long outage, SMTP switched off) are dropped, not sent late
+//
+// One run at a time. A server that takes the connection and then says nothing holds its run for good (the mail client has no
+// time limit and nothing can end it from outside), so after two minutes the next tick takes its e-mail back. A server that does not
+// greet has not got it: the e-mail waits like after any other outage and nothing more is sent into the silence. One that greets may
+// have it, and the next run takes over after 2, 5 and then every 15 minutes, with a dozen of them hanging every two hours: each stays
+// in memory, from the fifteenth on with some 10 MB.
+const NOTIFY_MAIL_RUN = "notify:mails"; // in memory: { run, at: its last step, id + mail: what it is handing over }
+const NOTIFY_MAIL_HUNG = "notify:mails-hung"; // in memory: how many runs hang on a connection
+const NOTIFY_MAIL_HUNG_MANY = 12;
 function runDeferredNotifyMails(app, opts) {
   if (pracovatSeNesmi()) return 0;
   if (!app.settings().smtp.enabled) return 0;
-  const o = opts || {};
-  const nowMs = env("TEST_CLOCK") === "1" && Number(o.nowMs) > 0 ? Number(o.nowMs) : Date.now();
-  const i18n = require(`${__hooks}/i18n.js`);
-  let rows = [];
+  const store = app.store(), run = $security.randomString(12);
+  const clock = env("TEST_CLOCK") === "1" && Number((opts || {}).nowMs) > 0 ? () => Number(opts.nowMs) : () => Date.now();
+  const found = store.get(NOTIFY_MAIL_RUN) || "";
+  const held = found ? JSON.parse(found) : null, quiet = held ? clock() - held.at : 0;
+  if (held && quiet < 2 * 60 * 1000) return 0; // at work
+  const greets = !held || mailServerSays(app) === "greets", hanging = Number(store.get(NOTIFY_MAIL_HUNG)) || 0;
+  if (held && greets && quiet < notifyMailPause(hanging, hanging < NOTIFY_MAIL_HUNG_MANY ? 15 : 120) * 60 * 1000) return 0;
+  let mine = false;
+  store.setFunc(NOTIFY_MAIL_RUN, (cur) => {
+    mine = (cur || "") === found; // otherwise it has moved on meanwhile, or another run was quicker
+    return mine ? JSON.stringify({ run: run, at: clock() }) : cur;
+  });
+  if (!mine) return 0;
+  // a step of this run; false = it was silent for too long and another one has taken over
+  const step = (about) => {
+    let still = false;
+    store.setFunc(NOTIFY_MAIL_RUN, (cur) => {
+      still = !!cur && JSON.parse(cur).run === run;
+      return still ? JSON.stringify(Object.assign({ run: run, at: clock() }, about)) : cur;
+    });
+    return still;
+  };
+  const hung = (more) => store.setFunc(NOTIFY_MAIL_HUNG, (n) => Math.max(0, (Number(n) || 0) + more));
   try {
-    rows = app.findRecordsByFilter("notifications", "emailed = false && extra ~ {:mark} && created >= {:since}", "created", 200, 0,
-      { mark: '"mail"', since: new Date(Date.now() - (NOTIFY_MAIL_MAX_AGE_H + 24) * 3600 * 1000).toISOString().replace("T", " ") }) || [];
+    if (held) {
+      hung(1);
+      if (held.id) changeNotification(app, held.id, (row) => {
+        const mail = (jsonVal(row, "extra", {}) || {}).mail;
+        if (!row.getBool("emailed") && !(mail && mail.at)) keepNotifyMail(app, row, held.mail, clock(), "no answer", greets ? "" : "down");
+      });
+      if (!greets) return 0;
+    }
+    return sendWaitingNotifyMails(app, clock(), step);
+  } finally {
+    if (step()) store.remove(NOTIFY_MAIL_RUN);
+    else hung(-1); // this one hung and has come to its end after all
+  }
+}
+function sendWaitingNotifyMails(app, nowMs, step) {
+  const i18n = require(`${__hooks}/i18n.js`);
+  const warn = (message, ...about) => { try { app.logger().warn(message, ...about); } catch (err) { /* the log is a bonus */ } };
+  let waiting = [];
+  try {
+    waiting = (app.findRecordsByFilter("notifications", "emailed = false && extra.mail.at > 0 && (extra.mail.at <= {:now} || extra.mail.hold = 'down' || extra.mail.hold = 'busy') && created >= {:since}", "extra.mail.refused,created", 200, 0,
+      { now: nowMs, since: new Date(Date.now() - (NOTIFY_MAIL_MAX_AGE_H + 24) * 3600 * 1000).toISOString().replace("T", " ") }) || [])
+      .map((r) => ({ id: r.id, mail: (jsonVal(r, "extra", {}) || {}).mail || {} }));
   } catch (err) {
-    try { app.logger().warn("runDeferredNotifyMails: waiting rows not loaded", "error", String(err)); } catch (e2) { /* the log is a bonus */ }
+    warn("runDeferredNotifyMails: waiting rows not loaded", "error", String(err));
     return 0;
   }
-  let sent = 0;
-  for (const row of rows) {
+  const holds = waiting.filter((w) => w.mail.hold), early = holds.filter((w) => Number(w.mail.at) > nowMs);
+  if (early.some((w) => w.mail.hold === "busy")) return 0;
+  if (holds.length) {
+    const says = mailServerSays(app), hung = Number(app.store().get(NOTIFY_MAIL_HUNG)) || 0;
+    // Before its turn only a greeting helps — and with a dozen hanging runs not even that: a server that greets every other time
+    // would gather them. When the turn comes, it is tried in any case: the look may be wrong (it does not get through, the server greets
+    // later than it waits). Into silence it would hang, though, so one such run at a time is enough.
+    if (early.length ? says !== "greets" || hung >= NOTIFY_MAIL_HUNG_MANY : says === "silent" && hung) return 0;
+    if (hung) sleep(env("TEST_CLOCK") === "1" ? 1000 : 10000); // the connections that hung wake up too and hand over what they hold
+  }
+  // in the order they were written; those the server has refused before come last, the least tried first
+  const tried = (w) => (w.mail.refused ? Number(w.mail.tries) || 1 : 0);
+  waiting.sort((a, b) => tried(a) - tried(b));
+  let sent = 0, over = false; // over = another run has taken over
+  const closed = new Set(); // whose e-mail the server answered with 421: nothing more for them in this run
+  let closing = 0; // how many of them in a row
+  for (const { id } of waiting) {
+    let row;
+    try { row = app.findRecordById("notifications", id); } catch (err) { continue; } // taken back meanwhile
+    if (closed.has(row.getString("user"))) continue;
     const extra = jsonVal(row, "extra", {}) || {};
     const mail = extra.mail;
-    if (!mail || typeof mail !== "object" || !(Number(mail.at) <= nowMs)) continue;
+    if (!mail || typeof mail !== "object" || !(mail.hold || Number(mail.at) <= nowMs)) continue;
+    if (!step({ id: id, mail: mail })) break;
     const rest = Object.assign({}, extra);
-    delete rest.mail;
+    if (mail.only) rest.mail = { only: true }; else delete rest.mail; // without it the person would see the row meanwhile
     row.set("extra", Object.keys(rest).length ? rest : null);
     try { app.save(row); } catch (err) { continue; } // not claimed → the next run tries again
-    if (nowMs - Number(mail.at) > NOTIFY_MAIL_MAX_AGE_H * 3600 * 1000) continue;
-    let user;
-    try { user = app.findRecordById("users", row.getString("user")); } catch (err) { continue; }
     const type = row.getString("type");
-    if (!notifyChannels(user, type).email) continue;
-    if (!NOTIFY_ALWAYS.includes(type) && notifyMailCapReached(app, user.id, instanceDay())) continue;
-    const target = { type: type, mapId: row.getString("map"), nodeId: row.getString("node_id"), eventId: row.getString("event_id"), taskId: row.getString("task"), extra: rest };
-    if (!sendNotifyMail(app, user, i18n.userLang(user), row.getString("text"), target, { params: { title: mail.title, project: mail.project } })) continue;
-    row.set("emailed", true);
-    try { app.save(row); } catch (err) { /* the flag is informative */ }
-    sent++;
+    let user = null;
+    try { user = app.findRecordById("users", row.getString("user")); } catch (err) { /* nobody to write to */ }
+    const late = notifyMailTooLate(type, mail, nowMs);
+    if (late) warn("notify: an e-mail was given up, it would come too late", "type", type, "notification", id, "attempts", Number(mail.tries) || 0);
+    let failure = "";
+    // yesterday's e-mails, held up by an outage, do not eat up today's: they go as they would have gone yesterday
+    const capDay = instanceDay(new Date(Number(mail.since) || Number(mail.at)));
+    if (user && !late && notifyChannels(user, type).email && (NOTIFY_ALWAYS.includes(type) || !notifyMailCapReached(app, user.id, capDay))) {
+      const target = { type: type, mapId: row.getString("map"), nodeId: row.getString("node_id"), eventId: row.getString("event_id"), taskId: row.getString("task"), extra: rest };
+      failure = sendNotifyMail(app, user, i18n.userLang(user), row.getString("text"), target, { params: { title: mail.title, project: mail.project } }, capDay);
+      if (!failure) sent++;
+      over = !step({});
+      if (failure && over) break; // the run that took over has put the e-mail back already
+      const refused = mailRefused(failure), greets = !failure || refused || mailServerSays(app) === "greets";
+      closing = mailClosing(failure) ? closing + 1 : 0;
+      const hers = refused || (greets && mailClosing(failure) && closing < 3); // as far as we know it concerns this person only
+      const hold = !failure || hers ? "" : !greets ? "down" : mailUnsure(failure) ? "" : "busy";
+      if (refused) refusedNotifyMail(app, user.id, id, mail, nowMs, failure);
+      else if (failure || !mail.only) changeNotification(app, id, (fresh) => {
+        if (failure) { keepNotifyMail(app, fresh, mail, nowMs, failure, hold); return; }
+        fresh.set("emailed", true);
+        const now = jsonVal(fresh, "extra", {}) || {};
+        if (!now.mail) return;
+        delete now.mail; // put back by the run that took over, but it left after all → not a second time
+        fresh.set("extra", Object.keys(now).length ? now : null);
+      });
+      if (failure && !hers) break;
+      if (mailClosing(failure)) closed.add(user.id);
+    }
+    if (!failure && mail.only) { try { app.delete(app.findRecordById("notifications", id)); } catch (err) { /* deleted by the person */ } }
+    if (over) break;
   }
   return sent;
 }
@@ -3681,7 +3870,7 @@ function satisfyDeadlineRequests(origNodes, nodes) {
 // asked for NOW: a changed request replaces it, a withdrawn, declined or granted one takes it back — however old the
 // row is, there is nothing left to decide. There used to be one row per step and hour: the second proposal after a
 // refusal never arrived and a corrected date stayed wrong in the bell (code analysis 6, S2-03). The sub-kind makes
-// the e-mail wait for the end of the coalescing window, so it carries the last date too (see deferMail in notify()).
+// the e-mail wait for the end of the coalescing window, so it carries the last date too (see `mails` in notify()).
 const REQUEST_ROW_AGE_MIN = 365 * 24 * 60;
 function notifyDeadlineRequests(app, origNodes, record, actorEmail) {
   const now = {};
@@ -3834,9 +4023,6 @@ const MAP_WRITE_ATTEMPTS = 4;
 // duration, and this module lives in it) — a nested withMapWrite on the same map (a rule
 // repeating its write from inside a row action) must not wait for itself.
 const mapLocksHeldHere = {};
-// E-mails of the notices written under the lock wait here until it is released: handing one to a slow mail server takes
-// seconds, and nobody else working in the project may wait for that. null = no lock is held, an e-mail goes at once.
-let mailsAfterUnlock = null;
 function withMapWrite(app, mapId, fn) {
   const id = String(mapId || "");
   if (!/^[a-z0-9]{15}$/.test(id)) return fn(); // not a record id → the caller answers 404; no store key for arbitrary text
@@ -3857,8 +4043,6 @@ function withMapWrite(app, mapId, fn) {
     if (Date.now() - t0 > MAP_LOCK_WAIT_MS) break;
     sleep(3);
   }
-  const outermost = !mailsAfterUnlock;
-  if (outermost) mailsAfterUnlock = [];
   try {
     if (held) mapLocksHeldHere[id] = true;
     let out = MAP_RETRY;
@@ -3872,15 +4056,6 @@ function withMapWrite(app, mapId, fn) {
     // grow by one entry per map ever written
     if (held) delete mapLocksHeldHere[id];
     if (held && store.get(key) === mine) store.remove(key);
-    if (outermost) {
-      const mails = mailsAfterUnlock;
-      mailsAfterUnlock = null;
-      for (const send of mails) {
-        try { send(); } catch (err) {
-          try { app.logger().warn("notify: an e-mail after unlocking the project failed", "map", id, "error", String(err)); } catch (e2) { /* the log is a bonus */ }
-        }
-      }
-    }
   }
 }
 
@@ -5923,8 +6098,9 @@ function aiHostBlocked(url) {
 
 // Porovnávání názvů (mapy, uzly, nápady, dokumenty): malá písmena, bez diakritiky, jedna mezera.
 // Jedna implementace pro chat.js, chat-nastaveni.js i dokumenty.js (panel 4. 10. 2026: tři kopie).
+const MARKS = /[\u0300-\u036f]/g, SPACES = /\s+/g; // made once: a pattern written inside a function is a new object with every call
 function normText(s) {
-  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  return String(s || "").toLowerCase().normalize("NFD").replace(MARKS, "").replace(SPACES, " ").trim();
 }
 
 // Kolik minut smí běh viset ve stavu running, než ho watchdog prohlásí za selhaný.
@@ -6052,9 +6228,9 @@ function queueAgentRun(app, map, node, actorEmail, opts) {
 //  - CELÉ je to v try/catch: nedostupný n8n nikdy nesmí shodit uložení mapy
 function dispatchAgentRun(app, run) {
   const i18n = require(`${__hooks}/i18n.js`);
-  // A run goes out ONCE. The request that queued it and the minute cron may both hold it: a slow mail server keeps the
-  // request past the 20 seconds after which the cron takes over. Whoever takes the row first sends it; the new `started`
-  // keeps the cron away while the agent is being called.
+  // A run goes out ONCE. The request that queued it and the minute cron may both hold it: the request may still be busy with
+  // the runs before it when the cron takes over (20 seconds). Whoever takes the row first sends it; the new `started` keeps
+  // the cron away while the agent is being called.
   const token = "kbr_" + $security.randomString(40);   // PŘECHOD: staré fmr_ dál platí
   try {
     const taken = app.db().newQuery("UPDATE agent_runs SET token_hash = {:t}, attempt = attempt + 1, started = {:s} WHERE id = {:id} AND status = 'pending' AND attempt = {:a}")
@@ -8169,16 +8345,19 @@ function runEmailDigests(app, opts) {
   // (code analysis 4, S8-07). The last FINISHED day marker in the database survives — its
   // `created` is the start of that run. At most 7 days back; a marker of an interrupted run
   // (`sent` = -1) and markers dated by the migration (midnight, not the real hour) do not count.
+  const stamp = (ms) => new Date(ms).toISOString().replace("T", " ");
+  const furthest = stamp(now.getTime() - 7 * 24 * 3600 * 1000);
   let sinceIso = String(store.get("emailDigestLast") || "");
   if (!sinceIso) {
     try {
       const last = app.findRecordsByFilter("mail_budget", "day ~ 'digest:%' && sent >= 0 && created != ''", "-created", 1, 0)[0];
       const c = last ? last.getString("created") : "";
       const d = c && !/ 00:00:00\.000Z$/.test(c) ? parsePbDate(c) : null;
-      if (d && d.getTime() < now.getTime()) sinceIso = new Date(Math.max(d.getTime(), now.getTime() - 7 * 24 * 3600 * 1000)).toISOString().replace("T", " ");
+      if (d && d.getTime() < now.getTime()) sinceIso = stamp(d.getTime());
     } catch (err) { /* no marker = the 24-hour fallback below */ }
   }
-  if (!sinceIso) sinceIso = new Date(now.getTime() - 24 * 3600 * 1000).toISOString().replace("T", " ");
+  if (!sinceIso) sinceIso = stamp(now.getTime() - 24 * 3600 * 1000);
+  if (sinceIso < furthest) sinceIso = furthest;
   const { userLang } = require(`${__hooks}/i18n.js`);
   let users = [];
   try {
@@ -8207,7 +8386,7 @@ function runEmailDigests(app, opts) {
       // overflow řádek se vynechává — souhrn vyjmenovává obsah, ne meta-hlášku;
       // časová připomínka (NOTIFY_INSTANT) už odešla HNED — v souhrnu by byla podruhé a zastaralá
       const rows = app.findRecordsByFilter("notifications",
-        "user = {:u} && created >= {:since} && type != 'overflow' && type != 'reminder'", "-created", 200, 0,
+        "user = {:u} && created >= {:since} && type != 'overflow' && type != 'reminder' && extra.mail.only != true", "-created", 200, 0,
         { u: u.id, since: sinceIso });
       if (!rows.length) continue; // prázdný den = žádný e-mail (ticho je tu správné)
       // ⚠️ PŘEKONANÉ TERMÍNOVÉ ZPRÁVY VEN. Okno souhrnu je „od minulého běhu" (fallback
@@ -8256,8 +8435,10 @@ function runEmailDigests(app, opts) {
   // failure keeps the old behaviour — a repeat would send the digest twice to the others.
   // At most 3 such attempts a day: a mail server that stays down (or a single recipient whose
   // address always fails) must not be retried every hour for ever — after the third the day is
-  // closed and the window moves as it used to, with a warning. A manual run (force) neither
-  // counts nor closes anything.
+  // closed with a warning. The window stays where it was: the next digest brings what this one
+  // could not (at most 7 days back; the day marker stays `sent` = -1, so it holds over a restart
+  // too). Until 23 Dec 2026 it moved, and that day's notifications reached no e-mail at all. A
+  // manual run (force) neither counts nor closes anything.
   if (failed > 0 && sent === 0) {
     if (force) return 0;
     const failKey = "emailDigestFail:" + today;
@@ -8267,7 +8448,10 @@ function runEmailDigests(app, opts) {
       if (znackaDne) { try { app.delete(znackaDne); } catch (err) { /* stays as an interrupted run */ } }
       return 0;
     }
-    try { app.logger().warn("email_digests: the digest failed 3 times today — giving up until tomorrow, today's notifications stay in the bell only", "failed", failed); } catch (e2) { /* the log is a bonus */ }
+    try { app.logger().warn("email_digests: the digest failed 3 times today — giving up until tomorrow, the next digest will bring these notifications", "failed", failed); } catch (e2) { /* the log is a bonus */ }
+    store.set("emailDigestDay", today);
+    store.set("emailDigestLast", sinceIso);
+    return 0;
   }
   if (!force) {
     // ruční/testovací spuštění NESMÍ umlčet ten plánovaný (stejná past jako
@@ -8277,7 +8461,7 @@ function runEmailDigests(app, opts) {
       try { znackaDne.set("sent", sent); app.save(znackaDne); } catch (err) { /* the marker stays "interrupted": tomorrow's window reaches one run further back */ }
     }
   }
-  store.set("emailDigestLast", now.toISOString().replace("T", " "));
+  store.set("emailDigestLast", stamp(now.getTime()));
   return sent;
 }
 
@@ -9006,7 +9190,8 @@ function buildExport(app, userId, email, opts) {
     owner_email: c.getString("owner_email"), pseudo_email: extPseudoEmail(c.id),
   })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   if (contacts.length >= ROWS) truncated.external_contacts = true;
-  const notifications = rowsOf("notifications", "user = {:u}", { u: userId }, ROWS, "-created").map((n) => ({
+  // without the rows that only carry an e-mail to the mail server (the kind is switched off in the bell)
+  const notifications = rowsOf("notifications", "user = {:u} && extra.mail.only != true", { u: userId }, ROWS, "-created").map((n) => ({
     type: n.getString("type"), text: n.getString("text"), read: n.getBool("read"), map: n.getString("map"), task: n.getString("task"), node_id: n.getString("node_id"), created: n.getString("created"),
   }));
   if (notifications.length >= ROWS) truncated.notifications = true;
@@ -10577,7 +10762,7 @@ module.exports = { afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,
   instanceDay, userDay, withUserDay, dayFromRequest, shiftDay, USER_DAY_HEADER, dayMath,
-  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
+  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, emailsByName, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
   buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, nodeAssigner, mayChangeDeadline, recurrenceOfRecord, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, queueAgentRun, dispatchQueuedAgentRuns, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
   stampDeadlineRequesters, satisfyDeadlineRequests,
   billingNacti, billingKompletni,

@@ -100,7 +100,7 @@ function posliPozvankuKeSdileni(app, o) {
 
   const info = instanceInfo(app, "");
   const otevrena = registraceOtevrena(app);
-  const jmeno = odesilatel.getString("full_name").trim();
+  const jmeno = String(odesilatel.getString("full_name") || odesilatel.getString("name") || "").trim();
   const adresaOdesilatele = odesilatel.getString("email");
   const kdo = jmeno ? jmeno + " (" + adresaOdesilatele + ")" : adresaOdesilatele;
   // název je uživatelský vstup, který jde na cizí adresu — bez zalomení a zkrácený

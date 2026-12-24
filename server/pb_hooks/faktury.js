@@ -372,7 +372,6 @@ function profilDto(p) {
 }
 
 // ---------- klienti ----------
-function norm(s) { return require(`${HOOKS}/helpers.js`).normText(s); }
 function klientDto(rec) {
   return { id: rec.id, name: rec.getString("name"), address: rec.getString("address"), ico: rec.getString("ico"), dic: rec.getString("dic"), email: rec.getString("email"), note: rec.getString("note"), currency: rec.getString("currency") };
 }
@@ -380,26 +379,24 @@ function klienti(app) {
   try { return app.findRecordsByFilter("clients", "id != ''", "name", MAX_SEZNAM, 0); } catch (err) { return []; }
 }
 // odkaz od modelu: id, PŘESNÉ jméno (bez diakritiky a velikosti písmen), jinak podřetězec („Karel“ → Karel Novák);
-// víc shod = nejednoznačné → { kandidati }
+// víc shod = nejednoznačné → candidates
 function klientPodleOdkazu(app, ref) {
   const r = String(ref || "").trim();
-  if (!r) return { rec: null, kandidati: [] };
-  try { const rec = app.findRecordById("clients", r); if (rec) return { rec, kandidati: [] }; } catch (err) { /* není id */ }
-  const n = norm(r);
-  const vse = klienti(app);
-  const presne = vse.filter((c) => norm(c.getString("name")) === n);
-  if (presne.length === 1) return { rec: presne[0], kandidati: [] };
-  if (presne.length > 1) return { rec: null, kandidati: presne };
-  const slova = n.split(/\s+/).filter(Boolean);
-  const cast = vse.filter((c) => { const t = norm(c.getString("name")); return slova.length && slova.every((w) => t.split(/\s+/).some((x) => x === w || x.startsWith(w))); });
-  if (cast.length === 1) return { rec: cast[0], kandidati: [] };
-  return { rec: null, kandidati: cast };
+  try { const rec = r ? app.findRecordById("clients", r) : null; if (rec) return { rec, candidates: [] }; } catch (err) { /* není id */ }
+  const slova = (jmeno, odkaz) => odkaz.split(" ").every((w) => jmeno.split(" ").some((x) => x.startsWith(w)));
+  return require(`${HOOKS}/names.js`).findByName(klienti(app), r, (c) => c.getString("name"), { fits: slova });
 }
 function klientSnimek(rec) {
   const out = {};
   for (const k in KLIENT_POLE) { const v = k === "address" ? vicerad(rec.getString(k), KLIENT_POLE[k]) : radek(rec.getString(k), KLIENT_POLE[k]); if (v) out[k] = v; }
   return out;
 }
+// The values of a client as they are stored — also for the assistant, which must know what would really change.
+const CLIENT_VALUE = {
+  name: (v) => radek(v, KLIENT_POLE.name), address: (v) => vicerad(v, KLIENT_POLE.address), email: (v) => radek(v, KLIENT_POLE.email),
+  ico: (v) => radek(v, KLIENT_POLE.ico).replace(/\s+/g, ""), dic: (v) => radek(v, KLIENT_POLE.dic).replace(/\s+/g, ""), // no spaces, as the check before the card
+  note: (v) => ocisti(v, 2000), currency: (v) => String(v || "").toUpperCase().trim(),
+};
 // založit / upravit klienta (nástroj save_client i routy): data = {name, address, ico, dic, email, note}; existující podle id
 function klientUloz(app, auth, data, existing) {
   const d = data || {};
@@ -412,20 +409,18 @@ function klientUloz(app, auth, data, existing) {
     rec.set("owner_email", auth.email());
   }
   if (d.name !== undefined || !existing) {
-    const name = radek(d.name, KLIENT_POLE.name);
+    const name = CLIENT_VALUE.name(d.name);
     if (!name) throw chybaS(400, "err.clientNameRequired");
     rec.set("name", name);
   }
-  if (d.address !== undefined) rec.set("address", vicerad(d.address, KLIENT_POLE.address));
-  for (const k of ["ico", "dic"]) if (d[k] !== undefined) rec.set(k, radek(d[k], KLIENT_POLE[k]).replace(/\s+/g, "")); // jedna pravda s předkontrolou save_client (mezery pryč)
+  for (const k of ["address", "ico", "dic", "note"]) if (d[k] !== undefined) rec.set(k, CLIENT_VALUE[k](d[k]));
   if (d.email !== undefined) {
-    const em = radek(d.email, KLIENT_POLE.email);
+    const em = CLIENT_VALUE.email(d.email);
     if (em && !jeMail(em)) throw chybaS(400, "err.invEmail");
     rec.set("email", em);
   }
-  if (d.note !== undefined) rec.set("note", ocisti(d.note, 2000));
   if (d.currency !== undefined) { // měna klienta = výchozí měna jeho faktur (prázdná = měna profilu dodavatele)
-    const c = String(d.currency || "").toUpperCase().trim();
+    const c = CLIENT_VALUE.currency(d.currency);
     if (c && !jeMena(c)) throw chybaS(400, "err.invCurrency");
     rec.set("currency", c);
   }
@@ -621,7 +616,7 @@ function odpovedChyby(e, err) {
   throw err;
 }
 
-module.exports = {
+module.exports = { CLIENT_VALUE,
   MAX_FAKTUR, MAX_POLOZEK, MAX_POPIS, MAX_POZNAMKA, MENY, SYMBOLY, ZEME, VYCHOZI_SAZBA, VYCHOZI_SPLATNOST, PROFIL_POLE, KLIENT_POLE,
   czIban, overIban, mod11, mod97, spayd, epcQr, variabilni, validujPolozky, soucty, castka, datumPlus, bezDiakritiky, jeSazba, MAX_DESETIN_SAZBY,
   jeMena, jeBic, jeIco, predvolba, danPopisek, popiskyZeme, normZeme,

@@ -99,7 +99,7 @@ H.beh(async () => {
   fronta.push(nastroj('delete_node', { map_id: 'Truhlářství', node_id: 'Poslat poptávku na spárovky' }));
   r = await chatuj(A, { message: 'Smaž krok Poslat poptávku na spárovky', context: { route: '/' } });
   let chat = r.json.chat; let k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Smazat úkol „Poslat poptávku na spárovky“ i s podúkoly z projektu „Truhlářství“ — nejde vrátit', `karta smazání kroku (${k && k.popis})`);
+  expect(!!k && k.popis === 'Smazat úkol „Poslat poptávku na spárovky“ i s 1 podúkolem z projektu „Truhlářství“ — nejde vrátit', `karta smazání kroku (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   let m = await mapaZ(map.id);
@@ -184,7 +184,7 @@ H.beh(async () => {
   fronta.push(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: 'Hotovo → oznámit', name: 'Hotovo → oznámit vlastníkovi', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok je hotový' }] }));
   r = await chatuj(A, { chat_id: chat.id, message: 'Přejmenuj to pravidlo na Hotovo → oznámit vlastníkovi' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Změnit pravidlo „Hotovo → oznámit vlastníkovi“ v projektu „Truhlářství“: Když u kteréhokoli úkolu dáte Hotovo, přijde upozornění vlastníkovi projektu.', `karta úpravy pravidla podle názvu (${k && k.popis})`);
+  expect(!!k && k.popis === 'Změnit pravidlo „Hotovo → oznámit“ (nově „Hotovo → oznámit vlastníkovi“) v projektu „Truhlářství“: Když u kteréhokoli úkolu dáte Hotovo, přijde upozornění vlastníkovi projektu.', `karta úpravy pravidla podle názvu (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   pravidla = (await inst.api('GET', `/api/kb/rules?map=${map.id}`, { token: A })).json.rules || [];
@@ -375,7 +375,7 @@ H.beh(async () => {
   fronta.push(nastroj('update_idea', { idea: 'Koupit lepidlo', title: 'Koupit lepidlo na dřevo', description: '2 tuby' }));
   r = await chatuj(A, { chat_id: r.json.chat.id, message: 'Uprav ten nápad: lepidlo na dřevo, 2 tuby' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
-  expect(!!k && k.popis === 'Upravit nápad „Koupit lepidlo“: název „Koupit lepidlo na dřevo“ · nový popis' && k.detail === '2 tuby', `karta úpravy nápadu (${k && k.popis})`);
+  expect(!!k && k.popis === 'Upravit nápad „Koupit lepidlo“: název „Koupit lepidlo na dřevo“ · nový popis' && JSON.stringify(k.changes) === '{"added":["2 tuby"],"more":0,"moved":false,"removed":[],"stay":0}', `karta úpravy nápadu (${k && k.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   const napadPo = (await inst.api('GET', `/api/collections/buffer_nodes/records/${napad.id}`, { token: A })).json;

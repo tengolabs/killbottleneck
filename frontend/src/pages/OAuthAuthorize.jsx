@@ -3,6 +3,7 @@ import { useLocation, Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { base44 } from "@/api/base44Client";
 import { pb } from "@/api/pb";
+import { loginAddress } from "@/lib/safeNext";
 import AuthLayout from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -52,8 +53,7 @@ export default function OAuthAuthorize() {
   }, [prihlasen, clientId, redirectUri]);
 
   if (!prihlasen) {
-    const next = encodeURIComponent(location.pathname + location.search);
-    return <Navigate to={`/login?next=${next}`} replace />;
+    return <Navigate to={loginAddress(location)} replace />;
   }
   if (!clientId || !redirectUri || !challenge) {
     return (

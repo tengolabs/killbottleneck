@@ -145,6 +145,22 @@ H.beh(async () => {
   expect(l.length === 1 && l[0].text === 'Jana Dvořáková: úkoly „Alfa“, „Beta“ a 1 další v projektu „Více kroků“ smazány', `three of her steps deleted at once → ONE row (${l.length}: ${l[0] && l[0].text})`);
   expect((await bell('petr', (n) => !n.read)).length === 0, 'the others in the project get nothing');
 
+  // The details of a notice have a size limit and one that did not fit in was not saved at all: whoever added a step with an
+  // endless id for her beforehand deleted her work without a word (review of 23 Dec 2026).
+  console.log('== A1: the details do not fit in → the notice comes all the same ==');
+  await markRead('lucie');
+  for (const [what, extra] of [['one id of 210,000 characters', [node('x'.repeat(210000), { title: 'Nic', owner: 'lucie@e2e.cz' })]],
+    ['900 ids of 250 characters', Array.from({ length: 900 }, (_, i) => node(`${i}-${'y'.repeat(245)}`, { title: `Nic ${i}`, owner: 'lucie@e2e.cz' }))]]) {
+    const W = await makeMap('jana', `Dům ${what.slice(0, 3)}`, [node('w1', { title: 'Základy', owner: 'lucie@e2e.cz' })]);
+    await markRead('lucie');
+    const added = await save('jana', W.id, (nodes) => nodes.concat(extra));
+    const news = await bell('lucie', (n) => !n.read && n.map === W.id);
+    await markRead('lucie');
+    const gone = await save('jana', W.id, (nodes) => nodes.filter((n) => n.id === 'root'));
+    l = await bell('lucie', (n) => !n.read && n.map === W.id);
+    expect(added.status === 200 && gone.status === 200 && news.length === 1 && l.length === 1 && /„Základy“/.test(l[0].text) && /smazán/.test(l[0].text), `${what}: she hears about the new work and about the deleted one (${added.status} ${news.length}, ${gone.status} ${l.length}: ${l[0] && l[0].text})`);
+  }
+
   console.log('== A3: assigned work done ==');
   const H1 = await makeMap('jana', 'Hotovo bez pravidla', [node('h1', { title: 'Rozpočet', owner: 'lucie@e2e.cz', deadline: D1 }), node('h2', { title: 'Bez termínu', owner: 'lucie@e2e.cz' })]);
   await markRead('lucie'); await markRead('jana');

@@ -8,8 +8,24 @@ const MAX_ZN = 3000;        // ořez jedné zprávy
 const RE_CISLO_PROJEKTU = /^#?(\d{1,9})$/; // „#12“ / „12“ = číslo projektu (search_projects, mapaId)
 const MAX_MAP_ZAZNAMU = 200;       // map na stav (aktivní / archiv) pro seznamy a hledání; dosažený strop výsledek přizná
 const V1_BASE = "http://127.0.0.1:8090";
+// Characters nobody sees (a soft hyphen from a web page, a zero-width space from a chat) and those that turn the direction
+// of a text round: with them a name reads on the card as another one. The joiners inside emoji and the tags that make a
+// flag (🏴…) stay.
+const UNSEEN = /[\u0000\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]|(\uD83C\uDFF4(?:\uDB40[\uDC00-\uDC7F])+)|\uDB40[\uDC00-\uDC7F]/g;
+const withoutUnseen = (s) => String(s == null ? "" : s).replace(UNSEEN, (m, flag) => flag || "");
 function ocisti(s, max) {
-  return String(s == null ? "" : s).replace(/\u0000/g, "").trim().slice(0, max || MAX_ZN);
+  return withoutUnseen(s).trim().slice(0, max || MAX_ZN);
+}
+// A name somebody gave to a thing, between the quotation marks of a card: its own quotation marks become single ones and
+// line breaks spaces. Otherwise a task called „Záloha“ (an empty copy…). „x“ would end the quotation and go on as if the
+// app itself was speaking (23 Dec 2026).
+const SINGLE = { "„": "‚", "“": "‘", "”": "’", "\"": "'", "«": "‹", "»": "›" };
+const quotedName = (s) => withoutUnseen(s).replace(/\s+/g, " ").trim().replace(/[„“”"«»]/g, (q) => SINGLE[q]);
+// the same for every text among the arguments of a tool: what the card shows is what is saved
+function cleanArgs(v) {
+  if (typeof v === "string") return withoutUnseen(v);
+  if (Array.isArray(v)) return v.map(cleanArgs);
+  return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cleanArgs(x)])) : v;
 }
 // The assistant's "today" = the day of the person who is asking (the web client sends it, the chat routes run
 // inside helpers.withUserDay); without a client it is the day of the instance (TZ of the container). Never UTC —
@@ -164,21 +180,7 @@ function emojiZNazvu(title) {
 // Comparison key of a step title that ignores a leading emoji: the step proposed as "🆕 Noví" is stored as "Noví"
 // (emoji → icon), while a move or rule in the same reply still points at "🆕 Noví" — both must match
 function klicKroku(t) { const e = emojiZNazvu(t); return norm(e ? e.title : t); }
-function podleNazvu(rows, ref, nazev) {
-  const n = norm(ref);
-  if (!n) return null;
-  const presne = rows.filter((r) => norm(nazev(r)) === n);
-  if (presne.length === 1) return presne[0];
-  if (presne.length > 1) return null;
-  // the same title up to a leading emoji ("🆕 Noví" ↔ "Noví" — the emoji went to the icon when the step was created)
-  const bezEmoji = rows.filter((r) => klicKroku(nazev(r)) === klicKroku(ref));
-  if (bezEmoji.length === 1) return bezEmoji[0];
-  // částečná shoda: název obsahuje odkaz, nebo odkaz obsahuje název — druhý směr jen u názvů od 3 znaků
-  // (jednoznakový název je podřetězcem skoro každého id i věty: 1. 10. 2026 se tak při mazání trefil nápad „c“
-  // místo nápadu, který mezitím zmizel)
-  const cast = rows.filter((r) => { const x = norm(nazev(r)); return x.includes(n) || (x.length >= 3 && n.includes(x)); });
-  return cast.length === 1 ? cast[0] : null;
-}
+const NAMES = () => require(`${__hooks}/names.js`); // every lookup by name
 // nápad jen podle id a vlastníka (vykonání mazání: smí zmizet jen to, co ukázala karta)
 function napadPodleId(app, auth, ref) {
   try {
@@ -196,106 +198,155 @@ function napadyProSmazani(app, auth, ref) {
   const vse = napadyUzivatele(app, auth.id);
   const n = norm(id);
   if (!n) return [];
-  const presne = vse.filter((r) => norm(r.getString("title")) === n);
-  if (presne.length) return presne;
-  const jeden = podleNazvu(vse, id, (r) => r.getString("title"));
-  return jeden ? [jeden] : [];
+  const nazev = (r) => r.getString("title");
+  const { findByName } = NAMES();
+  const presne = findByName(vse, id, nazev, { exact: true });
+  const f = presne.exact ? presne : findByName(vse, id, nazev);
+  return f.rec ? [f.rec] : presne.candidates;
 }
-function napadZaznam(app, auth, ref) {
+function findIdea(app, auth, ref) {
   const id = String(ref || "");
   let rec = null;
   try { rec = app.findRecordById("buffer_nodes", id); } catch (err) { rec = null; /* není to id → zkusit název */ }
   // id cizího nápadu se NEhledá dál jako název (jinak by z něj vypadl vlastní nápad s krátkým názvem)
-  if (rec) return rec.getString("owner") === auth.id ? rec : null;
-  return podleNazvu(napadyUzivatele(app, auth.id), id, (r) => r.getString("title"));
+  if (rec) return { rec: rec.getString("owner") === auth.id ? rec : null, candidates: [] };
+  return NAMES().findByName(napadyUzivatele(app, auth.id), id, (r) => r.getString("title"));
 }
-// mapa podle čísla projektu („#12“ / „12“), id nebo názvu (jen mapy, které uživatel vidí) → id mapy nebo "".
+function napadZaznam(app, auth, ref) { return findIdea(app, auth, ref).rec; }
+// mapa podle čísla projektu („#12“ / „12“), id nebo názvu (jen mapy, které uživatel vidí) → { id, candidates }; candidates
+// = víc projektů stejného jména, odliší je číslo s názvem („#12 Web“, tak je vypisují i seznamy).
 // Název se hledá nejdřív v aktivních, až když nic nesedí, v ARCHIVOVANÝCH (aktivní má přednost; 2. 10. 2026 —
 // dřív archivovaná mapa podle názvu nešla otevřít vůbec). Číslo platí napříč oběma stavy.
-function mapaId(app, auth, ref) {
+function findProject(app, auth, ref) {
   const id = String(ref || "").trim();
   const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
-  const cislo = RE_CISLO_PROJEKTU.exec(id);
+  const cislo = projectNumber(id);
+  let numbered = null; // the project of that number under another title
   if (cislo) {
     // číslo je unikátní (částečný index) → jeden dotaz bez stropu zaznamyMap; práva ověří v1ReadableMap jako u id.
     // Když takové číslo není nebo mapa není vidět, pokračuje se podle NÁZVU — mapa se smí jmenovat „2027“.
     let rec = null;
-    try { rec = app.findFirstRecordByFilter("goalmaps", "project_number = {:n} && kind != 'org'", { n: Number(cislo[1]) }); } catch (err) { rec = null; }
-    if (rec && v1ReadableMap(app, rec.id, auth)) return rec.id;
+    try { rec = app.findFirstRecordByFilter("goalmaps", "project_number = {:n} && kind != 'org'", { n: cislo.number }); } catch (err) { rec = null; }
+    if (rec && v1ReadableMap(app, rec.id, auth)) {
+      if (cislo.fits(rec.getString("title"))) return { id: rec.id, candidates: [] };
+      numbered = { id: rec.id, title: rec.getString("title"), number: cislo.number, archived: rec.getBool("archived"), updated: rec.getString("updated").slice(0, 10) };
+    }
   }
-  if (v1ReadableMap(app, id, auth)) return id;
-  let aktivni = [];
-  try { aktivni = mapyUzivatele(app, auth, false); } catch (err) { aktivni = []; }
-  const m = podleNazvu(aktivni, id, (x) => x.title);
-  if (m) return m.id;
-  let archiv = [];
-  try { archiv = mapyUzivatele(app, auth, true); } catch (err) { archiv = []; }
-  const ma = podleNazvu(archiv, id, (x) => x.title);
-  return ma ? ma.id : "";
+  if (v1ReadableMap(app, id, auth)) return { id: id, candidates: [] };
+  if (cislo && cislo.title) {
+    const f = numberAgainstTitle(id, cislo, numbered, [].concat(mapyUzivatele(app, auth, false), mapyUzivatele(app, auth, true)));
+    return { id: f.rec ? f.rec.id : "", candidates: f.candidates, why: f.why };
+  }
+  let candidates = [];
+  for (const archived of [false, true]) {
+    let rows = [];
+    try { rows = mapyUzivatele(app, auth, archived); } catch (err) { rows = []; }
+    const f = NAMES().findByName(rows, id, (m) => m.title);
+    // an archived one that only resembles the name does not decide between several active ones
+    if (f.rec && (f.exact || !candidates.length)) return { id: f.rec.id, candidates: [] };
+    if (f.exact || !candidates.length) candidates = f.candidates;
+    if (f.exact) break;
+  }
+  return { id: "", candidates: candidates };
 }
+function mapaId(app, auth, ref) { return findProject(app, auth, ref).id; }
+// "#12", "12" or "#12 Web" → { number, title, fits(title) } or null; the title next to the number has to agree with it
+function projectNumber(ref) {
+  const m = /^(?:#?(\d{1,9})|#(\d{1,9})\s+(\S.*))$/.exec(String(ref || "").trim());
+  return m ? { number: Number(m[1] || m[2]), title: m[3] || "", fits: (title) => !m[3] || sameTitle(m[3], title) } : null;
+}
+const sameTitle = (a, b) => klicKroku(ocisti(a, Infinity)) === klicKroku(ocisti(b, Infinity));
+// "#3 Campaign" once #3 is called otherwise: the number says one project, the title maybe another. Neither is picked — the
+// title alone used to decide, and a renamed "#3 Campaign" led to "#4 Campaign" (23 Dec 2026). `numbered` = the project of that
+// number as it is called now (null = there is none), rows = the projects to look through → { rec, candidates, why }
+function numberAgainstTitle(ref, cislo, numbered, rows) {
+  const called = (name) => rows.filter((m) => sameTitle(m.title, name));
+  const whole = called(ref); // a project may really be called "#3 Campaign"
+  if (whole.length === 1) return { rec: whole[0], candidates: [] };
+  const others = called(cislo.title).filter((m) => !numbered || m.id !== numbered.id);
+  return { rec: null, candidates: (numbered ? [numbered] : []).concat(others), why: `does not say which project — none has both the number ${cislo.number} and this title; these have one of the two` };
+}
+// why a reference gives no project; `otherwise` = the sentence for one that is not there at all
+function mapError(app, auth, ref, otherwise) {
+  const f = findProject(app, auth, ref);
+  if (f.id) return null;
+  return f.candidates.length ? severalProjects(ref, f.candidates, f.why) : otherwise || `Error: map "${String(ref || "")}" not found or not accessible (use list_maps; pass the id or the exact title).`;
+}
+// rows = { id, title, number, … }; a project without a number goes by its id. why = what is wrong with the reference when it is
+// not that more projects are called so.
+function severalProjects(ref, rows, why) {
+  const { ambiguous, listed, option } = NAMES();
+  return (why ? (line) => listed(ref, why, rows, line) : (line) => ambiguous(ref, "projects", rows, line))((m) => option(m.number ? `#${m.number} ${m.title}` : m.id, [!m.number && m.title, m.access && `access: ${m.access}`, m.updated && `updated ${m.updated}`, m.archived && "archived"]));
+}
+
 // název mapy / uzlu pro texty mimo popisAkce (tam jsou lokální nazevMapy/nazevUzlu)
 function titulMapy(app, auth, ref) {
   try { const { v1ReadableMap } = require(`${__hooks}/helpers.js`); const r = v1ReadableMap(app, mapaId(app, auth, ref) || String(ref || ""), auth); return r ? r.map.getString("title") : String(ref || "?"); } catch (err) { return String(ref || "?"); }
 }
+// the steps of a project ready for looking up (names.js steps): of a record at hand, or of a project the user can read
+function stepsOf(map) {
+  const { jsonVal } = require(`${__hooks}/helpers.js`);
+  return map ? NAMES().steps(jsonVal(map, "nodes", []), () => jsonVal(map, "edges", []), map.getString("title")) : NAMES().steps([], []);
+}
+function mapSteps(app, auth, mapId) {
+  const r = mapId ? require(`${__hooks}/helpers.js`).v1ReadableMap(app, mapId, auth) : null;
+  return stepsOf(r ? r.map : null);
+}
+// The project and its step a tool points at → { mid, nid, node } or { error } = the sentence for the model.
+// o: key = the argument with the step, word = how the tool calls it, optional = the tool works without a step (nid "").
+function projectStep(app, auth, a, o) {
+  const { key, word, optional } = Object.assign({ key: "node_id", word: "node" }, o);
+  const mid = mapaId(app, auth, a.map_id);
+  if (!mid) return { error: mapError(app, auth, a.map_id) };
+  if (!a[key]) return optional ? { mid: mid, nid: "", node: null } : { error: `Error: ${key} is required.` };
+  const steps = mapSteps(app, auth, mid);
+  const node = steps.find(a[key]).rec;
+  return node ? { mid: mid, nid: node.id, node: node } : { error: steps.error(a[key], `Error: ${word} "${String(a[key])}" not found in the map (use get_map; pass the node id or its exact title).`) };
+}
+// a step for a card or a sentence, with its parent when the title alone does not decide; null = there is no such step
+function stepName(app, auth, mapRef, ref) {
+  const m = mapSteps(app, auth, mapaId(app, auth, mapRef));
+  const n = m.find(ref).rec;
+  return n ? m.label(n) : null;
+}
 function titulUzlu(app, auth, mapRef, ref) {
-  try {
-    const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
-    const mid = mapaId(app, auth, mapRef); const r = mid ? v1ReadableMap(app, mid, auth) : null; if (!r) return String(ref || "?");
-    const nid = uzelId(app, auth, mid, ref); const n = jsonVal(r.map, "nodes", []).find((x) => x.id === nid);
-    return n ? ((n.data || {}).title || (n.data || {}).apexText || String(ref || "?")) : String(ref || "?");
-  } catch (err) { return String(ref || "?"); }
+  try { return stepName(app, auth, mapRef, ref) || String(ref || "?"); } catch (err) { return String(ref || "?"); }
 }
 // pravidlo mapy podle id nebo názvu → id nebo ""; šablona z knihovny podle id nebo názvu → záznam DTO nebo null
-function pravidloId(app, mapId, ref) {
+function pravidloId(app, mapId, ref) { return (findRule(app, mapId, ref).rec || {}).id || ""; }
+function findRule(app, mapId, ref) {
   const R = require(`${__hooks}/rules-api.js`);
-  let map; try { map = app.findRecordById("goalmaps", String(mapId || "-")); } catch (err) { return ""; }
+  let map; try { map = app.findRecordById("goalmaps", String(mapId || "-")); } catch (err) { return { rec: null, candidates: [] }; }
   const rules = ((R.listRules(app, map) || {}).body || {}).rules || [];
   const id = String(ref || "").trim();
-  if (rules.some((r) => r.id === id)) return id;
-  const r = podleNazvu(rules, id, (x) => x.name);
-  return r ? r.id : "";
+  const podleId = rules.find((r) => r.id === id);
+  return podleId ? { rec: podleId, candidates: [] } : NAMES().findByName(rules, id, (x) => x.name);
 }
-function sablonaDto(app, ref) {
+function findTemplate(app, ref) {
   const R = require(`${__hooks}/rules-api.js`);
   const tpl = ((R.listRuleTemplates(app) || {}).body || {}).templates || [];
   const id = String(ref || "").trim();
-  return tpl.find((t) => t.id === id) || podleNazvu(tpl, id, (x) => x.name) || null;
+  const podleId = tpl.find((t) => t.id === id);
+  return podleId ? { rec: podleId, candidates: [] } : NAMES().findByName(tpl, id, (x) => x.name);
 }
+function sablonaDto(app, ref) { return findTemplate(app, ref).rec; }
 // připomínky uživatele k uzlu (DTO z events-api)
 function pripominkyUzlu(app, auth, mapId, nodeId) {
   const E = require(`${__hooks}/events-api.js`);
   return ((E.listNodeReminders(app, auth, mapId, nodeId) || {}).body || {}).reminders || [];
 }
-// uzel mapy podle id nebo názvu → id uzlu nebo ""
-// uzel v už načteném seznamu uzlů mapy: id, přesný/částečný název, nebo „apex“ = vrchol (set_node_icons čte mapu jednou)
-function uzelVSeznamu(nodes, ref) {
-  const id = String(ref || "").trim();
-  if (!id) return null;
-  const rows = (Array.isArray(nodes) ? nodes : []).filter((n) => n && n.type !== "note");
-  if (id.toLowerCase() === "apex") return rows.find((n) => n.type === "apexNode" || (n.data || {}).nodeType === "apex") || null;
-  return rows.find((n) => n.id === id) || podleNazvu(rows, id, (x) => (x.data || {}).title || (x.data || {}).apexText || "");
-}
-function uzelId(app, auth, mapId, ref) {
-  const id = String(ref || "");
-  if (!id || id.toLowerCase() === "apex") return "";
-  const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
-  const r = v1ReadableMap(app, mapId, auth);
-  if (!r) return "";
-  const nodes = jsonVal(r.map, "nodes", []).filter((n) => n.type !== "note");
-  if (nodes.some((n) => n.id === id)) return id;
-  const n = podleNazvu(nodes, id, (x) => (x.data || {}).title || (x.data || {}).apexText || "");
-  return n ? n.id : "";
-}
+// uzel mapy podle id nebo názvu → id uzlu nebo ""; „apex“ = cíl projektu
+function uzelId(app, auth, mapId, ref) { return (mapSteps(app, auth, mapId).find(ref).rec || {}).id || ""; }
 // An idea on its way into a project, as an item for v1. An idea that had a plan or a deadline becomes a step of the
 // person who inserts it and stays in their My day; one without both has no assignee (the owner's decision, Dec 2026,
 // F2-05 — the app does the same: frontend/src/lib/mapNodes.js, stepFromIdea). v1 refuses the WHOLE write for a date
 // that is not a day of the calendar or a plan outside its window, so only what it takes is sent; a plan that has
-// passed is no plan any more.
+// passed is no plan any more. The texts go whole: the idea is deleted afterwards, so what is cut here is lost for good.
 function napadNaPolozku(rec, email) {
   const { isRealDay, validatePlannedOn } = require(`${__hooks}/helpers.js`);
-  const it = { title: ocisti(rec.getString("title"), 200) };
+  const it = { title: ocisti(rec.getString("title"), Infinity) };
   const ik = ikonaPodleNazvu(it.title); if (ik) it.icon = ik; // nápad ze zásobníku ikonu nemá → podle názvu
-  const d = ocisti(rec.getString("description"), 2000);
+  const d = ocisti(rec.getString("description"), Infinity);
   if (d) it.description = d;
   const color = rec.getString("color"), deadline = rec.getString("deadline"), plan = rec.getString("planned_on");
   if (color) it.color = color;
@@ -307,8 +358,8 @@ function napadNaPolozku(rec, email) {
 // Modelu se id map, uzlů a nápadů NEUKAZUJÍ. Porovnání 13. 9. 2026: qwen3.8
 // i gemma4:26b v textu správně řekly „pod Obchod a marketing", ale do nástroje
 // přepsaly id uzlu ručně — a protože id jsou `node-<čas>-<pořadí>`, trefily
-// existující, ale JINÝ uzel. Bez id zbývají jen názvy, které drží (resolvery
-// podleNazvu). Id pravidel zůstávají (set_rule_enabled je potřebuje).
+// existující, ale JINÝ uzel. Bez id zbývají jen názvy, které drží
+// (names.js). Id pravidel zůstávají (set_rule_enabled je potřebuje).
 function bezId(text) {
   return String(text || "")
     .replace(/\(id: [^,)]*, /g, "(")
@@ -360,45 +411,148 @@ function posunDatum(ymd, dni) {
   return require(`${__hooks}/helpers.js`).addDaysStr(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), dni);
 }
 
+// a member of the instance by e-mail, nickname or full name (never by a part of it) → { rec, candidates }
+function findMember(app, ref) {
+  let rows = [];
+  try { rows = require(`${__hooks}/helpers.js`).memberRows(app); } catch (err) { rows = []; }
+  const { findByName } = NAMES();
+  const podleMailu = findByName(rows, ref, (m) => m.email, { exact: true });
+  return podleMailu.rec ? podleMailu : findByName(rows, ref, (m) => [m.name, m.full_name], { exact: true });
+}
+// two people of one name → their e-mails; otherwise the sentence of the tool that asks
+function memberError(app, ref, otherwise) {
+  const { ambiguous, option } = NAMES();
+  const same = findMember(app, ref).candidates;
+  return same.length ? ambiguous(ref, "people", same, (m) => option(m.email, [m.full_name || m.name])) : otherwise;
+}
+
 // Kontroly před kartou (dřív uzávěry v overZapisZaklad) — jedna definice pro chat.js i moduly skupin.
 function kontrolyZapisu(app, auth) {
-  const chybaMapy = (ref) => (mapaId(app, auth, ref) ? null : `Error: map "${String(ref || "")}" not found or not accessible (use list_maps; pass the id or the exact title).`);
-  const chybaUzlu = (mapRef, ref) => (!ref || uzelId(app, auth, mapaId(app, auth, mapRef), ref) || String(ref).toLowerCase() === "apex" ? null : `Error: node "${String(ref)}" not found in the map (use get_map; pass the node id or its exact title).`);
-  const chybaNapadu = (ref) => (napadZaznam(app, auth, ref) ? null : `Error: idea "${String(ref || "")}" not found in the user's buffer (use list_ideas; pass the id or the exact title).`);
+  const chybaMapy = (ref) => mapError(app, auth, ref);
+  const chybaUzlu = (mapRef, ref, word) => projectStep(app, auth, { map_id: mapRef, node_id: ref }, { word: word || "node", optional: true }).error || null;
+  const chybaNapadu = (ref) => {
+    const f = findIdea(app, auth, ref);
+    if (f.rec) return null;
+    if (!f.candidates.length) return `Error: idea "${String(ref || "")}" not found in the user's buffer (use list_ideas; pass the id or the exact title).`;
+    const { ambiguous, option } = NAMES();
+    return ambiguous(ref, "ideas", f.candidates, (r) => option(r.id, [r.getString("title"), `added ${r.getString("created").slice(0, 10)}`, r.getString("deadline") && `deadline ${r.getString("deadline")}`, r.getString("description").slice(0, 120)]));
+  };
   return { chybaMapy, chybaUzlu, chybaNapadu };
 }
 
-// Pojmenování pro popisy karet (dřív uzávěry v popisAkce).
+// Pojmenování pro popisy karet (dřív uzávěry v popisAkce). Every name goes between quotation marks → quotedName.
 function pojmenovani(app, auth) {
+  // with its number when the user can see another project of the same title — a card must say which one it changes
   const nazevMapy = (id) => {
     try {
-      const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
+      const { v1ReadableMap, prefixProjectNumber } = require(`${__hooks}/helpers.js`);
       const r = v1ReadableMap(app, mapaId(app, auth, id) || String(id || ""), auth);
-      return r ? r.map.getString("title") : String(id || "?");
-    } catch (err) { return String(id || "?"); }
+      if (!r) return quotedName(id || "?");
+      const title = r.map.getString("title");
+      const same = app.findRecordsByFilter("goalmaps", "title = {:t} && id != {:id} && kind != 'org'", "", 20, 0, { t: title, id: r.map.id });
+      return (same.some((m) => v1ReadableMap(app, m.id, auth)) ? prefixProjectNumber(r.map.get("project_number")) : "") + quotedName(title);
+    } catch (err) { return quotedName(id || "?"); }
   };
-  const nazevNapadu = (ref) => { const r = napadZaznam(app, auth, ref); return r ? r.getString("title") : `?${String(ref || "")}`; };
+  const nazevNapadu = (ref) => { const r = napadZaznam(app, auth, ref); return r ? quotedName(r.getString("title")) : `?${quotedName(ref || "")}`; };
   const uzelData = (mapRef, ref) => {
-    try {
-      const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
-      const mid = mapaId(app, auth, mapRef);
-      const nid = uzelId(app, auth, mid, ref);
-      const r = v1ReadableMap(app, mid, auth);
-      const n = r ? jsonVal(r.map, "nodes", []).find((x) => x.id === nid) : null;
-      return (n && n.data) || {};
-    } catch (err) { return {}; }
+    try { return (mapSteps(app, auth, mapaId(app, auth, mapRef)).find(ref).rec || {}).data || {}; } catch (err) { return {}; }
   };
   const nazevUzlu = (mapRef, ref) => {
-    try {
-      const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
-      const mid = mapaId(app, auth, mapRef);
-      const nid = uzelId(app, auth, mid, ref);
-      const r = v1ReadableMap(app, mid, auth);
-      const n = r ? jsonVal(r.map, "nodes", []).find((x) => x.id === nid) : null;
-      return n ? ((n.data || {}).title || (n.data || {}).apexText || "") : `?${String(ref || "")}`;
-    } catch (err) { return String(ref || "?"); }
+    try { const t = stepName(app, auth, mapRef, ref); return t === null ? `?${quotedName(ref || "")}` : quotedName(t); } catch (err) { return quotedName(ref || "?"); }
   };
   return { nazevMapy, nazevNapadu, uzelData, nazevUzlu };
 }
 
-module.exports = { emojiZNazvu, klicKroku, MAX_ZN, RE_CISLO_PROJEKTU, MAX_MAP_ZAZNAMU, V1_BASE, ocisti, dnes, dosad, TREE_ITEM, bezDiakritiky, zaznamyMap, mapyUzivatele, napadyUzivatele, sDocasnymKlicem, chybaV1, norm, podleNazvu, napadPodleId, napadyProSmazani, napadZaznam, mapaId, titulMapy, titulUzlu, pravidloId, sablonaDto, pripominkyUzlu, uzelId, uzelVSeznamu, napadNaPolozku, bezId, pravaMapy, chybaPrav, MESICE_EN, uvoz, datumKratce, ymdLocal, posunDatum, kontrolyZapisu, pojmenovani, ikonaPodleNazvu, doplnIkony };
+// Of two projects of one title the card says the number — below the sentence when that one does not name the project
+// ("Mark "Texts" as done" / under "Web" could be either of them; review of 23 Dec 2026).
+function whichProject(app, auth, L, a, sentence) {
+  const name = a && a.map_id ? pojmenovani(app, auth).nazevMapy(a.map_id) : "";
+  return /^#\d+ /.test(name) && !sentence.includes(name) ? (L === "en" ? "project " : "projekt ") + uvoz(name, L) : "";
+}
+
+// ---------- who a write lets into the project (the cards of steps, projects and rules) ----------
+// e-maily řešitelů v osnově (vč. vnořených), bez duplicit — na kartu potvrzení
+function vlastniciStromu(items, out) {
+  out = out || [];
+  for (const i of (Array.isArray(items) ? items : [])) { if (i && i.owner && !out.includes(String(i.owner))) out.push(String(i.owner)); vlastniciStromu(i && i.children, out); }
+  return out;
+}
+// Komu přidělení kroku otevře projekt: zápis přes v1 volá autoShareAssignees (přístup „work“ pro řešitele, který
+// k mapě ještě nemá edit/work, není vlastník ani autor a není externí kontakt; jen když autor smí sdílet).
+// Karta to musí říct předem (fáze D plánu AI funkcí: „přidělení kolegovi v soukromém projektu ho nasdílí“).
+// mapRef prázdný = nová mapa (create_project) — tu dostanou všichni přiřazení kromě autora.
+function sdiliSePridelenim(app, auth, mapRef) { // → the project a new assignee is let into, or null
+  try {
+    const map = app.findRecordById("goalmaps", mapaId(app, auth, mapRef));
+    // týmovou mapu členové vidí už teď — řádek sdílení, který autoShareAssignees přidá, přístup nemění
+    return map.getString("team_access") === "" && require(`${__hooks}/helpers.js`).mapShareAdminAccess(app, map, auth) ? map : null;
+  } catch (err) { return null; }
+}
+function komuSeNasdili(app, auth, mapRef, emails) {
+  const H = require(`${__hooks}/helpers.js`);
+  const ja = auth.email();
+  const lide = [];
+  for (const e of emails || []) { const x = String(e || "").trim(); if (x.includes("@") && x !== ja && !H.isExternalOwner(x) && lide.indexOf(x) < 0) lide.push(x); }
+  if (!lide.length || !mapRef) return lide;
+  try {
+    const map = sdiliSePridelenim(app, auth, mapRef);
+    if (!map) return [];
+    let vlastnik = map.getString("owner_email");
+    if (!vlastnik) { try { vlastnik = app.findRecordById("users", map.getString("owner")).getString("email"); } catch (err) { vlastnik = ""; } }
+    const edit = H.jsonList(map, "shared_with_edit"); const work = H.jsonList(map, "shared_with_work");
+    return lide.filter((x) => x !== vlastnik && edit.indexOf(x) < 0 && work.indexOf(x) < 0);
+  } catch (err) { return []; }
+}
+// A person on a card by name, as the people list shows them (name, then full name — lib/memberLabel.js); an external
+// contact by its name from the directory when the caller may see it. The e-mail only for someone without a name or
+// outside the instance. The card said "assigned: lucie@…, eva@…, petr@…" while the user had said Lucie, Eva, Petr
+// (18. 12. 2026). One member list per resolver; make one per card or turn.
+//   jm(x)          the name — with the e-mail when the name alone would not say who (two members share it, or it looks
+//                  like an e-mail itself)
+//   jm.bare(x)     the name and nothing else: right before a sentence that gives the e-mail
+//   jm.sEmailem(x) always both: where somebody gets ACCESS to a private project
+//   jm.mailFirst(x) "e-mail (name)": where the Czech sentence needs another case than the nominative
+function jmenaLidi(app, auth) {
+  const H = require(`${__hooks}/helpers.js`);
+  let clenove = null;
+  const sameName = {}; // how many members go by the name
+  const ext = {};
+  const bare = (x) => {
+    const e = String(x || "").trim();
+    if (!e.includes("@")) return e;
+    const k = e.toLowerCase();
+    if (H.isExternalOwner(k)) {
+      if (ext[k] === undefined) {
+        let n = "";
+        try {
+          const c = app.findRecordById("external_contacts", H.extContactId(k));
+          if (!c.getBool("private") || c.getString("owner") === auth.id) n = ocisti(c.getString("name"), 120);
+        } catch (err) { n = ""; }
+        ext[k] = n || e;
+      }
+      return ext[k];
+    }
+    if (!clenove) {
+      clenove = {};
+      try {
+        for (const m of H.memberRows(app)) {
+          if (!m.email) continue;
+          const name = clenove[String(m.email).toLowerCase()] = ocisti(m.name || m.full_name, 120);
+          sameName[norm(name)] = (sameName[norm(name)] || 0) + 1;
+        }
+      } catch (err) { /* names are a bonus */ }
+    }
+    return clenove[k] || e;
+  };
+  const both = (x, put) => { const e = String(x || "").trim(); const n = bare(e); return n === e || H.isExternalOwner(e) ? n : put(n, e); };
+  const jm = (x) => both(x, (n, e) => (sameName[norm(n)] > 1 || n.includes("@") ? `${n} (${e})` : n));
+  jm.bare = bare;
+  jm.sEmailem = (x) => both(x, (n, e) => `${n} (${e})`);
+  jm.mailFirst = (x) => both(x, (n, e) => `${e} (${n})`);
+  return jm;
+}
+const vetaNasdileni = (cs, kdo) => (!kdo.length ? "" : cs
+  ? ` (${kdo.join(", ")} tím ${kdo.length === 1 ? "dostane" : "dostanou"} přístup k projektu)`
+  : ` (this gives ${kdo.join(", ")} access to the project)`);
+
+module.exports = { quotedName, numberAgainstTitle, emojiZNazvu, klicKroku, MAX_ZN, RE_CISLO_PROJEKTU, MAX_MAP_ZAZNAMU, V1_BASE, ocisti, cleanArgs, jmenaLidi, sdiliSePridelenim, komuSeNasdili, vetaNasdileni, vlastniciStromu, dnes, dosad, TREE_ITEM, bezDiakritiky, zaznamyMap, mapyUzivatele, napadyUzivatele, sDocasnymKlicem, chybaV1, norm, findRule, findTemplate, findMember, memberError, projectNumber, mapError, severalProjects, stepsOf, mapSteps, projectStep, findIdea, napadPodleId, napadyProSmazani, napadZaznam, mapaId, titulMapy, titulUzlu, pravidloId, sablonaDto, pripominkyUzlu, uzelId, napadNaPolozku, bezId, pravaMapy, chybaPrav, MESICE_EN, uvoz, datumKratce, ymdLocal, posunDatum, kontrolyZapisu, pojmenovani, whichProject, ikonaPodleNazvu, doplnIkony };

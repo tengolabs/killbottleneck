@@ -97,6 +97,53 @@ const STAV_STYL = {
   chyba: 'border-destructive bg-background/70',
 };
 
+// The card shows the WHOLE change (code analysis 6, S4-04): what is long is folded, never cut without this button.
+function ShowAll({ all, onToggle, label, testid }) {
+  const { t } = useTranslation('asistent');
+  return (
+    <button type="button" className="kb-tap-area mt-1 text-xs text-primary hover:underline" aria-expanded={all} onClick={onToggle} data-testid={testid}>
+      {all ? t('treeLess') : label}
+    </button>
+  );
+}
+// a text that is going to be saved or sent: a comment, a note, a description
+const FOLDED_TEXT = { characters: 400, lines: 6 };
+function CardText({ text, className = '', testid }) {
+  const { t } = useTranslation('asistent');
+  const [all, setAll] = useState(false);
+  const long = text.length > FOLDED_TEXT.characters || text.split('\n').length > FOLDED_TEXT.lines;
+  return (
+    <>
+      <p className={`whitespace-pre-line break-words ${long && !all ? 'line-clamp-6' : ''} ${className}`} data-testid={testid}>{text}</p>
+      {long && <ShowAll all={all} onToggle={() => setAll((v) => !v)} label={t('showWhole')} testid="chat-akce-text-vse" />}
+    </>
+  );
+}
+// A text that is rewritten (the memory, a document, a description): the lines that come and those that disappear
+const FOLDED_ROWS = 12;
+const longRow = (text) => !!text && text.length > 240;
+function CardChanges({ changes }) {
+  const { t } = useTranslation('asistent');
+  const [all, setAll] = useState(false);
+  const rows = changes.added.map((text) => ({ text, added: true })).concat(changes.removed.map((text) => ({ text })));
+  const folded = rows.length > FOLDED_ROWS || rows.some((r) => longRow(r.text));
+  return (
+    <div className="mt-1.5 rounded-md border bg-background/60 px-2 py-1.5 text-xs" data-testid="chat-akce-zmeny">
+      <ul>
+        {(all ? rows : rows.slice(0, FOLDED_ROWS)).map((r, i) => (
+          <li key={i} className="flex items-baseline gap-1.5 py-0.5" data-testid={r.added ? 'chat-akce-pribude' : 'chat-akce-zmizi'}>
+            <span className={`shrink-0 font-medium ${r.added ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}`} aria-hidden="true">{r.added ? '+' : '−'}</span>
+            <span className="sr-only">{r.added ? t('changeAdded') : t('changeRemoved')}</span>
+            <span className={`min-w-0 break-words ${r.added ? '' : 'line-through text-muted-foreground'} ${!all && longRow(r.text) ? 'line-clamp-4' : ''}`}>{r.text.replace(/^[-*•]\s+/, '')}</span>{/* a list item: "+ - text" would be two marks */}
+          </li>
+        ))}
+        {changes.more > 0 && <li className="py-0.5 text-muted-foreground" data-testid="chat-akce-zmizi-dalsi">{t('changesMore', { count: changes.more })}</li>}
+      </ul>
+      {folded && <ShowAll all={all} onToggle={() => setAll((v) => !v)} label={rows.length > FOLDED_ROWS ? t('changesAll', { count: rows.length }) : t('showWhole')} testid="chat-akce-zmeny-vse" />}
+    </div>
+  );
+}
+
 // Akce čekající na potvrzení (zapisovací nástroj). Ano → server ji vykoná
 // vlastním v1 API; Ne → model dostane „zamítnuto" a hledá jinou cestu.
 // Celý strom nových uzlů na kartě (fáze C, 1. 10. 2026): prvních 12 řádků, zbytek po rozbalení — náhled
@@ -105,7 +152,8 @@ const STAV_STYL = {
 function KartaStrom({ strom, zaklad = 0 }) {
   const { t } = useTranslation('asistent');
   const [vse, setVse] = useState(false);
-  const radky = vse ? strom : strom.slice(0, 12);
+  const radky = vse ? strom : strom.slice(0, FOLDED_ROWS);
+  const folded = strom.length > FOLDED_ROWS || strom.some((r) => longRow(r.k));
   return (
     <div className={zaklad > 0 ? 'mt-0.5 text-xs' : 'mt-1.5 rounded-md border bg-background/60 px-2 py-1.5 text-xs'} data-testid="chat-akce-strom">
       {/* flex-wrap + min-w názvu: v úzkém panelu řešitel a datum zalomí POD název — bez toho se název (flex-1 min-w-0)
@@ -116,18 +164,16 @@ function KartaStrom({ strom, zaklad = 0 }) {
           <span className={r.i ? 'shrink-0' : 'text-muted-foreground'} data-testid={r.i ? 'chat-akce-strom-ikona' : undefined}>{r.i ? r.i : (r.u === 0 ? '•' : '–')}</span>
           <span className="flex-1 min-w-[9rem] break-words">{r.t}{r.z ? <span className="text-muted-foreground"> · {t('treeFromBuffer')}</span> : null}
             {/* popis kroku (třeba měřitelný cíl od AI) musí být vidět PŘED potvrzením — klik-test 1. 10. 2026 */}
-            {r.k ? <span className="block text-muted-foreground" data-testid="chat-akce-strom-popis">{r.k}</span> : null}
+            {r.k ? <span className={`${!vse && longRow(r.k) ? 'line-clamp-4' : 'block'} whitespace-pre-line text-muted-foreground`} data-testid="chat-akce-strom-popis">{r.k}</span> : null}
           </span>
-          {r.o && <span className="shrink-0 text-muted-foreground truncate max-w-[9rem]" title={r.o}>{r.o}</span>}
+          {(r.s === 'done' || r.s === 'in_progress') && <span className="shrink-0 rounded bg-muted px-1 text-muted-foreground" data-testid="chat-akce-strom-stav">{t(r.s === 'done' ? 'common:status.done' : 'common:status.inProgress')}</span>}
+          {r.o && <span className="min-w-0 break-words text-muted-foreground" data-testid="chat-akce-strom-resitel">{r.o}</span>}
           {r.d && <span className="shrink-0 rounded bg-destructive/10 px-1 text-destructive">{r.d.slice(8, 10)}. {Number(r.d.slice(5, 7))}.</span>}
-          {r.p && !r.d && <span className="shrink-0 rounded bg-primary/10 px-1 text-primary">{t('treePlan')} {r.p.slice(8, 10)}. {Number(r.p.slice(5, 7))}.</span>}
+          {r.p && <span className="shrink-0 rounded bg-primary/10 px-1 text-primary">{t('treePlan')} {r.p.slice(8, 10)}. {Number(r.p.slice(5, 7))}.</span>}
         </div>
       ))}
-      {strom.length > 12 && (
-        <button type="button" className="mt-1 text-primary hover:underline" onClick={() => setVse((v) => !v)} data-testid="chat-akce-strom-vse">
-          {vse ? t('treeLess') : t('treeAll', { count: strom.length })}
-        </button>
-      )}
+      {/* ideas and invoice rows are a list, not a tree; a few rows with a long description just open */}
+      {folded && <ShowAll all={vse} onToggle={() => setVse((v) => !v)} label={strom.length > FOLDED_ROWS ? t(strom.some((r) => r.u > 0) ? 'treeAll' : 'rowsAll', { count: strom.length }) : t('showWhole')} testid="chat-akce-strom-vse" />}
     </div>
   );
 }
@@ -199,7 +245,8 @@ function KartaUdalosti({ udalosti }) {
             <span className={`tabular-nums font-medium shrink-0 ${u.stav === 'dup' ? 'line-through' : ''}`}>{u.kdy}</span>
             {!stejnyNazev && <span className={`min-w-0 break-words ${u.stav === 'dup' ? 'line-through' : ''}`}>{u.title}</span>}
           </div>
-          {u.place && <p className="pl-5 flex items-center gap-1 text-muted-foreground"><MapPin className="w-3 h-3 shrink-0" /> <span className="truncate">{u.place}</span></p>}
+          {u.place && <p className="pl-5 flex items-start gap-1 text-muted-foreground"><MapPin className="w-3 h-3 mt-0.5 shrink-0" /> <span className="min-w-0 break-words">{u.place}</span></p>}
+          {u.note && <div className="pl-5 text-muted-foreground"><CardText text={u.note} testid="chat-akce-udalost-poznamka" /></div>}
           {u.stav === 'dup' && <p className="pl-5 italic">{t('udalostDup')}</p>}
           {u.stav === 'minulost' && <p className="pl-5 italic text-muted-foreground">{t('udalostMinulost')}</p>}
           {u.stav === 'prekryv' && <p className="pl-5 flex items-center gap-1 text-amber-700 dark:text-amber-400"><AlertTriangle className="w-3 h-3 shrink-0" /> {t('udalostPrekryv', { co: u.info })}</p>}
@@ -207,9 +254,7 @@ function KartaUdalosti({ udalosti }) {
       ))}
       {udalosti.length > UDALOSTI_SBALENO && (
         <li className="py-1">
-          <button type="button" className="text-primary hover:underline" onClick={() => setVse(!vse)} data-testid="chat-akce-udalosti-vse">
-            {vse ? t('udalostiMene') : t('udalostiDalsi', { count: udalosti.length - UDALOSTI_SBALENO })}
-          </button>
+          <ShowAll all={vse} onToggle={() => setVse(!vse)} label={t('udalostiDalsi', { count: udalosti.length - UDALOSTI_SBALENO })} testid="chat-akce-udalosti-vse" />
         </li>
       )}
     </ul>
@@ -223,10 +268,12 @@ function KartaAkce({ karta, onPotvrd, onKlientSkin, loading, onOdkaz, najdiPdf, 
   const ano = () => (karta.klient === 'instance_skin' && onKlientSkin ? onKlientSkin(karta) : onPotvrd(karta.id, true));
   if (karta.klient === 'pdf_nahrada') return <KartaPdfOprava karta={karta} onPotvrd={onPotvrd} loading={loading} najdiPdf={najdiPdf} ulozPdf={ulozPdf} drivejsiOpravy={drivejsiOpravy} />;
   const popisek = { ceka: t('actionWaiting'), hotovo: t('actionDone'), zamitnuto: t('actionDeclined'), chyba: t('actionError') }[stav];
+  const about = karta.about ?? karta.detail; // beside the list of changes `detail` repeats the text for windows that cannot draw it
   return (
     <div className={`mt-2 rounded-lg border p-2.5 text-sm ${STAV_STYL[stav] || STAV_STYL.ceka}`} data-testid="chat-akce" data-stav={stav}>
-      <p className="font-medium leading-snug">{karta.popis}</p>
-      {karta.detail && <p className="text-xs text-muted-foreground mt-0.5" data-testid="chat-akce-detail">{karta.detail}</p>}
+      <p className="font-medium leading-snug break-words">{karta.popis}</p>
+      {about && <CardText text={about} className="text-xs text-muted-foreground mt-0.5" testid="chat-akce-detail" />}
+      {karta.changes && <CardChanges changes={karta.changes} />}
       {karta.dal && stav === 'ceka' && <p className="text-xs text-muted-foreground mt-0.5" data-testid="chat-akce-potom">{t('actionThen', { text: karta.dal })}</p>}
       {Array.isArray(karta.udalosti) && karta.udalosti.length > 0 && <KartaUdalosti udalosti={karta.udalosti} />}
       {karta.cesta && karta.cesta.mapa ? <KartaCesta cesta={karta.cesta} strom={karta.strom} /> : (Array.isArray(karta.strom) && karta.strom.length > 0 && <KartaStrom strom={karta.strom} />)}

@@ -59,5 +59,25 @@ const ocekavany = `Open work of Jana <jana@example.com> in the projects the user
 expect(text.startsWith(ocekavany.split('\n')[0]) && mapy.every((m, i) => text.includes(`• Krok Jany ${i} (map: Projekt ${i}, deadline 2026-12-01 OVERDUE`)) && !/Hotovo/.test(text),
   'praceClovekaText text unchanged: header, one overdue line per map, done steps left out');
 
+// The outline of a project that is one long chain (review of 23 Dec 2026): the text of a branch was joined again on every level
+// above it — half a gigabyte for 998 steps, all the memory a hosted instance has. One get_map brought the instance down.
+console.log('== the outline of a deep project ==');
+{
+  const { renderMap } = require('../server/pb_hooks/mcp-tools.js');
+  const TITLE = 'Krok s názvem '.repeat(36).slice(0, 480);
+  let tree = null;
+  for (let i = 998; i >= 0; i--) tree = { id: i ? `c${i}` : 'root', type: i ? 'goal' : 'apex', title: i ? `${i} ${TITLE}` : 'Cíl', status: 'todo', description: i === 30 ? 'popis' : '', children: tree ? [tree] : [] };
+  let joined = 0;
+  const join = Array.prototype.join;
+  Array.prototype.join = function (...a) { const r = join.apply(this, a); joined += r.length; return r; };
+  let text2 = '';
+  try { text2 = renderMap({ id: 'm', title: 'Hluboký', updated: '', tree: [tree] }); } finally { Array.prototype.join = join; }
+  const rows = text2.split('\n').filter((x) => x.includes('[ ]'));
+  expect(rows.length === 999 && joined < 8 * text2.length, `every step has its line and the text is put together once (${rows.length} lines, ${text2.length} characters, ${joined} joined)`);
+  const indent = (r) => /^ */.exec(r)[0].length;
+  expect(indent(rows[3]) === 6 && indent(rows[20]) === 40 && indent(rows[998]) === 40 && !/level/.test(rows[20]) && /\(id: c21, level 21\)/.test(rows[21]) && /level 998\)/.test(rows[998]), `below the twentieth level the line says its level instead of moving on (${rows[21].slice(-24)})`);
+  expect(text2.includes(`${' '.repeat(40)}    ↳ popis`), 'a description stays under its step');
+}
+
 console.log(`\n${fail ? '🔴' : '🟢'} CHAT-MAP-READS-UNIT PASS ${ok} / FAIL ${fail}`);
 process.exit(fail ? 1 : 0);

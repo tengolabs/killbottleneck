@@ -5,6 +5,7 @@
 // vykonej / overZapis / popisAkce. ⚠️ PocketBase JSVM: require() uvnitř funkcí (líné přístupové funkce níže).
 const HOOKS = typeof __hooks !== "undefined" ? __hooks : __dirname; // mimo PocketBase (testy v node) složka souboru
 const SPOL = () => require(`${HOOKS}/chat-spolecne.js`);
+const { shorten } = require(`${HOOKS}/chat-cards.js`);
 
 const NASTROJE = [
   { name: "request_deadline_change", skupina: "terminy", kind: "write", description: "Ask the assigner for a different deadline on the user's OWN step in SOMEONE ELSE'S project — the deadline stays until the assigner agrees (the owner of a project changes deadlines directly with update_node). cancel=true withdraws the user's pending request. The user confirms first.",
@@ -17,8 +18,8 @@ function vykonej(app, auth, L, name, args, ktx) {
   const a = args || {};
   switch (name) {
     case "request_deadline_change": case "decline_deadline_request": {
-      const mid = SPOL().mapaId(app, auth, a.map_id);
-      const nid = SPOL().uzelId(app, auth, mid, a.node_id);
+      const { mid, nid, error } = SPOL().projectStep(app, auth, a);
+      if (error) return { text: error };
       const http = require(`${__hooks}/chat-nastaveni.js`).sVlastnimTokenem(ktx);
       if (!http) return require(`${__hooks}/chat-nastaveni.js`).BEZ_TOKENU;
       const body = { mapId: mid, nodeId: nid, action: name === "decline_deadline_request" ? "decline" : (a.cancel ? "cancel" : "request") };
@@ -34,16 +35,12 @@ function vykonej(app, auth, L, name, args, ktx) {
 }
 
 function overZapis(app, auth, name, a) {
-  const { chybaMapy } = SPOL().kontrolyZapisu(app, auth);
   switch (name) {
     case "request_deadline_change": case "decline_deadline_request": {
-      const mid = SPOL().mapaId(app, auth, a.map_id);
-      if (!mid) return chybaMapy(a.map_id);
-      const nid = SPOL().uzelId(app, auth, mid, a.node_id);
-      if (!nid) return `Error: node "${String(a.node_id || "")}" not found in the map (use get_map; pass the node id or its exact title).`;
+      const { node, error } = SPOL().projectStep(app, auth, a);
+      if (error) return error;
       const p = SPOL().pravaMapy(app, auth, a.map_id);
-      const { jsonVal, nodeIsMine } = require(`${__hooks}/helpers.js`);
-      const node = jsonVal(p.map, "nodes", []).find((n) => n.id === nid) || { data: {} };
+      const { nodeIsMine } = require(`${__hooks}/helpers.js`);
       const d = node.data || {};
       const email = String(auth.email() || "").toLowerCase();
       if (name === "request_deadline_change") {
@@ -75,8 +72,8 @@ function popisAkce(app, auth, L, name, a) {
   switch (name) {
     case "request_deadline_change": {
       if (a.cancel) return cs ? `Stáhnout žádost o jiný termín u úkolu „${nazevUzlu(a.map_id, a.node_id)}“` : `Withdraw the deadline request on "${nazevUzlu(a.map_id, a.node_id)}"`;
-      return cs ? `Požádat o jiný termín u úkolu „${nazevUzlu(a.map_id, a.node_id)}“: ${SPOL().datumKratce(a.date, L)}${a.note ? ` („${SPOL().ocisti(a.note, 120)}“)` : ""} — termín se změní, až zadavatel souhlasí`
-        : `Ask for a different deadline on "${nazevUzlu(a.map_id, a.node_id)}": ${SPOL().datumKratce(a.date, L)}${a.note ? ` ("${SPOL().ocisti(a.note, 120)}")` : ""} — the deadline changes once the assigner agrees`;
+      return cs ? `Požádat o jiný termín u úkolu „${nazevUzlu(a.map_id, a.node_id)}“: ${SPOL().datumKratce(a.date, L)}${a.note ? ` („${shorten(a.note, 500)}“)` : ""} — termín se změní, až zadavatel souhlasí`
+        : `Ask for a different deadline on "${nazevUzlu(a.map_id, a.node_id)}": ${SPOL().datumKratce(a.date, L)}${a.note ? ` ("${shorten(a.note, 500)}")` : ""} — the deadline changes once the assigner agrees`;
     }
     case "decline_deadline_request": {
       const p = SPOL().pravaMapy(app, auth, a.map_id);

@@ -1342,7 +1342,10 @@ const STRINGS = {
   "err.chatEditNone": { cs: "Opravit jde jen přepis poslední hlasovky nebo fotky.", en: "Only the transcript of the last voice note or photo can be corrected." },
   "err.chatEditDone": { cs: "Z této zprávy už něco vzniklo (potvrzená změna, dokument nebo poznámka). Opravu napište jako další zprávu.", en: "Something was already created from this message (a confirmed change, a document or a note). Send the correction as a new message." },
   "err.chatActionNotFound": { cs: "Akce už nečeká na potvrzení.", en: "This action is no longer waiting for confirmation." },
+  // a text the card rewrites is not the one it was drawn from any more (chat.js rewrittenMeanwhile)
+  "err.chatTextChanged": { cs: "Text se od té doby změnil. Nic se nepřepsalo — požádejte o změnu znovu.", en: "The text has changed since then. Nothing was rewritten — ask for the change again." },
   // the card's target is gone by the time the user confirms (chat-targets.js); {what} = chat.target.*
+  "err.chatThingChanged": { cs: "Mezitím se to změnilo, proto se nic neprovedlo — požádejte o to znovu.", en: "This has changed in the meantime, so nothing was done — ask for it again." },
   "err.chatTargetGone": { cs: "{what} už neexistuje, nebo k tomu už nemáte přístup. Nic se nezměnilo.", en: "{what} no longer exists, or you no longer have access to it. Nothing was changed." },
   "chat.target.map": { cs: "Projekt", en: "The project" },
   "chat.target.step": { cs: "Úkol", en: "The task" },
@@ -1354,6 +1357,7 @@ const STRINGS = {
   "chat.target.idea": { cs: "Nápad", en: "The idea" },
   "chat.target.document": { cs: "Dokument", en: "The document" },
   "chat.target.page": { cs: "Stránka", en: "The page" },
+  "chat.target.position": { cs: "Pozice", en: "The position" },
   "err.chatMemoryTooLong": { cs: "Paměť je příliš dlouhá (max {max} znaků).", en: "The memory is too long (max {max} characters)." },
   // dokumenty asistenta (30. 9. 2026)
   "err.docNotFound": { cs: "Dokument nenalezen.", en: "Document not found." },
@@ -1632,6 +1636,10 @@ const STRINGS = {
   "err.ownerAmbiguous": {
     cs: "Řešitel „{owner}“ je nejednoznačný — v instanci je víc účtů lišících se jen velikostí písmen: {list}. Zadejte e-mail přesně.",
     en: "Assignee \"{owner}\" is ambiguous - several accounts differ only in letter case: {list}. Use the exact e-mail.",
+  },
+  "err.nameShared": {
+    cs: "Jméno „{name}“ má v instanci víc lidí: {list}. Zadejte e-mail; není-li jasné, o koho jde, zeptejte se.",
+    en: "\"{name}\" is ambiguous — more members have this name: {list}. Use the e-mail; when it is not clear who is meant, ask.",
   },
   "err.parentNotFound": { cs: "Nadřazený úkol nebyl nalezen.", en: "Parent task not found." },
   "err.apexDeleteForbidden": {

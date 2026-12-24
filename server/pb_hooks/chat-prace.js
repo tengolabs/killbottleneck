@@ -5,6 +5,7 @@
 // vykonej / overZapis / popisAkce. ⚠️ PocketBase JSVM: require() uvnitř funkcí (líné přístupové funkce níže).
 const HOOKS = typeof __hooks !== "undefined" ? __hooks : __dirname; // mimo PocketBase (testy v node) složka souboru
 const SPOL = () => require(`${HOOKS}/chat-spolecne.js`);
+const { shorten } = require(`${HOOKS}/chat-cards.js`);
 
 // běžící záznam stopek uživatele (time_entries s prázdným ended) nebo null
 function beziciStopky(app, auth) {
@@ -26,15 +27,15 @@ function vykonej(app, auth, L, name, args, ktx) {
   const a = args || {};
   switch (name) {
     case "add_comment": {
-      const p = SPOL().pravaMapy(app, auth, a.map_id);
-      if (!p) return { text: "Error: map not found." };
+      const { mid, nid, node, error } = SPOL().projectStep(app, auth, a);
+      if (error) return { text: error };
       const N2 = require(`${__hooks}/chat-nastaveni.js`);
       const http = N2.sVlastnimTokenem(ktx);
       if (!http) return N2.BEZ_TOKENU;
-      const nid = SPOL().uzelId(app, auth, p.map.id, a.node_id);
-      const r = http("POST", "/api/collections/comments/records", { goalmap: p.map.id, node_id: nid, text: String(a.text).trim() });
+      const project = app.findRecordById("goalmaps", mid).getString("title");
+      const r = http("POST", "/api/collections/comments/records", { goalmap: mid, node_id: nid, text: String(a.text).trim() });
       if (r.status !== 200) return { text: `Error ${r.status}: ${((r.json || {}).message) || "comment failed"}${r.status === 400 || r.status === 403 ? " (comments need named access to the map — the owner shares it)" : ""}` };
-      return { text: `Comment added to "${SPOL().titulUzlu(app, auth, a.map_id, a.node_id)}" in "${p.map.getString("title")}"; the step's owner and the project owner were notified.`, karta: { type: "vysledek", map_id: p.map.id, map_title: p.map.getString("title"), node_id: nid } };
+      return { text: `Comment added to "${(node.data || {}).title || (node.data || {}).apexText || ""}" in "${project}"; the step's owner and the project owner were notified.`, karta: { type: "vysledek", map_id: mid, map_title: project, node_id: nid } };
     }
     case "get_timer": {
       const b = beziciStopky(app, auth);
@@ -45,9 +46,10 @@ function vykonej(app, auth, L, name, args, ktx) {
       const N2 = require(`${__hooks}/chat-nastaveni.js`);
       const http = N2.sVlastnimTokenem(ktx);
       if (!http) return N2.BEZ_TOKENU;
-      const mid = a.map_id ? SPOL().mapaId(app, auth, a.map_id) : "";
-      const nid = mid && a.node_id ? SPOL().uzelId(app, auth, mid, a.node_id) : "";
-      const label = String(a.label || (nid ? SPOL().titulUzlu(app, auth, a.map_id, a.node_id) : "")).slice(0, 200);
+      const { mid, nid, node, error } = a.map_id ? SPOL().projectStep(app, auth, a, { optional: true }) : {};
+      if (error) return { text: error };
+      const d = (node || {}).data || {};
+      const label = String(a.label || d.title || d.apexText || "").slice(0, 200);
       const r = http("POST", "/api/collections/time_entries/records", { started: new Date().toISOString(), ended: "", map: mid || "", node_id: nid || "", label: label });
       if (r.status !== 200) return { text: `Error ${r.status}: ${((r.json || {}).message) || "timer failed"}` };
       return { text: `Work timer started${label ? ` on "${label}"` : ""}; any previous timer was stopped. It shows in the app header.` };
@@ -70,13 +72,10 @@ function vykonej(app, auth, L, name, args, ktx) {
 }
 
 function overZapis(app, auth, name, a) {
-  const { chybaMapy } = SPOL().kontrolyZapisu(app, auth);
   switch (name) {
     case "add_comment": {
-      const p = SPOL().pravaMapy(app, auth, a.map_id);
-      if (!p) return chybaMapy(a.map_id);
-      const nid = SPOL().uzelId(app, auth, p.map.id, a.node_id);
-      if (!nid) return `Error: node "${String(a.node_id || "")}" not found in the map (use get_map; pass the node id or its exact title).`;
+      const { error } = SPOL().projectStep(app, auth, a);
+      if (error) return error;
       const t = String(a.text || "").trim();
       if (!t) return "Error: text is required.";
       if (t.length > 2000) return "Error: the comment is too long (max 2000 characters).";
@@ -84,9 +83,8 @@ function overZapis(app, auth, name, a) {
     }
     case "start_timer": {
       if (a.map_id) {
-        const mid = SPOL().mapaId(app, auth, a.map_id);
-        if (!mid) return chybaMapy(a.map_id);
-        if (a.node_id && !SPOL().uzelId(app, auth, mid, a.node_id)) return `Error: node "${String(a.node_id || "")}" not found in the map (use get_map).`;
+        const { error } = SPOL().projectStep(app, auth, a, { optional: true });
+        if (error) return error;
       } else if (a.node_id) return "Error: node_id needs map_id.";
       if (a.label !== undefined && String(a.label).length > 200) return "Error: label is too long (max 200).";
       return null;
@@ -101,15 +99,20 @@ function popisAkce(app, auth, L, name, a) {
   const { nazevMapy, nazevUzlu } = SPOL().pojmenovani(app, auth);
   switch (name) {
     case "add_comment": return cs
-      ? `Přidat komentář k úkolu „${nazevUzlu(a.map_id, a.node_id)}“ (projekt „${nazevMapy(a.map_id)}“): „${SPOL().ocisti(a.text, 100)}“`
-      : `Add a comment to "${nazevUzlu(a.map_id, a.node_id)}" (project "${nazevMapy(a.map_id)}"): "${SPOL().ocisti(a.text, 100)}"`;
+      ? `Přidat komentář k úkolu „${nazevUzlu(a.map_id, a.node_id)}“ (projekt „${nazevMapy(a.map_id)}“): „${shorten(a.text, 100)}“`
+      : `Add a comment to "${nazevUzlu(a.map_id, a.node_id)}" (project "${nazevMapy(a.map_id)}"): "${shorten(a.text, 100)}"`;
     case "start_timer": {
-      const na = a.map_id && a.node_id ? (cs ? ` na úkol „${nazevUzlu(a.map_id, a.node_id)}“` : ` on "${nazevUzlu(a.map_id, a.node_id)}"`) : (a.label ? ` („${SPOL().ocisti(a.label, 80)}“)` : "");
+      const na = (a.map_id && a.node_id ? (cs ? ` na úkol „${nazevUzlu(a.map_id, a.node_id)}“` : ` on "${nazevUzlu(a.map_id, a.node_id)}"`)
+        : a.map_id ? (cs ? ` na projekt „${nazevMapy(a.map_id)}“` : ` on the project "${nazevMapy(a.map_id)}"`) : "")
+        + (a.label ? ` (${cs ? `„${shorten(a.label, 200)}“` : `"${shorten(a.label, 200)}"`})` : "");
       return cs ? `Spustit stopky${na} — běžící stopky se zastaví` : `Start the work timer${na} — a running timer is stopped first`;
     }
-    case "stop_timer": return cs ? `Zastavit stopky${a.note ? ` s poznámkou „${SPOL().ocisti(a.note, 80)}“` : ""}` : `Stop the work timer${a.note ? ` with the note "${SPOL().ocisti(a.note, 80)}"` : ""}`;
+    case "stop_timer": return cs ? `Zastavit stopky${a.note ? ` s poznámkou „${shorten(a.note, 2000)}“` : ""}` : `Stop the work timer${a.note ? ` with the note "${shorten(a.note, 2000)}"` : ""}`;
     default: return "";
   }
 }
 
-module.exports = { NASTROJE, vykonej, overZapis, popisAkce, beziciStopky };
+// the sentence of the card holds the beginning of a comment, below it is the whole one
+function detailAkce(app, auth, L, name, a) { return name === "add_comment" ? String(a.text || "").trim() : ""; }
+
+module.exports = { NASTROJE, vykonej, overZapis, popisAkce, detailAkce, beziciStopky };

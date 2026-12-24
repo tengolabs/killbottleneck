@@ -152,6 +152,9 @@ H.beh(async () => {
     fronta.push({ content: 'Dnes máte poradu v 9:00.' });
     r = await chat(A, 'Co mám dnes?');
     expect(r.status === 200, `tah na vlastním modelu projde i s VYČERPANOU kvótou (${r.status} ${JSON.stringify(r.json).slice(0, 120)})`);
+    // the customer's own model keeps the short limit of one reply (chat.js MAX_OUTPUT_OWN): the tunnel ends the connection after ~100 s
+    const lastOwn = volaniVlastni[volaniVlastni.length - 1].body;
+    expect((lastOwn.max_tokens || lastOwn.max_completion_tokens - 4000) === 1500, `limit of one reply on the own model stays 1500 tokens (${lastOwn.max_tokens || lastOwn.max_completion_tokens})`);
     const posledniZprava = r.json && r.json.chat && r.json.chat.messages ? r.json.chat.messages[r.json.chat.messages.length - 1] : null;
     expect(!!posledniZprava && /poradu v 9:00/.test(posledniZprava.content || ''), 'odpověď přišla z vlastního modelu');
     const vCh = volaniVlastni.filter((v) => /chat\/completions/.test(v.url));

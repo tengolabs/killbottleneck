@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
+import { loginAddress } from '@/lib/safeNext';
 
 // the full-page spinner — also the Suspense fallback in App.jsx (one copy for both)
 export const PageSpinner = () => (
@@ -9,7 +10,9 @@ export const PageSpinner = () => (
   </div>
 );
 
-export default function ProtectedRoute({ fallback = <PageSpinner />, unauthenticatedElement }) {
+// who is not signed in signs in first and then lands where they were going (a link from an e-mail)
+export default function ProtectedRoute() {
+  const location = useLocation();
   const { isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth } = useAuth();
 
   useEffect(() => {
@@ -19,11 +22,11 @@ export default function ProtectedRoute({ fallback = <PageSpinner />, unauthentic
   }, [authChecked, isLoadingAuth, checkUserAuth]);
 
   if (isLoadingAuth || !authChecked) {
-    return fallback;
+    return <PageSpinner />;
   }
 
   if (authError || !isAuthenticated) {
-    return unauthenticatedElement;
+    return <Navigate to={loginAddress(location)} replace />;
   }
 
   return <Outlet />;

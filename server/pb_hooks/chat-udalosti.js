@@ -5,23 +5,46 @@
 // vykonej / overZapis / popisAkce. ⚠️ PocketBase JSVM: require() uvnitř funkcí (líné přístupové funkce níže).
 const HOOKS = typeof __hooks !== "undefined" ? __hooks : __dirname; // mimo PocketBase (testy v node) složka souboru
 const SPOL = () => require(`${HOOKS}/chat-spolecne.js`);
+const { shorten } = require(`${HOOKS}/chat-cards.js`);
 
 // Událost podle id, nebo podle názvu (přesně, pak jednoznačná částečná shoda; `day` zúží, když se název
-// opakuje) → záznam nebo null. Bez iPozvane jen události, které uživatel SMÍ MĚNIT (vlastní, ve sdíleném
+// opakuje) → { rec, candidates }. Bez iPozvane jen události, které uživatel SMÍ MĚNIT (vlastní, ve sdíleném
 // kalendáři jako správce/manažer, vlastní nepřítomnost — pravaUdalosti); s iPozvane vše, co vidí.
-function udalostZaznam(app, auth, ref, day, iPozvane) {
+function udalostZaznam(app, auth, ref, day, iPozvane) { return findEvent(app, auth, ref, day, iPozvane).rec; }
+function findEvent(app, auth, ref, day, iPozvane) {
   const id = String(ref || "").trim();
-  if (!id) return null;
+  if (!id) return { rec: null, candidates: [] };
   const E = require(`${HOOKS}/events-api.js`);
   const kal = E.kalendareMapa(app, auth);
   const smi = (r) => { const p = E.pravaUdalosti(auth, r, kal[r.getString("calendar")] || null); return iPozvane ? p.vidi : p.meni; };
   // id napřímo (starší událost by se do výpisu 1000 nejnovějších nevešla)
-  try { const r = app.findRecordById("events", id); if (r && smi(r)) return r; } catch (err) { /* není id */ }
+  try { const r = app.findRecordById("events", id); if (r && smi(r)) return { rec: r, candidates: [] }; } catch (err) { /* není id */ }
   let rows = [];
   try { rows = app.findRecordsByFilter("events", 'owner = {:u} || participants.id ?= {:u} || calendar != ""', "-day,-time", 1000, 0, { u: auth.id }); } catch (err) { rows = []; }
   rows = rows.filter(smi);
   const kand = day ? rows.filter((r) => r.getString("day") === String(day)) : rows;
-  return SPOL().podleNazvu(kand, id, (r) => r.getString("title"));
+  return require(`${HOOKS}/names.js`).findByName(kand, id, (r) => r.getString("title"));
+}
+// more events of that name → their ids with the date, the nearest coming ones first; otherwise the sentence of the tool
+function eventError(app, auth, ref, day, iPozvane, otherwise) {
+  const { ambiguous, option } = require(`${HOOKS}/names.js`);
+  const same = findEvent(app, auth, ref, day, iPozvane).candidates;
+  if (!same.length) return otherwise;
+  const today = SPOL().dnes(); const kdy = (r) => `${r.getString("day")} ${r.getString("time")}`.trim();
+  const ahead = same.filter((r) => r.getString("day") >= today).sort((a, b) => (kdy(a) < kdy(b) ? -1 : 1));
+  return ambiguous(ref, "events", ahead.concat(same.filter((r) => !ahead.includes(r))), (r) => option(r.id, [r.getString("title"), kdy(r), r.getString("place")]));
+}
+
+// who sees a calendar, in words for the model (cal = its DTO; the rule itself: events-api kalendarViditelny)
+function audience(cal) {
+  if (cal.visibility !== "members") return "the whole team sees it";
+  return cal.members.length ? `only its creator and the chosen people see it (${cal.members.join(", ")}), not the whole team` : "only its creator sees it, nobody else";
+}
+function inCalendar(app, auth, ev) {
+  if (!ev || !ev.calendar) return "";
+  const E = require(`${__hooks}/events-api.js`);
+  const cal = E.kalendarZaznam(app, ev.calendar, { user: auth, jenId: true });
+  return cal ? ` In the shared calendar "${ev.calendar_name}" — ${audience(E.calendarDto(cal, auth, app))}.` : "";
 }
 
 // tělo události pro v1 z argumentů modelu: `person` (nepřítomnost „Jana má dovolenou“) = participants
@@ -32,6 +55,9 @@ function teloUdalosti(a, klice) {
   if (a.person !== undefined && body.participants === undefined) body.participants = String(a.person || "").trim() ? [String(a.person).trim()] : [];
   return body;
 }
+
+// the people of an event as they are going to be saved
+const invited = (a) => teloUdalosti(a, ["participants"]).participants;
 
 // položka dávky jen s poli, která server bere (model občas přidá participants/calendar do položky — ty jsou společné)
 function polozkaDavky(x) {
@@ -51,7 +77,7 @@ function denTydne(day, L) {
 }
 
 // Řádky karty create_events (všechny termíny, ať si uživatel všimne špatně přečteného data DŘÍV, než se uloží):
-// [{ kdy, title, place, stav: ""|"dup"|"prekryv"|"minulost", info }] — stav počítá stejný rozbor jako server
+// [{ kdy, title, place, note, stav: ""|"dup"|"prekryv"|"minulost", info }] — stav počítá stejný rozbor jako server
 function udalostiKarty(app, auth, L, a) {
   const E = require(`${__hooks}/events-api.js`);
   const H = require(`${__hooks}/helpers.js`);
@@ -68,7 +94,7 @@ function udalostiKarty(app, auth, L, a) {
     if (p.duplicita) stav = "dup";
     else if (e.day < dnes) stav = "minulost";
     else if (p.prekryv) { stav = "prekryv"; info = `${p.prekryv.title}${p.prekryv.time ? " " + p.prekryv.time + (p.prekryv.end_time ? "–" + p.prekryv.end_time : "") : ""}`; }
-    return { kdy: kdy, title: SPOL().ocisti(e.title, 120), place: SPOL().ocisti(e.place || "", 120), stav: stav, info: SPOL().ocisti(info, 140) };
+    return { kdy: kdy, title: shorten(e.title, 200), place: shorten(e.place, 200), note: shorten(e.note, 2000) || undefined, stav: stav, info: shorten(info, 240) };
   });
 }
 
@@ -107,7 +133,7 @@ const NASTROJE = [
     parameters: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { name: "who_is_away", skupina: "udalosti", kind: "read", description: "Who is away (vacation, time off from absence calendars) in a day range; default today … +14. One line per person and absence.",
     parameters: { type: "object", properties: { from: { type: "string", description: "YYYY-MM-DD" }, to: { type: "string", description: "YYYY-MM-DD" } }, required: [], additionalProperties: false } },
-  { name: "create_calendar", skupina: "udalosti", kind: "write", description: "Create a SHARED calendar — only an admin or manager may (for a member: tell them to ask an admin). kind shared = company events; resource = a room, car or other bookable thing (overlapping bookings are refused); absence = vacations and time off (needs_approval true = new entries wait for an admin/manager decision; default false). visibility all = the whole team sees it (default); members = only the listed members (e-mails from list_people) + the creator and admins, like a project shared with chosen people. write_access admins = only admins/managers add entries (default all). The user confirms first.",
+  { name: "create_calendar", skupina: "udalosti", kind: "write", description: "Create a SHARED calendar — only an admin or manager may (for a member: tell them to ask an admin). kind shared = company events; resource = a room, car or other bookable thing (overlapping bookings are refused); absence = vacations and time off (needs_approval true = new entries wait for an admin/manager decision; default false). visibility all = the whole team sees it (default); members = only the listed members (e-mails from list_people) + the creator, like a project shared with chosen people — an admin who is not listed does not see it. write_access admins = only admins/managers add entries (default all). The user confirms first.",
     parameters: { type: "object", properties: { name: { type: "string" }, kind: { type: "string", enum: ["shared", "resource", "absence"] }, color: { type: "string", description: "#RRGGBB" }, description: { type: "string" }, write_access: { type: "string", enum: ["all", "admins"] }, needs_approval: { type: "boolean" }, visibility: { type: "string", enum: ["all", "members"] }, members: { type: "array", items: { type: "string" }, description: "member e-mails who see the calendar (visibility members)" } }, required: ["name", "kind"], additionalProperties: false } },
   { name: "delete_calendar", skupina: "udalosti", kind: "write", description: "Delete a SHARED calendar (by name from list_calendars) together with ALL its events — admin or manager only, cannot be undone. The user confirms first.",
     parameters: { type: "object", properties: { calendar: { type: "string" } }, required: ["calendar"], additionalProperties: false } },
@@ -122,9 +148,8 @@ function vykonej(app, auth, L, name, args, ktx) {
   const a = args || {};
   switch (name) {
     case "list_reminders": {
-      const mid = a.map_id ? SPOL().mapaId(app, auth, a.map_id) : "";
-      if (a.map_id && !mid) return { text: `Error: map "${String(a.map_id)}" not found (use list_maps).` };
-      const nid = mid && a.node_id ? SPOL().uzelId(app, auth, mid, a.node_id) : "";
+      const { mid, nid, error } = a.map_id ? SPOL().projectStep(app, auth, a, { optional: true }) : { mid: "", nid: "" };
+      if (error) return { text: error };
       const rem = SPOL().pripominkyUzlu(app, auth, mid, nid);
       if (!rem.length) return { text: "No timed reminders." };
       const { jsonVal } = require(`${__hooks}/helpers.js`);
@@ -137,8 +162,8 @@ function vykonej(app, auth, L, name, args, ktx) {
       return { text: radky.join("\n") };
     }
     case "delete_reminder": {
-      const mid = SPOL().mapaId(app, auth, a.map_id);
-      const nid = SPOL().uzelId(app, auth, mid, a.node_id);
+      const { mid, nid, error } = SPOL().projectStep(app, auth, a);
+      if (error) return { text: error };
       const rem = SPOL().pripominkyUzlu(app, auth, mid, nid);
       const r0 = a.reminder_id ? rem.find((r) => r.id === String(a.reminder_id)) : rem[0];
       if (!r0) return { text: "Error: reminder not found." };
@@ -176,7 +201,7 @@ function vykonej(app, auth, L, name, args, ktx) {
         for (const k of ["color", "description", "write_access", "needs_approval", "visibility", "members"]) if (a[k] !== undefined) body[k] = a[k];
         const r = v1("POST", "/v1/calendars", body);
         if (r.status !== 200) return { text: SPOL().chybaV1(r) };
-        return { text: `Calendar created: ${M.renderCalendar(r.json.calendar)}. Everyone in the team sees it; events go in via create_event with calendar "${r.json.calendar.name}". Tell the user only this.` };
+        return { text: `Calendar created: ${M.renderCalendar(r.json.calendar)}. Who sees it: ${audience(r.json.calendar)}. Events go in via create_event with calendar "${r.json.calendar.name}". Tell the user only this.` };
       });
     }
     case "create_event": {
@@ -187,7 +212,7 @@ function vykonej(app, auth, L, name, args, ktx) {
         if (r.status !== 200) return { text: SPOL().chybaV1(r) };
         const ev = r.json.event || {};
         const kdy = ev.remind ? ` Reminder fires ${ev.remind_before_min} min before start (in-app + e-mail if enabled), instance local time.` : "";
-        const kal = ev.calendar_name ? ` It is in the shared calendar "${ev.calendar_name}" — the whole team sees it.` : "";
+        const kal = inCalendar(app, auth, ev);
         return { text: `Event created: ${M.renderEvent(ev)}.${kal}${kdy} Tell the user only this.`, karta: { type: "vysledek", udalost_id: ev.id, udalost_den: ev.day } };
       });
     }
@@ -200,7 +225,7 @@ function vykonej(app, auth, L, name, args, ktx) {
         const ev = r.json.events || [];
         const sk = r.json.skipped || [];
         const preskoceno = sk.length ? ` Skipped ${sk.length} already in the calendar: ${sk.map((x) => `${x.day}${x.time ? " " + x.time : ""} ${x.title}`).join("; ")}.` : "";
-        const kal = ev[0] && ev[0].calendar_name ? ` In the shared calendar "${ev[0].calendar_name}" — the whole team sees them.` : "";
+        const kal = inCalendar(app, auth, ev[0]);
         return { text: `Created ${ev.length} event(s)${ev.length ? `: ${ev.map((x) => `${x.day}${x.time ? " " + x.time : ""}`).join(", ")}` : ""}.${kal}${preskoceno} Tell the user only this.`,
           pozvanka: { vytvoreno: ev.length, preskoceno: sk.length },
           karta: ev.length ? { type: "vysledek", udalost_id: ev[0].id, udalost_den: ev[0].day, serie: ev.length > 1 } : undefined };
@@ -218,7 +243,7 @@ function vykonej(app, auth, L, name, args, ktx) {
         if (r.status !== 200) return { text: SPOL().chybaV1(r) };
         const e2 = r.json.event || {};
         const kdy = e2.remind ? ` Reminder fires ${e2.remind_before_min} min before start (in-app + e-mail if enabled), instance local time.` : " No reminder.";
-        return { text: `Event updated: ${M.renderEvent(e2)}.${kdy} Tell the user only this.`, karta: { type: "vysledek", udalost_id: e2.id, udalost_den: e2.day } };
+        return { text: `Event updated: ${M.renderEvent(e2)}.${inCalendar(app, auth, e2)}${kdy} Tell the user only this.`, karta: { type: "vysledek", udalost_id: e2.id, udalost_den: e2.day } };
       });
     }
     case "delete_event": {
@@ -256,10 +281,8 @@ function vykonej(app, auth, L, name, args, ktx) {
       });
     }
     case "create_reminder": {
-      const mid = SPOL().mapaId(app, auth, a.map_id);
-      if (!mid) return { text: `Error: map "${String(a.map_id || "")}" not found or not accessible (use list_maps; pass the id or the exact title).` };
-      const nid = SPOL().uzelId(app, auth, mid, a.node_id);
-      if (!nid) return { text: `Error: node "${String(a.node_id || "")}" not found in the map (use get_map; pass the node id or its exact title).` };
+      const { mid, nid, error } = SPOL().projectStep(app, auth, a);
+      if (error) return { text: error };
       return SPOL().sDocasnymKlicem(app, auth, (v1) => {
         const r = v1("POST", `/v1/maps/${encodeURIComponent(mid)}/nodes/${encodeURIComponent(nid)}/reminders`,
           { offset_days: a.offset_days === undefined ? 0 : a.offset_days, time: a.time });
@@ -275,13 +298,10 @@ function vykonej(app, auth, L, name, args, ktx) {
 }
 
 function overZapis(app, auth, name, a) {
-  const { chybaMapy, chybaUzlu } = SPOL().kontrolyZapisu(app, auth);
   switch (name) {
     case "delete_reminder": {
-      const mid = SPOL().mapaId(app, auth, a.map_id);
-      if (!mid) return chybaMapy(a.map_id);
-      const nid = SPOL().uzelId(app, auth, mid, a.node_id);
-      if (!nid) return `Error: node "${String(a.node_id || "")}" not found in the map (use get_map; pass the node id or its exact title).`;
+      const { mid, nid, error } = SPOL().projectStep(app, auth, a);
+      if (error) return error;
       const rem = SPOL().pripominkyUzlu(app, auth, mid, nid);
       if (!rem.length) return `Error: the user has no timed reminder on "${SPOL().titulUzlu(app, auth, a.map_id, a.node_id)}" (list_reminders).`;
       if (a.reminder_id && !rem.some((r) => r.id === String(a.reminder_id))) return `Error: reminder "${String(a.reminder_id)}" not found on this node (list_reminders).`;
@@ -340,6 +360,8 @@ function overZapis(app, auth, name, a) {
       if (Object.values(E.kalendareMapa(app)).some((c) => normText(c.getString("name")) === n)) return `Error: a calendar named "${name}" already exists (list_calendars).`;
       if (a.members !== undefined) {
         if (!Array.isArray(a.members)) return "Error: members must be an array of member e-mails.";
+        // the list alone would be saved and mean nothing — the whole team would see the calendar
+        if (a.members.length && a.visibility !== "members") return "Error: a list of members works only with visibility \"members\". Call create_calendar again with visibility \"members\" (only they and the user see the calendar), or without members (the whole team sees it).";
         const p = E.resolveParticipants(app, a.members, auth.id, "en", { keepOwner: true });
         if (p.error) return `Error: ${p.error} Use list_people for valid e-mails.`;
       }
@@ -350,7 +372,7 @@ function overZapis(app, auth, name, a) {
     case "update_event": case "delete_event": {
       const E = require(`${__hooks}/events-api.js`);
       const ev = udalostZaznam(app, auth, a.event_id, a.day, name === "delete_event");
-      if (!ev) return `Error: event "${String(a.event_id || "")}" not found among the user's ${name === "delete_event" ? "" : "own "}events${name === "delete_event" ? "" : " (nor among shared-calendar events the user may change)"} (use list_events and pass the id${name === "delete_event" ? "" : "; an invited event can only be left — delete_event removes it from the user's calendar"}).`;
+      if (!ev) return eventError(app, auth, a.event_id, a.day, name === "delete_event", `Error: event "${String(a.event_id || "")}" not found among the user's ${name === "delete_event" ? "" : "own "}events${name === "delete_event" ? "" : " (nor among shared-calendar events the user may change)"} (use list_events and pass the id${name === "delete_event" ? "" : "; an invited event can only be left — delete_event removes it from the user's calendar"}).`);
       // archivovaný kalendář je jen pro čtení i pro existující události (v1 by vrátilo 400 — model to má vědět hned);
       // pozvaný, který událost jen opouští, archivem omezený není
       const kalArch = E.kalendarUdalosti(app, ev);
@@ -404,7 +426,7 @@ function overZapis(app, auth, name, a) {
       const { jeAdminNeboManazer } = require(`${__hooks}/helpers.js`);
       if (!jeAdminNeboManazer(auth)) return "Error: only an admin or manager can approve time off.";
       const ev = udalostZaznam(app, auth, a.event_id, "", true);
-      if (!ev) return `Error: event "${String(a.event_id || "")}" not found (use list_events and pass the id).`;
+      if (!ev) return eventError(app, auth, a.event_id, "", true, `Error: event "${String(a.event_id || "")}" not found (use list_events and pass the id).`);
       const cal = E.kalendarUdalosti(app, ev);
       if (!cal || cal.getString("kind") !== "absence") return "Error: this event is not time off (absence calendar).";
       if (!ev.getString("status")) return "Error: this time off needs no approval (the calendar has approval switched off).";
@@ -415,15 +437,11 @@ function overZapis(app, auth, name, a) {
     // připomínka: uzel musí mít termín a čas nesmí být v minulosti — jinak by karta
     // slíbila připomenutí, které nepřijde (stejný důvod jako u chybaTerminovehoPravidla)
     case "create_reminder": {
-      const chyba = chybaMapy(a.map_id) || chybaUzlu(a.map_id, a.node_id) || (a.node_id ? null : "Error: node_id is required.");
-      if (chyba) return chyba;
+      const { node, error } = SPOL().projectStep(app, auth, a);
+      if (error) return error;
       const E = require(`${__hooks}/events-api.js`);
-      const { v1ReadableMap, jsonVal, dayMinusDays, nowLocalMinute } = require(`${__hooks}/helpers.js`);
-      const mid = SPOL().mapaId(app, auth, a.map_id);
-      const nid = SPOL().uzelId(app, auth, mid, a.node_id);
-      const r = v1ReadableMap(app, mid, auth);
-      const n = r ? jsonVal(r.map, "nodes", []).find((x) => x.id === nid) : null;
-      const d = (n && n.data) || {};
+      const { dayMinusDays, nowLocalMinute } = require(`${__hooks}/helpers.js`);
+      const d = node.data || {};
       if (!E.validDay(d.deadline)) return `Error: the node "${d.title || a.node_id}" has no deadline — a reminder is tied to the deadline. First set the deadline with update_node (the user confirms), then call create_reminder.`;
       if (!E.TIME_RE.test(String(a.time || ""))) return `Error: time must be HH:MM (24h), got "${String(a.time || "")}".`;
       const off = a.offset_days === undefined ? 0 : Number(a.offset_days);
@@ -452,6 +470,12 @@ function kdyUdalosti(day, time, endDay, endTime, L, bezCelyDen) {
 function popisAkce(app, auth, L, name, a) {
   const cs = L !== "en";
   const { nazevMapy, uzelData, nazevUzlu } = SPOL().pojmenovani(app, auth);
+  // always with the e-mail (an invitation lets the person see the event, and anybody may call themselves "Jan Novák"); the user
+  // knows who they are
+  const people = (list) => { const who = SPOL().jmenaLidi(app, auth); return (Array.isArray(list) ? list : []).map((p) => (p === auth.email() ? who(p) : who.sEmailem(shorten(p, 254)))).filter(Boolean).join(", "); };
+  // names stand between quotation marks, and some of them were written by somebody else
+  const nm = (text, max) => shorten(SPOL().quotedName(text), max || 200);
+  const calName = (c) => nm(c.getString("name"));
   switch (name) {
     case "delete_reminder": {
       const rem = SPOL().pripominkyUzlu(app, auth, SPOL().mapaId(app, auth, a.map_id), SPOL().uzelId(app, auth, SPOL().mapaId(app, auth, a.map_id), a.node_id));
@@ -469,40 +493,44 @@ function popisAkce(app, auth, L, name, a) {
       const kdy = kdyUdalosti(rozsah.day, rozsah.time, rozsah.end_day, rozsah.end_time, L);
       const casti = [];
       if (kind === "absence") {
-        const kdo = SPOL().ocisti(a.person || (Array.isArray(a.participants) && a.participants.length ? a.participants.join(", ") : ""), 160) || (cs ? "vy" : "you");
-        casti.push(cs ? `Zapsat nepřítomnost: ${kdo} ${kdy} („${SPOL().ocisti(a.title, 120)}“)` : `Record time off: ${kdo} ${kdy} ("${SPOL().ocisti(a.title, 120)}")`);
+        const kdo = people(invited(a)) || (cs ? "vy" : "you");
+        casti.push(cs ? `Zapsat nepřítomnost: ${kdo} ${kdy} („${nm(a.title)}“)` : `Record time off: ${kdo} ${kdy} ("${nm(a.title)}")`);
       } else if (kind === "resource") {
-        casti.push(cs ? `Rezervovat „${cal.getString("name")}“ ${kdy} — „${SPOL().ocisti(a.title, 120)}“` : `Book "${cal.getString("name")}" ${kdy} — "${SPOL().ocisti(a.title, 120)}"`);
+        casti.push(cs ? `Rezervovat „${calName(cal)}“ ${kdy} — „${nm(a.title)}“` : `Book "${calName(cal)}" ${kdy} — "${nm(a.title)}"`);
       } else {
-        casti.push(cs ? `Založit událost „${SPOL().ocisti(a.title, 120)}“ ${kdy}` : `Create the event "${SPOL().ocisti(a.title, 120)}" ${kdy}`);
+        casti.push(cs ? `Založit událost „${nm(a.title)}“ ${kdy}` : `Create the event "${nm(a.title)}" ${kdy}`);
       }
-      if (cal && kind !== "resource") casti.push(cs ? `do kalendáře „${cal.getString("name")}“` : `in the calendar "${cal.getString("name")}"`);
+      if (cal && kind !== "resource") casti.push(cs ? `do kalendáře „${calName(cal)}“` : `in the calendar "${calName(cal)}"`);
+      if (a.place) casti.push(cs ? `místo „${nm(a.place)}“` : `place "${nm(a.place)}"`);
       if (a.remind_before_min !== undefined) casti.push(cs ? `připomenout ${Number(a.remind_before_min) === 0 ? "v čas začátku" : `${a.remind_before_min} min předem`}` : `remind ${Number(a.remind_before_min) === 0 ? "at start" : `${a.remind_before_min} min before`}`);
-      const lide = kind === "absence" ? [] : (Array.isArray(a.participants) ? a.participants : []).map((p) => SPOL().ocisti(p, 80)).filter(Boolean);
-      if (lide.length) casti.push((cs ? "pozvat: " : "invite: ") + lide.join(", "));
+      const lide = kind === "absence" ? "" : people(a.participants);
+      if (lide) casti.push((cs ? "pozvat: " : "invite: ") + lide);
       return casti.join(" · ");
     }
     case "create_events": {
       const E = require(`${__hooks}/events-api.js`);
       const items = (Array.isArray(a.items) ? a.items : []).filter((x) => x && x.day);
       const dny = items.map((x) => String(x.day)).sort();
-      const nazvy = items.map((x) => SPOL().ocisti(x.title, 120)).filter((x, i, arr) => x && arr.indexOf(x) === i);
+      const nazvy = items.map((x) => nm(x.title)).filter((x, i, arr) => x && arr.indexOf(x) === i);
       const nazev = nazvy.length === 1 ? (cs ? `„${nazvy[0]}“` : `"${nazvy[0]}"`) : "";
       const rozsah = dny.length ? (dny[0] === dny[dny.length - 1] ? SPOL().datumKratce(dny[0], L) : `${SPOL().datumKratce(dny[0], L)}–${SPOL().datumKratce(dny[dny.length - 1], L)}`) : "";
       const n = items.length;
       const slovo = cs ? (n === 1 ? "událost" : n >= 2 && n <= 4 ? "události" : "událostí") : (n === 1 ? "event" : "events");
       const casti = [cs ? `Přidat do kalendáře ${n} ${slovo}${nazev ? " " + nazev : ""} (${rozsah})` : `Add ${n} ${slovo}${nazev ? " " + nazev : ""} to the calendar (${rozsah})`];
       const cal = a.calendar ? E.kalendarZaznam(app, a.calendar, { user: auth }) : null;
-      if (cal) casti.push(cs ? `do kalendáře „${cal.getString("name")}“` : `in the calendar "${cal.getString("name")}"`);
+      if (cal) casti.push(cs ? `do kalendáře „${calName(cal)}“` : `in the calendar "${calName(cal)}"`);
       if (a.remind_before_min !== undefined) casti.push(cs ? `připomenout ${Number(a.remind_before_min) === 0 ? "v čas začátku" : `${a.remind_before_min} min předem`}` : `remind ${Number(a.remind_before_min) === 0 ? "at start" : `${a.remind_before_min} min before`}`);
-      const lide = (Array.isArray(a.participants) ? a.participants : []).map((p) => SPOL().ocisti(p, 80)).filter(Boolean);
-      if (lide.length) casti.push((cs ? "pozvat: " : "invite: ") + lide.join(", "));
+      const lide = people(a.participants);
+      if (lide) casti.push((cs ? "pozvat: " : "invite: ") + lide);
       return casti.join(" · ");
     }
     case "create_calendar": {
       const druh = { shared: cs ? "společné akce" : "company events", resource: cs ? "místnost / zdroj, rezervace se nepřekrývají" : "room / resource, no overlapping bookings", absence: cs ? "nepřítomnosti" : "time off" }[String(a.kind)] || String(a.kind || "");
-      const z = [cs ? `Založit sdílený kalendář „${SPOL().ocisti(a.name, 80)}“ (${druh})` : `Create the shared calendar "${SPOL().ocisti(a.name, 80)}" (${druh})`];
-      if (a.visibility === "members") z.push((cs ? "uvidí jen: " : "visible only to: ") + ((Array.isArray(a.members) ? a.members : []).map((p) => SPOL().ocisti(p, 80)).filter(Boolean).join(", ") || (cs ? "zakladatel a správci" : "the creator and admins")));
+      const z = [cs ? `Založit sdílený kalendář „${nm(a.name, 80)}“ (${druh})` : `Create the shared calendar "${nm(a.name, 80)}" (${druh})`];
+      const chosen = people((Array.isArray(a.members) ? a.members : []).filter((p) => String(p).trim().toLowerCase() !== auth.getString("email").toLowerCase()));
+      if (a.visibility !== "members") z.push(cs ? "uvidí ho celý tým" : "the whole team will see it");
+      else if (chosen) z.push(`${cs ? "uvidí ho jen: vy" : "only these people will see it: you"}, ${chosen}`);
+      else z.push(cs ? "uvidíte ho jen vy" : "only you will see it");
       if (a.write_access === "admins") z.push(cs ? "zapisuje jen správce a manažer" : "only admins and managers add entries");
       if (a.needs_approval) z.push(cs ? "nepřítomnosti se schvalují" : "time off needs approval");
       return z.join(" · ");
@@ -514,12 +542,12 @@ function popisAkce(app, auth, L, name, a) {
       const kdyPuv = ev ? kdyUdalosti(ev.getString("day"), ev.getString("time"), ev.getString("end_day"), ev.getString("end_time"), L, true) : "";
       const calPuv = ev ? E.kalendarUdalosti(app, ev) : null;
       if (name === "delete_event") {
-        if (ev && !E.pravaUdalosti(auth, ev, calPuv).meni) return cs ? `Odhlásit se z události „${SPOL().ocisti(nazev, 120)}“ ${kdyPuv} (pořadateli zůstane)` : `Leave the event "${SPOL().ocisti(nazev, 120)}" ${kdyPuv} (the organizer keeps it)`;
-        const kde = calPuv ? (cs ? ` z kalendáře „${calPuv.getString("name")}“` : ` from the calendar "${calPuv.getString("name")}"`) : "";
-        return cs ? `Smazat událost „${SPOL().ocisti(nazev, 120)}“ ${kdyPuv}${kde} — nejde vrátit, zmizí i ${calPuv ? "ostatním" : "pozvaným"}` : `Delete the event "${SPOL().ocisti(nazev, 120)}" ${kdyPuv}${kde} — cannot be undone, ${calPuv ? "others" : "invitees"} lose it too`;
+        if (ev && !E.pravaUdalosti(auth, ev, calPuv).meni) return cs ? `Odhlásit se z události „${nm(nazev)}“ ${kdyPuv} (pořadateli zůstane)` : `Leave the event "${nm(nazev)}" ${kdyPuv} (the organizer keeps it)`;
+        const kde = calPuv ? (cs ? ` z kalendáře „${calName(calPuv)}“` : ` from the calendar "${calName(calPuv)}"`) : "";
+        return cs ? `Smazat událost „${nm(nazev)}“ ${kdyPuv}${kde} — nejde vrátit, zmizí i ${calPuv ? "ostatním" : "pozvaným"}` : `Delete the event "${nm(nazev)}" ${kdyPuv}${kde} — cannot be undone, ${calPuv ? "others" : "invitees"} lose it too`;
       }
       const z = [];
-      if (a.title !== undefined) z.push(cs ? `název „${SPOL().ocisti(a.title, 120)}“` : `title "${SPOL().ocisti(a.title, 120)}"`);
+      if (a.title !== undefined) z.push(cs ? `název „${nm(a.title)}“` : `title "${nm(a.title)}"`);
       if (a.new_day !== undefined || a.time !== undefined || a.end_day !== undefined || a.end_time !== undefined) {
         const den = a.new_day !== undefined ? a.new_day : (ev ? ev.getString("day") : "");
         const cas = a.time !== undefined ? a.time : (ev ? ev.getString("time") : "");
@@ -530,34 +558,39 @@ function popisAkce(app, auth, L, name, a) {
       }
       if (a.calendar !== undefined) {
         const c = a.calendar ? E.kalendarZaznam(app, a.calendar, { user: auth }) : null;
-        z.push(a.calendar ? (cs ? `do kalendáře „${c ? c.getString("name") : SPOL().ocisti(a.calendar, 80)}“` : `into the calendar "${c ? c.getString("name") : SPOL().ocisti(a.calendar, 80)}"`) : (cs ? "jako osobní událost" : "as a personal event"));
+        z.push(a.calendar ? (cs ? `do kalendáře „${c ? calName(c) : nm(a.calendar, 80)}“` : `into the calendar "${c ? calName(c) : nm(a.calendar, 80)}"`) : (cs ? "jako osobní událost" : "as a personal event"));
       }
       if (a.remind === false) z.push(cs ? "zrušit připomínku" : "remove the reminder");
       else if (a.remind_before_min !== undefined) z.push(cs ? `připomenout ${Number(a.remind_before_min) === 0 ? "v čas začátku" : `${a.remind_before_min} min předem`}` : `remind ${Number(a.remind_before_min) === 0 ? "at start" : `${a.remind_before_min} min before`}`);
       else if (a.remind === true) z.push(cs ? "zapnout připomínku" : "turn the reminder on");
       if (a.participants !== undefined || a.person !== undefined) {
-        const lide = (a.person !== undefined ? [a.person] : (Array.isArray(a.participants) ? a.participants : [])).map((p) => SPOL().ocisti(p, 80)).filter(Boolean).join(", ");
+        const lide = people(invited(a));
         const absence = calPuv && calPuv.getString("kind") === "absence";
         z.push((absence ? (cs ? "kdo je pryč: " : "who is away: ") : (cs ? "pozvaní: " : "invitees: ")) + (lide || (cs ? "nikdo" : "nobody")));
       }
-      if (a.note !== undefined) z.push(cs ? "nová poznámka" : "new note");
-      return (cs ? `Změnit událost „${SPOL().ocisti(nazev, 120)}“ (${kdyPuv}): ` : `Change the event "${SPOL().ocisti(nazev, 120)}" (${kdyPuv}): `) + z.join(" · ");
+      if (a.place !== undefined) {
+        const byl = ev ? nm(ev.getString("place")) : "";
+        if (!a.place) z.push(cs ? `bez místa${byl ? ` (bylo „${byl}“)` : ""}` : `no place${byl ? ` (was "${byl}")` : ""}`);
+        else z.push(cs ? `místo ${byl ? `„${byl}“ → ` : ""}„${nm(a.place)}“` : `place ${byl ? `"${byl}" → ` : ""}"${nm(a.place)}"`);
+      }
+      if (a.note !== undefined) z.push(a.note ? (cs ? "nová poznámka" : "new note") : (cs ? "bez poznámky" : "no note")); // its lines are in the box below
+      return (cs ? `Změnit událost „${nm(nazev)}“ (${kdyPuv}): ` : `Change the event "${nm(nazev)}" (${kdyPuv}): `) + z.join(" · ");
     }
     case "delete_calendar": {
       const E = require(`${__hooks}/events-api.js`);
       const c = E.kalendarZaznam(app, a.calendar, { user: auth });
       const n = c ? E.calendarDto(c, auth, app).events_count : 0;
-      const nazev = SPOL().ocisti(c ? c.getString("name") : String(a.calendar || ""), 80);
+      const nazev = nm(c ? c.getString("name") : a.calendar, 80);
       return cs ? `Smazat sdílený kalendář „${nazev}“ i s ${n} ${n === 1 ? "událostí" : n >= 2 && n <= 4 ? "událostmi" : "událostmi"} — nejde vrátit` : `Delete the shared calendar "${nazev}" with its ${n} event(s) — cannot be undone`;
     }
     case "decide_absence": {
       const E = require(`${__hooks}/events-api.js`);
       const ev = udalostZaznam(app, auth, a.event_id, "", true);
       const d = ev ? E.eventDto(app, ev, auth) : null;
-      const kdo = d ? (d.away || []).map((p) => SPOL().ocisti(p, 80)).join(", ") : String(a.event_id || "");
+      const kdo = d ? people(d.away) : String(a.event_id || "");
       const kdy = d ? kdyUdalosti(d.day, "", d.end_day, "", L, true) : "";
-      const nazev = d ? ` („${SPOL().ocisti(d.title, 120)}“)` : "";
-      const pozn = a.note ? (cs ? ` — ${SPOL().ocisti(a.note, 200)}` : ` — ${SPOL().ocisti(a.note, 200)}`) : "";
+      const nazev = d ? ` („${nm(d.title)}“)` : "";
+      const pozn = a.note ? ` — ${shorten(a.note, 500)}` : "";
       if (a.decision === "rejected") return cs ? `Zamítnout nepřítomnost: ${kdo} ${kdy}${nazev}${pozn}` : `Decline the time off: ${kdo} ${kdy}${nazev.replace(/[„“]/g, '"')}${pozn}`;
       return cs ? `Schválit nepřítomnost: ${kdo} ${kdy}${nazev}${pozn}` : `Approve the time off: ${kdo} ${kdy}${nazev.replace(/[„“]/g, '"')}${pozn}`;
     }
@@ -576,4 +609,48 @@ function popisAkce(app, auth, L, name, a) {
   }
 }
 
-module.exports = { NASTROJE, vykonej, overZapis, popisAkce, udalostZaznam, udalostiKarty };
+// the second line of the card: the text that is going to be saved
+function detailAkce(app, auth, L, name, a) {
+  if (name === "create_event") return shorten(a.note, 2000);
+  if (name === "create_calendar") return shorten(a.description, 500);
+  return undefined;
+}
+// a note that is rewritten: [the text that is there now, the text that will be] (chat.js rewrittenText)
+function rewrittenText(app, auth, name, a) {
+  const ev = name === "update_event" && a.note !== undefined ? udalostZaznam(app, auth, a.event_id, a.day) : null;
+  return ev ? [ev.getString("note"), a.note] : null;
+}
+
+// chat.js onlyChanges: what a Yes would only write again
+function storedAs(app, auth, name, a) {
+  const ev = name === "update_event" ? udalostZaznam(app, auth, a.event_id, a.day) : null;
+  if (!ev) return [];
+  const E = require(`${__hooks}/events-api.js`);
+  const now = (k) => ev.getString(k);
+  const same = (k) => String(a[k] || "").trim() === now(k).trim();
+  const stays = (k, field) => a[k] === undefined || String(a[k] || "").trim() === now(field || k);
+  const lasts = () => stays("end_day") || (!now("end_day") && a.end_day === now("day")); // the end on the same day is stored as none
+  const reminds = () => ((a.remind === undefined ? a.remind_before_min !== undefined : !!a.remind)
+    ? ev.getBool("remind") && (a.remind_before_min === undefined || Number(a.remind_before_min) === Number(ev.get("remind_before_min"))) : !ev.getBool("remind"));
+  const comes = () => {
+    const cal = E.kalendarUdalosti(app, ev);
+    const away = !!cal && cal.getString("kind") === "absence";
+    const { ids } = E.resolveParticipants(app, invited(a), now("owner"), "en", { keepOwner: away });
+    const who = (list) => (away && !list.length ? [now("owner")] : list.slice()).sort().join(",");
+    return !!ids && who(ids) === who(ev.get("participants") || []);
+  };
+  return ["title", "note", "place"].map((k) => [[k], () => same(k)]).concat([
+    [["new_day", "time", "end_day", "end_time"], () => stays("new_day", "day") && stays("time") && lasts() && stays("end_time")],
+    [["remind", "remind_before_min"], reminds],
+    [["participants"], comes],
+    [["calendar"], () => (a.calendar ? (E.kalendarZaznam(app, a.calendar, { user: auth }) || {}).id : "") === now("calendar")],
+  ]);
+}
+// The absence a card asks to approve: approved are the days and the person it showed, not whatever they are later — and nobody
+// else has decided about it since.
+function seenNow(app, auth, name, a) {
+  const ev = name === "decide_absence" ? udalostZaznam(app, auth, a.event_id, "", true) : null;
+  return ev ? JSON.stringify(["title", "day", "end_day", "owner", "calendar", "status"].map((k) => ev.getString(k)).concat((ev.get("participants") || []).slice().sort())) : "";
+}
+
+module.exports = { NASTROJE, vykonej, overZapis, storedAs, seenNow, popisAkce, detailAkce, rewrittenText, udalostZaznam, udalostiKarty };

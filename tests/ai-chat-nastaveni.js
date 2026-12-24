@@ -221,7 +221,7 @@ H.beh(async () => {
   r = await chatuj(A, { chat_id: chatA.id, message: 'Jana bude manažerka, správkyně AI agentů a zastupuje ji Marek' });
   chatA = r.json.chat;
   let kU = posledniKarta(chatA, 'akce');
-  expect(!!kU && kU.popis === 'Změnit u clen@example.com: role člen → manažer · správce AI agentů ano · zástupce manazer@example.com' && kU.detail === 'Jana', `karta změny člena podle jména (${kU && kU.popis} | ${kU && kU.detail})`);
+  expect(!!kU && kU.popis === 'Změnit u clen@example.com: role člen → manažer · správce AI agentů ano · zástupce Marek (manazer@example.com)' && kU.detail === 'Jana', `karta změny člena podle jména (${kU && kU.popis} | ${kU && kU.detail})`);
   fronta.push(text('Změněno.'));
   r = await potvrd(A, chatA.id, kU.id, true);
   uB = await uzivatel(meB.id);
@@ -368,7 +368,7 @@ H.beh(async () => {
   fronta.push(nastroj('update_org_position', { position: 'Obchod', holder: 'Marek', deputy: 'clen@example.com' }));
   r = await chatuj(A, { chat_id: chatA.id, message: 'Obchod drží Marek, zastupuje Jana' });
   kP = posledniKarta(r.json.chat, 'akce');
-  expect(!!kP && kP.popis === 'Upravit pozici „Obchod“: držitel Marek · zástupce clen@example.com', `karta přiřazení (${kP && kP.popis})`);
+  expect(!!kP && kP.popis === 'Upravit pozici „Obchod“: držitel Marek (manazer@example.com) · zástupce Jana (clen@example.com)', `karta přiřazení (${kP && kP.popis})`);
   fronta.push(text('x'));
   r = await potvrd(A, r.json.chat.id, kP.id, true);
   struktura = (await inst.api('GET', '/api/kb/org-structure', { token: A })).json;

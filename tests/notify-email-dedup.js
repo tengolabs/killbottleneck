@@ -100,7 +100,9 @@ const proKoho = (adresa) => maily.filter((m) => new RegExp(adresa.replace('.', '
     expect(!!map.id, 'mapa s prošlými termíny založena');
 
     console.log('== první běh termínových upozornění ==');
+    const tick = () => api('POST', '/api/kb/run-notify-mails', { token: ST, body: {} }); // the e-mail of a row in the bell leaves with the minute tick
     r = await api('POST', '/api/flowmap/run-deadline-notices', { token: ST });
+    await tick();
     expect(r.status === 200, `běh proběhl (${r.status})`);
     await sleep(1500);
     expect(proKoho('zvonek@example.com') === 1 && proKoho('jenmail@example.com') === 1,
@@ -110,6 +112,7 @@ const proKoho = (adresa) => maily.filter((m) => new RegExp(adresa.replace('.', '
     execSync(`docker restart ${NAME}`, { stdio: 'ignore' });
     expect(await cekejNaHealth(), 'instance po restartu běží');
     r = await api('POST', '/api/flowmap/run-deadline-notices', { token: ST, body: { force: true } });
+    await tick();
     await sleep(1500);
     expect(proKoho('zvonek@example.com') === 1, `zvonek@ dál 1 e-mail (${proKoho('zvonek@example.com')})`);
     expect(proKoho('jenmail@example.com') === 1, `jenmail@ (jen e-mail) dál 1 e-mail — dřív 2 (${proKoho('jenmail@example.com')})`);

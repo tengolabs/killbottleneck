@@ -9,26 +9,11 @@
 // skin dark / light × system dark / light — at least 4.5 : 1 everywhere; and the two classes agree wherever
 // mode and surface agree, so nothing changes where it was fine.
 const H = require('./_harness');
-const { expect, sleep } = H;
+const { expect, sleep, CONTRAST_FN } = H;
 
 const USER = 'vzhled@e2e.cz';
 const MATE = 'kolega@e2e.cz';
 const day = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('en-CA'); };
-
-// runs in the page: contrast of the element's own text against what is painted behind it
-const CONTRAST_FN = `(el) => {
-  const parse = (c) => { const m = /rgba?\\(([\\d.]+)[, ]+([\\d.]+)[, ]+([\\d.]+)(?:[,/ ]+([\\d.]+%?))?\\)/.exec(c || ''); if (!m) return null; let a = m[4] === undefined ? 1 : (String(m[4]).endsWith('%') ? parseFloat(m[4]) / 100 : Number(m[4])); return [Number(m[1]), Number(m[2]), Number(m[3]), a]; };
-  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat([1]);
-  const layers = [];
-  for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
-  let bg = [255, 255, 255, 1];
-  for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
-  const fgRaw = parse(getComputedStyle(el).color);
-  const fg = over(fgRaw, bg);
-  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
-  const a = lum(fg), b = lum(bg);
-  return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
-}`;
 
 H.beh(async () => {
   const inst = await H.startInstance({ slug: 'dark-surface', env: { KB_UVODNI_MAPA: 0 } });

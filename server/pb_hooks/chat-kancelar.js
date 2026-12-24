@@ -119,7 +119,7 @@ function obrazkyZArgumentu(a, titul, nadpisy) {
 function mapaZArgumentu(app, auth, ref) {
   if (!ref) return { mid: "" };
   const mid = SPOL().mapaId(app, auth, ref);
-  return mid ? { mid: mid } : { chyba: `Error: map "${String(ref)}" not found (use list_maps; pass the exact title).` };
+  return mid ? { mid: mid } : { chyba: SPOL().mapError(app, auth, ref) };
 }
 
 function vykonej(app, auth, L, name, args, ktx) {
@@ -127,8 +127,9 @@ function vykonej(app, auth, L, name, args, ktx) {
   const S = SPOL();
   switch (name) {
     case "draft_presentation": {
-      const text = S.ocisti(a.text, DOK().MAX_TEXT);
+      const text = S.ocisti(a.text, Infinity);
       if (!text) return { text: "Error: text (the outline) is required." };
+      if (DOK().textTooLong(text)) return { text: DOK().textTooLong(text) };
       if (DOK().jeZastupny(text)) return { text: "Error: `text` must be the whole outline, not a placeholder. Write it out completely and call draft_presentation once." };
       const os = overOsnovu(text);
       if (os.chyba) return { text: os.chyba };
@@ -151,8 +152,9 @@ function vykonej(app, auth, L, name, args, ktx) {
       const kind = SABLONY.includes(a.kind) ? a.kind : "";
       if (!kind) return { text: `Error: kind must be one of ${SABLONY.join(", ")}.` };
       const title = DOK().radek(a.title, 200);
-      const text = S.ocisti(a.text, DOK().MAX_TEXT);
+      const text = S.ocisti(a.text, Infinity);
       if (!title || !text) return { text: "Error: title and text are required." };
+      if (DOK().textTooLong(text)) return { text: DOK().textTooLong(text) };
       if (DOK().jeZastupny(text)) return { text: "Error: `text` must be the final wording, not a placeholder." };
       if (a.link && !/^https?:\/\/\S+$/i.test(String(a.link).trim())) return { text: "Error: link must be a full http(s) URL (or omit it)." };
       if (a.link && String(a.link).trim().length > 300) return { text: "Error: link is too long (max 300 characters) — shorten it or omit it." }; // tiché oříznutí = QR na jiný cíl (/checkup 2. 11. 2026)

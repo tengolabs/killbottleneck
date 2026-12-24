@@ -276,7 +276,7 @@ H.beh(async () => {
     r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Ahoj' } });
     const v7 = volani.slice(predV);
     expect(r.status === 200 && v7.length === 1 && odmitnuto.length === pred7, `T7 ${model}: jedno volání, žádné 400 (${r.status}, volání ${v7.length}; ${odmitnuto.slice(pred7).join(' | ').slice(0, 120)})`);
-    expect(v7[0] && !('max_tokens' in v7[0]) && !('temperature' in v7[0]) && v7[0].max_completion_tokens === 1500 + 4000 && v7[0].reasoning_effort === 'low', `T7 ${model}: max_completion_tokens s rezervou 4000, effort low (${JSON.stringify(v7[0] && { mct: v7[0].max_completion_tokens, re: v7[0].reasoning_effort })})`);
+    expect(v7[0] && !('max_tokens' in v7[0]) && !('temperature' in v7[0]) && v7[0].max_completion_tokens === 3000 + 4000 && v7[0].reasoning_effort === 'low', `T7 ${model}: max_completion_tokens s rezervou 4000, effort low (${JSON.stringify(v7[0] && { mct: v7[0].max_completion_tokens, re: v7[0].reasoning_effort })})`);
   }
   // Luna like real OpenAI: tools + effort "low" → 400 → retry with "none" (not without the parameter — that is
   // rejected too); the instance remembers it → the next turn goes with "none" in one call
@@ -327,7 +327,7 @@ H.beh(async () => {
   fronta.push({ content: 'Luna poprvé' }, { content: 'Luna podruhé' });
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { message: 'Ahoj' } });
   const v7m = volani.slice(predV);
-  expect(r.status === 200 && v7m.length === 2 && 'max_tokens' in v7m[0] && v7m[1].max_completion_tokens === 5500 && v7m[1].reasoning_effort === 'low' && /Luna poprvé/.test(r.json.chat.messages.at(-1).content || ''), `T7 neznámé jméno: po 400 rovnou s rezervou a effortem (${r.status}, volání ${v7m.length})`);
+  expect(r.status === 200 && v7m.length === 2 && 'max_tokens' in v7m[0] && v7m[1].max_completion_tokens === 3000 + 4000 && v7m[1].reasoning_effort === 'low' && /Luna poprvé/.test(r.json.chat.messages.at(-1).content || ''), `T7 neznámé jméno: po 400 rovnou s rezervou a effortem (${r.status}, volání ${v7m.length})`);
   predV = volani.length;
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: r.json.chat.id, message: 'Ještě jednou' } });
   const v7n = volani.slice(predV);

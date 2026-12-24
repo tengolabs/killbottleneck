@@ -96,7 +96,7 @@ function vykonej(app, auth, L, name, args, ktx) {
       if (!ref) return { text: "Error: no map — pass map_id (project number, title or id) or open a map." };
       const id = SPOL().mapaId(app, auth, ref);
       const r = id ? H.v1ReadableMap(app, id, auth) : null;
-      if (!r) return { text: `Error: map "${ref}" not found or not accessible (use list_maps; pass the number, the exact title or the id).` };
+      if (!r) return { text: SPOL().mapError(app, auth, ref) };
       const riz = rizikaMapy(app, auth, r.map);
       return { text: rizikaText(r.map, riz, L), karta: { type: "rizika", map_id: r.map.id, map_title: r.map.getString("title"), pocty: riz.pocty, items: riz.items.slice(0, MAX_POLOZEK).map((it) => ({ node_id: it.node_id, title: it.title, druhy: it.druhy, blokuje: it.blokuje })) } };
     }

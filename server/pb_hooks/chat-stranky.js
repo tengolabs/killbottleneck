@@ -1,5 +1,5 @@
 // Stránky přes asistenta (14. 10. 2026): jednoduchá HTML stránka (prezentace, přehled, mini-appka)
-// jako artefakt vedle chatu. Model HTML NEPÍŠE v tahu (strop 1500 tokenů, historie, Cloudflare 100 s):
+// jako artefakt vedle chatu. Model HTML NEPÍŠE v tahu (strop délky jedné odpovědi (MAX_OUTPUT), historie, Cloudflare 100 s):
 // create_page / update_page jen zadají (stav „ceka“) a prohlížeč pak zavolá /chat/stranka/napsat,
 // kde model bez nástrojů napíše celý dokument (stranky.js napsat). Karta nese jen id + název.
 // Sdílení, smazání a návrat verze = karta (kind write). Skupina `stranky` jen když o ni rozhovor stojí.
@@ -26,17 +26,18 @@ const NASTROJE = [
 ];
 
 const AKCE_SDILENI = { link_on: "zapnout", link_off: "vypnout", link_new: "obnovit" };
-const AKCE_TEXT = {
-  link_on: { cs: (t) => `Zapnout veřejný odkaz na stránku „${t}“ — uvidí ji kdokoli s odkazem`, en: (t) => `Turn on the public link of the page "${t}" — anyone with the link can open it` },
-  link_off: { cs: (t) => `Vypnout veřejný odkaz na stránku „${t}“`, en: (t) => `Turn off the public link of the page "${t}"` },
-  link_new: { cs: (t) => `Vyměnit veřejný odkaz na stránku „${t}“ za nový — starý přestane fungovat`, en: (t) => `Replace the public link of the page "${t}" — the old one stops working` },
-  team_on: { cs: (t) => `Zviditelnit stránku „${t}“ pro celý tým`, en: (t) => `Show the page "${t}" to the whole team` },
-  team_off: { cs: (t) => `Skrýt stránku „${t}“ před týmem`, en: (t) => `Hide the page "${t}" from the team` },
-  user_on: { cs: (t, m) => `Nasdílet stránku „${t}“ členovi ${m}`, en: (t, m) => `Share the page "${t}" with ${m}` },
-  user_off: { cs: (t, m) => `Odebrat členovi ${m} přístup ke stránce „${t}“`, en: (t, m) => `Stop sharing the page "${t}" with ${m}` },
+const AKCE_TEXT = { // t = the title in quotes, with what tells it apart
+  link_on: { cs: (t) => `Zapnout veřejný odkaz na stránku ${t} — uvidí ji kdokoli s odkazem`, en: (t) => `Turn on the public link of the page ${t} — anyone with the link can open it` },
+  link_off: { cs: (t) => `Vypnout veřejný odkaz na stránku ${t}`, en: (t) => `Turn off the public link of the page ${t}` },
+  link_new: { cs: (t) => `Vyměnit veřejný odkaz na stránku ${t} za nový — starý přestane fungovat`, en: (t) => `Replace the public link of the page ${t} — the old one stops working` },
+  team_on: { cs: (t) => `Zviditelnit stránku ${t} pro celý tým`, en: (t) => `Show the page ${t} to the whole team` },
+  team_off: { cs: (t) => `Skrýt stránku ${t} před týmem`, en: (t) => `Hide the page ${t} from the team` },
+  user_on: { cs: (t, m) => `Nasdílet stránku ${t} členovi ${m}`, en: (t, m) => `Share the page ${t} with ${m}` },
+  user_off: { cs: (t, m) => `Odebrat členovi ${m} přístup ke stránce ${t}`, en: (t, m) => `Stop sharing the page ${t} with ${m}` },
 };
-const chybaNenalezeno = (ref) => `Error: page "${String(ref || "")}" not found (use list_pages; pass the exact title).`;
 
+// what does not fit is refused, never cut: the end of the content would be missing on the page
+const tooLong = (St, text) => (text.length > St.MAX_ZADANI ? `Error: what a page is written from may have at most ${St.MAX_ZADANI} characters and this has ${text.length} — nothing was started. Shorten the content, or make two pages of it.` : "");
 function vykonej(app, auth, L, name, args, ktx) {
   const a = args || {};
   const M = require(`${HOOKS}/mcp-tools.js`);
@@ -45,15 +46,16 @@ function vykonej(app, auth, L, name, args, ktx) {
   switch (name) {
     case "create_page": {
       const title = St.radek(a.title, St.MAX_TITLE);
-      const brief = ocisti(a.brief, St.MAX_ZADANI);
+      const brief = ocisti(a.brief, Infinity);
       if (!title) return { text: "Error: title is required." };
       if (!brief.trim()) return { text: "Error: brief is required (what the page is and what it should contain)." };
       let mid = "";
       if (a.map) {
         mid = SPOL().mapaId(app, auth, a.map);
-        if (!mid) return { text: `Error: map "${String(a.map)}" not found (use list_maps; pass the exact title).` };
+        if (!mid) return { text: SPOL().mapError(app, auth, a.map) };
       }
-      const zadani = St.slozZadani(brief, ocisti(a.content, St.MAX_ZADANI));
+      const zadani = St.slozZadani(brief, ocisti(a.content, Infinity));
+      if (tooLong(St, zadani)) return { text: tooLong(St, zadani) };
       const klic = SPOL().norm(title);
       // stejný název podruhé v TOMTÉŽ tahu = model zadání předělal → přepsat zadání, ne založit další stránku
       const dvojnik = ktx && ktx.dok ? ktx.dok.find((z) => z.stranka && z.novy && z.klic === klic) : null;
@@ -75,9 +77,10 @@ function vykonej(app, auth, L, name, args, ktx) {
     }
     case "update_page": {
       const rec = St.podleOdkazu(app, auth.id, a.page, true);
-      if (!rec) return { text: chybaNenalezeno(a.page) };
-      const pokyny = ocisti(a.instructions, St.MAX_ZADANI);
+      if (!rec) return { text: St.chybaOdkazu(app, auth.id, a.page, true) };
+      const pokyny = ocisti(a.instructions, Infinity);
       if (!pokyny.trim()) return { text: "Error: instructions are required (what to change)." };
+      if (tooLong(St, pokyny)) return { text: tooLong(St, pokyny) };
       if (rec.getString("stav") === "pise") return { text: `Error: the page "${rec.getString("title")}" is being written right now — ask the user to wait until it is ready.` };
       if (!rec.getString("html")) return { text: `Error: the page "${rec.getString("title")}" has no content yet (status ${rec.getString("stav")}); the user can retry it in the Pages panel.` };
       const pred = { zadani: rec.getString("zadani"), title: rec.getString("title"), stav: rec.getString("stav"), chyba: rec.getString("chyba") };
@@ -93,7 +96,7 @@ function vykonej(app, auth, L, name, args, ktx) {
     }
     case "share_page": {
       const rec = St.podleOdkazu(app, auth.id, a.page, true);
-      if (!rec) return { text: chybaNenalezeno(a.page) };
+      if (!rec) return { text: St.chybaOdkazu(app, auth.id, a.page, true) };
       const akce = String(a.action || "");
       let po;
       if (AKCE_SDILENI[akce]) po = St.sdileni(app, auth.id, rec.id, AKCE_SDILENI[akce]);
@@ -109,14 +112,14 @@ function vykonej(app, auth, L, name, args, ktx) {
     }
     case "delete_page": {
       const rec = St.podleOdkazu(app, auth.id, a.page, true);
-      if (!rec) return { text: "Error: page not found." };
+      if (!rec) return { text: St.chybaOdkazu(app, auth.id, a.page, true) };
       const titul = rec.getString("title");
       St.smazat(app, auth.id, rec.id);
       return { text: `Page "${titul}" deleted.` };
     }
     case "revert_page": {
       const rec = St.podleOdkazu(app, auth.id, a.page, true);
-      if (!rec) return { text: "Error: page not found." };
+      if (!rec) return { text: St.chybaOdkazu(app, auth.id, a.page, true) };
       const po = St.vratit(app, auth.id, rec.id);
       return { text: `Previous version of the page restored${po.getString("title") !== rec.getString("title") ? ` (title now "${po.getString("title")}")` : ""}; calling revert_page again redoes the change.`, karta: { type: "vysledek", odkaz: { type: "stranka", page_id: po.id } } };
     }
@@ -130,7 +133,7 @@ function overZapis(app, auth, name, args) {
   const St = S();
   if (!["share_page", "delete_page", "revert_page"].includes(name)) return null;
   const rec = St.podleOdkazu(app, auth.id, a.page, true);
-  if (!rec) return chybaNenalezeno(a.page);
+  if (!rec) return St.chybaOdkazu(app, auth.id, a.page, true);
   if (name === "revert_page" && !rec.getString("predchozi_html")) return `Error: the page "${rec.getString("title")}" has no previous version to bring back.`;
   if (name === "share_page") {
     const akce = String(a.action || "");
@@ -163,9 +166,10 @@ function popisAkce(app, auth, L, name, args) {
   const cs = L !== "en";
   const rec = St.podleOdkazu(app, auth.id, a.page, true);
   const t = SPOL().ocisti(rec ? rec.getString("title") : String(a.page || ""), 120);
-  if (name === "delete_page") return cs ? `Smazat stránku „${t}“ — nejde vrátit` : `Delete the page "${t}" — cannot be undone`;
-  if (name === "revert_page") return cs ? `Vrátit předchozí verzi stránky „${t}“` : `Bring back the previous version of the page "${t}"`;
-  if (name === "share_page") { const x = AKCE_TEXT[String(a.action || "")]; return x ? x[cs ? "cs" : "en"](t, SPOL().ocisti(String(a.email || ""), 120)) : ""; }
+  const p = (cs ? `„${t}“` : `"${t}"`) + (rec ? require(`${HOOKS}/names.js`).whichText(St, app, auth.id, rec, L) : "");
+  if (name === "delete_page") return cs ? `Smazat stránku ${p} — nejde vrátit` : `Delete the page ${p} — cannot be undone`;
+  if (name === "revert_page") return cs ? `Vrátit předchozí verzi stránky ${p}` : `Bring back the previous version of the page ${p}`;
+  if (name === "share_page") { const x = AKCE_TEXT[String(a.action || "")]; return x ? x[cs ? "cs" : "en"](p, SPOL().jmenaLidi(app, auth).mailFirst(SPOL().ocisti(String(a.email || ""), 254))) : ""; }
   return "";
 }
 

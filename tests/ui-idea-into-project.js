@@ -174,7 +174,7 @@ H.beh(async () => {
   s = await step(HALA.id, 'Zavolat tesařovi');
   expect(!!s && s.plannedOn === day(0) && s.owner === JANA && await inMyDay('Zavolat tesařovi') === 'today node', `planned for today: stays in My day today (${brief(s)})`);
   t = await tell(call('add_idea_to_map', { idea_id: 'Fontána', map_id: 'Hala', parent_id: 'apex' }), t.chat.id);
-  expect(!!t.card && !t.card.detail, `without dates the card adds nothing ("${t.card && t.card.detail}")`);
+  expect(!!t.card && t.card.detail === 'jen tak', `without dates the card adds only the note, others will read it in the project ("${t.card && t.card.detail}")`);
   await confirm(t);
   s = await step(HALA.id, 'Fontána');
   expect(!!s && !s.owner && !s.deadline && !s.plannedOn, `without dates: no assignee (${brief(s)})`);

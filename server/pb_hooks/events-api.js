@@ -59,14 +59,14 @@ function dayDiff(a, b) {
 
 // ---------- sdílené kalendáře ----------
 
-// Viditelnost kalendáře (Richard 15. 10. 2026, „jako naše projekty“): all = celý tým; members = jen vybraní
-// členové + zakladatel + správce (role admin). user = Record uživatele; bez něj = bez filtru (server sám).
+// Who sees a calendar (Richard, 15 Oct 2026: "like our projects"): all = the whole team; members = only the chosen people
+// and the creator — like a private project, not even an administrator who is not one of them.
+// user = the user's Record; without it = no filter (the server itself).
 function kalendarViditelny(user, cal) {
   if (!cal) return true;
   if (!user) return true;
   if (cal.getString("visibility") !== "members") return true;
   if (cal.getString("created_by") === user.id) return true;
-  // jako soukromý projekt: ani správce nevidí kalendář, kde není členem ani zakladatelem (Richard 15. 10. 2026)
   return (cal.get("members") || []).indexOf(user.id) >= 0;
 }
 
@@ -80,8 +80,7 @@ function kalendareMapa(app, user) {
   return out;
 }
 
-// kalendář podle id NEBO názvu (bez ohledu na velikost písmen a diakritiku,
-// jako podleNazvu v chat-spolecne) — asistent i MCP posílají název.
+// kalendář podle id NEBO názvu (names.js) — asistent i MCP posílají název.
 // opts.jenId = jen přesné id (routa save); opts.user = jen kalendáře, které uživatel vidí. Nic/nejednoznačné = null.
 function kalendarZaznam(app, ref, opts) {
   const id = String(ref || "").trim();
@@ -89,15 +88,7 @@ function kalendarZaznam(app, ref, opts) {
   const user = opts && opts.user;
   try { const r = app.findRecordById("calendars", id); if (r) return kalendarViditelny(user, r) ? r : null; } catch (err) { /* není id */ }
   if (opts && opts.jenId) return null;
-  const { normText } = require(`${__hooks}/helpers.js`);
-  const n = normText(id);
-  if (!n) return null;
-  const rows = Object.values(kalendareMapa(app, user));
-  const presne = rows.filter((r) => normText(r.getString("name")) === n);
-  if (presne.length === 1) return presne[0];
-  if (presne.length > 1 || (opts && opts.presne)) return null;
-  const cast = rows.filter((r) => { const x = normText(r.getString("name")); return x.includes(n) || (x.length >= 3 && n.includes(x)); });
-  return cast.length === 1 ? cast[0] : null;
+  return require(`${__hooks}/names.js`).findByName(Object.values(kalendareMapa(app, user)), id, (r) => r.getString("name"), { exact: !!(opts && opts.presne) }).rec;
 }
 
 function jeSpravce(user) {
@@ -488,7 +479,7 @@ function najdiKolizi(app, calId, eff, selfId) {
 function resolveParticipants(app, emails, ownerId, lang, opts) {
   const keepOwner = !!(opts && opts.keepOwner);
   const { t } = require(`${__hooks}/i18n.js`);
-  const { isExternalOwner } = require(`${__hooks}/helpers.js`);
+  const { isExternalOwner, emailsByName } = require(`${__hooks}/helpers.js`);
   const ids = [];
   const out = [];
   let all = null;
@@ -507,7 +498,11 @@ function resolveParticipants(app, emails, ownerId, lang, opts) {
       if (shody.length > 1) return { error: t(lang, "err.ownerAmbiguous", { owner: v.slice(0, 120), list: shody.map((x) => x.getString("email")).join(", ") }) };
       if (shody.length === 1) u = shody[0];
     }
-    if (!u) return { error: t(lang, "err.participantUnknown", { email: v.slice(0, 120), hint: t(lang, "err.ownerHintList") }) };
+    if (!u) {
+      const named = emailsByName(app, v);
+      if (named.length > 1) return { error: t(lang, "err.nameShared", { name: v.slice(0, 120), list: named.slice(0, 8).join(", ") }) };
+      return { error: t(lang, "err.participantUnknown", { email: v.slice(0, 120), hint: named.length ? t(lang, "err.ownerHintSimilar", { list: named[0] }) : t(lang, "err.ownerHintList") }) };
+    }
     if ((u.id === ownerId && !keepOwner) || ids.indexOf(u.id) >= 0) continue;
     ids.push(u.id);
     out.push(u.getString("email"));

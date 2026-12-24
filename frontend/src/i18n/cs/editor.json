@@ -37,6 +37,7 @@
   },
   "notFound": {
     "message": "Mapa nebyla nalezena.",
+    "signIn": "Pro otevření projektu se přihlaste.",
     "backToOverview": "Zpět na přehled"
   },
   "toolbar": {
