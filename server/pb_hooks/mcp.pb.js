@@ -13,10 +13,12 @@
 // čerstvým GET mapy před každým zápisem. Klienti: Claude Code (--transport http
 // s hlavičkou Authorization), Claude Desktop přes mcp-remote.
 
+// The limit counts the bytes that really arrive. The check of Content-Length inside (2 MB) is passed by a body sent
+// in chunks, which carries no such header: 20 MB took 409 of an instance's 512 MB (security review, 25 Dec 2026).
 routerAdd("POST", "/mcp", (e) => {
   const { zpracujMcpPost } = require(`${__hooks}/mcp-tools.js`);
   return zpracujMcpPost(e);
-});
+}, $apis.bodyLimit(2 * 1024 * 1024));
 
 // GET/DELETE explicitně 405: bez toho by GET spadl do SPA fallbacku a vrátil HTML
 routerAdd("GET", "/mcp", (e) => {

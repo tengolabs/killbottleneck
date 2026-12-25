@@ -131,6 +131,10 @@ function sDocasnymKlicem(app, auth, fn) {
   rec.set("owner", auth.id);
   rec.set("token_hash", $security.sha256(token));
   rec.set("label", "ai-asistent"); // štítek čte apiKeyAuth → via "asistent:<email>" do životopisu uzlu
+  // "assistant" marks the key as the app's own: the administrator's switch for agents and API keys of members
+  // (apiKeyAuth) is not about the built-in assistant. Only the server sets this field, so a hand-made key
+  // cannot claim it — unlike the label, which a person types.
+  rec.set("profile", "assistant");
   rec.set("scope", "read_write");
   rec.set("expires_at", new Date(Date.now() + 2 * 60 * 1000).toISOString());
   app.save(rec);

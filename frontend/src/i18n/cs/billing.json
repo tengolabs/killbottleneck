@@ -114,6 +114,22 @@
     "passwordChanged": "Heslo změněno — přihlaste se prosím znovu.",
     "passwordFailed": "Změna hesla se nepovedla.",
     "passwordRelogin": "Po změně hesla vás aplikace odhlásí — je to schválně, staré přihlášení přestává platit všude.",
+    "apps": {
+      "heading": "Připojené aplikace",
+      "hint": "AI agenti, které jste připojili přihlášením, například ChatGPT. Odpojením jejich přístup k vašim datům hned skončí.",
+      "empty": "Zatím žádná. Agenta připojíte přes „Připojit AI agenta“ v nabídce pod vaším jménem.",
+      "disconnect": "Odpojit",
+      "disconnectFailed": "Odpojení se nepovedlo",
+      "connectedOn": "připojeno {{date}}",
+      "personalBadge": "osobní asistent",
+      "personalBadgeHint": "Agent z webu: úkoly, projekty, kalendář a lidé. Bez stránek, pravidel a správy kalendářů.",
+      "recentToggle": "Poslední akce",
+      "recentEmpty": "Zatím tu nic není. Objeví se tu, co aplikace v killBottlenecku udělá.",
+      "recentHint": "Posledních 20 akcí: kdy a co. Obsah úkolů se sem nezapisuje.",
+      "recentWrite": "změna",
+      "recentDelete": "smazání",
+      "recentFailed": "nepovedlo se"
+    },
     "data": {
       "heading": "Moje data",
       "hint": "Stáhnete jeden soubor se vším, co vidíte — projekty, úkoly, komentáře, seznam příloh, zásobník, měření času, kontakty, svoje šablony i rozhovory s asistentem. Ze souboru z exportu jde zpátky nahrát projekty (s pravidly) a zásobník nápadů; komentáře, přílohy, sdílení, šablony a rozhovory zůstávají v souboru jen ke čtení.",

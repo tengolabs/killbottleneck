@@ -75,8 +75,8 @@ let mcp = null;
     mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     const tools = await rpc('tools/list', {});
     const names = (tools.result.tools || []).map((t) => t.name).sort();
-    expect(names.length === 35 && names.includes('update_map') && names.includes('generate_image') && names.includes('create_events') && names.includes('create_map') && names.includes('create_page') && names.includes('create_rule') && names.includes('get_org_structure') && names.includes('list_people') && names.includes('get_portfolio'),
-      `tools/list → 35 nástrojů vč. update_map, generate_image, create_events, create_page, list_people a get_portfolio (${names.join(', ')})`);
+    expect(names.length === 37 && names.includes('my_day') && names.includes('search') && names.includes('update_map') && names.includes('generate_image') && names.includes('create_events') && names.includes('create_map') && names.includes('create_page') && names.includes('create_rule') && names.includes('get_org_structure') && names.includes('list_people') && names.includes('get_portfolio'),
+      `tools/list → 37 nástrojů vč. my_day, search, update_map, generate_image, create_events, create_page, list_people a get_portfolio (${names.join(', ')})`);
     // Slovník 17. 8. 2026: úkol = uzel s řešitelem nebo termínem — task nástroje zanikly
     expect(!names.includes('add_task') && !names.includes('list_tasks') && !names.includes('update_task'),
       'task nástroje (add/list/update_task) NEEXISTUJÍ');
@@ -112,7 +112,12 @@ let mcp = null;
     expect(/\[✓\] Krok A1/.test(r.text), 'strom ukazuje [✓] u hotového');
     r = await callTool('update_node', { map_id: mapId, node_id: 'node-neexistuje', status: 'done' });
     expect(r.isError && /nalezen|not found/i.test(r.text), `neznámý uzel = srozumitelná chyba („${r.text.slice(0, 40)}…")`);
-    r = await callTool('delete_node', { map_id: mapId, node_id: fazeB });
+    // the title names what is deleted: another task's title behind this id deletes nothing
+    r = await callTool('delete_node', { map_id: mapId, node_id: fazeB, title: 'Krok A1' });
+    expect(r.isError && /Nothing was deleted|Nic se nesmazalo/.test(r.text), `delete_node with a wrong title is refused (${r.text.slice(0, 70)})`);
+    r = await callTool('get_map', { map_id: mapId });
+    expect(/Krok B1/.test(r.text), 'delete_node with a wrong title: the subtree is still there');
+    r = await callTool('delete_node', { map_id: mapId, node_id: fazeB, title: 'Fáze B' });
     expect(!r.isError && /Deleted 2 node/.test(r.text), 'delete_node smaže uzel + podstrom');
 
     console.log('== tasks: nástroje odstraněny ==');

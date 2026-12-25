@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { UserCog, Loader2, Download, Upload, ChevronDown, ChevronRight, KeyRound } from 'lucide-react';
 import { useLazyNs } from '@/i18n/lazyNs';
 import InvoicingSection from '@/components/shared/InvoicingSection';
+import ConnectedAppsSection from '@/components/shared/ConnectedAppsSection';
 import { useAsistent } from '@/lib/AsistentContext';
 import { notifyFailure } from '@/lib/notifyFailure';
 import { useBusy } from '@/hooks/useBusy';
@@ -159,6 +160,9 @@ export default function AccountDialog({ open, onClose, sekce }) {
             <p className="text-xs text-muted-foreground">{t('account.passwordRelogin')}</p>
             </>)}
           </div>
+
+          {/* Connected apps (23 Dec 2026): the AI agents connected by sign-in, apart from the API keys */}
+          <ConnectedAppsSection open={open} />
 
           {/* Vlastní údaje dodavatele na faktury (24. 10. 2026): mají přednost před společnými
               ze Správy organizace a dávají uživateli vlastní číselnou řadu. */}

@@ -66,6 +66,8 @@ function hledejProjekty(app, auth, q, scope) {
   const cisloM = SPOL().RE_CISLO_PROJEKTU.exec(qn);
   const cislo = cisloM ? Number(cisloM[1]) : 0;
   const slova = slovaDotazu(qn);
+  // nothing to look for ("a b", ". ."): dostSlov([], 0) holds, so every project came out as a match by its title
+  if (!slova.length && !cislo) { const none = []; none.orezano = false; return none; }
   const vyber = [];
   let orezano = false; // zaznamyMap má strop MAX_MAP_ZAZNAMU na stav — když se ho dosáhne, výsledek to přizná
   if (scope !== "archived") { const a = SPOL().zaznamyMap(app, auth, false); vyber.push(...a); if (a.length >= SPOL().MAX_MAP_ZAZNAMU) orezano = true; }
@@ -87,7 +89,7 @@ function hledejProjekty(app, auth, q, scope) {
       const d = nd.data || {};
       celkem++; if ((d.status || "todo") !== "done") open++;
       if (cislo) continue; // asked for by its number: the steps are only counted
-      const u = { d, N: { tok: tokenyPole(d.title), raw: SPOL().norm(d.title) }, P: { tok: tokenyPole(d.description), raw: SPOL().norm(d.description) }, O: { tok: tokenyPole(d.owner), raw: SPOL().norm(d.owner) } };
+      const u = { id: nd.id, d, N: { tok: tokenyPole(d.title), raw: SPOL().norm(d.title) }, P: { tok: tokenyPole(d.description), raw: SPOL().norm(d.description) }, O: { tok: tokenyPole(d.owner), raw: SPOL().norm(d.owner) } };
       const v2 = new Set(); dfPridej(df, u.N.tok.concat(u.P.tok, u.O.tok), v2); n++;
       uzly.push(u);
     }
@@ -113,13 +115,15 @@ function hledejProjekty(app, auth, q, scope) {
       // popis i u shody názvu — model vidí souvislost; úryvek kolem prvního slova dotazu
       const uryvek = d.description ? uryvekZ(d.description, slova) : "";
       const s = Math.round((vNazvu ? 20 : 10) + st.s * 10) / 10;
-      uzly.push({ s, done, t: `${done ? "[✓]" : "[ ]"} ${SPOL().ocisti(nazev || "?", 120)}${d.deadline ? ` (deadline ${String(d.deadline).slice(0, 10)}` : ""}${d.owner ? `${d.deadline ? ", " : " ("}@${d.owner}` : ""}${d.deadline || d.owner ? ")" : ""}${uryvek ? `\n      ↳ ${uryvek}` : ""}` });
+      // id … excerpt: structured twins of the line `t` for GET /v1/search (23 Dec 2026); the assistant reads `t` only
+      uzly.push({ s, done, id: u.id, title: nazev, status: d.status || "todo", deadline: String(d.deadline || "").slice(0, 10), owner: d.owner || "", excerpt: uryvek,
+        t: `${done ? "[✓]" : "[ ]"} ${SPOL().ocisti(nazev || "?", 120)}${d.deadline ? ` (deadline ${String(d.deadline).slice(0, 10)}` : ""}${d.owner ? `${d.deadline ? ", " : " ("}@${d.owner}` : ""}${d.deadline || d.owner ? ")" : ""}${uryvek ? `\n      ↳ ${uryvek}` : ""}` });
     }
     if (!skore && !uzly.length) continue;
     uzly.sort((x, y) => (y.s - x.s) || ((x.done ? 1 : 0) - (y.done ? 1 : 0)));
     const nej = uzly.length ? uzly[0].s : 0;
     if (uzly.length) proc.push("nodes");
-    projekty.push({ num, title, archived: rec.getBool("archived"), archivedAt: rec.getString("archived_at").slice(0, 10),
+    projekty.push({ id: rec.id, num, title, archived: rec.getBool("archived"), archivedAt: rec.getString("archived_at").slice(0, 10),
       access: z.access, updated: rec.getString("updated").slice(0, 10), open, celkem, skore: Math.max(skore, nej), proc, uzly });
   }
   projekty.sort((a, b) => (b.skore - a.skore) || (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0));

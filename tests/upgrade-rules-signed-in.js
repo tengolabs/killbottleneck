@@ -58,7 +58,9 @@ H.beh(async () => {
   let inst = await H.startInstance({ slug: 'upg-rules-new', volume: VOL, env });
   noErrors(inst, 'first start');
   const first = await rulesOf(inst);
-  expect(first.length === oldCols.filter((c) => !c.system).length, `no collection got lost (${first.length})`);
+  // by NAME, not by count: a release may add a collection (v1.20.0 adds oauth_refresh: 46 → 47) and nothing is lost by that
+  const lost = oldCols.filter((c) => !c.system && !first.some((n) => n[0] === c.name)).map((c) => c.name);
+  expect(!lost.length, `no collection got lost (${lost.join(', ') || first.length})`);
   expect(first.find((c) => c[0] === 'reports')[1] === '@request.auth.id != ""', 'the rule emptied by hand is closed to callers without a session');
   const ST = await inst.superuser();
   for (const col of KEPT) {

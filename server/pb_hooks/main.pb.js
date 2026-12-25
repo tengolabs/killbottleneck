@@ -6865,16 +6865,46 @@ kbRoute("POST", "/agent-callback", (e) => {
   return e.json(200, { success: true, run_id: run.id, status: status });
 });
 
+// ---------- AI agents and API keys of members: the administrator's switch (23 Dec 2026) ----------
+// GET: anybody signed in learns whether members may connect agents and whether it applies to them
+// (`notice` is the sentence for somebody about to connect something new — the connect dialog).
+// POST: the administrator turns it on or off. The rule itself lives in helpers.js (agentsForMembers,
+// enforced in apiKeyAuth) — these two routes only show and store the value.
+kbRoute("GET", "/agents-access", (e) => {
+  const { agentsForMembers, jeAdmin } = require(`${__hooks}/helpers.js`);
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const members = agentsForMembers($app);
+  const allowed = members || jeAdmin(e.auth);
+  return e.json(200, { members: members, allowed: allowed, notice: allowed ? "" : t(userLang(e.auth), "err.agentsOffNew") });
+}, $apis.requireAuth());
+
+kbRoute("POST", "/agents-access", (e) => {
+  const { jeAdmin, saveAgentsForMembers, agentsForMembers } = require(`${__hooks}/helpers.js`);
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const L = userLang(e.auth);
+  if (!jeAdmin(e.auth)) return e.json(403, { error: t(L, "err.adminOnly") });
+  const body = e.requestInfo().body || {};
+  // strictly a boolean: "false" (a string) read as true would turn agents ON by a typo
+  if (body.members !== true && body.members !== false) return e.json(400, { error: t(L, "err.agentsSwitchValue") });
+  saveAgentsForMembers($app, body.members);
+  return e.json(200, { success: true, members: agentsForMembers($app) });
+}, $apis.requireAuth());
+
 // ---------- per-user API klíče (B2) — základ pro API/MCP přístup ----------
 // Token se ukládá jen jako sha256 hash; plaintext se vrátí JEN jednou.
 kbRoute("POST", "/api-keys", (e) => {
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
+  // the administrator's switch: a member makes no new key while agents and keys are off
+  if (!require(`${__hooks}/helpers.js`).agentsAllowedFor($app, e.auth)) return e.json(403, { error: t(L, "err.agentsOffNew") });
   const info = e.requestInfo().body || {};
   // strop klíčů na účet: rate-limit je per klíč, bez stropu by šel obejít N klíči
   const existing = $app.findRecordsByFilter("api_keys", "owner = {:o}", "", 21, 0, { o: e.auth.id });
   if (existing.length >= 20) return e.json(400, { error: t(L, "err.tooManyKeys") });
   const label = String(info.label || "").trim().slice(0, 100);
+  // "OAuth: <app>" is how a connection made by sign-in is named — the app lists those apart from
+  // the hand-made keys (My account → Connected apps), so a hand-made key cannot take that name
+  if (/^oauth:/i.test(label)) return e.json(400, { error: t(L, "err.keyLabelReserved") });
   // scope: nezadaný = read; NEPLATNÁ hodnota je CHYBA, ne tiché snížení na read
   // (nález P6-05: agent pak záhadně dostával 403 na zápis a rotace scope nemění,
   // takže překlep zůstal navždy). Stejná přísnost jako u expires_at o pár řádků níž.
@@ -6908,12 +6938,39 @@ kbRoute("POST", "/api-keys", (e) => {
 
 kbRoute("GET", "/api-keys", (e) => {
   const rows = $app.findRecordsByFilter("api_keys", "owner = {:o}", "-created", 200, 0, { o: e.auth.id });
-  return e.json(200, { keys: rows.map((r) => ({
+  // the administrator's switch: the lists stay visible (and a member can still disconnect), with
+  // one sentence saying why nothing answers — `notice` is "" when access is allowed
+  const { t, userLang } = require(`${__hooks}/i18n.js`);
+  const blocked = !require(`${__hooks}/helpers.js`).agentsAllowedFor($app, e.auth);
+  // what the agent did through /mcp, newest first (written by mcp-tools.js noteToolCall): the tool's
+  // title in the account's language and its kind, so the app needs no table of tools of its own
+  const { TOOL_META, TITLES_CS } = require(`${__hooks}/mcp-tools.js`);
+  const L = userLang(e.auth);
+  const recentOf = (r) => {
+    const list = require(`${__hooks}/helpers.js`).jsonVal(r, "recent", []);
+    // (the writer keeps at most 20 lines; no second cut here, so the list shows exactly what is stored)
+    return (Array.isArray(list) ? list : []).slice().reverse().map((x) => {
+      const name = String((x && x.n) || "");
+      const m = TOOL_META[name];
+      const k = m ? String(m[1]).charAt(0) : "r";
+      return {
+        at: String((x && x.t) || ""), tool: name,
+        title: (L === "cs" && TITLES_CS[name]) || (m ? m[0] : name),
+        kind: k === "r" ? "read" : k === "d" ? "delete" : "write",
+        failed: !!(x && x.f === 1),
+      };
+    });
+  };
+  return e.json(200, { blocked: blocked, notice: blocked ? t(L, "err.agentsOffForMembers") : "", keys: rows.map((r) => ({
     id: r.id, label: r.getString("label"),
     scope: r.getString("scope") || "read", // prázdné (před-migrační) = read
+    profile: r.getString("profile"), // "personal" = an agent from the web with the narrower set of tools
+    // the name of the app when the record is a connection made by sign-in (OAuth), "" for a hand-made key
+    client: r.getString("label").indexOf("OAuth: ") === 0 ? r.getString("label").slice(7) : "",
     expires_at: r.getString("expires_at"),
     use_count: r.getInt("use_count"),
     last_used: r.getString("last_used"), created: r.getString("created"),
+    recent: recentOf(r),
   })) });
 }, $apis.requireAuth());
 
@@ -6931,6 +6988,8 @@ kbRoute("POST", "/api-keys/rotate", (e) => {
   }
   // 404 i pro cizí klíč — neprozrazovat existenci id (stejný vzor jako v1 mapy)
   if (rec.getString("owner") !== e.auth.id) return e.json(404, { error: t(L, "err.keyNotFound") });
+  // the administrator's switch: no fresh token for a member while agents and keys are off
+  if (!require(`${__hooks}/helpers.js`).agentsAllowedFor($app, e.auth)) return e.json(403, { error: t(L, "err.agentsOffNew") });
   const token = "kb_user_" + $security.randomString(40);
   rec.set("token_hash", $security.sha256(token));
   $app.save(rec);
@@ -7133,10 +7192,63 @@ kbRoute("GET", "/v1/portfolio", (e) => {
   if (minuteLimitHit($app.store(), "pfrl:" + a.user.id, 60)) return e.json(429, { error: t(a.lang, "err.tooManyRequests") });
   const today = String((e.requestInfo().query || {})["today"] || "");
   if (today && !/^\d{4}-\d{2}-\d{2}$/.test(today)) return e.json(400, { error: t(a.lang, "err.badDate") });
-  const data = buildPortfolio($app, a.user.id, a.user.email(), { today: today, untitled: t(a.lang, "misc.untitled") });
+  // one walk through all the projects at a time on the instance (chat-queue.js walking): the others wait for their turn
+  const walk = require(`${__hooks}/chat-queue.js`).walking(() => buildPortfolio($app, a.user.id, a.user.email(), { today: today, untitled: t(a.lang, "misc.untitled") }));
+  if (!walk) return e.json(429, { error: t(a.lang, "err.tooManyRequests") });
+  const data = walk.value;
   e.response.header().set("Cache-Control", "private, no-store");
   e.response.header().add("Vary", "Authorization");
   return e.json(200, data);
+});
+
+// ---------- v1: the key owner's day and search across projects (23 Dec 2026) ----------
+// Two reads for personal assistants ("what do I have today", "where is the task about the invoice"). Both
+// reuse what the app already computes — buildMyDay (the My day panel) and the assistant's weighted search
+// (chat-hledani.js) — so an agent and the app never disagree about what is whose work or what a person can see.
+// Both walk every map the owner can read, hence the limit per PERSON, not per key (like /v1/portfolio),
+// in buckets of their own: an agent in a loop must not lock the person out of My day in the app.
+kbRoute("GET", "/v1/my-day", (e) => {
+  const { apiKeyAuth, buildMyDay, minuteLimitHit } = require(`${__hooks}/helpers.js`);
+  const { t } = require(`${__hooks}/i18n.js`);
+  const a = apiKeyAuth($app, e, "read");
+  if (a.error) return e.json(a.status, { error: a.error });
+  if (minuteLimitHit($app.store(), "mdv1:" + a.user.id, 60)) return e.json(429, { error: t(a.lang, "err.tooManyRequests") });
+  const today = String((e.requestInfo().query || {})["today"] || "");
+  if (today && !/^\d{4}-\d{2}-\d{2}$/.test(today)) return e.json(400, { error: t(a.lang, "err.badDate") });
+  // one walk through all the projects at a time on the instance (chat-queue.js walking): the others wait for their turn
+  const walk = require(`${__hooks}/chat-queue.js`).walking(() => buildMyDay($app, a.user.id, a.user.email(), { today: today, untitled: t(a.lang, "misc.untitled") }));
+  if (!walk) return e.json(429, { error: t(a.lang, "err.tooManyRequests") });
+  const day = walk.value;
+  e.response.header().set("Cache-Control", "private, no-store");
+  e.response.header().add("Vary", "Authorization");
+  return e.json(200, { today: day.today, counts: day.counts, sections: day.sections, truncated: day.truncated });
+});
+// Words, not a query language: project titles and numbers (#12), step titles, descriptions and owners; the
+// same visibility as GET /v1/maps (zaznamyMap). Capped: 10 projects, 6 steps a project — the rest is counted.
+kbRoute("GET", "/v1/search", (e) => {
+  const { apiKeyAuth, minuteLimitHit } = require(`${__hooks}/helpers.js`);
+  const { t } = require(`${__hooks}/i18n.js`);
+  const a = apiKeyAuth($app, e, "read");
+  if (a.error) return e.json(a.status, { error: a.error });
+  if (minuteLimitHit($app.store(), "shv1:" + a.user.id, 30)) return e.json(429, { error: t(a.lang, "err.tooManyRequests") });
+  const qp = e.requestInfo().query || {};
+  const q = String(qp["q"] || "").trim();
+  if (q.length < 2 || q.length > 200) return e.json(400, { error: t(a.lang, "err.searchQuery") });
+  const scope = ["active", "archived", "all"].indexOf(String(qp["scope"] || "")) >= 0 ? String(qp["scope"]) : "active";
+  const H = require(`${__hooks}/chat-hledani.js`);
+  // one walk through all the projects at a time on the instance (chat-queue.js walking): the others wait for their turn
+  const walk = require(`${__hooks}/chat-queue.js`).walking(() => H.hledejProjekty($app, a.user, q, scope));
+  if (!walk) return e.json(429, { error: t(a.lang, "err.tooManyRequests") });
+  const found = walk.value;
+  const projects = found.slice(0, H.MAX_HLEDANI_PROJEKTU).map((p) => ({
+    id: p.id, project_number: p.num, title: p.title, archived: p.archived, access: p.access, updated: p.updated,
+    open: p.open, total: p.celkem, matched: p.proc,
+    nodes: p.uzly.slice(0, H.MAX_HLEDANI_NA_PROJEKT).map((u) => ({ id: u.id, title: u.title, status: u.status, deadline: u.deadline, owner: u.owner, excerpt: u.excerpt })),
+    more_nodes: Math.max(0, p.uzly.length - H.MAX_HLEDANI_NA_PROJEKT),
+  }));
+  e.response.header().set("Cache-Control", "private, no-store");
+  e.response.header().add("Vary", "Authorization");
+  return e.json(200, { query: q, scope: scope, projects: projects, more_projects: Math.max(0, found.length - projects.length), truncated: !!found.orezano });
 });
 
 // ---------- v1 API (MCP/integrace) — autentizace VÝHRADNĚ API klíčem ----------
@@ -7576,6 +7688,12 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}/delete", (e) => {
     if (!stepAddedBy(target, a.user.email()) || !nodeIsMine($app, map.id, target, a.user.email())) return e.json(403, { error: t(a.lang, "err.workRemoveOwnAddedOnly") });
     if (hasChildSteps(nodes, edges, nodeId)) return e.json(403, { error: t(a.lang, "err.workRemoveHasChildren") });
   }
+  // optional guard: the caller names what it believes it deletes (412, not 409 — 409 means a stale map)
+  const td = target.data || {};
+  const tdTitle = String(td.title || "").trim();
+  const badTitle = H.expectedTitleError(info.expected_title, td.title, a.lang,
+    [td.icon ? td.icon + " " + (tdTitle || "(untitled)") : "", tdTitle ? "" : "(untitled)"]);
+  if (badTitle) return e.json(412, { error: badTitle });
   const childMap = {};
   edges.forEach((ed) => { (childMap[ed.source] = childMap[ed.source] || []).push(ed.target); });
   const toDelete = {};
@@ -7794,12 +7912,15 @@ kbRoute("POST", "/v1/events/{id}", (e) => {
 });
 
 kbRoute("POST", "/v1/events/{id}/delete", (e) => {
-  const { apiKeyAuth } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, expectedTitleError } = require(`${__hooks}/helpers.js`);
   const E = require(`${__hooks}/events-api.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
   const f = E.findEvent($app, e.request.pathValue("id"), a.user, a.lang);
   if (f.error) return e.json(f.error.status, f.error.body);
+  // optional guard, same as deleting a node: expected_title must name this event
+  const badTitle = expectedTitleError((e.requestInfo().body || {}).expected_title, f.rec.getString("title"), a.lang);
+  if (badTitle) return e.json(412, { error: badTitle });
   const r = E.deleteEvent($app, a.user, f.rec, a.lang);
   return e.json(r.status, r.body);
 });
@@ -7820,12 +7941,14 @@ kbRoute("POST", "/v1/events/{id}/decide", (e) => {
 });
 
 kbRoute("POST", "/v1/events/{id}/leave", (e) => {
-  const { apiKeyAuth } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, expectedTitleError } = require(`${__hooks}/helpers.js`);
   const E = require(`${__hooks}/events-api.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
   const f = E.findEvent($app, e.request.pathValue("id"), a.user, a.lang);
   if (f.error) return e.json(f.error.status, f.error.body);
+  const badTitle = expectedTitleError((e.requestInfo().body || {}).expected_title, f.rec.getString("title"), a.lang);
+  if (badTitle) return e.json(412, { error: badTitle });
   const r = E.leaveEvent($app, a.user, f.rec, a.lang);
   return e.json(r.status, r.body);
 });

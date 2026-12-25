@@ -4,6 +4,9 @@
 // /agent-setup.md; kopírování jde i na http (záložní cesta); Přeskočit/Hotovo zapíše
 // users.agent_setup_seen → po reloadu nic; v menu u jména zůstává; pozvaný člen ho
 // vidí hned. Mutačně: instance s KB_PURPOSE_ASK=0 (všechny ostatní sady) dialog nemá.
+// 23 Dec 2026: the second tab, for assistants on the web (ChatGPT and the like): the address of this instance's
+// MCP server to copy, three steps, a link to the guide; an instance without HTTPS says the assistant cannot reach
+// it; the desktop tab stays the default; both tabs fit a 320 px phone; an English account reads English.
 const H = require('./_harness');
 const { expect, sleep } = H;
 
@@ -63,6 +66,14 @@ H.beh(async () => {
       `velké barevné tlačítko Zavřít (${m.text}, ${Math.round(m.w)}×${Math.round(m.h)} px z ${Math.round(m.dw)}, ${m.bgZ} vs Zkopírovat ${m.bgK})`);
   }
   expect(!/\b(title|description|copyLabel|agent\.)\b/.test(text), 'žádné syrové i18n klíče');
+  {
+    const tabs = await page.evaluate(() => ['desktop', 'personal'].map((k) => {
+      const el = document.querySelector(`[data-testid="agent-setup-tab-${k}"]`);
+      return el ? `${el.textContent.trim()}:${el.getAttribute('data-state')}` : 'missing';
+    }).join(' | '));
+    expect(tabs === 'Agent v počítači:active | ChatGPT a další:inactive', `two tabs, the desktop one is the default (${tabs})`);
+    expect(!(await page.$('[data-testid="agent-setup-address"]')), 'the address for assistants is not shown until its tab is opened');
+  }
   const radek = await page.$eval('[data-testid="agent-setup-line"]', (el) => el.textContent);
   // Richard 13. 10.: řádek v jazyce uživatele — anglický řádek v české appce = agent odpovídá anglicky
   expect(radek === `Nastav mi killBottleneck: stáhni si a postupuj podle tohoto návodu ${B}/agent-setup.md`, `řádek pro agenta 1:1, ČESKY (${radek})`);
@@ -93,6 +104,88 @@ H.beh(async () => {
   await page.click('[data-testid="menu-connect-agent"]');
   await page.waitForSelector('[data-testid="agent-setup-dialog"]', { timeout: 10000 });
   expect(!(await page.$('[data-testid="agent-setup-skip"]')), 'z menu bez velkého Zavřít (přišel si pro to, hlavní je Zkopírovat)');
+
+  console.log('== the second tab: an assistant on the web (ChatGPT and others) ==');
+  await page.click('[data-testid="agent-setup-tab-personal"]');
+  await page.waitForSelector('[data-testid="agent-setup-address"]', { timeout: 5000 });
+  const adresa = await page.$eval('[data-testid="agent-setup-address"]', (el) => el.textContent);
+  expect(adresa === `${B}/mcp`, `the address to paste is this instance's MCP server (${adresa})`);
+  {
+    const mcp = await fetch(`${B}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+    expect(mcp.status === 401 && /resource_metadata/.test(mcp.headers.get('www-authenticate') || ''), `that address really is the MCP server: unsigned it answers 401 with where to sign in (${mcp.status})`);
+    const o = await page.evaluate(() => {
+      const d = document.querySelector('[data-testid="agent-setup-dialog"]');
+      return {
+        text: d.innerText,
+        line: !!d.querySelector('[data-testid="agent-setup-line"]'),
+        steps: [...d.querySelectorAll('[data-testid="agent-setup-steps"] li')].map((li) => li.textContent),
+        guide: d.querySelector('[data-testid="agent-setup-guide"]')?.getAttribute('href'),
+        https: d.querySelector('[data-testid="agent-setup-needs-https"]')?.innerText || '',
+        httpsHref: d.querySelector('[data-testid="agent-setup-needs-https"] a')?.getAttribute('href'),
+      };
+    });
+    expect(!o.line, 'the line for a desktop agent is hidden on this tab');
+    expect(/Připoj killBottleneck k asistentovi, kterého už používáš/.test(o.text) && !/Claude Code, Cursoru nebo Codexu/.test(o.text), 'the description under the title speaks about an assistant, not about Claude Code');
+    expect(o.steps.length === 3 && /Přidat vlastní server MCP/.test(o.steps[0]) && /jen číst, nebo i zapisovat/.test(o.steps[1]) && /Co mám dnes v killBottlenecku\?/.test(o.steps[2]),
+      `three steps: where to paste, sign in and choose, what to ask (${o.steps.length})`);
+    expect(/Žádné heslo ani klíč se do asistenta nevkládá/.test(o.text) && /Můj účet → Připojené aplikace/.test(o.text), 'says no password goes in and where to end the access');
+    expect(o.guide === 'https://killbottleneck.cz/jak-na-to/chatgpt-dot', `Czech account → the Czech guide (${o.guide})`);
+    // the test instance runs on http: an assistant on the web cannot reach it, and the dialog says so
+    expect(/jen k adrese s HTTPS/.test(o.https) && o.httpsHref === 'https://killbottleneck.cz/navod/https', `without HTTPS the tab says the assistant will not connect and links the HTTPS guide (${o.httpsHref})`);
+    expect(!/\b(tabs|personal|step[123]|needsHttps|httpsDocs)\b/.test(o.text), 'no raw i18n keys on the tab');
+  }
+  {
+    const pred = (await page.evaluate(() => window.__copy)).length;
+    await page.click('[data-testid="agent-setup-copy"]');
+    await sleep(500);
+    const kopie = await page.evaluate(() => window.__copy);
+    expect(kopie.length === pred + 1 && kopie[kopie.length - 1] === adresa, `Copy on this tab copies the address, not the line (${kopie[kopie.length - 1]})`);
+    expect(await page.$('[data-testid="agent-setup-done"]') !== null, 'after copying the address the button is Done');
+    await page.click('[data-testid="agent-setup-tab-desktop"]');
+    await page.waitForSelector('[data-testid="agent-setup-line"]', { timeout: 5000 });
+    expect(await page.$('[data-testid="agent-setup-copy"]') !== null && !(await page.$('[data-testid="agent-setup-done"]')), 'back on the desktop tab the button is Copy again (nothing was copied there)');
+    await page.click('[data-testid="agent-setup-copy"]');
+    await sleep(500);
+    const kopie2 = await page.evaluate(() => window.__copy);
+    expect(kopie2[kopie2.length - 1] === radek, 'and it copies the line for the desktop agent');
+  }
+  {
+    // a 320 px phone: both tab labels whole, nothing pushes the dialog sideways
+    const vp = page.viewport();
+    await page.setViewport({ width: 320, height: 700 });
+    await sleep(500);
+    for (const k of ['desktop', 'personal']) {
+      await page.click(`[data-testid="agent-setup-tab-${k}"]`);
+      await sleep(300);
+      const m = await page.evaluate(() => {
+        const d = document.querySelector('[data-testid="agent-setup-dialog"]');
+        const r = d.getBoundingClientRect();
+        const tabs = [...d.querySelectorAll('[role="tab"]')].map((el) => { const b = el.getBoundingClientRect(); return { cut: el.scrollWidth > el.clientWidth + 1, l: b.left, r: b.right }; });
+        const inside = [...d.querySelectorAll('[role="tab"], code, ol, [data-testid="agent-setup-needs-https"]')].every((el) => { const b = el.getBoundingClientRect(); return b.left >= r.left - 1 && b.right <= r.right + 1; });
+        return { w: Math.round(r.width), left: Math.round(r.left), right: Math.round(r.right), side: d.scrollWidth - d.clientWidth, doc: document.documentElement.scrollWidth - window.innerWidth, tabs, inside };
+      });
+      expect(m.left >= 0 && m.right <= 320 && m.side <= 1 && m.doc <= 0 && m.inside && m.tabs.length === 2 && m.tabs.every((x) => !x.cut),
+        `320 px, tab "${k}": the dialog fits (${m.left}–${m.right}), nothing scrolls sideways (${m.side}/${m.doc}), both labels whole`);
+    }
+    {
+      // the taller tab on a short phone: the main button can be scrolled to, the title too
+      await page.setViewport({ width: 320, height: 568 });
+      await sleep(400);
+      const r = await page.evaluate(() => {
+        const d = document.querySelector('[data-testid="agent-setup-dialog"]');
+        const b = d.querySelector('[data-testid="agent-setup-copy"], [data-testid="agent-setup-done"]');
+        b.scrollIntoView({ block: 'nearest' });
+        const rb = b.getBoundingClientRect();
+        const btn = rb.top >= 0 && rb.bottom <= window.innerHeight;
+        d.scrollTop = 0;
+        const rt = d.querySelector('h2').getBoundingClientRect();
+        return { btn, title: rt.top >= 0 && rt.bottom <= window.innerHeight, dh: Math.round(d.getBoundingClientRect().height), sh: d.scrollHeight };
+      });
+      expect(r.btn && r.title, `320×568, the taller tab: Copy and the title are both reachable (window ${r.dh} px, content ${r.sh} px)`);
+    }
+    await page.setViewport(vp);
+    await sleep(300);
+  }
   await page.keyboard.press('Escape');
   await sleep(400);
   expect(!(await dialog(page)), 'Escape zavře dialog z menu');
@@ -162,6 +255,45 @@ H.beh(async () => {
   await p4.goto(`${B}/tasks`, { waitUntil: 'networkidle2' });
   await p4.waitForSelector('[data-testid="agent-setup-dialog"]', { timeout: 15000 });
   expect(!!(await dialog(p4)), 'tentýž uživatel v plné aplikaci dialog dostane');
+
+  console.log('== an English account reads the second tab in English ==');
+  {
+    await inst.register('english@e2e.cz', { language: 'en' });
+    const p6 = await novaStranka();
+    await prihlasTokenem(p6, inst, 'english@e2e.cz');
+    await p6.goto(`${B}/`, { waitUntil: 'networkidle2' });
+    await p6.waitForSelector('[data-testid="agent-setup-tab-personal"]', { timeout: 15000 });
+    await p6.click('[data-testid="agent-setup-tab-personal"]');
+    await p6.waitForSelector('[data-testid="agent-setup-address"]', { timeout: 5000 });
+    const e = await p6.evaluate(() => {
+      const d = document.querySelector('[data-testid="agent-setup-dialog"]');
+      return { text: d.innerText, tabs: [...d.querySelectorAll('[role="tab"]')].map((el) => el.textContent.trim()).join(' | '),
+        guide: d.querySelector('[data-testid="agent-setup-guide"]')?.getAttribute('href'), https: d.querySelector('[data-testid="agent-setup-needs-https"] a')?.getAttribute('href') };
+    });
+    expect(e.tabs === 'Desktop agent | ChatGPT and others', `English tab labels (${e.tabs})`);
+    expect(/Add custom MCP server/.test(e.text) && /What do I have today in killBottleneck\?/.test(e.text) && /My account → Connected apps/.test(e.text) && !/[ěščřžýáíéůúťďň]/i.test(e.text),
+      'English steps and note, no Czech left on the tab');
+    expect(e.guide === 'https://killbottleneck.com/tutorials/chatgpt-dot' && e.https === 'https://killbottleneck.com/guide/https', `English account → the English guides (${e.guide}, ${e.https})`);
+    // first login: the big Close stays the main button on this tab too
+    const z = await p6.$eval('[data-testid="agent-setup-skip"]', (el) => el.textContent.trim());
+    expect(z === 'Close', `after the first login the main button is still Close on the second tab (${z})`);
+    // the first-login window is the tallest one (it also carries the "no agent? just close" box): on a short
+    // phone it must not lose its Close button off the screen
+    await p6.setViewport({ width: 320, height: 568 });
+    await sleep(500);
+    const r = await p6.evaluate(() => {
+      const d = document.querySelector('[data-testid="agent-setup-dialog"]');
+      const b = d.querySelector('[data-testid="agent-setup-skip"]');
+      b.scrollIntoView({ block: 'nearest' });
+      const rb = b.getBoundingClientRect();
+      const btn = rb.top >= 0 && rb.bottom <= window.innerHeight;
+      d.scrollTop = 0;
+      const rt = d.querySelector('h2').getBoundingClientRect();
+      const box = d.getBoundingClientRect();
+      return { btn, title: rt.top >= 0 && rt.bottom <= window.innerHeight, top: Math.round(box.top), bottom: Math.round(box.bottom), vh: window.innerHeight, sh: d.scrollHeight };
+    });
+    expect(r.btn && r.title && r.top >= 0 && r.bottom <= r.vh, `320×568 after the first login: the window stays on the screen (${r.top}–${r.bottom} of ${r.vh}, content ${r.sh} px), Close and the title reachable`);
+  }
 
   console.log('== mutace: instance s KB_PURPOSE_ASK=0 (jako všechny ostatní sady) ==');
   const tich = await H.startInstance({ slug: 'pripoj-agenta-tich' });

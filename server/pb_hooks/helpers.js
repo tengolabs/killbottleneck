@@ -2953,6 +2953,50 @@ function repairIndexCheck(store, ids, keep, now) {
 // Vrací { user, key } při úspěchu, jinak { status, error } (hotová i18n hláška
 // v jazyce vlastníka klíče; před nalezením klíče default cs).
 const API_KEY_RATE_LIMITS = { read: 120, read_write: 30 }; // požadavků/min na klíč
+// The v1 routes a personal-assistant connection may call (api_keys.profile = "personal" — see
+// profileForRedirect in oauth-lib.js). Deny by default: a route that is not listed here — also one
+// added later — is closed to it. Paths are what follows /v1. Kept in step with PERSONAL_TOOLS in
+// mcp-tools.js (the MCP tools call these routes with the same token); tests/mcp-oauth.js checks both.
+// Only what those tools call: no list or delete of reminders, no delete of a whole series, no decision about time off.
+const PERSONAL_ROUTES = [
+  ["GET", /^\/maps$/], ["POST", /^\/maps$/], ["GET", /^\/maps\/[^/]+$/], ["POST", /^\/maps\/[^/]+$/],
+  ["POST", /^\/maps\/[^/]+\/nodes$/], ["POST", /^\/maps\/[^/]+\/nodes\/[^/]+$/], ["POST", /^\/maps\/[^/]+\/nodes\/[^/]+\/delete$/],
+  ["POST", /^\/maps\/[^/]+\/nodes\/[^/]+\/reminders$/],
+  ["GET", /^\/members$/], ["GET", /^\/portfolio$/], ["GET", /^\/away$/],
+  ["GET", /^\/my-day$/], ["GET", /^\/search$/],
+  ["GET", /^\/events$/], ["POST", /^\/events$/], ["POST", /^\/events\/batch$/],
+  ["POST", /^\/events\/[^/]+$/], ["POST", /^\/events\/[^/]+\/(delete|leave)$/],
+  ["GET", /^\/calendars$/],
+];
+function personalRouteAllowed(method, path) {
+  const m = /\/v1(\/.*)$/.exec(String(path || ""));
+  if (!m) return false;
+  const p = m[1].replace(/\/+$/, "");
+  return PERSONAL_ROUTES.some((r) => r[0] === method && r[1].test(p));
+}
+
+// ---------- AI agents and API keys of members: the administrator's switch (23 Dec 2026) ----------
+// instance_settings.agents = { members: false } turns API access off for everybody who is not an
+// administrator: no new connection by sign-in, no new key, and the existing ones answer 403 until
+// the switch is back on. Nothing is deleted, so turning it on again restores every connection.
+// A missing value = on. Hand-made keys are covered on purpose: a switch for sign-in alone would
+// be bypassed with a key and the local MCP server in two minutes.
+function agentsForMembers(app) {
+  let rec = null;
+  try { rec = app.findFirstRecordByFilter("instance_settings", "id != ''"); } catch (err) { rec = null; }
+  const j = rec ? (jsonVal(rec, "agents", null) || {}) : {};
+  return j.members !== false;
+}
+function agentsAllowedFor(app, user) {
+  return jeAdmin(user) || agentsForMembers(app);
+}
+function saveAgentsForMembers(app, on) {
+  let rec;
+  try { rec = app.findFirstRecordByFilter("instance_settings", "id != ''"); } catch (err) { rec = new Record(app.findCollectionByNameOrId("instance_settings")); }
+  rec.set("agents", { members: on === true });
+  app.save(rec);
+}
+
 function apiKeyAuth(app, e, need) {
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   // hlavička přímo z requestu (NE e.requestInfo() — to by parsovalo tělo ještě
@@ -2979,9 +3023,23 @@ function apiKeyAuth(app, e, need) {
   if (expires && Date.parse(expires) <= Date.now()) {
     return { status: 401, error: t(L, "err.apiKeyExpired") };
   }
+  // the administrator has turned agents and keys off for members: the connection stays, it just
+  // does not answer — the assistant relays this sentence, so it says whom to ask.
+  // The built-in assistant works through this API too, with a two-minute key of its own
+  // (chat-spolecne.js, profile "assistant"): the switch is about agents and keys, not about it.
+  if (key.getString("profile") !== "assistant" && !agentsAllowedFor(app, user)) return { status: 403, error: t(L, "err.agentsOffForMembers") };
   const scope = key.getString("scope") || "read"; // prázdné (před-migrační klíče) = read
   if (need === "read_write" && scope !== "read_write") {
-    return { status: 403, error: t(L, "err.apiKeyScope") };
+    // A connection approved in the browser (label "OAuth: <client>", set by the token endpoint) is
+    // not an "API key" to the person who made it, and the assistant relays this text to them word
+    // for word (live test with ChatGPT / Dot, 23 Dec 2026) — so say what to do about it.
+    const viaOAuth = key.getString("label").indexOf("OAuth: ") === 0;
+    return { status: 403, error: t(L, viaOAuth ? "err.connectionScope" : "err.apiKeyScope") };
+  }
+  // a personal-assistant connection reaches only the routes of everyday work (PERSONAL_ROUTES above);
+  // the assistant relays this text to the person, so it says what the connection is for
+  if (key.getString("profile") === "personal" && !personalRouteAllowed(e.request.method, e.request.url.path)) {
+    return { status: 403, error: t(L, "err.connectionProfile") };
   }
   // rate-limit: fixní minutové okno per klíč a třída operace (read/write zvlášť,
   // ať hromadné čtení nevyžere limit zápisů); hodnota ve store = "bucket:count".
@@ -2993,8 +3051,9 @@ function apiKeyAuth(app, e, need) {
   const rlKey = "akrl:" + key.id + ":" + need;
   const prev = String(store.get(rlKey) || "").split(":");
   const count = Number(prev[0]) === bucket ? Number(prev[1]) || 0 : 0;
-  if (count >= (API_KEY_RATE_LIMITS[need] || API_KEY_RATE_LIMITS.read)) {
-    return { status: 429, error: t(L, "err.apiRateLimited") };
+  const perMinute = API_KEY_RATE_LIMITS[need] || API_KEY_RATE_LIMITS.read;
+  if (count >= perMinute) {
+    return { status: 429, error: t(L, "err.apiRateLimited", { limit: perMinute }) };
   }
   store.set(rlKey, bucket + ":" + (count + 1));
   // šetrný audit: use_count se střádá ve store a flushuje do DB max 1×/min
@@ -3016,7 +3075,13 @@ function apiKeyAuth(app, e, need) {
   }
   // via pro životopis uzlu: zápis dočasným klíčem AI chatu na boku se do historie
   // přizná jako „AI asistent (jménem uživatele)", ne jako klik člověka (Richard 13. 9. 2026)
-  const via = key.getString("label") === "ai-asistent" ? "asistent:" + user.getString("email") : "";
+  // An external agent connected through OAuth (label "OAuth: <client name>", set by the token
+  // endpoint) is admitted the same way: "agent:<name>" — until 22 Dec 2026 its writes looked like
+  // the person's own clicks. A hand-made API key stays unmarked (scripts, integrations).
+  const stitek = key.getString("label");
+  const via = stitek === "ai-asistent" ? "asistent:" + user.getString("email")
+    : stitek.indexOf("OAuth: ") === 0 ? "agent:" + stitek.slice(7).replace(/\s+/g, " ").trim().slice(0, 60)
+      : "";
   return { user: user, key: key, lang: L, via: via };
 }
 
@@ -3276,7 +3341,7 @@ const V1_BODY_FIELDS = {
   updateMap: ["title", "description", "base_updated"],
   addNodes: ["parent_id", "items", "base_updated"],
   updateNode: V1_NODE_FIELDS.concat(["base_updated"]),
-  deleteNode: ["base_updated"],
+  deleteNode: ["base_updated", "expected_title"],
   rule: ["name", "node_id", "trigger", "conditions", "actions", "enabled"],
   ruleTemplate: ["id", "name", "trigger", "conditions", "actions"],
   // události a připomínky k uzlům (events-api.js: EVENT_FIELDS / NODE_REMINDER_FIELDS)
@@ -3332,6 +3397,28 @@ function hintsFor(keys, allowed, lang) {
     else if (sk !== String(k) && (allowed || []).indexOf(sk) >= 0) out.push(t(lang, "hint.snakeCase", { key: k, field: sk }));
   }
   return out.length ? " " + out.join(" ") : "";
+}
+// "Is this the one you mean?" for a delete through the API: the caller may send the title it
+// believes it is deleting (expected_title) and a different record behind the id is refused.
+// An agent that mixes up two ids then deletes nothing, and the person approving the call in
+// the agent's own confirmation card reads a title instead of an id. Letter case, surrounding
+// and repeated whitespace and the Unicode form do not count as a difference.
+function titleKey(s) {
+  let x = String(s === undefined || s === null ? "" : s);
+  if (typeof x.normalize === "function") x = x.normalize("NFC");
+  return x.replace(/\s+/g, " ").trim().toLowerCase();
+}
+// "" = fine (also when the caller sent no expected_title at all); otherwise the i18n message.
+// `shown` = other ways the caller has seen this thing written: get_map prints a task as "<icon> <title>" and an empty
+// title as "(untitled)", and an agent that copies the line it read has not named a different task.
+function expectedTitleError(expected, actual, lang, shown) {
+  if (expected === undefined || expected === null) return "";
+  const want = titleKey(expected);
+  if (want === titleKey(actual)) return "";
+  for (const s of shown || []) if (s && want === titleKey(s)) return "";
+  const { t } = require(`${__hooks}/i18n.js`);
+  const clip = (s) => { const x = String(s === undefined || s === null ? "" : s); return x.length > 200 ? x.slice(0, 200) + "…" : x; };
+  return t(lang, "err.titleMismatch", { expected: clip(expected), actual: clip(actual) });
 }
 // hotová i18n hláška pro tělo požadavku ("" = v pořádku)
 function unknownFieldsError(info, allowed, lang) {
@@ -12161,13 +12248,13 @@ function baseDeadlines(app, userId, email, from, to, opts) {
   return { deadlines: out, truncated: visible.truncated };
 }
 
-module.exports = { readingOnce, once, nodesOf, edgesOf, mapRows, readableRow, afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
+module.exports = { agentsForMembers, agentsAllowedFor, saveAgentsForMembers, readingOnce, once, nodesOf, edgesOf, mapRows, readableRow, afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
   notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
   zrusApiKlice,
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,
   instanceDay, userDay, withUserDay, dayFromRequest, shiftDay, USER_DAY_HEADER, dayMath,
-  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, emailsByName, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, repairUndoAllowed, noteRepairLines, forgetRepairLines, forgetRepairMap, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, workParentAllowed, isGoalNode, workAddGiveBack, workAddOverLimit, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
+  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, emailsByName, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, repairUndoAllowed, noteRepairLines, forgetRepairLines, forgetRepairMap, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, expectedTitleError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, workParentAllowed, isGoalNode, workAddGiveBack, workAddOverLimit, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
   buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, nodeAssigner, mayChangeDeadline, recurrenceOfRecord, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, queueAgentRun, dispatchQueuedAgentRuns, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
   stampDeadlineRequesters, satisfyDeadlineRequests,
   billingNacti, billingKompletni,

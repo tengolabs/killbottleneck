@@ -7,6 +7,47 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.20.0 — 2026-12-25
+
+**ChatGPT and other assistants connect with an address; Connected apps in the account**
+
+**Upgrade notes:** four small migrations (renewable sign-ins of agents, the kind of a connection and its recent actions on
+the key, the switch for members — on), nothing to set. An assistant on the web only connects to an instance with HTTPS.
+An app that signs in through the browser with an https redirect address gets 19 of the 37 MCP tools from its next sign-in
+on; agents on your computer (a loopback redirect address) and API keys made by hand keep all of them. Over MCP,
+`delete_node` and `delete_event` now require `title` (the title of what is being deleted) — an agent that keeps a copy of
+the tool list has to load it again ("Reload tools" in ChatGPT). A key made by hand can no longer be named `OAuth: …`; that name
+marks a connection made by sign-in. A connection made by sign-in before this version is not replaced by a new sign-in of
+the same app: it stays as a second row in Connected apps until you disconnect it or its 90 days run out. The `killbottleneck-mcp` package on npm stays at 1.0.0 (35 tools, without `my_day` and `search`) and keeps
+working with this version.
+
+- **killBottleneck connects to ChatGPT and other assistants on the web.** The "Connect your AI agent" window (in the menu
+  under your name) has a new tab, "ChatGPT and others", with an address to copy. You sign in in the browser and approve
+  what the assistant may do; no password and no key goes into the assistant. Guide:
+  [Connect killBottleneck to ChatGPT](https://killbottleneck.com/tutorials/chatgpt-dot).
+- **A connected assistant answers "What do I have today?" and searches across projects** (new tools `my_day` and `search`).
+  An assistant connected from the web gets a narrower set of 19 tools for everyday work with tasks, the calendar and
+  people: it deletes only tasks and events, and it does not get calendars, pages, rules, templates, public sharing or
+  image generation. Every tool has a title in the language of the account and says whether it reads, writes or deletes.
+- **My account → Connected apps.** What is connected, when it was last used and what it did last (the last 20 actions),
+  and one click ends the access. API keys made by hand stay in their own list.
+- **An administrator can switch off AI agents and API keys for members** (Organization settings → AI). Nothing is deleted:
+  the keys and connections of members stop answering with a sentence that says whom to ask, and answer again when the
+  switch is back on. The administrator's own keys and the built-in assistant are not affected.
+- **A big project comes to an agent as an overview of its stages**, and the agent opens one stage on its own
+  (`get_map` with `node_id`); long descriptions are shortened with a note of how much is left.
+- **A connection renews itself** (refresh tokens with rotation, `POST /oauth/revoke`), so the assistant does not ask for a
+  new approval every time; an expired token answers 401 on `/mcp`, which sends the client to renew it.
+- **Deleting through an agent names what is deleted**: the server refuses a delete whose `title` does not match the id
+  (REST: optional `expected_title`, 412 on a mismatch). The title may come the way `get_map` prints it, with the task's
+  icon in front.
+- **Fixed:** two people approving a connection at the same moment no longer invalidate each other's code ("Unknown or
+  already used code"). The sign-in routes for agents take at most 64 kB and `/mcp` counts its 2 MB limit by the bytes
+  that really arrive. The assistant's search with nothing to look for (`a b`) finds nothing instead of every project.
+- **The agents' reads of all projects run one at a time** (`GET /v1/search`, `/v1/my-day`, `/v1/portfolio` — the tools
+  `search`, `my_day`, `get_portfolio`): several at the same moment on a big account could take all the memory of a small
+  server. A call that comes meanwhile waits up to 20 seconds for its turn, then answers 429.
+
 ## v1.19.2 — 2026-12-25
 
 **Undo after deleting a task in Everyday, and a collaborator adds only under the goal or a task of their own**

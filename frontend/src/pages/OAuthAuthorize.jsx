@@ -29,6 +29,10 @@ export default function OAuthAuthorize() {
   // / 'invalid' (neznámý klient nebo NEregistrovaná redirect_uri). Tlačítka
   // (vč. Odmítnout, které naviguje na redirect_uri!) se ukážou JEN při 'ok'.
   const [stav, setStav] = useState("loading");
+  // "personal" = an agent that signs in from the web gets the narrower set of tools (server decides)
+  const [profile, setProfile] = useState("");
+  // the administrator has turned agents off for members: the server's sentence, and no "Allow"
+  const [blocked, setBlocked] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -40,6 +44,8 @@ export default function OAuthAuthorize() {
       .then((info) => {
         if (!alive) return;
         setClientName(info?.client_name || "");
+        setProfile(info?.profile || "");
+        setBlocked(info?.blocked_notice || "");
         // KLÍČOVÉ: redirect_uri z URL musí sedět na některou registrovanou adresu
         // klienta. Bez toho by šlo prohlížeč navigovat kamkoli (open redirect /
         // javascript:) přes ?redirect_uri= — a to i tlačítkem Odmítnout. Verdikt
@@ -119,6 +125,10 @@ export default function OAuthAuthorize() {
           <p className="font-mono break-all">{cilovaDomena}</p>
           <p className="text-xs text-muted-foreground">{t("oauth.unverifiedWarning")}</p>
         </div>
+        {/* the administrator has turned agents off for members: said before the choice of access, which it makes moot */}
+        {blocked && (
+          <div className="p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-sm" data-testid="agents-off-notice">{blocked}</div>
+        )}
         <div className="space-y-3">
           <Label>{t("oauth.scopeLabel")}</Label>
           <label className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer">
@@ -138,6 +148,9 @@ export default function OAuthAuthorize() {
             </span>
           </label>
         </div>
+        {profile === "personal" && (
+          <p className="text-sm text-muted-foreground" data-testid="oauth-personal">{t("oauth.personalNote")}</p>
+        )}
         <p className="text-xs text-muted-foreground">{t("oauth.revokeHint")}</p>
         {error && (
           <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>
@@ -146,7 +159,7 @@ export default function OAuthAuthorize() {
           <Button type="button" variant="outline" className="flex-1 h-12" onClick={deny} disabled={busy}>
             {t("oauth.deny")}
           </Button>
-          <Button type="button" className="flex-1 h-12" onClick={approve} disabled={busy} data-testid="oauth-approve">
+          <Button type="button" className="flex-1 h-12" onClick={approve} disabled={busy || !!blocked} data-testid="oauth-approve">
             {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
             {t("oauth.approve")}
           </Button>

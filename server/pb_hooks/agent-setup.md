@@ -49,8 +49,8 @@ killBottleneck to this agent. Follow this guide top to bottom. It is safe to run
 The instance speaks OAuth 2.1: dynamic client registration (RFC 7591), PKCE S256,
 discovery at `{{BASE_URL}}/.well-known/oauth-authorization-server`. The user signs in
 with their killBottleneck account in the browser and approves the access level. The issued
-token acts as that user, is valid 90 days and shows up in the app under **API keys**, where
-the user can revoke it.
+token acts as that user, is valid 90 days (the client renews it by itself) and shows up in the
+app under **My account → Connected apps**, where the user can disconnect it.
 
 ### A1. Claude Code
 
@@ -206,7 +206,8 @@ Typical failures:
 ✗ Could not connect: <exact error>; next step for the user: …
 ```
 
-Then suggest the first thing to try, for example: *"Make a map from these meeting notes"*
+Then suggest the first thing to try, for example: *"What do I have today?"* (`my_day`),
+*"Make a map from these meeting notes"*
 or *"Show me what is overdue in my projects"* (`get_portfolio`), or *"Build a one-page
 presentation of project #12 and share it with the team"* (`create_page` — you write the whole
 single-file HTML yourself; it runs sandboxed in the app and can be shared by link).

@@ -114,6 +114,22 @@
     "passwordChanged": "Password changed — please sign in again.",
     "passwordFailed": "Password change failed.",
     "passwordRelogin": "After changing the password you will be signed out — the old session stops working everywhere on purpose.",
+    "apps": {
+      "heading": "Connected apps",
+      "hint": "AI agents you connected by signing in, for example ChatGPT. Disconnecting ends their access to your data at once.",
+      "empty": "None yet. Connect an agent with “Connect AI agent” in the menu under your name.",
+      "disconnect": "Disconnect",
+      "disconnectFailed": "Disconnecting failed",
+      "connectedOn": "connected {{date}}",
+      "personalBadge": "personal assistant",
+      "personalBadgeHint": "An agent from the web: tasks, projects, the calendar and people. No pages, rules or calendar management.",
+      "recentToggle": "Recent actions",
+      "recentEmpty": "Nothing here yet. What the app does in killBottleneck will show up here.",
+      "recentHint": "The last 20 actions: when and what. The content of tasks is not recorded here.",
+      "recentWrite": "change",
+      "recentDelete": "deletion",
+      "recentFailed": "failed"
+    },
     "data": {
       "heading": "My data",
       "hint": "Download one file with everything you can see — projects, tasks, comments, the attachment list, the idea stash, time tracking, contacts, your own templates and your conversations with the assistant. From an export file you can bring projects (with rules) and the idea stash back; comments, attachments, shares, templates and conversations stay in the file for reading only.",

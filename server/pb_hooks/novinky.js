@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.20.0": {
+    cs: [
+      "killBottleneck jde připojit k ChatGPT a dalším asistentům na webu: okno Připojit AI agenta má novou záložku s adresou ke zkopírování a přihlásíte se v prohlížeči.",
+      "Připojený asistent odpoví na „Co mám dnes?“ a hledá napříč projekty.",
+      "Můj účet má novou část Připojené aplikace: vidíte, co je připojené a co to naposledy dělalo, a jedním kliknutím přístup ukončíte.",
+      "Správce ve Správě organizace vypne, aby si členové připojovali AI agenty a používali API klíče.",
+    ],
+    en: [
+      "killBottleneck connects to ChatGPT and other assistants on the web: the Connect AI agent window has a new tab with an address to copy, and you sign in in the browser.",
+      "A connected assistant answers \"What do I have today?\" and searches across projects.",
+      "My account has a new part, Connected apps: you see what is connected and what it did last, and end the access with one click.",
+      "In Organization settings an administrator can switch off that members connect AI agents and use API keys.",
+    ],
+  },
   "v1.19.2": {
     cs: [
       "Smazaný úkol v Základu jde 7 sekund vrátit tlačítkem Vrátit.",

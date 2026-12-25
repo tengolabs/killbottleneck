@@ -75,7 +75,7 @@ docker run -i --rm -e KB_URL=https://company.killbottleneck.com -e KB_API_KEY=kb
 ## Remote connection (without the local server)
 
 Every instance also exposes MCP directly at **`/mcp`** (Streamable HTTP, stateless, the same
-34 tools, the same API keys). Handy for an instance on a public HTTPS domain — the assistant
+37 tools, the same API keys). Handy for an instance on a public HTTPS domain — the assistant
 connects from anywhere without installing anything locally.
 
 **Claude Code:**
@@ -109,11 +109,11 @@ approving access; the issued token is then visible and revocable in the app unde
 | Tool | What it does |
 |---|---|
 | `list_maps` | list of maps (archived ones too with `archived=true`) |
-| `get_map` | a map as an indented tree with node ids, statuses, deadlines and people |
+| `get_map` | a map as an indented tree with node ids, statuses, deadlines and people; with `node_id` one node, its subtree and the full descriptions |
 | `create_map` | a new map from an outline (apex + nested nodes, layout automatic) |
 | `add_nodes` | add a subtree under a node (⚠️ recomputes the layout of the whole map) |
 | `update_node` | title/status/description/deadline/person/wait-for-subtree of one node |
-| `delete_node` | deletes a node INCLUDING its subtree (not the apex; whole maps cannot be deleted through the API) |
+| `delete_node` | deletes a node INCLUDING its subtree (not the apex; whole maps cannot be deleted through the API); `title` must name that node, otherwise nothing is deleted |
 | `create_rule` | a new automation rule of a map (trigger, conditions, actions) — map editors only |
 | `list_rules` | the rules of a map (editors only) |
 | `update_rule` | edit / enable / disable a rule |
@@ -127,7 +127,7 @@ approving access; the issued token is then visible and revocable in the app unde
 | `create_events` | several events at once (lecture schedule, training plan) — all or nothing; duplicates (same title, day and time) are skipped and reported |
 | `create_event` | a calendar event (meeting, dentist) with a time, invited members and a reminder — NOT a task, it does not belong in a map; `calendar` puts it into a shared calendar (company events, a room booking with `end_time`, time off with `end_day`) |
 | `update_event` | edit an event (your own, in a shared calendar as admin/manager, your own absence) |
-| `delete_event` | delete an event; an invitee just leaves it instead |
+| `delete_event` | delete an event; an invitee just leaves it instead; `title` must name that event, otherwise nothing is deleted |
 | `list_events` | events the key owner sees (own, invited and all from shared calendars) in a range of days; `calendar` = one calendar only |
 | `list_calendars` | shared calendars of the instance: company (shared), rooms and resources (resource), absences (absence) |
 | `create_calendar` | a new shared calendar — admin/manager only; `visibility`/`members` = selected people only |
@@ -135,6 +135,8 @@ approving access; the issued token is then visible and revocable in the app unde
 | `who_is_away` | who is away when (absences) in a range of days, default today…+14 |
 | `create_reminder` | a timed reminder on a node relative to its deadline (a day before at HH:MM); does not change the deadline, one per node |
 | `get_portfolio` | the view from above, like the Organization page: projects with % done, overdue, stalled, people, changes in 7 days — over the team and shared maps the key owner sees |
+| `my_day` | the key owner's own day, like the My day panel: overdue, today, tomorrow, this week, what blocks others, work handed over, done today, today's events and who is away — with map and node ids |
+| `search` | words across the owner's projects (titles, `#12` numbers, step titles, descriptions, owners; accents ignored, stems match); `scope` active / archived / all |
 | `list_pages` | pages of the key owner (single-file HTML artifacts from the assistant/agent): id, title, state, size, public link, team visibility |
 | `get_page` | one page: metadata + the whole HTML (read it before `update_page`) |
 | `create_page` | a new page from a COMPLETE single-file HTML (inline CSS/JS, libraries only from https CDNs; the instance's size limit, typically 300 kB); `team_visible` shows it to all members |

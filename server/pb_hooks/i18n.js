@@ -1458,9 +1458,33 @@ const STRINGS = {
     cs: "Tento API klíč má oprávnění jen ke čtení.",
     en: "This API key is read-only.",
   },
+  "err.connectionScope": {
+    cs: "Toto připojení smí jen číst. Chcete-li měnit data, připojte aplikaci znovu a při schvalování zvolte „Čtení i zápis“.",
+    en: "This connection is read-only. To make changes, reconnect the app and choose \"Read and write\" when you approve it.",
+  },
+  "err.connectionProfile": {
+    cs: "Toto připojení je pro osobního asistenta: pracuje s úkoly, projekty, kalendářem a lidmi. Stránky, pravidla automatizace, zakládání a mazání kalendářů a obrázky přes něj nejdou — udělejte to přímo v killBottlenecku.",
+    en: "This connection is for a personal assistant: it works with tasks, projects, the calendar and people. Pages, automation rules, creating or deleting calendars and images are not available through it — do that in killBottleneck itself.",
+  },
+  // the administrator's switch (helpers.js agentsForMembers); an assistant relays it word for word
+  "err.agentsOffForMembers": {
+    cs: "Správce této organizace vypnul AI agenty a API klíče pro členy. Připojení zůstává, jen teď neodpovídá — požádejte správce, ať je zapne (Správa organizace → AI).",
+    en: "The administrator of this organization has turned off AI agents and API keys for members. The connection stays, it just does not answer now — ask the administrator to turn them on (Organization settings → AI).",
+  },
+  // the same switch where somebody tries to connect or create something NEW (the consent page,
+  // "Connect your AI agent", a new key): there is no connection yet that could "stay"
+  "err.agentsOffNew": {
+    cs: "Správce této organizace vypnul AI agenty a API klíče pro členy, takže teď nejde nic nového připojit. Požádejte správce, ať je zapne (Správa organizace → AI).",
+    en: "The administrator of this organization has turned off AI agents and API keys for members, so nothing new can be connected now. Ask the administrator to turn them on (Organization settings → AI).",
+  },
+  "err.agentsSwitchValue": {
+    cs: "Hodnota vypínače musí být true nebo false.",
+    en: "The value of the switch must be true or false.",
+  },
   "err.apiRateLimited": {
-    cs: "Příliš mnoho požadavků — zkuste to za chvíli.",
-    en: "Too many requests — try again shortly.",
+    // an agent reads this as a tool error: it has to learn how long to wait, not just "shortly"
+    cs: "Příliš mnoho požadavků — limit je {limit} za minutu. Počkejte do další minuty a pokračujte.",
+    en: "Too many requests — the limit is {limit} a minute. Wait for the next minute and continue.",
   },
   "err.duplicateNodeId": { cs: "Duplicitní id uzlu: {id}.", en: "Duplicate node id: {id}." },
   "err.edgeUnknownNode": {
@@ -1697,6 +1721,10 @@ const STRINGS = {
     cs: "Cíl projektu nelze smazat.",
     en: "The project goal cannot be deleted.",
   },
+  "err.titleMismatch": {
+    cs: "Nic se nesmazalo: pod tímto id je „{actual}“, ne „{expected}“. Ověřte, co se má smazat, a pošlete přesný název.",
+    en: "Nothing was deleted: this id belongs to \"{actual}\", not \"{expected}\". Check what should be deleted and send its exact title.",
+  },
   "err.tooManyItems": {
     cs: "Příliš mnoho položek najednou (max {max}).",
     en: "Too many items at once (max {max}).",
@@ -1713,6 +1741,10 @@ const STRINGS = {
   "err.badDate": {
     cs: "Neplatné datum — použijte formát RRRR-MM-DD.",
     en: "Invalid date — use YYYY-MM-DD format.",
+  },
+  "err.searchQuery": {
+    cs: "Hledaný text musí mít 2 až 200 znaků.",
+    en: "The search text must be 2 to 200 characters long.",
   },
   // the shape is right but the calendar has no such day (2026-13-45, 2027-02-31)
   "err.dateNotReal": {
@@ -1791,6 +1823,10 @@ const STRINGS = {
   "err.tooManyKeys": {
     cs: "Příliš mnoho API klíčů — zrušte nejdřív některý starý (max 20).",
     en: "Too many API keys — revoke an old one first (max 20).",
+  },
+  "err.keyLabelReserved": {
+    cs: "Popis klíče nesmí začínat „OAuth:“ — tak se jmenují aplikace připojené přihlášením.",
+    en: "A key's label cannot start with \"OAuth:\" — that is the name of apps connected by sign-in.",
   },
   "err.baseVersionRequired": {
     cs: "Chybí base_updated — nejdřív si mapu načtěte (GET) a pošlete její verzi.",

@@ -93,4 +93,18 @@ function outside(fn) {
   try { return fn(); } finally { take(); }
 }
 
-module.exports = { inTurn, working, outside, turnPlaces, turnSize, enter };
+// The reads of connected agents that walk EVERY project a person sees (GET /v1/search, /v1/my-day, /v1/portfolio): one at
+// a time on the instance. Each of them holds the steps of all those projects in the memory; on an account with 4 MB of text
+// three searches, or five reads of My day, at the same moment took the 512 MB of a hosted instance and the server was killed
+// for everybody (measured 25 Dec 2026 — an assistant asked several things at once does exactly that). The others wait in
+// a line of their own, at most 8 of them and 20 s; → { value } or null when the turn did not come (the caller answers 429).
+const WALK_WAIT_MS = 20000;
+const WALK_LEASE_MS = 60000;
+const WALK_LINE = 8;
+function walking(fn) {
+  const place = enter("v1walk", 1, WALK_WAIT_MS, WALK_LEASE_MS, WALK_LINE);
+  if (!place) return null;
+  try { return { value: fn() }; } finally { place.leave(); }
+}
+
+module.exports = { inTurn, working, outside, turnPlaces, turnSize, enter, walking };

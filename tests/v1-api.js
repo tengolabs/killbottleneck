@@ -157,8 +157,13 @@ const login = async (email) => (await api('POST', '/api/collections/users/auth-w
     console.log('== delete_node podstromu ==');
     const treeNow = (await api('GET', `/api/flowmap/v1/maps/${mapId}`, { bearer: aRW })).json;
     const priprava = treeNow.tree[0].children.find((c) => c.title === 'Příprava');
-    r = await api('POST', `/api/flowmap/v1/maps/${mapId}/nodes/${priprava.id}/delete`, { bearer: aRW, body: { base_updated: await ver(mapId) } });
-    expect(r.status === 200 && r.json.deleted_count === 5, `smazán uzel + podstrom (${r.json.deleted_count} uzlů)`);
+    // expected_title (optional): a title that does not belong to the id deletes nothing — 412, not the 409 of a stale map
+    r = await api('POST', `/api/flowmap/v1/maps/${mapId}/nodes/${priprava.id}/delete`, { bearer: aRW, body: { base_updated: await ver(mapId), expected_title: 'Realizace' } });
+    const stillThere = (await api('GET', `/api/flowmap/v1/maps/${mapId}`, { bearer: aRW })).json.tree[0].children.some((c) => c.id === priprava.id);
+    expect(r.status === 412 && /Příprava/.test(r.json.error || '') && /Realizace/.test(r.json.error || '') && stillThere,
+      `expected_title of another task → 412 with both titles, nothing deleted (${r.status} ${String(r.json.error).slice(0, 70)})`);
+    r = await api('POST', `/api/flowmap/v1/maps/${mapId}/nodes/${priprava.id}/delete`, { bearer: aRW, body: { base_updated: await ver(mapId), expected_title: ' PŘÍPRAVA ' } });
+    expect(r.status === 200 && r.json.deleted_count === 5, `smazán uzel + podstrom, expected_title bez ohledu na velikost písmen (${r.json.deleted_count} uzlů)`);
     const apexId = treeNow.tree[0].id;
     r = await api('POST', `/api/flowmap/v1/maps/${mapId}/nodes/${apexId}/delete`, { bearer: aRW, body: { base_updated: await ver(mapId) } });
     expect(r.status === 400, `apex smazat nejde (${r.status})`);
@@ -233,14 +238,16 @@ const login = async (email) => (await api('POST', '/api/collections/users/auth-w
     const rlKey = await keyOf(B, 'read_write');
     r = await api('POST', '/api/flowmap/v1/maps', { bearer: rlKey, body: { title: 'RL', tree: [] } });
     const rlMap = r.json.id;
-    let got429 = false;
+    let got429 = false, text429 = '';
     // 70 pokusů: i při přetečení minutového okna uprostřed smyčky se limit
     // (30 zápisů/min) v některém okně naplní
     for (let i = 0; i < 70 && !got429; i++) {
       const rr = await api('POST', `/api/flowmap/v1/maps/${rlMap}/nodes`, { bearer: rlKey, body: { items: [{ title: 'n' + i }] } });
-      if (rr.status === 429) got429 = true;
+      if (rr.status === 429) { got429 = true; text429 = String((rr.json || {}).error || ''); }
     }
     expect(got429, 'write rate-limit 429 (30 zápisů/min na klíč)');
+    // an agent gets this sentence as a tool error (23 Dec 2026): it names the limit and says how long to wait
+    expect(/30/.test(text429) && /další minuty|next minute/.test(text429), `the 429 says the limit and when to continue (${text429.slice(0, 90)})`);
   } catch (e) {
     fail++; console.log('  ❌ výjimka:', e.message.slice(0, 200));
   } finally {

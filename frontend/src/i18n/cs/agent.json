@@ -10,5 +10,21 @@
   "afterCopy": "Až agent skončí, přihlásíš se v prohlížeči a schválíš přístup. Žádné heslo ani klíč se do agenta nevkládá.",
   "docs": "Jak to funguje",
   "done": "Hotovo",
-  "close": "Zavřít"
+  "close": "Zavřít",
+  "tabs": {
+    "desktop": "Agent v počítači",
+    "personal": "ChatGPT a další"
+  },
+  "personal": {
+    "description": "Připoj killBottleneck k asistentovi, kterého už používáš – třeba k ChatGPT. Pak se ho stačí zeptat „Co mám dnes?“ nebo mu říct, ať přidá úkol.",
+    "copyLabel": "Adresa, kterou vložíš do asistenta",
+    "step1": "V ChatGPT otevři Pluginy → Přidat → Přidat vlastní server MCP a vlož tuhle adresu.",
+    "step2": "Přihlas se do killBottlenecku a vyber, jestli asistent smí jen číst, nebo i zapisovat.",
+    "step3": "Zeptej se ho: „Co mám dnes v killBottlenecku?“",
+    "note": "Vyzkoušeno s ChatGPT. Žádné heslo ani klíč se do asistenta nevkládá a přístup jde kdykoli zrušit v okně Můj účet → Připojené aplikace.",
+    "docs": "Návod s obrázky",
+    "needsHttps": "Asistent z webu se připojí jen k adrese s HTTPS. Tahle instance běží bez něj, takže to zatím nepůjde.",
+    "httpsDocs": "Jak zapnout HTTPS",
+    "copied": "Zkopírováno. Teď adresu vlož do asistenta."
+  }
 }

@@ -10,5 +10,21 @@
   "afterCopy": "When the agent is done, you sign in in your browser and approve the access. No password or key ever goes into the agent.",
   "docs": "How it works",
   "done": "Done",
-  "close": "Close"
+  "close": "Close",
+  "tabs": {
+    "desktop": "Desktop agent",
+    "personal": "ChatGPT and others"
+  },
+  "personal": {
+    "description": "Connect killBottleneck to the assistant you already use – ChatGPT, for example. Then just ask it “What do I have today?” or tell it to add a task.",
+    "copyLabel": "The address you paste into the assistant",
+    "step1": "In ChatGPT open Plugins → Add → Add custom MCP server and paste this address.",
+    "step2": "Sign in to killBottleneck and choose whether the assistant may only read or also write.",
+    "step3": "Ask it: “What do I have today in killBottleneck?”",
+    "note": "Tried with ChatGPT. No password or key ever goes into the assistant, and you can end the access any time in My account → Connected apps.",
+    "docs": "Guide with pictures",
+    "needsHttps": "An assistant on the web only connects to an address with HTTPS. This instance runs without it, so it will not work yet.",
+    "httpsDocs": "How to turn HTTPS on",
+    "copied": "Copied. Now paste the address into the assistant."
+  }
 }

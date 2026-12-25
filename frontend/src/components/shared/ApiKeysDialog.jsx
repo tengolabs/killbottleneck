@@ -2,6 +2,7 @@ import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
+import { pb } from '@/api/pb';
 import { copyToClipboard } from '@/lib/clipboard';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
@@ -29,6 +30,10 @@ export default function ApiKeysDialog({ open, onClose }) {
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
+  const [appsElsewhere, setAppsElsewhere] = useState(false);
+  // the administrator has turned agents and keys off for members: the server's own sentence
+  // (already in the account's language) above the list, and no new key
+  const [notice, setNotice] = useState('');
   // rotating or revoking a key: one at a time, the key's button shows it (hooks/useBusy.js)
   const [rowBusy, runRow] = useBusy();
   const [label, setLabel] = useState('');
@@ -43,7 +48,9 @@ export default function ApiKeysDialog({ open, onClose }) {
   const load = () => {
     setLoading(true);
     // keys that did not load are not "no keys yet" (x2-3)
-    base44.apiKeys.list().then((list) => { setKeys(list); setLoadError(null); }).catch((e) => setLoadError(e || true)).finally(() => setLoading(false));
+    // connections made by sign-in (the server names their app in `client`) live in My account →
+    // Connected apps; here are the hand-made keys only
+    pb.send('/api/kb/api-keys', { method: 'GET' }).then((res) => { const list = res?.keys || []; setKeys(list.filter((k) => !k.client)); setAppsElsewhere(list.some((k) => k.client)); setNotice(res?.notice || ''); setLoadError(null); }).catch((e) => setLoadError(e || true)).finally(() => setLoading(false));
   };
   useEffect(() => {
     if (open) { setFreshToken(''); setLabel(''); setScope('read'); setExpiresAt(''); load(); }
@@ -115,6 +122,8 @@ export default function ApiKeysDialog({ open, onClose }) {
           </div>
         )}
 
+        {notice && <p className="text-sm rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2" data-testid="agents-off-notice">{notice}</p>}
+
         <div className="rounded-lg border bg-secondary/40 p-3 space-y-2" data-testid="api-keys-connect">
           <p className="text-sm font-medium">{t('apiKeys.connectTitle')}</p>
           <div className="space-y-1">
@@ -145,7 +154,7 @@ export default function ApiKeysDialog({ open, onClose }) {
               <Input id="key-label" value={label} onChange={(e) => setLabel(e.target.value)}
                 placeholder={t('apiKeys.newKeyPlaceholder')} onKeyDown={f.onEnter} />
             </div>
-            <Button onClick={create} disabled={f.busy}>
+            <Button onClick={create} disabled={f.busy || !!notice} data-testid="api-key-create">
               <BusyIcon busy={f.busy} icon={Plus} />
               {t('common:actions.create')}
             </Button>
@@ -201,6 +210,9 @@ export default function ApiKeysDialog({ open, onClose }) {
               </div>
             ))}
           </ListState>
+          {appsElsewhere && (
+            <p className="text-xs text-muted-foreground" data-testid="api-keys-apps-elsewhere">{t('apiKeys.appsElsewhere')}</p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

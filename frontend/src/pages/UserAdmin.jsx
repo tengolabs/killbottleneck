@@ -36,6 +36,7 @@ import OrgStructureSection from '@/components/shared/OrgStructureSection';
 import InstanceSkinSection from '@/components/shared/InstanceSkinSection';
 import KalendareSection from '@/components/shared/KalendareSection';
 import AiKredityKarta from '@/components/shared/AiKredityKarta';
+import AgentsAccessCard from '@/components/shared/AgentsAccessCard';
 import BillingSection from '@/components/shared/BillingSection';
 import InvoicingSection from '@/components/shared/InvoicingSection';
 import { useAsistent } from '@/lib/AsistentContext';
@@ -833,6 +834,8 @@ export default function UserAdmin() {
                 {hosted === true && <VlastniModelSekce onChange={setChatVlastni} />}
                 {/* AI kredity: spotřeba i kvóta se týkají zákazníka i na hostingu (tarif); bez asistenta by ukázala jen nuly */}
                 {chatPanel && <AiKredityKarta vlastniModel={chatVlastni} />}
+                {/* agents the members bring themselves (ChatGPT, Claude…) and API keys: one switch for the administrator */}
+                <AgentsAccessCard />
               </section>
             </>
             )}

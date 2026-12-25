@@ -30,6 +30,16 @@
     "spravciAutoBanner": "Správce AI a správce struktury zatím zastává administrátor — dokud přepínačem neurčíte konkrétního člověka.",
     "pozvankaCeka": "pozvánka čeká"
   },
+  "agentsAccess": {
+    "heading": "AI agenti a API klíče členů",
+    "description": "Rozhoduje, zda si lidé bez role správce smí k datům organizace připojit ChatGPT, Claude nebo jiného agenta a používat API klíče.",
+    "switchOn": "Členové smí připojovat agenty",
+    "switchOff": "Členové agenty připojovat nesmí",
+    "onHint": "Každý člen si agenta připojuje sám ve svém účtu a agent vidí jen to, co vidí on.",
+    "offHint": "Členové teď agenta nepřipojí a jejich stávající připojení a klíče neodpovídají. Nic se nemaže — po zapnutí zase fungují. Správců se vypnutí netýká.",
+    "loadFailed": "Nastavení se nepodařilo načíst.",
+    "saveFailed": "Nastavení se nepodařilo uložit"
+  },
   "aiKredity": {
     "heading": "AI kredity",
     "description": "Spotřeba AI asistenta za organizaci a po lidech, v tazích. 1 tah ≈ jedna běžná zpráva asistentovi (průměr ze skutečného provozu; dlouhá zpráva s fotkou nebo přílohou stojí víc, krátká otázka méně). Počítá se z tokenů chatu asistenta; práce lokálních modelů je zdarma; starší AI funkce v mapě se zatím nepočítají.",

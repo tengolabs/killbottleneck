@@ -38,6 +38,7 @@ const MCP_READ_METHODS = ["initialize", "notifications/initialized", "ping", "to
 const MCP_READ_TOOLS = [
   "list_maps", "get_map", "list_rules", "list_rule_runs", "list_rule_templates", "get_org_structure",
   "list_people", "get_portfolio", "list_pages", "get_page", "list_events", "list_calendars", "who_is_away",
+  "my_day", "search",
 ];
 
 const LOCK_EXCEPTIONS = [
@@ -66,9 +67,10 @@ const LOCK_EXCEPTIONS = [
   { id: "order-transfer", method: "POST", states: SETTLED, paths: kb("/order-transfer"),
     why: "Ordering a plan by bank transfer (admin only) is how the customer pays; refusing it with "
       + "'move to a paid plan' locks the customer out of paying." },
-  { id: "oauth", method: "POST", states: SETTLED, paths: ["/oauth/register", "/oauth/token", "/api/kb/oauth/approve"],
+  { id: "oauth", method: "POST", states: SETTLED, paths: ["/oauth/register", "/oauth/token", "/oauth/revoke", "/api/kb/oauth/approve"],
     why: "Connecting an MCP client through OAuth: reading is promised on a locked instance, and a key created "
-      + "earlier reads too. The token grants nothing extra — writes through it hit this same lock." },
+      + "earlier reads too. The token grants nothing extra — writes through it hit this same lock. "
+      + "The client must be able to end its connection as well (revoke), the same as its owner in the app." },
   { id: "mcp-read", method: "POST", states: SETTLED, paths: ["/mcp"],
     body: (b) => {
       const rpc = String(b.method || "");

@@ -30,6 +30,16 @@
     "spravciAutoBanner": "The administrator currently covers both the AI manager and the structure manager duty — until you appoint a specific person with the switch.",
     "pozvankaCeka": "invite pending"
   },
+  "agentsAccess": {
+    "heading": "AI agents and API keys of members",
+    "description": "Decides whether people without the administrator role may connect ChatGPT, Claude or another agent to the organization's data and use API keys.",
+    "switchOn": "Members may connect agents",
+    "switchOff": "Members may not connect agents",
+    "onHint": "Each member connects an agent in their own account, and the agent sees only what they see.",
+    "offHint": "Members cannot connect an agent now, and their existing connections and keys do not answer. Nothing is deleted — they work again once you turn this on. Administrators are not affected.",
+    "loadFailed": "The setting could not be loaded.",
+    "saveFailed": "The setting could not be saved"
+  },
   "aiKredity": {
     "heading": "AI credits",
     "description": "AI assistant usage for the organization and per person, in turns. 1 turn ≈ one ordinary message to the assistant (average of real usage; a long message with a photo or attachment costs more, a short question less). Counted from the assistant chat tokens; work of local models is free; the older AI features in the map are not counted yet.",

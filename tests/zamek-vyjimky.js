@@ -96,6 +96,25 @@ const CASES = [
     },
     ok: async (r, c) => r.status === 200 && /^kb_user_/.test(r.json.access_token || '')
       && (await c.inst.api('GET', '/api/kb/v1/maps', { bearer: r.json.access_token })).status === 200 },
+  // the client ends its own connection (RFC 7009): it keeps READING while the instance is locked, so ending it must pass too
+  { row: 'oauth', name: 'end a connection made through OAuth (POST /oauth/revoke): the token stops reading', states: SETTLED,
+    run: async (c) => {
+      const redirect = 'http://localhost:9912/cb';
+      const reg = await c.inst.api('POST', '/oauth/register', { body: { client_name: 'Lock suite revoke ' + c.state, redirect_uris: [redirect] } });
+      if (reg.status !== 201) return reg;
+      const verifier = b64url(crypto.randomBytes(40));
+      const appr = await c.inst.api('POST', '/api/kb/oauth/approve', { token: c.B, body: { client_id: reg.json.client_id, redirect_uri: redirect,
+        scope: 'read', code_challenge: b64url(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256' } });
+      if (appr.status !== 200) return appr;
+      const code = new URL(appr.json.redirect).searchParams.get('code');
+      const tok = await c.inst.api('POST', '/oauth/token', { form: true, body: { grant_type: 'authorization_code', code, client_id: reg.json.client_id, redirect_uri: redirect, code_verifier: verifier } });
+      if (tok.status !== 200) return tok;
+      c.revokedToken = tok.json.access_token;
+      c.readBeforeRevoke = (await c.inst.api('GET', '/api/kb/v1/maps', { bearer: c.revokedToken })).status;
+      return c.inst.api('POST', '/oauth/revoke', { form: true, body: { token: c.revokedToken, client_id: reg.json.client_id } });
+    },
+    ok: async (r, c) => r.status === 200 && c.readBeforeRevoke === 200
+      && (await c.inst.api('GET', '/api/kb/v1/maps', { bearer: c.revokedToken })).status === 401 },
   { row: 'mcp-read', name: 'MCP initialize', states: SETTLED,
     run: (c) => c.inst.api('POST', '/mcp', { bearer: c.RW, body: rpc('initialize', { protocolVersion: '2025-06-18' }) }),
     ok: (r) => r.status === 200 && !!(r.json.result || {}).serverInfo },
@@ -104,7 +123,7 @@ const CASES = [
     ok: (r) => r.status === 200 && ((r.json.result || {}).tools || []).length > 10 },
   ...MCP_READ_TOOLS.map((tool) => ({ row: 'mcp-read', name: `MCP read-only tool ${tool}`, states: SETTLED,
     run: (c) => c.inst.api('POST', '/mcp', { bearer: c.RW, body: rpc('tools/call', { name: tool,
-      arguments: ['get_map', 'list_rules', 'list_rule_runs'].includes(tool) ? { map_id: c.map } : tool === 'get_page' ? { page_id: 'nosuchpage00000' } : {} }) }),
+      arguments: ['get_map', 'list_rules', 'list_rule_runs'].includes(tool) ? { map_id: c.map } : tool === 'get_page' ? { page_id: 'nosuchpage00000' } : tool === 'search' ? { query: 'anything' } : {} }) }),
     // the tool ran and answered inside JSON-RPC (get_page: "not found" from the tool itself, not the lock)
     ok: (r) => r.status === 200 && !!r.json.result && Array.isArray(r.json.result.content) && (tool === 'get_page' || !r.json.result.isError) })),
   { row: 'share-list', name: 'list who a map is shared with', states: SETTLED,

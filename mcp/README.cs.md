@@ -73,7 +73,7 @@ docker run -i --rm -e KB_URL=https://firma.killbottleneck.com -e KB_API_KEY=kb_u
 ## Vzdálené připojení (bez lokálního serveru)
 
 Každá instance vystavuje MCP i přímo na **`/mcp`** (Streamable HTTP, stateless,
-stejných 34 nástrojů, stejné API klíče). Hodí se pro instanci na veřejné HTTPS
+stejných 37 nástrojů, stejné API klíče). Hodí se pro instanci na veřejné HTTPS
 doméně — asistent se připojí odkudkoli, bez instalace čehokoli lokálně.
 
 **Claude Code:**
@@ -134,6 +134,8 @@ pak vidíte a rušíte v aplikaci pod „API klíče".
 | `who_is_away` | kdo je kdy pryč (nepřítomnosti) v rozsahu dní, výchozí dnes…+14 |
 | `create_reminder` | časová připomínka k uzlu relativně k termínu (den před v HH:MM); termín nemění, jedna na uzel |
 | `get_portfolio` | pohled shora jako stránka Organizace: projekty s % hotovo, po termínu, nehýbe se, lidé, změny za 7 dní — nad týmovými a sdílenými mapami, které vlastník klíče vidí |
+| `my_day` | vlastní den vlastníka klíče jako panel Můj den: po termínu, dnes, zítra, tento týden, co někoho blokuje, práce zadaná druhým, hotovo dnes, dnešní události a kdo je pryč — s id mapy a uzlu |
+| `search` | slova napříč projekty vlastníka (názvy, čísla `#12`, názvy kroků, popisy, řešitelé; bez diakritiky, shoda podle kmene); `scope` active / archived / all |
 | `list_pages` | stránky vlastníka klíče (jednosouborové HTML artefakty od asistenta/agenta): id, název, stav, velikost, veřejný odkaz, viditelnost pro tým |
 | `get_page` | jedna stránka: metadata + celé HTML (přečíst před `update_page`) |
 | `create_page` | nová stránka z KOMPLETNÍHO jednosouborového HTML (inline CSS/JS, knihovny jen z https CDN; limit velikosti instance, typicky 300 kB); `team_visible` ukáže všem členům |
