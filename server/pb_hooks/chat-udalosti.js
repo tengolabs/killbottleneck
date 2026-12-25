@@ -480,7 +480,8 @@ function popisAkce(app, auth, L, name, a) {
     case "delete_reminder": {
       const rem = SPOL().pripominkyUzlu(app, auth, SPOL().mapaId(app, auth, a.map_id), SPOL().uzelId(app, auth, SPOL().mapaId(app, auth, a.map_id), a.node_id));
       const r0 = a.reminder_id ? rem.find((r) => r.id === String(a.reminder_id)) : rem[0];
-      const kdy = r0 ? ` (${r0.fires_at})` : "";
+      const [den, cas] = String((r0 && r0.fires_at) || "").split(" "); // empty when the task has lost its deadline
+      const kdy = cas ? ` (${SPOL().datumKratce(den, L)} ${cs ? "v" : "at"} ${cas})` : "";
       return cs ? `Zrušit připomínku k úkolu „${nazevUzlu(a.map_id, a.node_id)}“${kdy} — termín zůstává` : `Remove the reminder on "${nazevUzlu(a.map_id, a.node_id)}"${kdy} — the deadline stays`;
     }
     case "create_event": {

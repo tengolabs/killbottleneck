@@ -2796,6 +2796,7 @@ kbRoute("POST", "/my-summary/refresh", (e) => {
 // ostatních AI rout (KB_AI_MAX_PER_HOUR, výchozí 60).
 // pomocné funkce (brzda, konfigurace, chyba) žijí v chat.js — handlery se serializují
 // a nevidí closure tohoto souboru (reference-pocketbase-handler-serializace)
+// inTurn (chat-queue.js): the message waits at the door before anything of the assistant is loaded and before its body is read
 
 // Strop těla PŘED parsováním (checkup 16. 9.): bez něj se celé mnohamegabajtové tělo načetlo do paměti,
 // než chatRun zkontroloval obrázek. Obrázek max KB_CHAT_MAX_IMG_MB (výchozí 1,2) → base64 ×4/3 + náhled a text.
@@ -2806,7 +2807,8 @@ const CHAT_BODY_LIMIT = Math.max(2 * 1024 * 1024, Math.round(Math.max(Number($os
 // quota and hourly brake — weighed as one turn, there is no assistant's loop after it — and the transcript is
 // charged by its length like there (prepis.js logDictation). The body cap of a voice message too: without it the whole
 // body (up to PocketBase's default 32 MB) was read into memory before zkontrolujHlas refused it.
-kbRoute("POST", "/dictate", (e) => {
+// It waits in the same line as the messages (inTurn): recordings at once take the memory the same way.
+kbRoute("POST", "/dictate", (e) => require(`${__hooks}/chat-queue.js`).inTurn(e, () => {
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const { chatBrzda, chatChyba } = require(`${__hooks}/chat.js`);
   const P = require(`${__hooks}/prepis.js`);
@@ -2830,9 +2832,9 @@ kbRoute("POST", "/dictate", (e) => {
     const ch = chatChyba(e, err, L);
     return e.json(ch.status, ch.body);
   }
-}, $apis.requireAuth(), $apis.bodyLimit(CHAT_BODY_LIMIT));
+}), $apis.requireAuth(), $apis.bodyLimit(CHAT_BODY_LIMIT));
 
-kbRoute("POST", "/chat", (e) => {
+kbRoute("POST", "/chat", (e) => require(`${__hooks}/chat-queue.js`).inTurn(e, () => {
   const { userLang } = require(`${__hooks}/i18n.js`);
   const { chatRun, chatCfg, chatBrzda, chatChyba, zkontrolujObrazek, zkontrolujPdf, jeRezim } = require(`${__hooks}/chat.js`);
   const L = userLang(e.auth);
@@ -2873,10 +2875,10 @@ kbRoute("POST", "/chat", (e) => {
     return e.json(ch.status, ch.body);
   }
   return e.json(200, { chat: vysledek });
-}, $apis.requireAuth(), $apis.bodyLimit(CHAT_BODY_LIMIT));
+}), $apis.requireAuth(), $apis.bodyLimit(CHAT_BODY_LIMIT));
 
 // oprava přepisu poslední hlasovky / fotky (tužka v bublině): zahodí nepotvrzené návrhy a model odpoví znovu
-kbRoute("POST", "/chat/oprav", (e) => {
+kbRoute("POST", "/chat/oprav", (e) => require(`${__hooks}/chat-queue.js`).inTurn(e, () => {
   const { userLang } = require(`${__hooks}/i18n.js`);
   const { chatOprav, chatCfg, chatBrzda, chatChyba } = require(`${__hooks}/chat.js`);
   const L = userLang(e.auth);
@@ -2898,9 +2900,9 @@ kbRoute("POST", "/chat/oprav", (e) => {
     return e.json(ch.status, ch.body);
   }
   return e.json(200, { chat: vysledek });
-}, $apis.requireAuth(), $apis.bodyLimit(64 * 1024)); // opravený přepis má nejvýš 8000 znaků
+}), $apis.requireAuth(), $apis.bodyLimit(64 * 1024)); // opravený přepis má nejvýš 8000 znaků
 
-kbRoute("POST", "/chat/potvrdit", (e) => {
+kbRoute("POST", "/chat/potvrdit", (e) => require(`${__hooks}/chat-queue.js`).inTurn(e, () => {
   const { userLang } = require(`${__hooks}/i18n.js`);
   const { chatPotvrdit, chatCfg, chatBrzda, chatChyba, answerNeedsNoModel } = require(`${__hooks}/chat.js`);
   const L = userLang(e.auth);
@@ -2927,10 +2929,10 @@ kbRoute("POST", "/chat/potvrdit", (e) => {
     return e.json(ch.status, ch.body);
   }
   return e.json(200, { chat: vysledek });
-}, $apis.requireAuth(), $apis.bodyLimit(64 * 1024));
+}), $apis.requireAuth(), $apis.bodyLimit(64 * 1024));
 
 // Předehřátí druhého hlavního modelu (rozjezd, 10. 10. 2026): klient volá po každé odpovědi; nic se neukládá, odpověď jen pro měření
-kbRoute("POST", "/chat/predehrat", (e) => {
+kbRoute("POST", "/chat/predehrat", (e) => require(`${__hooks}/chat-queue.js`).inTurn(e, () => {
   const { userLang } = require(`${__hooks}/i18n.js`);
   const { chatPredehrat, chatCfg } = require(`${__hooks}/chat.js`);
   const L = userLang(e.auth);
@@ -2939,7 +2941,7 @@ kbRoute("POST", "/chat/predehrat", (e) => {
   if (c.chyba) return e.json(c.chyba.status, c.chyba.body);
   try { return e.json(200, require(`${__hooks}/helpers.js`).withUserDay(e, () => chatPredehrat($app, e.auth, body, c.cfg, L))); } // the same day as the real turn, or the warmed prompt would differ
   catch (err) { return e.json(200, { stav: "chyba", chyba: String(err && err.message ? err.message : err).slice(0, 200) }); }
-}, $apis.requireAuth(), $apis.bodyLimit(16 * 1024));
+}, () => e.json(200, { stav: "plno" })), $apis.requireAuth(), $apis.bodyLimit(16 * 1024));
 
 // Vrátit u karty nastavení: zapsat do rozhovoru, ať se vrácené nastavení už znovu neprojeví (viz chat.js chatVratit)
 kbRoute("POST", "/chat/vratit", (e) => {

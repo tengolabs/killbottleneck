@@ -4212,11 +4212,55 @@ function nodeIsMine(app, mapId, node, email) {
 // Veřejné mapy cizích lidí (is_public) tudy NEJDOU — vývěska není pracovní přístup.
 function v1ReadableMap(app, mapId, user) {
   if (!mapId || !user) return null;
-  let map;
-  try { map = app.findRecordById("goalmaps", String(mapId)); } catch (err) { return null; }
-  const level = mapAccessLevel(app, map, user.id, user.email());
-  if (!level) return null;
-  return { map: map, level: level, isOwner: map.getString("owner") === user.id };
+  return once("project", user.id + " " + mapId, () => {
+    let map;
+    try { map = app.findRecordById("goalmaps", String(mapId)); } catch (err) { return null; }
+    const level = mapAccessLevel(app, map, user.id, user.email());
+    if (!level) return null;
+    return { map: map, level: level, isOwner: map.getString("owner") === user.id };
+  });
+}
+
+// ---------- the same project over and over ----------
+// One card of the assistant asks for its project ten times and more: is the step there, what is it called, what stands above
+// it, what is the card bound to… Every time the whole project came from the database, was parsed and its names were sorted
+// anew — a second of work and tens of megabytes in a project of a thousand steps (24 Dec 2026). While readingOnce runs, each
+// of these things is made once. Only around code that READS projects: after a write it would go on with the old one.
+// (One request = one JS runtime for its whole duration and this module lives in it, so no other request gets in.)
+let made = null;
+function readingOnce(fn) {
+  if (made) return fn();
+  made = new Map();
+  try { return fn(); } finally { made = null; }
+}
+// kind = what is made, key = of which project (a text, or its record)
+function once(kind, key, make) {
+  if (!made) return make();
+  let kept = made.get(kind);
+  if (!kept) made.set(kind, kept = new Map());
+  if (!kept.has(key)) kept.set(key, make());
+  return kept.get(key);
+}
+// The steps and the lines between them, for reading only: while readingOnce runs, everybody gets the same arrays.
+const nodesOf = (map) => once("nodes", map, () => jsonVal(map, "nodes", []));
+const edgesOf = (map) => once("edges", map, () => jsonVal(map, "edges", []));
+
+// Projects without their steps, the last changed first — for lists and for finding one by its name. With the steps a person of
+// fifty projects read megabytes from the database with every message to the assistant. where = a condition in SQL.
+// ⚠️ These columns are in the index idx_goalmaps_light_rows, so the rows with the steps are not read at all; add one there too.
+const MAP_ROW = ["id", "title", "project_number", "owner", "owner_email", "team_access", "archived", "archived_at", "kind", "updated"];
+function mapRows(app, where, params, limit) {
+  const rows = arrayOf(new Record());
+  app.recordQuery("goalmaps").select(...MAP_ROW).andWhere($dbx.exp(where, params)).orderBy("updated DESC").limit(limit).all(rows);
+  return Array.from(rows);
+}
+// such a row of one project, when the person may see it; otherwise null
+function readableRow(app, mapId, user) {
+  if (!mapId || !user) return null;
+  return once("row", user.id + " " + mapId, () => {
+    const row = mapRows(app, "id = {:id}", { id: String(mapId) }, 1)[0];
+    return row && mapAccessLevel(app, row, user.id, user.email()) ? row : null;
+  });
 }
 
 // v1: mapa k ZÁPISU. `need` = "edit" (plný zápis: vlastník / jmenovitý edit /
@@ -8725,7 +8769,7 @@ function validateRuleInput(app, map, body, opts) {
 
   const nodeId = String(b.node_id || "");
   if (nodeId && !map) return { error: "a template cannot be scoped to a node" };
-  const nodes = map ? jsonVal(map, "nodes", []) : [];
+  const nodes = map ? nodesOf(map) : [];
   let edges = null; // parsed when a monthly action needs its target step
   let scopeNode = null;
   if (nodeId) {
@@ -8874,7 +8918,7 @@ function validateRuleInput(app, map, body, opts) {
           // that step cannot be known (a whole-map rule, a template, a step without a
           // deadline) the API asks for month_day; the app, a project template and an import
           // keep saving as before, nobody is there to answer.
-          if (edges === null) edges = map ? jsonVal(map, "edges", []) : [];
+          if (edges === null) edges = map ? edgesOf(map) : [];
           const tn = ruleTargetAtSave(map, nodes, edges, scopeNode, target);
           const dl = tn ? String((tn.data || {}).deadline || "") : "";
           if (isRealDay(dl)) monthDay = Number(dl.slice(8, 10));
@@ -12068,7 +12112,7 @@ function baseDeadlines(app, userId, email, from, to, opts) {
   return { deadlines: out, truncated: visible.truncated };
 }
 
-module.exports = { afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
+module.exports = { readingOnce, once, nodesOf, edgesOf, mapRows, readableRow, afterMapSave, dispatchQueued, clearSummariesForMap, isRealDay, novyNeskutecnyDen, badDayError, ASSIST_MODES,
   notifyMapArchived, runDeferredNotifyMails, notifyTargetPath, notifyTargetUrl, notifyMailLabels, meetingWordPart, retractPendingNotification, personLabel,
   zrusApiKlice,
   normText,

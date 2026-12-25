@@ -68,7 +68,7 @@ H.beh(async () => {
   const A = await inst.login('admin@example.com');
   const api = (method, url, body) => inst.api(method, url, { token: A, body });
   const turn = async (replies, message, who) => {
-    queue.length = 0; queue.push(...[].concat(replies), { content: '?' });
+    queue.length = 0; queue.push(...H.readRules(replies), { content: '?' });
     const r = await inst.api('POST', '/api/kb/chat', { token: who || A, body: { message: message || OPEN_ALL } });
     const chat = (r.json || {}).chat || { messages: [], pending: [] };
     const told = ((calls[calls.length - 1] || {}).messages || []).filter((m) => m.role === 'tool').map((m) => String(m.content)).join('\n');
@@ -98,6 +98,9 @@ H.beh(async () => {
   const DOC = 'Zápis z porady';
   const writeDoc = (title, text) => turn(call('draft_text', { kind: 'note', title, text }), 'Napiš poznámku');
   await writeDoc(DOC, '# Porada\n- Základy hotové\n- Okna v pátek\n- Střecha po Novém roce');
+  const leaflet = ((await turn(call('create_page', { title: 'Leták', brief: 'Na jaro.' }), 'Udělej webovou stránku')).chat.messages.flatMap((m) => m.karty || []).find((k) => k.type === 'stranka') || {}).page_id;
+  queue.length = 0; queue.push({ content: '```html\n<!doctype html><html><head><title>Leták</title></head><body><h1>Leták</h1></body></html>\n```' });
+  expect((await api('POST', '/api/kb/chat/stranka/napsat', { id: leaflet })).json.stranka.stav === 'hotovo', 'a page to change');
   const memory = async () => String((await api('GET', '/api/kb/chat/pamet')).json.text || '');
   await api('POST', '/api/kb/chat/pamet', { text: '- Preferuje stručné odpovědi\n- Staví dům' });
   expect(/Staví dům/.test(await memory()) && !!away.id && !!ev, `the test data are in place (memory "${(await memory()).slice(0, 40)}", absence ${away.id})`);
@@ -110,6 +113,7 @@ H.beh(async () => {
     remember: { args: { text: long('Pamatuj', 900), map: 'Stavba domu' }, shows: { text: WHOLE, map: /projekt „Stavba domu“/ } },
     add_idea: { args: { title: long('Nápad', 110), description: long('Popis nápadu', 700) }, shows: { title: WHOLE, description: WHOLE } },
     update_document: { args: { document: DOC, text: long('Dodatek', 900), append: true, title: 'Zápis z porady 2', subject: long('Předmět', 100), to: 'jana@example.com, petr@example.com' }, shows: { document: /„Zápis z porady“/, text: WHOLE, append: /[Pp]řidat na konec/, title: WHOLE, subject: WHOLE, to: WHOLE } },
+    update_page: { args: { page: 'Leták', instructions: long('Změň', 900), title: long('Leták 2027', 100) }, shows: { page: /„Leták“/, instructions: WHOLE, title: WHOLE } },
     add_ideas: { args: { items: [{ title: long('První', 100), description: long('K prvnímu', 400) }].concat(Array.from({ length: 14 }, (_, i) => ({ title: long(`Položka ${i + 2}`, 110) }))) }, shows: { items: WHOLE } },
     add_idea_to_map: { args: { idea_id: 'Koupit vrtačku', map_id: 'Stavba domu', parent_id: 'Okna' }, shows: { idea_id: /(?=.*Koupit vrtačku)(?=.*aku, 18 V)/, map_id: /Stavba domu/, parent_id: /Okna/ } },
     delete_ideas: { args: { idea_ids: ['Koupit vrtačku'] }, shows: { idea_ids: /(?=.*Koupit vrtačku)(?=.*aku, 18 V)/, all: 'the card lists every idea there is' } },
@@ -175,7 +179,7 @@ H.beh(async () => {
   for (const [name, args] of Object.entries({ delete_node: ['map_id', 'node_id'], delete_project: ['map_id'], decline_deadline_request: ['map_id', 'node_id'], delete_reminder: ['map_id', 'node_id', 'reminder_id'], delete_rule: ['map_id', 'rule_id'], delete_rule_template: ['template_id'], delete_document: ['document'], revert_document: ['document'], set_rule_enabled: ['map_id', 'rule_id', 'enabled'], delete_event: ['event_id', 'day'], delete_ai_agent: ['name'], remove_org_position: ['position'], unshare_map: ['map_id', 'member'], mark_notifications_read: [], delete_calendar: ['calendar'], share_page: ['page', 'action', 'email'], delete_page: ['page'], revert_page: ['page'] })) T[name] = { skip: NAMES, shows: Object.fromEntries(args.map((k) => [k, NAMES])) };
 
   console.log('== every tool that waits for a Yes is in the table, with every argument ==');
-  const AFTER_ATTACHMENT = ['remember', 'add_idea', 'update_document', 'set_preference', 'set_notification']; // direct otherwise
+  const AFTER_ATTACHMENT = ['remember', 'add_idea', 'update_document', 'update_page', 'set_preference', 'set_notification']; // direct otherwise
   const waits = TOOLS.filter((t) => t.kind === 'write' || t.kind === 'client' || AFTER_ATTACHMENT.includes(t.name));
   const lost = waits.filter((t) => !T[t.name]).map((t) => t.name);
   expect(!lost.length && waits.length > 60, `${waits.length} tools, none missing here${lost.length ? ` — decide what the card has to show: ${lost.join(', ')}` : ''}`);
@@ -247,6 +251,54 @@ H.beh(async () => {
     const r = await turn(call('request_deadline_change', { map_id: 'Zahrada', node_id: 'Posekat', date: day(12), note }), '', J);
     const s = seen(r.cards[0]);
     expect(s.includes(flat(note)) && s.includes(cz(day(12))), `request_deadline_change: the day and the whole reason (${s.slice(0, 160) || r.told.slice(0, 200)})`);
+  }
+
+  console.log('== a card that changes one task always says its project (24 Dec 2026) ==');
+  {
+    // the title of a task may contain the title of its project, or be the same
+    const web = must(await api('POST', MAPS, { title: 'Web', nodes: [step('root', 'Web'), step('w1', 'Webové texty', { deadline: day(20) }), step('w2', 'Web', { deadline: day(21) }), step('w3', 'Úvodník', { deadline: day(22) }),
+      step('w4', 'Fotky', { owner: 'jana@example.com', assignedBy: 'admin@example.com', deadline: day(23), deadlineChangeWanted: day(25), deadlineChangeRequestedBy: 'jana@example.com' })], edges: edgesOf([['root', 'w1'], ['root', 'w2'], ['w1', 'w3'], ['root', 'w4']]) }), 'project Web');
+    const PROJECT = /projekt[eu]? „Web“|\(Web\)/;
+    const where = { map_id: 'Web', node_id: 'Webové texty' };
+    // every tool that takes a task: with each of its forms
+    const FORMS = {
+      update_node: [{ status: 'done' }, { deadline: day(24) }, { deadline: '' }, { planned_on: day(3) }, { icon: '📝' }, { title: 'Texty' }, { description: 'Krátce' }, { owner: 'jana@example.com' }, { status: 'done', icon: '📝' }, { status: 'done', note: 'ty z úterka' }],
+      create_reminder: [{ offset_days: 1, time: '09:00' }], delete_reminder: [{}], delete_node: [{}], move_node: [{ parent_id: 'Fotky' }],
+      add_comment: [{ text: 'Pěkné' }], start_timer: [{}], set_step_rhythm: [{ freq: 'weekly' }],
+      request_deadline_change: [{ date: day(26) }, { cancel: true }], decline_deadline_request: [{ node_id: 'Fotky' }],
+      create_rule: [{ name: 'Hlásit', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Hotovo' }] }],
+      update_rule: [{ rule_id: 'Hlídat', name: 'Hlídat texty', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Hotovo' }] }],
+    };
+    const takes = waits.filter((t) => ['map_id', 'node_id'].every((k) => k in ((t.parameters || {}).properties || {}))).map((t) => t.name);
+    const unknown = takes.filter((n) => !FORMS[n]);
+    expect(!unknown.length && takes.length === Object.keys(FORMS).length, `${takes.length} tools that take a task${unknown.length ? ` — say here how ${unknown.join(', ')} is called` : ''}`);
+    await api('POST', '/api/kb/share', { action: 'share', mapId: web.id, email: 'jana@example.com', permission: 'work' });
+    const J = await inst.login('jana@example.com');
+    must(await api('POST', '/api/kb/node-reminders/save', { map: web.id, node_id: 'w1', offset_days: 2, time: '08:00' }), 'a reminder to remove');
+    await confirm('create_rule', { map_id: 'Web', name: 'Hlídat', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Hotovo' }] });
+    for (const [name, forms] of Object.entries(FORMS)) {
+      const wrong = [];
+      for (const form of forms) {
+        const jana = name === 'request_deadline_change';
+        const r = await turn(call(name, Object.assign({}, where, jana ? { node_id: 'Fotky' } : {}, form)), '', jana ? J : A);
+        const k = r.cards[0] || {}; const all = [k.popis, k.detail].filter(Boolean).join(' | ');
+        // once is enough: in the sentence, or below it
+        if (!PROJECT.test(all) || (PROJECT.test(k.popis) && PROJECT.test(k.detail || ''))) wrong.push(`${Object.keys(form).join('+') || name}: ${all || r.told.slice(0, 200)}`);
+      }
+      expect(!wrong.length, `${name}${wrong.length ? ` — ${wrong.join('   ')}` : ''}`);
+    }
+    const line = async (node, map) => { const k = (await turn(call('update_node', { map_id: map || 'Web', node_id: node, status: 'done' }))).cards[0] || {}; return `${k.popis} | ${k.detail}`; };
+    let s = await line('Úvodník');
+    expect(s === `Označit „Úvodník“ jako hotové | projekt „Web“ · pod „Webové texty“`, `the project first, then what the task stands under (${s})`);
+    s = await line('Webové texty');
+    expect(s === 'Označit „Webové texty“ jako hotové | projekt „Web“', `right under the goal of the same name: the project only, not one name twice (${s})`);
+    s = await line('w2');
+    expect(s === 'Označit „Web / Web“ jako hotové | projekt „Web“', `a task called like its project (${s})`);
+    must(await api('POST', MAPS, { title: 'Eshop', nodes: [step('root', 'Prodávat přes internet'), step('s1', 'Eshop')], edges: edgesOf([['root', 's1']]) }), 'project Eshop');
+    s = await line('s1', 'Eshop');
+    expect(s === 'Označit „Eshop“ jako hotové | projekt „Eshop“ · pod „Prodávat přes internet“', `also when the goal is called otherwise (${s})`);
+    s = ((await turn(call('delete_reminder', where))).cards[0] || {}).popis;
+    expect(s === `Zrušit připomínku k úkolu „Webové texty“ (${cz(day(18))} v 08:00) — termín zůstává`, `the day of a reminder is written like any other (${s})`);
   }
 
   console.log('== memory: what comes, what goes ==');

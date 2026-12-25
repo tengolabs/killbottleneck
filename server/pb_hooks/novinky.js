@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.19.1": {
+    cs: [
+      "Když asistentovi píše hodně lidí najednou, zprávy počkají, až na ně přijde řada, místo aby se aplikace zastavila.",
+      "Když je plno, asistent to řekne, text vám vrátí do políčka a karta počká na vaše Ano.",
+      "Karta asistenta u úkolu vždy napíše, ve kterém projektu je, a ve velkých projektech je hotová rychleji.",
+      "Než asistent přepíše vaši stránku po čtení sdíleného projektu, fotky nebo PDF, zeptá se kartou.",
+      "Asistent ví, komu z pravidla chodí upozornění, a když v pravidle mění jednu věc, ostatní zůstane.",
+    ],
+    en: [
+      "When many people write to the assistant at once, the messages wait for their turn instead of stopping the app.",
+      "When it is full, the assistant says so, your text goes back to the input box and a card waits for your Yes.",
+      "The assistant's card always says which project a task is in, and in big projects it is ready sooner.",
+      "Before the assistant rewrites your page after reading a shared project, a photo or a PDF, it asks with a card.",
+      "The assistant knows whom a rule notifies, and when it changes one thing in a rule, the rest stays.",
+    ],
+  },
   "v1.19.0": {
     cs: [
       "Nová úroveň Základ ukáže projekty jako rozhovory a úkoly jako jednoduchý seznam s jedním políčkem dole na úkol, zprávu nebo otázku asistentovi; zapnete ji tlačítkem Zobrazení v horní liště.",

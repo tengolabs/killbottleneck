@@ -7,6 +7,34 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.19.1 — 2026-12-25
+
+**The assistant copes with many people at once and its card always says which project**
+
+**Upgrade notes:** one small migration (an index of the projects), no new setting. The image now starts with
+`server/start.sh`, which tells the server to keep to 70 % of the container's memory limit. A `GOMEMLIMIT` of your own is
+kept, and a container without a memory limit stays as it was.
+
+- **Many messages in the same moment.** The assistant reads the project for every message. With a big project (about 900
+  tasks) one or two dozen messages written within a second could use up 512 MB, and the whole instance went down and
+  started again. Messages now wait for their turn: at most two are being prepared at a time, a place is free for others
+  while the model thinks, and the number of answers in progress follows from the memory of the server. On the same 512 MB
+  sixty messages at once are all answered. Voice messages and dictation into the field in Everyday wait in the same line; a
+  long recording takes the room of several messages. When there are more than fit, the assistant says that it is answering
+  a lot of people, your text goes back to the input box, a recording is kept to be sent again and a card keeps waiting for
+  your Yes.
+- **Cards in a big project are ready sooner.** One change in a project with 900 tasks took the server about 0.8 s to put on a
+  card and five of them 3.6 s; now it is 0.1 s (the time of the model comes on top).
+- **The card of a task always says which project it is in**, first in the line under the sentence. Some cards named only the
+  task: a done task, a timer, a deadline to agree on, a deleted reminder. The day of a deleted reminder is written like
+  everywhere else.
+- **A page of yours is not rewritten without asking** once the assistant has read something other people may have written — a
+  shared project, a photo, a PDF, a rule template. The card shows the page and the instructions; after your Yes it is written
+  as before and the previous version can still be restored.
+- **A change of a rule keeps the rest of it.** The assistant now sees whom a notification goes to, which tasks the rule touches
+  and everything else in it, so it does not ask about what it can look up. It reads the rule again before every change: the
+  second change in one conversation ("send it to Eva instead") could also empty or reword the text of the notification.
+
 ## v1.19.0 — 2026-12-24
 
 **Everyday: a simpler level of the app, next to Focus and Expert**

@@ -65,7 +65,7 @@ H.beh(async () => {
 
   // the model proposes → a card (or null and what the model was told instead)
   const propose = async (call, message) => {
-    queue.length = 0; queue.push(call, text('…'));
+    queue.length = 0; queue.push(...H.readRules(call), text('…'));
     const r = await api('POST', '/api/kb/chat', { message: message || 'Udělej to prosím' });
     const chat = (r.json || {}).chat || { messages: [] };
     const cards = chat.messages.flatMap((m) => m.karty || []).filter((k) => k.type === 'akce');

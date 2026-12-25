@@ -29,6 +29,9 @@ ARG KB_VERSION=dev
 ENV KB_VERSION=${KB_VERSION}
 COPY server/pb_migrations ./pb_migrations
 COPY server/pb_hooks ./pb_hooks
+# a checkout on Windows may have rewritten the ends of lines and the shell would not read the script
+COPY server/start.sh ./start.sh
+RUN sed -i 's/\r$//' ./start.sh
 COPY --from=frontend /build/dist ./pb_public
 # License texts travel with every copy (MIT + third-party list): the instance serves them
 # at /LICENSE.txt and /THIRD-PARTY-LICENSES.txt and the About dialog links to both.
@@ -41,4 +44,6 @@ VOLUME /app/pb_data
 # Without it PocketBase generates migration files on collection changes (admin UI too); they
 # vanish after an image rebuild but stay recorded in _migrations as applied — and such an
 # orphaned entry then blocks the real migrations that follow.
+# start.sh gives the server the memory limit of the container and starts what CMD says.
+ENTRYPOINT ["/bin/sh", "/app/start.sh"]
 CMD ["/app/pocketbase", "serve", "--http=0.0.0.0:8090", "--automigrate=0"]

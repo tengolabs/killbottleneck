@@ -47,7 +47,7 @@ H.beh(async () => {
   const api = (method, path, body, token) => inst.api(method, path, { token: token || A, body });
   // one turn → { cards waiting for a Yes, what the model was told by the tools, the requests }
   const turn = async (replies, message, more) => {
-    queue.length = 0; queue.push(...[].concat(replies));
+    queue.length = 0; queue.push(...H.readRules(replies));
     const from = calls.length;
     const r = await api('POST', '/api/kb/chat', Object.assign({ message: message || 'Udělej to prosím' }, more));
     const chat = (r.json || {}).chat || { messages: [], pending: [] };

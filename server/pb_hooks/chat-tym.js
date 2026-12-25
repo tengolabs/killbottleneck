@@ -63,14 +63,14 @@ function zmenyText(nazev, dni, d) {
 }
 // otevřená práce kolegy JEN v mapách, které vidí uživatel (vlastní, týmové, sdílené mu — ne veřejné)
 function praceClovekaText(app, auth, kdo, dnes) {
-  const { jsonVal, dayMath } = require(`${__hooks}/helpers.js`);
+  const { dayMath } = require(`${__hooks}/helpers.js`);
   const dm = dayMath(dnes);
   const email = String(kdo.email || "");
   const radky = [];
   let poTerminu = 0;
   let planovane = 0;
   for (const m of SPOL().mapyUzivatele(app, auth, false)) {
-    for (const n of jsonVal(m.rec, "nodes", [])) {
+    for (const n of SPOL().projectNodes(app, m.id)) {
       const d = (n && n.data) || {};
       if (!n || n.type === "note" || String(d.owner || "").toLowerCase() !== email.toLowerCase() || (d.status || "todo") === "done") continue;
       // a colleague's work = a view of someone else's work: the deadline alone decides (rule R1);

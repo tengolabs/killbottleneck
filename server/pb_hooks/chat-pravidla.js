@@ -67,9 +67,9 @@ function withNodeIds(app, auth, a, planned) {
   let apex = null;
   const apexId = () => {
     if (apex === null) {
-      const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
+      const { v1ReadableMap, nodesOf } = require(`${__hooks}/helpers.js`);
       const r = v1ReadableMap(app, mid, auth);
-      apex = r ? ((jsonVal(r.map, "nodes", []).find((n) => n && n.type === "apexNode") || {}).id || "") : "";
+      apex = r ? ((nodesOf(r.map).find((n) => n && n.type === "apexNode") || {}).id || "") : "";
     }
     return apex;
   };
@@ -364,12 +364,12 @@ function chybaTvaruPravidla(app, auth, a, nazev) {
   } catch (err) { return null; }
 }
 function terminovaPravidlaUzly(app, auth, a) {
-  const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
+  const { v1ReadableMap, nodesOf } = require(`${__hooks}/helpers.js`);
   const mid = SPOL().mapaId(app, auth, a.map_id);
   const r = mid ? v1ReadableMap(app, mid, auth) : null;
   if (!r) return null;
   const nid = a.node_id ? SPOL().uzelId(app, auth, mid, a.node_id) : "";
-  return jsonVal(r.map, "nodes", []).filter((n) => n && n.type === "goalNode" && (!nid || n.id === nid) && (n.data || {}).status !== "done");
+  return nodesOf(r.map).filter((n) => n && n.type === "goalNode" && (!nid || n.id === nid) && (n.data || {}).status !== "done");
 }
 function chybaTerminovehoPravidla(app, auth, a) {
   const t = a.trigger || {};
@@ -409,15 +409,15 @@ function kdyVystreli(app, auth, a) {
 }
 
 const NASTROJE = [
-  { name: "list_rules", skupina: "pravidla", kind: "read", description: "Automation rules of a map (the user must be an editor of the map).",
+  { name: "list_rules", skupina: "pravidla", kind: "read", description: "Automation rules of a map: what each one does, for whom, and its full shape for update_rule (the user must be an editor of the map).",
     parameters: { type: "object", properties: { map_id: { type: "string" } }, required: ["map_id"], additionalProperties: false } },
   { name: "list_rule_templates", skupina: "pravidla", kind: "read", description: "Rule templates of the instance (reusable rule shapes).",
     parameters: { type: "object", properties: {}, required: [], additionalProperties: false } },
-  { name: "update_rule", skupina: "pravidla", kind: "write", description: "Change an automation rule of a map: pass the FULL new shape (name, trigger, actions, optional conditions and node_id) — fields are not merged; to only switch it on/off use set_rule_enabled. rule_id = the id from list_rules or the exact rule name. The user confirms first.",
+  { name: "update_rule", skupina: "pravidla", kind: "write", description: "Change an automation rule of a map: pass the FULL new shape (name, trigger, actions, optional conditions and node_id) — fields are not merged, so read the rule with list_rules in this same reply first (an older answer of it is shortened for you); to only switch it on/off use set_rule_enabled. rule_id = the id from list_rules or the exact rule name. The user confirms first.",
     parameters: { type: "object", properties: { map_id: { type: "string" }, rule_id: { type: "string" }, name: { type: "string" }, node_id: { type: "string", description: "the exact node title (omit = whole map)" }, trigger: RULE_TRIGGER, conditions: { type: "array", items: RULE_CONDITION }, actions: { type: "array", items: RULE_ACTION } }, required: ["map_id", "rule_id", "name", "trigger", "actions"], additionalProperties: false, $defs: { treeItem: SPOL().TREE_ITEM } } },
   { name: "delete_rule", skupina: "pravidla", kind: "write", description: "Delete an automation rule of a map for good. rule_id = the id from list_rules or the exact rule name. The user confirms first.",
     parameters: { type: "object", properties: { map_id: { type: "string" }, rule_id: { type: "string" } }, required: ["map_id", "rule_id"], additionalProperties: false } },
-  { name: "save_rule_template", skupina: "pravidla", kind: "write", description: "Save a rule shape as an instance-wide template in the template library (name unique; template_id = change an existing template, author or administrator only). Templates have no map and no node scope. The user confirms first.",
+  { name: "save_rule_template", skupina: "pravidla", kind: "write", description: "Save a rule shape as an instance-wide template in the template library (name unique; template_id = change an existing template, author or administrator only — read it with list_rule_templates in this same reply first). Templates have no map and no node scope. The user confirms first.",
     parameters: { type: "object", properties: { template_id: { type: "string" }, name: { type: "string" }, trigger: RULE_TRIGGER, conditions: { type: "array", items: RULE_CONDITION }, actions: { type: "array", items: RULE_ACTION } }, required: ["name", "trigger", "actions"], additionalProperties: false, $defs: { treeItem: SPOL().TREE_ITEM } } },
   { name: "delete_rule_template", skupina: "pravidla", kind: "write", description: "Delete a rule template from the library (author or administrator). template_id = the id from list_rule_templates or the exact name. The user confirms first.",
     parameters: { type: "object", properties: { template_id: { type: "string" } }, required: ["template_id"], additionalProperties: false } },
@@ -534,10 +534,11 @@ function stavRytmu(app, auth, a) {
   const R = require(`${__hooks}/rules-api.js`);
   const { mid, nid, error } = SPOL().projectStep(app, auth, a, { word: "step" });
   if (error) return { chyba: error };
-  let map;
-  try { map = app.findRecordById("goalmaps", mid); } catch (err) { return { chyba: "Error: map not found." }; }
+  const found = H.v1ReadableMap(app, mid, auth);
+  if (!found) return { chyba: "Error: map not found." };
+  const map = found.map;
   if (!H.mapEditAccess(app, map, auth)) return { chyba: "Error: only editors of the map can change how a step repeats." };
-  const uzel = H.jsonVal(map, "nodes", []).find((n) => n && n.id === nid);
+  const uzel = H.nodesOf(map).find((n) => n && n.id === nid);
   if (!uzel || uzel.type === "apexNode") return { chyba: "Error: the apex of the map cannot repeat — pick one of its steps." };
   const rules = ((R.listRules(app, map) || {}).body || {}).rules || [];
   const posun = rules.filter((r) => r.node_id === nid && (r.actions || []).some((x) => x && x.type === "set_deadline" && x.advance !== undefined));
@@ -558,25 +559,42 @@ function chybaRytmu(app, auth, a) {
   return v.chyba || null;
 }
 
+// The rules (or templates) for the assistant: what each one does in a sentence — whom the notification goes to, which tasks it
+// touches — and below that its shape. update_rule takes the whole shape: without it the model had to ask the user what it could
+// have known, or made it up. The sentences go first, an answer over the limit loses its end.
+const MAX_SHAPES = 8000; // characters of all the shapes; the model gets 12 000 of one answer
+function rulesText(app, auth, mapId, rules, tool) {
+  const lines = rules.map((r) => `• ${r.name} (id: ${r.id}${r.enabled === undefined ? "" : r.enabled ? ", enabled" : ", DISABLED"}): ${vetaPravidla(app, auth, Object.assign({}, r, { map_id: mapId }), false)}${r.last_error ? ` ⚠ last_error: ${r.last_error.slice(0, 100)}` : ""}`);
+  const shapes = []; const left = [];
+  let room = MAX_SHAPES;
+  for (const r of rules) {
+    const shape = JSON.stringify({ node_id: r.node_id || undefined, trigger: r.trigger, conditions: r.conditions, actions: r.actions });
+    if (shape.length > room) { left.push(r.name); continue; }
+    room -= shape.length;
+    shapes.push(`${r.id}: ${shape}`);
+  }
+  return lines.concat("", `Shapes for ${tool} — pass the whole one and change only what the user asks for:`, shapes, left.length ? `too long to show: ${left.join(", ")}` : []).join("\n");
+}
+
 function vykonej(app, auth, L, name, args, ktx) {
   const H = require(`${__hooks}/helpers.js`);
   const M = require(`${__hooks}/mcp-tools.js`);
   const a = args || {};
   switch (name) {
-    case "list_rules": {
+    case "list_rules": return H.readingOnce(() => {
       const R = require(`${__hooks}/rules-api.js`);
       let map;
       try { map = app.findRecordById("goalmaps", SPOL().mapaId(app, auth, a.map_id) || "-"); } catch (err) { return { text: SPOL().mapError(app, auth, a.map_id) }; }
       if (!H.mapEditAccess(app, map, auth)) return { text: "Error: rules are visible only to editors of the map." };
       const r = R.listRules(app, map);
       const rules = (r.body && r.body.rules) || [];
-      return { text: rules.length ? rules.map(M.renderRule).join("\n") : "No rules in this map." };
-    }
+      return { text: rules.length ? rulesText(app, auth, map.id, rules, "update_rule") : "No rules in this map." };
+    });
     case "list_rule_templates": {
       const R = require(`${__hooks}/rules-api.js`);
       const r = R.listRuleTemplates(app);
       const tpl = (r.body && r.body.templates) || [];
-      return { text: tpl.length ? tpl.map((x) => `• ${x.name} (id: ${x.id}, when ${(x.trigger || {}).type}, do ${(x.actions || []).map((y) => y.type).join("+")})`).join("\n") : "No rule templates." };
+      return { text: tpl.length ? rulesText(app, auth, "", tpl, "save_rule_template") : "No rule templates." };
     }
     case "update_rule": case "delete_rule": {
       const mid = SPOL().mapaId(app, auth, a.map_id);
@@ -698,6 +716,15 @@ function templateError(app, ref) {
     : `Error: template "${String(ref || "")}" not found (list_rule_templates; pass the id or the exact name).`;
 }
 
+// A change writes the whole rule, so the model must have all of it in front of it. An older answer of a tool is shortened for it, and
+// what it did not see any more it made up: "send it to Eva instead" also changed the text of the notification (24 Dec 2026).
+function unreadError(a, rule, read) {
+  const msgs = a.__msgs || [];
+  const now = msgs.slice(msgs.map((m) => m.role).lastIndexOf("user") + 1);
+  return now.some((m) => m.role === "tool" && m.name === read && String(m.content || "").includes(rule.id)) ? null
+    : `Error: read it with ${read} first (in this same reply) and then send all of it, with only the change the user asked for — fields are not merged. The user has not been asked yet.`;
+}
+
 // every step the rule names has to be there: the one it watches, where it moves things, what it changes
 function stepError(app, auth, a) {
   const { chybaUzlu } = SPOL().kontrolyZapisu(app, auth);
@@ -748,11 +775,11 @@ function overZapis(app, auth, name, a) {
       const rid = SPOL().pravidloId(app, mid, a.rule_id);
       if (!rid) return ruleError(app, auth, mid, a);
       if (name === "delete_rule") return null;
-      return stepError(app, auth, a) || chybaTvaruPravidla(app, auth, withNodeIds(app, auth, a, a.__planned), "update_rule") || (isPlanned(a, a.node_id) ? null : chybaTerminovehoPravidla(app, auth, a));
+      return unreadError(a, storedRule(app, auth, a), "list_rules") || stepError(app, auth, a) || chybaTvaruPravidla(app, auth, withNodeIds(app, auth, a, a.__planned), "update_rule") || (isPlanned(a, a.node_id) ? null : chybaTerminovehoPravidla(app, auth, a));
     }
     case "save_rule_template": {
       const H = require(`${__hooks}/helpers.js`);
-      if (a.template_id) { const e0 = templateError(app, a.template_id); if (e0) return e0; }
+      if (a.template_id) { const e0 = templateError(app, a.template_id) || unreadError(a, SPOL().sablonaDto(app, a.template_id), "list_rule_templates"); if (e0) return e0; }
       const t = String(a.name || "").trim();
       if (!t || t.length > 120) return "Error: name is required (max 120 characters).";
       if (!a.template_id && (SPOL().sablonaDto(app, t) || {}).name === t) return `Error: a template named "${t}" already exists — pass its template_id to change it.`;
@@ -866,7 +893,7 @@ function storedAs(app, auth, name, a) {
   if (name === "set_rule_enabled") { const rule = storedRule(app, auth, a); return [[["enabled"], () => !!rule && rule.enabled === !!a.enabled]]; }
   const rule = seenRule(app, auth, name, a);
   if (!rule) return [];
-  const map = a.map_id ? app.findRecordById("goalmaps", SPOL().mapaId(app, auth, a.map_id)) : null;
+  const map = a.map_id ? require(`${__hooks}/helpers.js`).v1ReadableMap(app, SPOL().mapaId(app, auth, a.map_id), auth).map : null;
   const same = () => { const next = asStored(app, auth, map, a); return !!next && wholeRule(next) === wholeRule(rule); };
   return [[["name", "node_id", "trigger", "conditions", "actions"], same]];
 }

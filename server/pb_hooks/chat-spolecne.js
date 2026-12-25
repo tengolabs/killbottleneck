@@ -88,13 +88,12 @@ function doplnIkony(items) {
   return items;
 }
 // záznamy map, které uživatel vidí (vlastní, týmové, sdílené mu; ne veřejné cizí, ne org), aktivní NEBO archivované
-// — práva ověřuje mapAccessLevel; vrací [{rec, access}] pro hledání i souhrny
+// — práva ověřuje mapAccessLevel; vrací [{rec, access}] pro hledání i souhrny. rec is WITHOUT the steps → projectNodes
 function zaznamyMap(app, auth, archived) {
-  const { mapAccessLevel, shareRowsFor } = require(`${__hooks}/helpers.js`);
+  const { mapAccessLevel, shareRowsFor, mapRows } = require(`${__hooks}/helpers.js`);
   const email = auth.email();
-  const rows = app.findRecordsByFilter("goalmaps",
-    '(owner = {:o} || team_access != "" || map_shares_via_map.email ?= {:e}) && archived = {:ar} && kind != "org"', "-updated", MAX_MAP_ZAZNAMU, 0,
-    { o: auth.id, e: email, ar: !!archived });
+  const rows = mapRows(app, "(owner = {:o} OR team_access != '' OR id IN (SELECT map FROM map_shares WHERE email = {:e})) AND archived = {:ar} AND kind != 'org'",
+    { o: auth.id, e: email, ar: !!archived }, MAX_MAP_ZAZNAMU);
   const shareRows = shareRowsFor(app, email);
   const out = [];
   for (const mp of rows) {
@@ -105,14 +104,19 @@ function zaznamyMap(app, auth, archived) {
   return out;
 }
 // Without the nodes: the map list, title lookups and the system message need id / title / number / access only,
-// and parsing the nodes JSON of up to 200 maps for that was the cost of every turn. `rec` is there for the
-// caller that does need the nodes (list_maps).
+// and parsing the nodes JSON of up to 200 maps for that was the cost of every turn.
 function mapyUzivatele(app, auth, archived) {
   return zaznamyMap(app, auth, archived).map((z) => {
     const mp = z.rec;
     return { id: mp.id, title: mp.getString("title"), number: Number(mp.get("project_number")) || 0, archived: mp.getBool("archived"),
-      updated: mp.getString("updated").slice(0, 10), access: z.access, rec: mp };
+      updated: mp.getString("updated").slice(0, 10), access: z.access };
   });
+}
+// The steps of one project of such a list. One project after another, so a person of many big ones does not have them all
+// in memory at the same time. A project deleted meanwhile has none.
+function projectNodes(app, id) {
+  const { jsonVal } = require(`${__hooks}/helpers.js`);
+  try { return jsonVal(app.findRecordById("goalmaps", id), "nodes", []) || []; } catch (err) { return []; }
 }
 function napadyUzivatele(app, userId) {
   try {
@@ -219,20 +223,22 @@ function napadZaznam(app, auth, ref) { return findIdea(app, auth, ref).rec; }
 // dřív archivovaná mapa podle názvu nešla otevřít vůbec). Číslo platí napříč oběma stavy.
 function findProject(app, auth, ref) {
   const id = String(ref || "").trim();
-  const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
+  return require(`${__hooks}/helpers.js`).once("reference", auth.id + " " + id, () => lookForProject(app, auth, id));
+}
+function lookForProject(app, auth, id) {
+  const { mapRows, mapAccessLevel, readableRow } = require(`${__hooks}/helpers.js`);
   const cislo = projectNumber(id);
   let numbered = null; // the project of that number under another title
   if (cislo) {
-    // číslo je unikátní (částečný index) → jeden dotaz bez stropu zaznamyMap; práva ověří v1ReadableMap jako u id.
+    // číslo je unikátní (částečný index) → jeden dotaz bez stropu zaznamyMap; práva se ověří jako u id.
     // Když takové číslo není nebo mapa není vidět, pokračuje se podle NÁZVU — mapa se smí jmenovat „2027“.
-    let rec = null;
-    try { rec = app.findFirstRecordByFilter("goalmaps", "project_number = {:n} && kind != 'org'", { n: cislo.number }); } catch (err) { rec = null; }
-    if (rec && v1ReadableMap(app, rec.id, auth)) {
+    const rec = mapRows(app, "project_number = {:n} AND kind != 'org'", { n: cislo.number }, 1)[0];
+    if (rec && mapAccessLevel(app, rec, auth.id, auth.email())) {
       if (cislo.fits(rec.getString("title"))) return { id: rec.id, candidates: [] };
       numbered = { id: rec.id, title: rec.getString("title"), number: cislo.number, archived: rec.getBool("archived"), updated: rec.getString("updated").slice(0, 10) };
     }
   }
-  if (v1ReadableMap(app, id, auth)) return { id: id, candidates: [] };
+  if (readableRow(app, id, auth)) return { id: id, candidates: [] };
   if (cislo && cislo.title) {
     const f = numberAgainstTitle(id, cislo, numbered, [].concat(mapyUzivatele(app, auth, false), mapyUzivatele(app, auth, true)));
     return { id: f.rec ? f.rec.id : "", candidates: f.candidates, why: f.why };
@@ -281,12 +287,12 @@ function severalProjects(ref, rows, why) {
 
 // název mapy / uzlu pro texty mimo popisAkce (tam jsou lokální nazevMapy/nazevUzlu)
 function titulMapy(app, auth, ref) {
-  try { const { v1ReadableMap } = require(`${__hooks}/helpers.js`); const r = v1ReadableMap(app, mapaId(app, auth, ref) || String(ref || ""), auth); return r ? r.map.getString("title") : String(ref || "?"); } catch (err) { return String(ref || "?"); }
+  try { const row = require(`${__hooks}/helpers.js`).readableRow(app, mapaId(app, auth, ref) || String(ref || ""), auth); return row ? row.getString("title") : String(ref || "?"); } catch (err) { return String(ref || "?"); }
 }
 // the steps of a project ready for looking up (names.js steps): of a record at hand, or of a project the user can read
 function stepsOf(map) {
-  const { jsonVal } = require(`${__hooks}/helpers.js`);
-  return map ? NAMES().steps(jsonVal(map, "nodes", []), () => jsonVal(map, "edges", []), map.getString("title")) : NAMES().steps([], []);
+  const { once, nodesOf, edgesOf } = require(`${__hooks}/helpers.js`);
+  return map ? once("steps", map, () => NAMES().steps(nodesOf(map), () => edgesOf(map), map.getString("title"))) : NAMES().steps([], []);
 }
 function mapSteps(app, auth, mapId) {
   const r = mapId ? require(`${__hooks}/helpers.js`).v1ReadableMap(app, mapId, auth) : null;
@@ -316,8 +322,7 @@ function titulUzlu(app, auth, mapRef, ref) {
 function pravidloId(app, mapId, ref) { return (findRule(app, mapId, ref).rec || {}).id || ""; }
 function findRule(app, mapId, ref) {
   const R = require(`${__hooks}/rules-api.js`);
-  let map; try { map = app.findRecordById("goalmaps", String(mapId || "-")); } catch (err) { return { rec: null, candidates: [] }; }
-  const rules = ((R.listRules(app, map) || {}).body || {}).rules || [];
+  const rules = ((R.listRules(app, { id: String(mapId || "-") }) || {}).body || {}).rules || [];
   const id = String(ref || "").trim();
   const podleId = rules.find((r) => r.id === id);
   return podleId ? { rec: podleId, candidates: [] } : NAMES().findByName(rules, id, (x) => x.name);
@@ -373,12 +378,7 @@ function bezId(text) {
 // Since 17 Dec 2026 (Richard) a collaborator (work) also plans their own work and adds tasks for themselves,
 // without a due date — the same as the routes and the v1 API.
 // Bez toho uživatel potvrdil kartu a teprve pak viděl 403 (tengo 13. 9. 2026).
-function pravaMapy(app, auth, mapRef) {
-  const { mapAccessLevel, v1ReadableMap } = require(`${__hooks}/helpers.js`);
-  const r = v1ReadableMap(app, mapaId(app, auth, mapRef), auth);
-  if (!r) return null;
-  return { map: r.map, level: r.isOwner ? "edit" : mapAccessLevel(app, r.map, auth.id, auth.email()) };
-}
+function pravaMapy(app, auth, mapRef) { return require(`${__hooks}/helpers.js`).v1ReadableMap(app, mapaId(app, auth, mapRef), auth); }
 function chybaPrav(app, auth, name, a) {
   const p = pravaMapy(app, auth, a.map_id);
   if (!p || p.level === "edit") return null;
@@ -386,9 +386,8 @@ function chybaPrav(app, auth, name, a) {
   const vMape = `in the map "${p.map.getString("title")}" the user has only "${p.level}" access`;
   if (name === "update_node") {
     const jen = Object.keys(a).filter((k) => !["map_id", "node_id", "note"].includes(k) && a[k] !== undefined);
-    const { nodeIsMine, stepAddedBy, jsonVal } = require(`${__hooks}/helpers.js`);
-    const nid = uzelId(app, auth, p.map.id, a.node_id);
-    const n = jsonVal(p.map, "nodes", []).find((x) => x.id === nid);
+    const { nodeIsMine, stepAddedBy } = require(`${__hooks}/helpers.js`);
+    const n = stepsOf(p.map).find(a.node_id).rec;
     // a collaborator also renames a task they added themselves (Richard 23 Dec 2026 — the same as the routes)
     const added = work && !!n && stepAddedBy(n, auth.email());
     const smi = work ? (added ? ["status", "planned_on", "title"] : ["status", "planned_on"]) : ["status"];
@@ -402,12 +401,10 @@ function chybaPrav(app, auth, name, a) {
   }
   // a collaborator deletes a task they added themselves, still theirs and without subtasks (Richard 23 Dec 2026)
   if (work && name === "delete_node") {
-    const { nodeIsMine, stepAddedBy, hasChildSteps, jsonVal } = require(`${__hooks}/helpers.js`);
-    const nid = uzelId(app, auth, p.map.id, a.node_id);
-    const nodes = jsonVal(p.map, "nodes", []);
-    const n = nodes.find((x) => x.id === nid);
+    const { nodeIsMine, stepAddedBy, hasChildSteps, nodesOf, edgesOf } = require(`${__hooks}/helpers.js`);
+    const n = stepsOf(p.map).find(a.node_id).rec;
     if (n && stepAddedBy(n, auth.email()) && nodeIsMine(app, p.map.id, n, auth.email())) {
-      if (!hasChildSteps(nodes, jsonVal(p.map, "edges", []), nid)) return null;
+      if (!hasChildSteps(nodesOf(p.map), edgesOf(p.map), n.id)) return null;
       return `Error: ${vMape} — the task has subtasks, so only the map owner or an editor can delete it. Tell the user plainly and do not offer it again.`;
     }
     return `Error: ${vMape} — they can delete only a task they added themselves that is still theirs. Tell the user plainly and do not offer it again.`;
@@ -485,12 +482,12 @@ function pojmenovani(app, auth) {
   // with its number when the user can see another project of the same title — a card must say which one it changes
   const nazevMapy = (id) => {
     try {
-      const { v1ReadableMap, prefixProjectNumber } = require(`${__hooks}/helpers.js`);
-      const r = v1ReadableMap(app, mapaId(app, auth, id) || String(id || ""), auth);
-      if (!r) return quotedName(id || "?");
-      const title = r.map.getString("title");
-      const same = app.findRecordsByFilter("goalmaps", "title = {:t} && id != {:id} && kind != 'org'", "", 20, 0, { t: title, id: r.map.id });
-      return (same.some((m) => v1ReadableMap(app, m.id, auth)) ? prefixProjectNumber(r.map.get("project_number")) : "") + quotedName(title);
+      const { readableRow, prefixProjectNumber, mapRows, mapAccessLevel } = require(`${__hooks}/helpers.js`);
+      const row = readableRow(app, mapaId(app, auth, id) || String(id || ""), auth);
+      if (!row) return quotedName(id || "?");
+      const title = row.getString("title");
+      const same = mapRows(app, "title = {:t} AND id != {:id} AND kind != 'org'", { t: title, id: row.id }, 20);
+      return (same.some((m) => mapAccessLevel(app, m, auth.id, auth.email())) ? prefixProjectNumber(row.get("project_number")) : "") + quotedName(title);
     } catch (err) { return quotedName(id || "?"); }
   };
   const nazevNapadu = (ref) => { const r = napadZaznam(app, auth, ref); return r ? quotedName(r.getString("title")) : `?${quotedName(ref || "")}`; };
@@ -503,11 +500,14 @@ function pojmenovani(app, auth) {
   return { nazevMapy, nazevNapadu, uzelData, nazevUzlu };
 }
 
-// Of two projects of one title the card says the number — below the sentence when that one does not name the project
-// ("Mark "Texts" as done" / under "Web" could be either of them; review of 23 Dec 2026).
+// The project under the sentence of a card that does not name it: "Mark "Texts" as done" could be a task of any of them
+// (24 Dec 2026; until then only for two projects of one title).
 function whichProject(app, auth, L, a, sentence) {
-  const name = a && a.map_id ? pojmenovani(app, auth).nazevMapy(a.map_id) : "";
-  return /^#\d+ /.test(name) && !sentence.includes(name) ? (L === "en" ? "project " : "projekt ") + uvoz(name, L) : "";
+  if (!a || !a.map_id) return "";
+  const { nazevMapy, nazevUzlu } = pojmenovani(app, auth);
+  const project = nazevMapy(a.map_id);
+  const rest = a.node_id ? sentence.split(uvoz(nazevUzlu(a.map_id, a.node_id), L)).join("") : sentence; // a task called like its project
+  return [uvoz(project, L), `(${project})`].some((x) => rest.includes(x)) ? "" : (L === "en" ? "project " : "projekt ") + uvoz(project, L);
 }
 
 // ---------- who a write lets into the project (the cards of steps, projects and rules) ----------
@@ -523,7 +523,7 @@ function vlastniciStromu(items, out) {
 // mapRef prázdný = nová mapa (create_project) — tu dostanou všichni přiřazení kromě autora.
 function sdiliSePridelenim(app, auth, mapRef) { // → the project a new assignee is let into, or null
   try {
-    const map = app.findRecordById("goalmaps", mapaId(app, auth, mapRef));
+    const { map } = require(`${__hooks}/helpers.js`).v1ReadableMap(app, mapaId(app, auth, mapRef), auth);
     // týmovou mapu členové vidí už teď — řádek sdílení, který autoShareAssignees přidá, přístup nemění
     return map.getString("team_access") === "" && require(`${__hooks}/helpers.js`).mapShareAdminAccess(app, map, auth) ? map : null;
   } catch (err) { return null; }
@@ -595,4 +595,17 @@ const vetaNasdileni = (cs, kdo) => (!kdo.length ? "" : cs
   ? ` (${kdo.join(", ")} tím ${kdo.length === 1 ? "dostane" : "dostanou"} přístup k projektu)`
   : ` (this gives ${kdo.join(", ")} access to the project)`);
 
-module.exports = { quotedName, numberAgainstTitle, emojiZNazvu, klicKroku, MAX_ZN, RE_CISLO_PROJEKTU, MAX_MAP_ZAZNAMU, V1_BASE, ocisti, cleanArgs, jmenaLidi, sdiliSePridelenim, komuSeNasdili, vetaNasdileni, vlastniciStromu, dnes, dosad, TREE_ITEM, bezDiakritiky, zaznamyMap, mapyUzivatele, napadyUzivatele, sDocasnymKlicem, chybaV1, norm, findRule, findTemplate, findMember, memberError, projectNumber, mapError, severalProjects, stepsOf, mapSteps, projectStep, findIdea, napadPodleId, napadyProSmazani, napadZaznam, mapaId, titulMapy, titulUzlu, pravidloId, sablonaDto, pripominkyUzlu, uzelId, napadNaPolozku, bezId, pravaMapy, chybaPrav, MESICE_EN, uvoz, datumKratce, ymdLocal, posunDatum, kontrolyZapisu, pojmenovani, whichProject, ikonaPodleNazvu, doplnIkony };
+function bajtu(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1; else if (c < 0x800) n += 2; else if (c >= 0xd800 && c <= 0xdbff) { n += 4; i++; } else n += 3;
+  }
+  return n;
+}
+// The proposals that wait for a Yes have 20 kB together (ai_chats.pending); a rewrite longer than this would take the message of
+// the user down with it. The card is asked for by what the whole conversation has read, so a new message in it does not help.
+// instead = what the model can do about it
+const tooLongForCard = (args, instead) => (bajtu(JSON.stringify(args)) > 12000 ? `Error: this rewrite is too long for a confirmation card, and this conversation needs one (there is an attachment in it, or something other people can write). Nothing was changed. ${instead} or tell the user to ask for the rewrite in a new conversation.` : "");
+
+module.exports = { quotedName, bajtu, tooLongForCard, numberAgainstTitle, emojiZNazvu, klicKroku, MAX_ZN, RE_CISLO_PROJEKTU, MAX_MAP_ZAZNAMU, V1_BASE, ocisti, cleanArgs, jmenaLidi, sdiliSePridelenim, komuSeNasdili, vetaNasdileni, vlastniciStromu, dnes, dosad, TREE_ITEM, bezDiakritiky, zaznamyMap, mapyUzivatele, projectNodes, napadyUzivatele, sDocasnymKlicem, chybaV1, norm, findRule, findTemplate, findMember, memberError, projectNumber, mapError, severalProjects, stepsOf, mapSteps, projectStep, findIdea, napadPodleId, napadyProSmazani, napadZaznam, mapaId, titulMapy, titulUzlu, pravidloId, sablonaDto, pripominkyUzlu, uzelId, napadNaPolozku, bezId, pravaMapy, chybaPrav, MESICE_EN, uvoz, datumKratce, ymdLocal, posunDatum, kontrolyZapisu, pojmenovani, whichProject, ikonaPodleNazvu, doplnIkony };

@@ -220,6 +220,17 @@ function smtpSink({ greetAfter = 0 } = {}) {
   return hotovo.then(() => { sink.port = server.address().port; return sink; });
 }
 
+// A rule can be changed only when the assistant has read it in the same reply (chat-pravidla.js unreadError), so a mock model reads
+// it as well. A reply is { calls: [{ name, args }] } or { tool_calls: [{ function: { name, arguments } }] }.
+function readRules(replies) {
+  return [].concat(replies).flatMap((o) => {
+    const calls = (o && (o.calls || (o.tool_calls || []).map((c) => ({ name: c.function.name, args: c.function.arguments })))) || [];
+    const first = calls.flatMap(({ name, args }) => (name === 'update_rule' ? [{ name: 'list_rules', args: { map_id: args.map_id } }] : name === 'save_rule_template' && args.template_id ? [{ name: 'list_rule_templates', args: {} }] : []));
+    if (!first.length) return [o];
+    return [o.calls ? { calls: first } : { tool_calls: first.map((c) => ({ function: { name: c.name, arguments: c.args } })) }, o];
+  });
+}
+
 // HTTP mock (webhook agenta, brána AI…): handler(req, res, telo) — tělo už načtené
 function httpMock(handler) {
   const pozadavky = [];
@@ -323,4 +334,4 @@ const CONTRAST_FN = `(el) => {
   return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
 }`;
 
-module.exports = { CONTRAST_FN, PW, SU, sleep, expect, ok, pocty, preskoceno, KOD_PRESKOCENO, zkusit, waitFor, waitHealthy, startInstance, apiPathFirst, apiBaseFirst, smtpSink, httpMock, browser, cizihoPuvodu, finish, beh, MUTACE, vyberZListy, appDialogy };
+module.exports = { CONTRAST_FN, PW, SU, sleep, expect, ok, pocty, preskoceno, KOD_PRESKOCENO, zkusit, waitFor, waitHealthy, startInstance, apiPathFirst, apiBaseFirst, smtpSink, httpMock, readRules, browser, cizihoPuvodu, finish, beh, MUTACE, vyberZListy, appDialogy };

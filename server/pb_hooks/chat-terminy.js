@@ -77,8 +77,7 @@ function popisAkce(app, auth, L, name, a) {
     }
     case "decline_deadline_request": {
       const p = SPOL().pravaMapy(app, auth, a.map_id);
-      const { jsonVal } = require(`${__hooks}/helpers.js`);
-      const n = p ? jsonVal(p.map, "nodes", []).find((x) => x.id === SPOL().uzelId(app, auth, p.map.id, a.node_id)) : null;
+      const n = p ? SPOL().stepsOf(p.map).find(a.node_id).rec : null;
       const d = (n && n.data) || {};
       return cs ? `Zamítnout žádost o jiný termín u úkolu „${nazevUzlu(a.map_id, a.node_id)}“${d.deadlineChangeWanted ? ` (${d.deadlineChangeRequestedBy || "?"} chce ${SPOL().datumKratce(d.deadlineChangeWanted, L)})` : ""}`
         : `Decline the deadline request on "${nazevUzlu(a.map_id, a.node_id)}"${d.deadlineChangeWanted ? ` (${d.deadlineChangeRequestedBy || "?"} wants ${SPOL().datumKratce(d.deadlineChangeWanted, L)})` : ""}`;

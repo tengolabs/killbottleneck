@@ -48,6 +48,7 @@ H.beh(async () => {
   const textPanel = () => page.evaluate(() => document.querySelector('[data-testid="chat-dokumenty"]')?.innerText || '');
   const cekejText = async (s, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if ((await textPanel()).includes(s)) return true; await sleep(250); } return false; };
   const napis = async (s) => { await page.click('[data-testid="chat-input"]'); await page.keyboard.type(s); await page.keyboard.press('Enter'); };
+  const cekejZpravu = (s, ms = 15000) => page.waitForFunction((x) => (document.querySelector('[data-testid="chat-panel"]') || document.body).innerText.includes(x), { timeout: ms }, s).then(() => true).catch(() => false);
   const ramec = () => page.frames().find((f) => f.parentFrame() && f.url().startsWith('about:')) || page.frames().find((f) => f !== page.mainFrame());
   const bezAuth = async (url) => {
     const b = page.browser();
@@ -246,5 +247,24 @@ H.beh(async () => {
   expect(await cekej('[data-testid="chat-str-seznam"]'), 'po smazání seznam stránek');
   const zbyle = (await inst.api('GET', '/api/kb/chat/stranky', { token: A })).json.stranky.map((s) => s.title).sort();
   expect(zbyle.join() === 'Prezentace Q4,Report stavu', `zbyly dvě stránky: prezentace + report ze šablony (${zbyle.join(' | ')})`);
+
+  console.log('== the conversation has read a colleague\'s project → a card first, and the browser writes the page after the Yes (24 Dec 2026) ==');
+  const theirs = (await inst.api('POST', '/api/collections/goalmaps/records', { token: B, body: { title: 'Janina zakázka', nodes: [{ id: 'root', type: 'apexNode', position: { x: 0, y: 0 }, data: { apexText: 'Janina zakázka', title: 'Janina zakázka', status: 'todo' } }], edges: [] } })).json;
+  await inst.api('POST', '/api/kb/share', { token: B, body: { action: 'share', mapId: theirs.id, email: 'admin@example.com', permission: 'read' } });
+  fronta.push(nastroj('get_map', { map_id: 'Janina zakázka' }), text('Nic tam není.'));
+  await napis('Co je v projektu Janina zakázka?');
+  await cekejZpravu('Nic tam není.');
+  fronta.push(nastroj('update_page', { page: 'Prezentace Q4', instructions: 'Udělej ji tmavou.' }));
+  await napis('Udělej prezentaci Q4 tmavou');
+  expect(await cekej('[data-testid="chat-akce"][data-stav="ceka"] [data-testid="chat-akce-ano"]', 15000), 'a card waits for a Yes');
+  const cardText = await page.$$eval('[data-testid="chat-akce"][data-stav="ceka"]', (els) => els[els.length - 1].innerText);
+  expect(/Upravit stránku „Prezentace Q4“/.test(cardText) && /Udělej ji tmavou\./.test(cardText), `it says which page and what will change (${cardText.replace(/\n/g, ' ').slice(0, 160)})`);
+  expect(fronta.length === 0 && (await inst.api('GET', `/api/kb/chat/stranka/${idStr}`, { token: A })).json.stranka.stav === 'hotovo', 'nothing is being written yet');
+  fronta.push(text('Přepisuji.'), blok('STR-UI-TMAVA'));
+  await page.click('[data-testid="chat-akce"][data-stav="ceka"] [data-testid="chat-akce-ano"]');
+  expect(await cekej('[data-testid="chat-stranka-karta"][data-akce="prepis"]', 15000), 'after the Yes: the page is being rewritten — open');
+  const rewritten = async () => { const s = (await inst.api('GET', `/api/kb/chat/stranka/${idStr}`, { token: A })).json.stranka; return s.stav === 'hotovo' && /STR-UI-TMAVA/.test(s.html); };
+  expect(await H.waitFor(rewritten, { timeout: 15000, popis: 'the rewritten page' }).catch(() => false), 'the browser started the writing by itself');
+  expect(await cekej(`[data-testid="chat-str-detail"][data-id="${idStr}"][data-stav="hotovo"]`, 10000) && fronta.length === 0, 'and the panel shows it');
   void mock;
 }, { nazev: 'UI-STRANKY' });

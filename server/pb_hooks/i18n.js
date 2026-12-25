@@ -1248,6 +1248,7 @@ const STRINGS = {
     en: "This is not a recording we can transcribe (WebM, Ogg/Opus, M4A, MP3 or WAV).",
   },
   "err.chatBusy": { cs: "Rozhovor právě odpovídá — počkejte na odpověď a pak to zkuste znovu.", en: "This conversation is still answering — wait for the reply, then try again." },
+  "err.chatFull": { cs: "Asistent teď odpovídá hodně lidem najednou. Zkuste to prosím za chvíli znovu.", en: "The assistant is answering many people at once right now. Please try again in a moment." },
   "err.chatSaveFailed": { cs: "Rozhovor se nepodařilo uložit — zprávu prosím pošlete znovu.", en: "The conversation could not be saved — please send your message again." },
   "err.chatVoiceFailed": {
     cs: "Hlasovku se teď nepodařilo přepsat — nahrávka zůstala v panelu, zkuste ji poslat znovu za chvíli.",

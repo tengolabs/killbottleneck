@@ -45,9 +45,9 @@ H.beh(async () => {
   const A = await inst.login('admin@example.com');
   const api = (method, url, body, token) => inst.api(method, url, { token: token || A, body });
   const must = async (what, r) => { const x = await r; if (x.status >= 300) throw new Error(`${what}: ${x.status} ${JSON.stringify(x.json).slice(0, 300)}`); return x.json; };
-  const turn = async (replies, message) => {
-    queue.length = 0; queue.push(...[].concat(replies), { content: '?' });
-    const r = await api('POST', '/api/kb/chat', { message: message || OPEN_ALL });
+  const turn = async (replies, message, { chat_id, unread } = {}) => {
+    queue.length = 0; queue.push(...(unread ? [].concat(replies) : H.readRules(replies)), { content: '?' });
+    const r = await api('POST', '/api/kb/chat', { chat_id, message: message || OPEN_ALL });
     const chat = (r.json || {}).chat || { messages: [], pending: [] };
     return { chat, told: ((calls[calls.length - 1] || {}).messages || []).filter((m) => m.role === 'tool').map((m) => String(m.content)).join('\n'),
       pending: chat.pending || [], cards: chat.messages.flatMap((m) => m.karty || []).filter((k) => k.type === 'akce') };
@@ -203,6 +203,55 @@ H.beh(async () => {
     await must('template', api('POST', '/api/kb/rule-templates/save', Object.assign({}, tpl, { actions: [{ type: 'notify', to: 'map_owner', message: 'Od kolegyně' }] })));
     k = await yes(r); const [after] = await templates();
     expect(r.cards.length === 1 && refused(k) && after.name === 'Vzor' && after.actions[0].message === 'Od kolegyně', `a template as well (${k.stav} "${k.vysledek}" ${JSON.stringify([after.name, after.actions])})`);
+  }
+
+  console.log('== the assistant reads the whole rule, so it changes only what it is asked to (24 Dec 2026) ==');
+  {
+    // update_rule takes the full shape, but the list said only "do notify": the model asked the user whom it goes to, or made it up
+    const shop = await project('Dílna', [step('p', 'Příprava'), step('v', 'Výroba')]);
+    const save = (more) => must('rule', api('POST', '/api/kb/rules/save', Object.assign({ map: shop.id, conditions: [], enabled: true }, more)));
+    await save({ name: 'Hlídat', node_id: 'p', trigger: T1, conditions: [{ field: 'owner', op: 'ne', value: 'eva@example.com' }], actions: [{ type: 'notify', to: 'jana@example.com', message: 'Příprava je hotová' }, { type: 'set_deadline', target: 'v', relative_days: 7 }] });
+    await save({ name: 'Ráno', enabled: false, trigger: { type: 'schedule', freq: 'weekly', weekday: 1, hour: 8 }, actions: [{ type: 'notify', to: 'map_owner', message: 'Co je nového?' }] });
+    const stored = async (name) => ((await api('GET', `/api/kb/rules?map=${shop.id}`)).json.rules || []).find((x) => x.name === name);
+    const line = (text, name) => text.split('\n').find((x) => x.startsWith(`• ${name} `)) || '';
+    const shapeOf = (text, id) => { const m = text.split('\n').find((x) => x.startsWith(`${id}: {`)); return m ? JSON.parse(m.slice(id.length + 2)) : null; };
+    let r = await turn(call('list_rules', { map_id: 'Dílna' }));
+    expect(/Jana \(jana@example\.com\) gets a notification/.test(line(r.told, 'Hlídat')) && /"Příprava"/.test(line(r.told, 'Hlídat')) && /"Výroba"/.test(line(r.told, 'Hlídat')), `whom it goes to and which tasks, by their names (${line(r.told, 'Hlídat') || r.told.slice(0, 200)})`);
+    expect(/the project owner gets a notification/.test(line(r.told, 'Ráno')) && /Every Monday at 8:00/i.test(line(r.told, 'Ráno')) && /DISABLED/.test(line(r.told, 'Ráno')), `also of a rule that is off (${line(r.told, 'Ráno')})`);
+    const before = await stored('Hlídat'); const shape = shapeOf(r.told, before.id);
+    expect(!!shape && JSON.stringify([shape.node_id, shape.trigger, shape.conditions, shape.actions]) === JSON.stringify([before.node_id, before.trigger, before.conditions, before.actions]), `the shape is there word for word (${JSON.stringify(shape)})`);
+    // what a model does with it: another message, the rest as it was
+    if (shape) {
+      shape.actions[0].message = 'Hotovo, můžete začít';
+      r = await turn(call('update_rule', Object.assign({ map_id: 'Dílna', rule_id: before.id, name: 'Hlídat' }, shape)));
+      const k = await yes(r); const after = await stored('Hlídat');
+      expect(k.stav === 'hotovo' && after.actions[0].message === 'Hotovo, můžete začít' && after.actions[0].to === 'jana@example.com' && JSON.stringify([after.node_id, after.trigger, after.conditions, after.actions[1]]) === JSON.stringify([before.node_id, before.trigger, before.conditions, before.actions[1]]), `only the message is different then (${k.stav} ${JSON.stringify(after.actions)})`);
+    } else expect(false, 'only the message is different then');
+    // An older answer of a tool is shortened for the model. The second change in one conversation, "send it to Eva instead", then
+    // also emptied the text of the notification or made another one up (runs with the real model, 24 Dec 2026)
+    const morning = await stored('Ráno');
+    const toEva = call('update_rule', { map_id: 'Dílna', rule_id: 'Ráno', name: 'Ráno', trigger: morning.trigger, actions: [{ type: 'notify', to: 'eva@example.com', message: 'Přehled projektu' }] });
+    const first = /^Error: read it with list_rules first/m;
+    r = await turn(toEva, '', { unread: true });
+    expect(!r.cards.length && first.test(r.told), `a rule nobody has read: no card, it has to be read (${(r.cards[0] || {}).popis || r.told.slice(0, 200)})`);
+    r = await turn([call('list_rules', { map_id: 'Dílna' })], '', { unread: true });
+    r = await turn([toEva, call('list_rules', { map_id: 'Dílna' }), call('update_rule', { map_id: 'Dílna', rule_id: morning.id, name: 'Ráno', trigger: morning.trigger, actions: [Object.assign({}, morning.actions[0], { to: 'eva@example.com' })] })], '', { unread: true, chat_id: r.chat.id });
+    expect(r.cards.length === 1 && first.test(r.told), `read in an earlier message of the conversation: once more, then the card (${r.cards.length} cards)`);
+    await yes(r); const later = await stored('Ráno');
+    expect(later.actions[0].to === 'eva@example.com' && later.actions[0].message === 'Co je nového?', `and the text has stayed (${JSON.stringify(later.actions)})`);
+    r = await turn([call('list_rules', { map_id: 'Byt' }), toEva], '', { unread: true });
+    expect(!r.cards.length && first.test(r.told), `the rules of another project do not count (${(r.cards[0] || {}).popis || 'no card'})`);
+    // long rules: every sentence, and the shapes that fit
+    const items = Array.from({ length: 12 }, (_, i) => ({ title: `Krok ${i + 1}`, description: 'x'.repeat(450) }));
+    for (const name of ['Velké 1', 'Velké 2']) await save({ name, trigger: T1, actions: [{ type: 'create_subnodes', parent: 'v', items }] });
+    r = await turn(call('list_rules', { map_id: 'Dílna' }));
+    const big = [await stored('Velké 1'), await stored('Velké 2')];
+    expect(['Hlídat', 'Ráno', 'Velké 1', 'Velké 2'].every((n) => line(r.told, n)) && !!shapeOf(r.told, big[0].id) && !shapeOf(r.told, big[1].id) && /too long to show: Velké 2/.test(r.told), `long ones: all the sentences, the shape that does not fit is said to be missing (${r.told.length} characters, …${r.told.slice(-90)})`);
+    r = await turn(call('list_rule_templates', {}));
+    const [tpl] = await templates();
+    expect(/ gets a notification/.test(line(r.told, tpl.name)) && JSON.stringify((shapeOf(r.told, tpl.id) || {}).actions) === JSON.stringify(tpl.actions), `a template the same way (${line(r.told, tpl.name) || r.told.slice(0, 200)})`);
+    r = await turn(call('save_rule_template', { template_id: tpl.name, name: tpl.name, trigger: tpl.trigger, actions: [{ type: 'notify', to: 'map_owner', message: 'Přehled' }] }), '', { unread: true });
+    expect(!r.cards.length && /^Error: read it with list_rule_templates first/m.test(r.told), `…and it has to be read before a change too (${(r.cards[0] || {}).popis || r.told.slice(0, 200)})`);
   }
 
   console.log('== who gets in when a rule is switched on ==');

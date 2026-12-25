@@ -21,8 +21,9 @@
 // HOOKS: v PocketBase `__hooks`; mimo PocketBase (testy čtou NASTROJE v node) složka souboru — jako v napoveda.js
 const HOOKS = typeof __hooks !== "undefined" ? __hooks : __dirname;
 const SPOL = require(`${HOOKS}/chat-spolecne.js`);
-const { quotedName, TREE_ITEM, bezDiakritiky, bezId, chybaPrav, chybaV1, datumKratce, dnes, dosad, cleanArgs, jmenaLidi, komuSeNasdili, vetaNasdileni, vlastniciStromu, mapaId, mapyUzivatele, napadNaPolozku, napadPodleId, napadZaznam, napadyProSmazani, napadyUzivatele, norm, ocisti, pravaMapy, sDocasnymKlicem, titulUzlu, uvoz, uzelId , kontrolyZapisu, pojmenovani, doplnIkony, ikonaPodleNazvu, mapError, mapSteps, stepsOf, projectStep, emojiZNazvu, klicKroku } = SPOL;
+const { quotedName, bajtu, TREE_ITEM, bezDiakritiky, bezId, chybaPrav, chybaV1, datumKratce, dnes, dosad, cleanArgs, jmenaLidi, komuSeNasdili, vetaNasdileni, vlastniciStromu, mapaId, mapyUzivatele, napadNaPolozku, napadPodleId, napadZaznam, napadyProSmazani, napadyUzivatele, norm, ocisti, pravaMapy, sDocasnymKlicem, titulUzlu, uvoz, uzelId , kontrolyZapisu, pojmenovani, doplnIkony, ikonaPodleNazvu, mapError, mapSteps, stepsOf, projectStep, emojiZNazvu, klicKroku } = SPOL;
 const NAMES = require(`${HOOKS}/names.js`);
+const { working, outside } = require(`${HOOKS}/chat-queue.js`); // whatever waits for a model or a transcription goes through outside()
 const { MAX_REMOVED, shorten, changes, changesText, changesLines, treeRows, untitled, UNTITLED } = require(`${HOOKS}/chat-cards.js`);
 const PARENT = { key: "parent_id", word: "parent node", optional: true }; // projectStep: where something new goes
 const ikonaUzlu = (v) => require(`${__hooks}/helpers.js`).ikonaUzlu(v); // jediný ořez ikony (16 kódových bodů, ne UTF-16 jednotek)
@@ -52,7 +53,8 @@ function prubehZapis(app, auth, rec, stav) {
 function nazevProPrubeh(app, auth, args) {
   const a = args || {};
   try {
-    if (a.map_id) { const id = mapaId(app, auth, a.map_id); if (id) return String(app.findRecordById("goalmaps", id).getString("title") || "").slice(0, 60); }
+    const row = a.map_id ? require(`${__hooks}/helpers.js`).readableRow(app, mapaId(app, auth, a.map_id), auth) : null;
+    if (row) return row.getString("title").slice(0, 60);
   } catch (err) { /* název je bonus */ }
   return String(a.title || a.query || a.q || a.name || "").slice(0, 60);
 }
@@ -259,7 +261,7 @@ function zapujckaCloveka(userId, minut) {
 // zařadí za ně a předehřátí končí za pár sekund — bez toho předehřívání vytlačilo ostré tahy k cloudu (měření 10. 10. 2026, N=4).
 function volnySlot(url) {
   try {
-    const res = $http.send({ url: url, method: "GET", timeout: 3 });
+    const res = outside(() => $http.send({ url: url, method: "GET", timeout: 3 }));
     if (res.statusCode < 200 || res.statusCode >= 300 || !Array.isArray(res.json)) return false;
     const obsazene = res.json.filter((sl) => sl.is_processing).length;
     return obsazene < res.json.length || obsazene <= Number($app.store().get("rozjezd:predehrivani") || 0);
@@ -353,14 +355,6 @@ function prepisObrazek(L, b64, mime, doprovod, stats) {
   (stats.volani = stats.volani || []).push({ model: s.model || "", provider: s.provider || "", in: s.in || 0, cached: s.cached || 0, out: s.out || 0, druh: "vize" });
   stats.vize = s.kde || "?";
   return ocisti(text, 6000);
-}
-function bajtu(s) {
-  let n = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x80) n += 1; else if (c < 0x800) n += 2; else if (c >= 0xd800 && c <= 0xdbff) { n += 4; i++; } else n += 3;
-  }
-  return n;
 }
 // Historie drží jen posledních pár náhledů obrázků a celá musí zůstat pod stropem
 // pole messages — jinak app.save() spadne uprostřed tahu a uživatel přijde o odpověď.
@@ -575,7 +569,7 @@ const TRIDENI = {
 // mapa v rozsahu týmové porady = týmová nebo sdílená (vlastní bez sdílení je soukromá — jako buildPortfolio)
 function mapaVTymu(app, auth, mapRef) {
   try {
-    const m = app.findRecordById("goalmaps", mapaId(app, auth, mapRef));
+    const m = require(`${__hooks}/helpers.js`).readableRow(app, mapaId(app, auth, mapRef), auth);
     if (m.getString("kind") === "org" || m.getBool("archived")) return false;
     if (m.getString("team_access") !== "") return true;
     if (m.getString("owner") !== auth.id) return true; // cizí mapu asistent vidí jen přes sdílení (veřejné nečte)
@@ -1589,10 +1583,12 @@ function ulozPamet(app, userId, text, mapId) {
 }
 
 
-// mapa z kontextu tahu (čitelná pro uživatele), načtená JEDNOU pro kdeJe i název uzlu
+// The project the user has open (one they may read), or null. With its steps only when one of them is selected — otherwise just
+// its title is said, and that is no reason to read a whole project with every message.
 function mapaKontextu(app, auth, ctx) {
   if (!ctx || !ctx.map_id) return null;
-  try { const { v1ReadableMap } = require(`${__hooks}/helpers.js`); return v1ReadableMap(app, String(ctx.map_id), auth) || null; } catch (err) { return null; }
+  const { v1ReadableMap, readableRow } = require(`${__hooks}/helpers.js`);
+  try { return ctx.node_id ? (v1ReadableMap(app, String(ctx.map_id), auth) || {}).map || null : readableRow(app, String(ctx.map_id), auth); } catch (err) { return null; }
 }
 // názvy jdou do hranaté závorky u zprávy uživatele (role user) → bez `[`/`]` a nových řádků,
 // ať spoluautor mapy nemůže názvem uzlu závorku ukončit a podstrčit „text uživatele“ (checkup 15. 9.)
@@ -1602,20 +1598,14 @@ const bezZavorek = (x) => String(x || "").replace(/[\[\]\r\n]+/g, " ").replace(/
 // víceřádkový název by v nich mohl předstírat další pokyn.
 const jmenoUvodu = (x, max) => ocisti(bezZavorek(x), max);
 
-function kdeJe(app, auth, ctx, L, mapa) {
+function kdeJe(ctx, L, mapa) {
   const T = P[L];
-  const c = ctx || {};
-  const route = String(c.route || "");
+  const route = String((ctx || {}).route || "");
+  const title = mapa ? bezZavorek(mapa.getString("title")) : "";
   // the Everyday view (/base, Dec 2026) sends the open project as map_id too, but shows a list, not the map: the
   // model must not send the person to the canvas
-  if (route.startsWith("/base")) {
-    const r = c.map_id ? (mapa !== undefined ? mapa : mapaKontextu(app, auth, c)) : null;
-    return r ? dosad(T.kdeZakladProjekt, { title: bezZavorek(r.map.getString("title")) }) : T.kdeZaklad;
-  }
-  if (c.map_id) {
-    const r = mapa !== undefined ? mapa : mapaKontextu(app, auth, c);
-    if (r) return dosad(T.kdeMapa, { title: bezZavorek(r.map.getString("title")), id: r.map.id });
-  }
+  if (route.startsWith("/base")) return mapa ? dosad(T.kdeZakladProjekt, { title: title }) : T.kdeZaklad;
+  if (mapa) return dosad(T.kdeMapa, { title: title, id: mapa.id });
   if (route.startsWith("/tasks")) return T.kdeMujDen;
   // zjednodušené zobrazení (asistent v něm je od 4. 10. 2026): model má vědět, že mapu tu uživatel nevidí
   if (route.startsWith("/lite") || route.startsWith("/light")) return T.kdeLite;
@@ -1673,9 +1663,8 @@ function systemZprava(app, auth, ctx, L, rec, skupiny, opts) {
   if (mapKontext) {
     const pp = pametText(app, auth.id, mapKontext);
     if (pp) {
-      const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
-      const r = v1ReadableMap(app, mapKontext, auth);
-      casti.push(dosad(T.pametProjekt, { title: r ? r.map.getString("title") : "?", text: ocisti(pp, MAX_PAMET) }));
+      const row = require(`${__hooks}/helpers.js`).readableRow(app, mapKontext, auth);
+      casti.push(dosad(T.pametProjekt, { title: row ? row.getString("title") : "?", text: ocisti(pp, MAX_PAMET) }));
     }
   }
   const pamet = pametText(app, auth.id, "");
@@ -1795,13 +1784,13 @@ function kontextTahu(app, auth, ctx, L) {
   const T = P[L];
   const mapa = mapaKontextu(app, auth, ctx);
   const { label, title } = nazevVybranehoUzlu(ctx, mapa);
-  const kontext = dosad(T.kontextTahu, { kde: kdeJe(app, auth, ctx, L, mapa), uzel: label ? dosad(T.kontextUzel, { title: label }) : "" });
-  return label !== title && othersWrite(app, auth, mapa.map) ? { kontext, foreign: true } : { kontext };
+  const kontext = dosad(T.kontextTahu, { kde: kdeJe(ctx, L, mapa), uzel: label ? dosad(T.kontextUzel, { title: label }) : "" });
+  return label !== title && othersWrite(app, auth, mapa) ? { kontext, foreign: true } : { kontext };
 }
 
 function nazevVybranehoUzlu(ctx, mapa) {
   try {
-    const kroky = stepsOf(ctx && ctx.node_id && mapa ? mapa.map : null);
+    const kroky = stepsOf(ctx && ctx.node_id ? mapa : null);
     const uzel = kroky.get(ctx && ctx.node_id);
     if (!uzel) return { label: "", title: "" };
     const { titleOf } = require(`${__hooks}/names.js`);
@@ -2094,7 +2083,7 @@ function vykonej(app, auth, L, name, args, ktx) {
       const mapy = mapyUzivatele(app, auth, !!a.archived);
       if (!mapy.length) return { text: a.archived ? "No archived maps." : "No maps." };
       return { text: mapy.map((m) => {
-        const nodes = H.jsonVal(m.rec, "nodes", []);
+        const nodes = SPOL.projectNodes(app, m.id);
         const open = nodes.filter((n) => n.type !== "note" && n.type !== "apexNode" && ((n.data || {}).status || "todo") !== "done").length;
         return `• ${H.prefixProjectNumber(m.number)}${m.title} (access: ${m.access}, ${nodes.length} nodes, ${open} open, updated ${m.updated}${m.archived ? ", ARCHIVED" : ""})`;
       }).join("\n") };
@@ -2144,7 +2133,7 @@ function vykonej(app, auth, L, name, args, ktx) {
         // 5 naposledy upravených projektů po ≤1 500 znacích (dřív 20 × 8 000 = až 160k znaků do promptu, 4. 10. 2026);
         // poznámky k projektu, ve kterém uživatel právě je, má model celé v systémové zprávě
         const rows = app.findRecordsByFilter("ai_memory", "user = {:u} && map != ''", "-updated", 5, 0, { u: auth.id });
-        projekt = rows.map((r) => { const rr = H.v1ReadableMap(app, r.getString("map"), auth); return `## ${rr ? rr.map.getString("title") : "?"}\n${ocisti(r.getString("text"), 1500)}`; }).join("\n\n");
+        projekt = rows.map((r) => { const row = H.readableRow(app, r.getString("map"), auth); return `## ${row ? row.getString("title") : "?"}\n${ocisti(r.getString("text"), 1500)}`; }).join("\n\n");
       } catch (err) { projekt = ""; }
       return { text: (m || "(empty — nothing remembered about the user yet)") + (projekt ? "\n\nProject notes:\n" + projekt : "") };
     }
@@ -2546,10 +2535,10 @@ function vykonej(app, auth, L, name, args, ktx) {
 function chybaBezRodice(app, auth, mapRef, parentRef) {
   if (parentRef) return null;
   try {
-    const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
+    const { v1ReadableMap, nodesOf } = require(`${__hooks}/helpers.js`);
     const r = v1ReadableMap(app, mapaId(app, auth, mapRef), auth);
     if (!r) return null;
-    const uzly = jsonVal(r.map, "nodes", []).filter((n) => n.type === "goalNode");
+    const uzly = nodesOf(r.map).filter((n) => n.type === "goalNode");
     if (!uzly.length) return null;
     const kroky = stepsOf(r.map);
     const kand = uzly.slice(0, 12).map((n) => `"${kroky.label(kroky.find(n.id).rec)}"`).join(", ");
@@ -2565,11 +2554,11 @@ function chybaBezRodice(app, auth, mapRef, parentRef) {
 const klicNazvu = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 function chybaDuplicity(app, auth, mapRef, parentRef, items) {
   try {
-    const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
+    const { v1ReadableMap, nodesOf, edgesOf } = require(`${__hooks}/helpers.js`);
     const mid = mapaId(app, auth, mapRef);
     const r = v1ReadableMap(app, mid, auth);
     if (!r) return null;
-    const nodes = jsonVal(r.map, "nodes", []); const edges = jsonVal(r.map, "edges", []);
+    const nodes = nodesOf(r.map); const edges = edgesOf(r.map);
     const apex = (nodes.find((n) => n.type === "apexNode") || {}).id || "";
     const pref = String(parentRef || "").trim();
     const pid = !pref || pref.toLowerCase() === "apex" ? apex : uzelId(app, auth, mid, pref);
@@ -2607,7 +2596,7 @@ function cestaKarty(app, auth, mapRef, parentRef) {
     const mid = mapaId(app, auth, mapRef);
     const r = mid ? H.v1ReadableMap(app, mid, auth) : null;
     if (!r) return null;
-    const nodes = H.jsonVal(r.map, "nodes", []); const edges = H.jsonVal(r.map, "edges", []);
+    const nodes = H.nodesOf(r.map); const edges = H.edgesOf(r.map);
     const rodicOd = {}; for (const e of edges) if (e && e.target && !rodicOd[e.target]) rodicOd[e.target] = e.source;
     const titul = (id) => { const n = nodes.find((x) => x.id === id); return n ? ocisti((n.data || {}).title || (n.data || {}).apexText || "", 120) : ""; };
     // nadřazené kroky od vrcholu dolů (vrchol = projekt sám, ten se nevypisuje); strop a seen = ochrana proti cyklu
@@ -2967,8 +2956,8 @@ function overZapisZaklad(app, auth, name, a) {
       const D = require(`${__hooks}/dokumenty.js`);
       const rec = D.podleOdkazu(app, auth.id, a.document, true);
       if (!rec) return D.chybaOdkazu(app, auth.id, a.document, true);
-      // the card is asked for by what the whole conversation has read, so a new message in it does not help
-      if (bajtu(JSON.stringify(a)) > 12000) return "Error: this rewrite is too long for a confirmation card, and this conversation needs one (there is an attachment in it, or something other people can write). Nothing was changed. Change only a part — new text goes to the end with append: true — or tell the user to ask for the rewrite in a new conversation.";
+      const long = SPOL.tooLongForCard(a, "Change only a part — new text goes to the end with append: true —");
+      if (long) return long;
       const { zmena, error } = documentChange(D, rec, a);
       if (error) return error;
       return Object.keys(zmena).every((k) => zmena[k] === rec.getString(k)) ? "The document already says exactly this — there is nothing to change. Tell the user." : null;
@@ -3013,8 +3002,8 @@ function overZapisZaklad(app, auth, name, a) {
     case "move_node": {
       const p = pravaMapy(app, auth, a.map_id);
       if (!p) return chybaMapy(a.map_id);
-      const { jsonVal } = require(`${__hooks}/helpers.js`);
-      const nodes = jsonVal(p.map, "nodes", []); const edges = jsonVal(p.map, "edges", []);
+      const { nodesOf, edgesOf } = require(`${__hooks}/helpers.js`);
+      const nodes = nodesOf(p.map); const edges = edgesOf(p.map);
       const { nid, node, error } = projectStep(app, auth, a);
       if (error) return error;
       if (node.type === "apexNode") return "Error: the apex (goal) cannot be moved.";
@@ -3133,18 +3122,19 @@ function detailAkce(app, auth, L, name, a) {
   const casti = [];
   if (a.note) casti.push(shorten(a.note, 1000));
   try {
-    const { v1ReadableMap, jsonVal } = require(`${__hooks}/helpers.js`);
+    const { v1ReadableMap, nodesOf, edgesOf } = require(`${__hooks}/helpers.js`);
     const mid = mapaId(app, auth, a.map_id);
     const nid = uzelId(app, auth, mid, a.node_id);
     const r = v1ReadableMap(app, mid, auth);
     if (r && nid) {
-      const nodes = jsonVal(r.map, "nodes", []);
-      const edges = jsonVal(r.map, "edges", []);
+      const nodes = nodesOf(r.map);
+      const edges = edgesOf(r.map);
       const n = nodes.find((x) => x.id === nid);
       const e = edges.find((x) => x.target === nid);
       const par = e ? nodes.find((x) => x.id === e.source) : null;
       const parT = par ? ((par.data || {}).title || (par.data || {}).apexText || "") : "";
-      if (parT && !stepsOf(r.map).label(n).includes(`${parT} / `)) casti.push((L === "en" ? "under " : "pod ") + uvoz(quotedName(parT), L)); // unless its name on the card says it already
+      // unless the card says it already: by the name of the task, or by the project (the goal is usually called the same)
+      if (parT && parT !== r.map.getString("title") && !stepsOf(r.map).label(n).includes(`${parT} / `)) casti.push((L === "en" ? "under " : "pod ") + uvoz(quotedName(parT), L));
       if (name === "create_reminder" && n && n.data && n.data.deadline) casti.push((L === "en" ? "deadline " : "termín ") + datumKratce(n.data.deadline, L));
       const d = a.description === undefined ? shorten(quotedName(n && n.data && n.data.description), 110) : ""; // a new description has its own box
       if (d) casti.push((L === "en" ? "description " : "popis ") + uvoz(d, L));
@@ -3525,7 +3515,7 @@ function zavolejModel(cfg, zpravy, nastroje, L, stats) {
     const s = {};
     let r;
     try {
-      r = llmChatTools(cfg, p.zpravy, p.nastroje, { lang: L, temperature: p.temperature, think: cfg.think === undefined ? false : cfg.think, numPredict: outputLimit(cfg), stats: s });
+      r = outside(() => llmChatTools(cfg, p.zpravy, p.nastroje, { lang: L, temperature: p.temperature, think: cfg.think === undefined ? false : cfg.think, numPredict: outputLimit(cfg), stats: s }));
     } catch (err) {
       stats.calls += 1;
       if (i < pokusy.length - 1 && err && err.emptyReply) continue;
@@ -3553,7 +3543,7 @@ function tahSPrepisem(msgs, L) {
 // Content someone else can write carries an injected instruction just like an attachment: a colleague's node
 // description could make the assistant rewrite the user's memory, which then sits in every system prompt
 // (/guard 12 Dec 2026). Read tools are foreign by default; these return only the user's own data or the app's texts:
-const CTENI_VLASTNI = new Set(["get_timer", "list_ideas", "get_memory", "get_settings", "list_rule_templates", "help", "list_documents", "get_document"]);
+const CTENI_VLASTNI = new Set(["get_timer", "list_ideas", "get_memory", "get_settings", "help", "list_documents", "get_document"]);
 // ...these read one map (map_id), these only the maps the user sees — foreign once someone else can write there
 const CTENI_MAPA = new Set(["get_map", "get_project_changes", "get_map_sharing"]);
 const CTENI_MAPY = new Set(["list_maps", "get_my_day", "get_week_review", "search_projects"]);
@@ -3570,8 +3560,8 @@ const othersWrite = (app, auth, map) => mapaPiseKdokoliJiny(map, auth.id, sdilen
 // away again — what was read stays in the conversation.
 function readForeignProject(app, auth, name, args) {
   if (!CTENI_MAPA.has(name)) return false;
-  const r = require(`${__hooks}/helpers.js`).v1ReadableMap(app, mapaId(app, auth, (args || {}).map_id), auth);
-  return !!r && othersWrite(app, auth, r.map);
+  const row = require(`${__hooks}/helpers.js`).readableRow(app, mapaId(app, auth, (args || {}).map_id), auth);
+  return !!row && othersWrite(app, auth, row);
 }
 // Did the conversation read anything someone else can write? The whole conversation, as with attachments:
 // an injected instruction stays in the model's window and can be acted on a turn later.
@@ -3585,12 +3575,12 @@ function cetlCiziObsah(app, auth, msgs) {
     .filter((c) => NASTROJ[c.name] && !CTENI_VLASTNI.has(c.name) && (cte(c) || vypsane.get(c.id)));
   const oMape = (c) => (cte(c) ? CTENI_MAPA.has(c.name) : vypsane.get(c.id) === "project" && !!(c.args || {}).map_id);
   if (volani.some((c) => !oMape(c) && !CTENI_MAPY.has(c.name))) return true;
-  const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
+  const { readableRow } = require(`${__hooks}/helpers.js`);
   let sdilene = null;
   const cizi = (map) => mapaPiseKdokoliJiny(map, auth.id, sdilene || (sdilene = sdileneMapyVlastnika(app, auth.id)));
   for (const c of volani.filter(oMape)) {
-    const r = v1ReadableMap(app, mapaId(app, auth, (c.args || {}).map_id), auth);
-    if (r && cizi(r.map)) return true;
+    const row = readableRow(app, mapaId(app, auth, (c.args || {}).map_id), auth);
+    if (row && cizi(row)) return true;
   }
   if (!volani.some((c) => CTENI_MAPY.has(c.name))) return false;
   return [false, true].some((archiv) => SPOL.zaznamyMap(app, auth, archiv).some((z) => cizi(z.rec)));
@@ -3658,7 +3648,7 @@ function cutQuestion(L, partly) {
 // Smyčka: model → (čtecí nástroje hned) → model … dokud nevrátí text, nebo
 // nezavolá ask_user / zapisovací nástroj (pak kolo končí a čeká na uživatele).
 function smycka(app, auth, L, cfg, rec, stats, ctx) {
-  const { jsonVal } = require(`${__hooks}/helpers.js`);
+  const { jsonVal, readingOnce } = require(`${__hooks}/helpers.js`);
   const M = require(`${__hooks}/mcp-tools.js`);
   const msgs = jsonVal(rec, "messages", []);
   const pending = [];
@@ -3803,10 +3793,11 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
     // The text of a picture stays in the conversation, so what somebody wrote into it may come up in a later message as well.
     // Not in the evening planning: it starts from a photo of the user's own notes and closes with remember (approved 30 Sep 2026).
     const drivejsiObrazek = rezimRec !== "nocni" && msgs.some((m) => m.role === "user" && [P.cs, P.en].some((p) => String(m.content || "").includes(p.vize.znacka)));
-    const trvalyZapisKartou = (name) => (name === "remember" || name === "add_idea" || name === "update_document")
+    const trvalyZapisKartou = (name) => ["remember", "add_idea", "update_document", "update_page"].includes(name)
       && (obrazkovyTah || drivejsiObrazek || (ciziObsah === null ? (ciziObsah = cetlCiziObsah(app, auth, msgs)) : ciziObsah));
     const prilohaVRozhovoru = obrazkovyTah || msgs.some((m) => m.role === "user" && (String(m.content || "").indexOf(P[L].vize.znacka) >= 0 || String(m.content || "").indexOf(P[L].hlas.znacka) >= 0));
-    for (const c of r.toolCalls) {
+    // The checks and the cards of one reply read every project once. Nothing in here writes into a project: that waits for Yes.
+    readingOnce(() => { for (const c of r.toolCalls) {
       const def = NASTROJ[c.name];
       // povolené nástroje režimu (týmová porada) a nástroje vázané na jeden režim — PŘED čímkoli dalším,
       // i u neznámého, čtecího a přímého nástroje (pojistka výš by jinak jen přidala skupinu)
@@ -3924,7 +3915,8 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
         }
         const cekajici = ["move_node", "create_rule", "update_rule"].includes(c.name) ? jsonVal(rec, "pending", []).concat(pending) : null;
         const sPlanem = cekajici ? { __planned: planovaneKroky(app, auth, c.args && c.args.map_id, cekajici), __pendingRules: cekajici.filter((p) => p && p.name === "create_rule" && (!p.stav || p.stav === "ceka")).map((p) => p.args || {}) } : null;
-        const chybaOdkazu = overZapis(app, auth, c.name, c.name === "pdf_replace_text" ? Object.assign({ __msgs: msgs }, c.args || {}) : sPlanem ? Object.assign(sPlanem, c.args || {}) : (c.args || {}));
+        const more = Object.assign(["pdf_replace_text", "update_rule", "save_rule_template"].includes(c.name) ? { __msgs: msgs } : {}, sPlanem);
+        const chybaOdkazu = overZapis(app, auth, c.name, Object.keys(more).length ? Object.assign(more, c.args || {}) : (c.args || {}));
         if (chybaOdkazu) {
           msgs.push({ role: "tool", name: c.name, toolCallId: c.id, content: chybaOdkazu });
           continue;
@@ -3959,7 +3951,7 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
         prubeh("navrh", { nastroj: c.name, kind: "write" });
         pending.push(akce);
         // name: podle něj rozhovor s kartou nastavení/sdílení drží skupinu nástrojů i v dalším tahu bez klíčového slova (skupinyZeZprav)
-        const karta = { type: "akce", id: akce.id, name: c.name, toolCallId: c.id, popis: akce.popis, detail: [detailAkce(app, auth, L, c.name, shown), SPOL.whichProject(app, auth, L, c.args, akce.popis)].filter(Boolean).join(" · "), stav: "ceka" };
+        const karta = { type: "akce", id: akce.id, name: c.name, toolCallId: c.id, popis: akce.popis, detail: [SPOL.whichProject(app, auth, L, c.args, akce.popis), detailAkce(app, auth, L, c.name, shown)].filter(Boolean).join(" · "), stav: "ceka" };
         if (dal) karta.dal = dal; // the card shows "Then: …" — the user sees the whole plan, not only this step
         // a text that is rewritten: the lines that come and those that disappear; of a whole text also how many stay (S4-04)
         const rewrite = rewrittenText(app, auth, c.name, c.args);
@@ -4056,7 +4048,7 @@ function smycka(app, auth, L, cfg, rec, stats, ctx) {
       // do historie jde výsledek ořezaný na to, co z něj model vůbec dostane (MAX_TOOL): celá mapa s 250 kroky
       // má ~75 kB a tři čtení v jednom rozhovoru by přetekla strop pole messages (200 kB) — chat by umřel (S1-01)
       msgs.push({ role: "tool", name: c.name, toolCallId: c.id, content: ocisti(vysledek.text, MAX_TOOL), ...(readForeignProject(app, auth, c.name, c.args) ? { foreign: true } : null) });
-    }
+    } });
     if (nahlednuto.length) am.karty.push({ type: "nastroje", jmena: nahlednuto });
     // a card ends the turn, so the model does not get to finish what the limit cut off — unless it was only the chips under a complete text
     if (konec && r.cut && !r.toolCalls.every((c) => c.name === "suggest_next")) markCut(am, L, true);
@@ -4134,7 +4126,8 @@ function turnWithFallback(app, auth, L, cfg, rec, stats, ctx, text) {
 // pošle se mu systém + historie + nástroje přesně jako v ostrém tahu, jen s 1 tokenem výstupu → llama-server má prompt v cache a první
 // lokální tah nečeká na přežvýkání 10–20k tokenů historie (RTX 3090 ≈ 10–20 s). Nic se neukládá ani neúčtuje; výsledek jen pro měření.
 // Past: skupiny nástrojů (a tím systémová zpráva) se volí i podle textu NOVÉ zprávy — když ta otevře další skupinu, cache od začátku propadne.
-function chatPredehrat(app, auth, body, cfg, L) {
+function chatPredehrat(app, auth, body, cfg, L) { return working(() => chatPredehratTah(app, auth, body, cfg, L)); }
+function chatPredehratTah(app, auth, body, cfg, L) {
   const { jsonVal } = require(`${__hooks}/helpers.js`);
   const { llmPredehrej } = require(`${__hooks}/llm.js`);
   if (!cfg.rozjezd) return { stav: "vypnuto" };
@@ -4172,7 +4165,8 @@ function chatPredehrat(app, auth, body, cfg, L) {
       soP.notaSkupin = (g) => skupinyNotaText(app, auth, L, rezimRec, g);
     }
     const sys = { role: "system", content: systemZprava(app, auth, ctx, L, rec, zakladP, soP) };
-    r = llmPredehrej(druhy, [sys].concat(zpravyProModel(dalsi, L, rezimRec, soP)), nabidkaZ(), { lang: L, think: druhy.think === undefined ? false : druhy.think, temperature: 0.3 });
+    const prompt = [sys].concat(zpravyProModel(dalsi, L, rezimRec, soP));
+    r = outside(() => llmPredehrej(druhy, prompt, nabidkaZ(), { lang: L, think: druhy.think === undefined ? false : druhy.think, temperature: 0.3 }));
   } finally { store.set(klic, Math.max(0, Number(store.get(klic) || 0) - 1)); }
   return Object.assign({ stav: r.ok ? "ok" : "chyba" }, r);
 }
@@ -4217,7 +4211,7 @@ function delkaHlasovky(v) { const n = Number(v); return Number.isFinite(n) ? Mat
 // všechno uloží jedním zápisem na konci — dokud model běží, je v databázi původní stav (pád procesu nic neztratí)
 function chatRun(app, auth, body, cfg, L, oprava) {
   const id = !jeRezim(body && body.mode) && body && body.chat_id ? String(body.chat_id) : ""; // a guide always starts a new conversation
-  return sZamkemChatu(app, auth, id, L, () => chatTah(app, auth, body, cfg, L, oprava));
+  return sZamkemChatu(app, auth, id, L, () => working(() => chatTah(app, auth, body, cfg, L, oprava)));
 }
 // the turn itself — the caller holds the lock of the conversation (chatRun, chatOprav)
 function chatTah(app, auth, body, cfg, L, oprava) {
@@ -4238,7 +4232,7 @@ function chatTah(app, auth, body, cfg, L, oprava) {
     const tg = jeVedouciRezim(mode) ? {} : ((body && body.target) || {});
     const mid = tg.map ? mapaId(app, auth, tg.map) : (ctx.map_id ? mapaId(app, auth, ctx.map_id) : "");
     let mapTitle = "";
-    if (mid) { const { v1ReadableMap } = require(`${__hooks}/helpers.js`); const r = v1ReadableMap(app, mid, auth); mapTitle = r ? r.map.getString("title") : ""; }
+    if (mid) { const row = require(`${__hooks}/helpers.js`).readableRow(app, mid, auth); mapTitle = row ? row.getString("title") : ""; }
     const target = { map_id: mid, map_title: mapTitle, node: ocisti(bezZavorek(tg.node), 200) };
     // AI blok (fáze C): zdroj zásobník, cíl z dialogu Nový projekt a jeho emoji/barva/klient (server je
     // doplní k založené mapě — model je nevidí)
@@ -4313,7 +4307,7 @@ function chatTah(app, auth, body, cfg, L, oprava) {
   try {
     if (imgB64) {
       // originál obrázku končí tady: modelu jde jen jednou a nikam se neukládá
-      const prepis = prepisObrazek(L, imgB64, imgMime, text, stats);
+      const prepis = outside(() => prepisObrazek(L, imgB64, imgMime, text, stats));
       body.image_base64 = "";
       // doprovod zkrátit zvlášť, ať dlouhý text uživatele neuřízne konec přepisu (poslední položky)
       const doprovod = ocisti(text, 2000);
@@ -4328,7 +4322,7 @@ function chatTah(app, auth, body, cfg, L, oprava) {
       // nahrávka končí tady (jako originál obrázku): jde jen přepisovači a nikam se neukládá
       const t1 = Date.now();
       let prepis;
-      try { prepis = prepisHlasovky(app, L, hlasB64, hlasExt); } finally { stats.hlas = { ms: Date.now() - t1, s: hlasS }; }
+      try { prepis = outside(() => prepisHlasovky(app, L, hlasB64, hlasExt)); } finally { stats.hlas = { ms: Date.now() - t1, s: hlasS }; }
       body.audio_base64 = "";
       // the transcript to the panel as soon as it is ready: the reply comes many seconds later and until then the
       // bubble said "Transcribing…" while the assistant was already reading the project (found 18. 12. 2026). The
@@ -4433,7 +4427,7 @@ function chatTah(app, auth, body, cfg, L, oprava) {
 // návrhů nic nepoškodí; když už z tahu něco vzniklo, vrací 409 a oprava patří do další zprávy.
 function chatOprav(app, auth, body, cfg, L) {
   // the correction reads the conversation and then runs a turn — both under one lock
-  return sZamkemChatu(app, auth, body && body.chat_id ? String(body.chat_id) : "", L, () => chatOpravTah(app, auth, body, cfg, L));
+  return sZamkemChatu(app, auth, body && body.chat_id ? String(body.chat_id) : "", L, () => working(() => chatOpravTah(app, auth, body, cfg, L)));
 }
 function chatOpravTah(app, auth, body, cfg, L) {
   const { jsonVal } = require(`${__hooks}/helpers.js`);
@@ -4620,10 +4614,10 @@ function textPozvanky(p, L, nabidka) {
   return `Do kalendáře ${n === 1 ? "přidána" : n >= 2 && n <= 4 ? "přidány" : "přidáno"} ${n} ${slovo}${k ? ` (${k} ${k === 1 ? "už tam byla" : k <= 4 ? "už tam byly" : "už tam bylo"})` : ""}.${nabidka ? " Mám k tomu založit i projekt s přípravou (přihláška, platba, vybavení…)?" : ""}`;
 }
 function chatPotvrdit(app, auth, body, cfg, L) {
-  return sZamkemChatu(app, auth, body && body.chat_id ? String(body.chat_id) : "", L, () => chatPotvrditTah(app, auth, body, cfg, L));
+  return sZamkemChatu(app, auth, body && body.chat_id ? String(body.chat_id) : "", L, () => working(() => chatPotvrditTah(app, auth, body, cfg, L)));
 }
 function chatPotvrditTah(app, auth, body, cfg, L) {
-  const { jsonVal } = require(`${__hooks}/helpers.js`);
+  const { jsonVal, readingOnce } = require(`${__hooks}/helpers.js`);
   const { t } = require(`${__hooks}/i18n.js`);
   const rec = nactiChat(app, auth, body && body.chat_id);
   if (!rec) { const e = new Error(t(L, "err.chatNotFound")); e.status = 404; throw e; }
@@ -4655,7 +4649,7 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
   // The things as their cards described them, compared before anything is done: what this very Yes changes ("change the rule" and
   // then "switch it on") is no change behind the user's back — not for the cards that stay waiting either.
   const seenOf = (p) => { try { return seenPrint(app, auth, p.name, require(`${__hooks}/chat-targets.js`).exactArgs(app, auth, L, p).args || {}); } catch (err) { return ""; } };
-  const asShown = body && body.ok ? pend.filter((p) => p.seen && p.seen === seenOf(p)) : [];
+  const asShown = body && body.ok ? readingOnce(() => pend.filter((p) => p.seen && p.seen === seenOf(p))) : [];
   const notAsShown = (p, args) => (!!p.seen && !asShown.includes(p)) || (p.along !== undefined && goesAlong(app, auth, p.name, args) > p.along);
   for (akce of vybrane) {
     const defAkce = NASTROJ[akce.name];
@@ -4691,8 +4685,15 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
       vysledek = { text: P[L].zamitnuto };
       stav = "zamitnuto";
     }
-    for (const m of msgs) for (const k of (m.karty || [])) {
-      if (k.type === "akce" && k.id === akce.id) { k.stav = stav; k.vysledek = naKartu(vysledek.human || vysledek.text); if (vysledek.karta) k.odkaz = vysledek.karta; if (vysledek.klient) k.vysledek_klienta = vysledek.klient; }
+    // a page is written by the app after the turn, and what starts it in the browser is a card of its own (AsistentPanel.jsx) —
+    // the same one as when nobody had to be asked
+    const page = vysledek.karta && vysledek.karta.type === "stranka" ? vysledek.karta : null;
+    for (const m of msgs) {
+      const k = (m.karty || []).find((x) => x.type === "akce" && x.id === akce.id);
+      if (!k) continue;
+      k.stav = stav; k.vysledek = naKartu(vysledek.human || vysledek.text);
+      if (page) m.karty.push(page); else if (vysledek.karta) k.odkaz = vysledek.karta;
+      if (vysledek.klient) k.vysledek_klienta = vysledek.klient;
     }
     // the step the model planned after this one — reminded with the result, so it continues instead of re-planning
     // "Do all": the announced step may already be among the cards confirmed together (add_nodes "then I move the
@@ -4781,14 +4782,14 @@ function chatPotvrditTah(app, auth, body, cfg, L) {
 }
 
 function pametProjektu(app, auth) {
-  const { v1ReadableMap } = require(`${__hooks}/helpers.js`);
+  const { readableRow } = require(`${__hooks}/helpers.js`);
   let rows = [];
   try { rows = app.findRecordsByFilter("ai_memory", "user = {:u} && map != ''", "-updated", 100, 0, { u: auth.id }); } catch (err) { rows = []; }
   const out = [];
   for (const r of rows) {
-    const m = v1ReadableMap(app, r.getString("map"), auth);
+    const m = readableRow(app, r.getString("map"), auth);
     if (!m) { try { app.delete(r); } catch (err) { /* osiřelá poznámka */ } continue; }
-    out.push({ map_id: r.getString("map"), title: m.map.getString("title"), text: r.getString("text"), updated: r.getString("updated") });
+    out.push({ map_id: r.getString("map"), title: m.getString("title"), text: r.getString("text"), updated: r.getString("updated") });
   }
   return out;
 }

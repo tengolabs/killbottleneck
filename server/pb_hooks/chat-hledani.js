@@ -62,7 +62,6 @@ function skorePolozky(slova, vahy, pole) {
 function dostSlov(slova, shod) { return slova.length <= 2 ? shod === slova.length : shod >= Math.ceil(slova.length * MIN_PODIL_SLOV); }
 
 function hledejProjekty(app, auth, q, scope) {
-  const { jsonVal } = require(`${HOOKS}/helpers.js`);
   const qn = SPOL().norm(q);
   const cisloM = SPOL().RE_CISLO_PROJEKTU.exec(qn);
   const cislo = cisloM ? Number(cisloM[1]) : 0;
@@ -82,33 +81,29 @@ function hledejProjekty(app, auth, q, scope) {
     if (cislo && num !== cislo) continue; // dotaz číslem: cizí projekty se ani neparsují
     const T = { tok: tokenyPole(title), raw: SPOL().norm(title) };
     const videno = new Set(); dfPridej(df, T.tok, videno); n++;
-    const uzly = [];
-    if (!cislo) for (const nd of jsonVal(rec, "nodes", [])) {
+    const uzly = []; let open = 0; let celkem = 0;
+    for (const nd of SPOL().projectNodes(app, rec.id)) {
       if (!nd || nd.type === "note" || nd.type === "apexNode") continue;
       const d = nd.data || {};
+      celkem++; if ((d.status || "todo") !== "done") open++;
+      if (cislo) continue; // asked for by its number: the steps are only counted
       const u = { d, N: { tok: tokenyPole(d.title), raw: SPOL().norm(d.title) }, P: { tok: tokenyPole(d.description), raw: SPOL().norm(d.description) }, O: { tok: tokenyPole(d.owner), raw: SPOL().norm(d.owner) } };
       const v2 = new Set(); dfPridej(df, u.N.tok.concat(u.P.tok, u.O.tok), v2); n++;
       uzly.push(u);
     }
-    pripraveno.push({ z, rec, title, num, T, uzly });
+    pripraveno.push({ z, rec, title, num, T, uzly, open, celkem });
   }
   const vahy = vahyDotazu(slova, df, n);
   // 2. průchod: skóre
   for (const pr of pripraveno) {
-    const { z, rec, title, num } = pr;
+    const { z, rec, title, num, open, celkem } = pr;
     let skore = 0; const proc = [];
     if (cislo && num === cislo) { skore = 100; proc.push("number"); }
-    let open = 0; let celkem = 0;
     if (!cislo) {
       const st = skorePolozky(slova, vahy, [{ tok: pr.T.tok, raw: pr.T.raw, vaha: 6 }]);
       if (dostSlov(slova, st.shod)) { skore = Math.max(skore, 50 + st.s); proc.push("title"); }
     }
     const uzly = [];
-    for (const nd of jsonVal(rec, "nodes", [])) {
-      if (!nd || nd.type === "note" || nd.type === "apexNode") continue;
-      const done = ((nd.data || {}).status || "todo") === "done";
-      celkem++; if (!done) open++;
-    }
     for (const u of pr.uzly) {
       const d = u.d; const done = (d.status || "todo") === "done";
       const st = skorePolozky(slova, vahy, [{ tok: u.N.tok, raw: u.N.raw, vaha: 3 }, { tok: u.P.tok, raw: u.P.raw, vaha: 1 }, { tok: u.O.tok, raw: u.O.raw, vaha: 2 }]);
@@ -151,7 +146,7 @@ function hledejDokumenty(app, auth, q) {
     const st = skorePolozky(slova, vahy, [{ tok: it.T.tok, raw: it.T.raw, vaha: 4 }, { tok: it.X.tok, raw: it.X.raw, vaha: 1 }]);
     if (!st.s || !dostSlov(slova, st.shod)) continue;
     let mapa = "";
-    try { const m = it.r.getString("map"); if (m) mapa = app.findRecordById("goalmaps", m).getString("title"); } catch (err) { mapa = ""; }
+    try { const m = it.r.getString("map"); if (m) mapa = require(`${HOOKS}/helpers.js`).mapRows(app, "id = {:id}", { id: m }, 1)[0].getString("title"); } catch (err) { mapa = ""; }
     out.push({ s: st.s, title: it.title || D.nazevZTextu(it.text), kind: it.r.getString("kind"), updated: it.r.getString("updated").slice(0, 10), mapa, uryvek: uryvekZ(it.text, slova) });
   }
   out.sort((a, b) => b.s - a.s);

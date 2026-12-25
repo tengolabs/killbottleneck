@@ -181,7 +181,7 @@ H.beh(async () => {
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   let pravidla = (await inst.api('GET', `/api/kb/rules?map=${map.id}`, { token: A })).json.rules || [];
   expect(pravidla.length === 1 && pravidla[0].name === 'Hotovo → oznámit', 'pravidlo založeno');
-  fronta.push(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: 'Hotovo → oznámit', name: 'Hotovo → oznámit vlastníkovi', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok je hotový' }] }));
+  fronta.push(...H.readRules(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: 'Hotovo → oznámit', name: 'Hotovo → oznámit vlastníkovi', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok je hotový' }] })));
   r = await chatuj(A, { chat_id: chat.id, message: 'Přejmenuj to pravidlo na Hotovo → oznámit vlastníkovi' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
   expect(!!k && k.popis === 'Změnit pravidlo „Hotovo → oznámit“ (nově „Hotovo → oznámit vlastníkovi“) v projektu „Truhlářství“: Když u kteréhokoli úkolu dáte Hotovo, přijde upozornění vlastníkovi projektu.', `karta úpravy pravidla podle názvu (${k && k.popis})`);
@@ -201,10 +201,10 @@ H.beh(async () => {
   r = await potvrd(A, chat.id, k.id, true); chat = r.json.chat;
   pravidla = (await inst.api('GET', `/api/kb/rules?map=${map.id}`, { token: A })).json.rules || [];
   expect(kartaPodleId(chat, k.id).stav === 'hotovo' && pravidla.length === 1 && pravidla[0].enabled === false && toolZ(posledniVolani()).some((m) => /^Rule disabled/.test(m.content)), `pravidlo vypnuto (${JSON.stringify(pravidla.map((p) => [p.name, p.enabled]))})`);
-  fronta.push(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: 'neexistuje', name: 'x', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'x' }] }), text('x'));
+  fronta.push(...H.readRules(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: 'neexistuje', name: 'x', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'x' }] })), text('x'));
   r = await chatuj(A, { chat_id: chat.id, message: 'Změň pravidlo neexistuje' });
   expect(toolZ(posledniVolani()).some((m) => /rule "neexistuje" not found/.test(m.content)), 'neznámé pravidlo → chyba, bez karty');
-  fronta.push(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: pravidla[0].id, name: 'x', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'nikdo', message: 'x' }] }), text('x'));
+  fronta.push(...H.readRules(nastroj('update_rule', { map_id: 'Truhlářství', rule_id: pravidla[0].id, name: 'x', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'nikdo', message: 'x' }] })), text('x'));
   r = await chatuj(A, { chat_id: chat.id, message: 'Změň pravidlo' });
   expect(toolZ(posledniVolani()).some((m) => /invalid rule/.test(m.content) && /call update_rule again/.test(m.content)), 'neplatný tvar → chyba před kartou s radou volat update_rule');
   fronta.push(nastroj('save_rule_template', { name: 'Hotovo → oznámit (šablona)', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok hotov' }] }));
@@ -221,7 +221,7 @@ H.beh(async () => {
   fronta.push(nastroj('save_rule_template', { name: 'Hotovo → oznámit (šablona)', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'x' }] }), text('x'));
   r = await chatuj(A, { chat_id: chat.id, message: 'Ulož šablonu znovu' });
   expect(toolZ(posledniVolani()).some((m) => /already exists — pass its template_id/.test(m.content)), 'stejný název → chyba s radou template_id');
-  fronta.push(nastroj('save_rule_template', { template_id: 'Hotovo → oznámit (šablona)', name: 'Hotovo → oznámit (šablona v2)', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok hotov' }] }));
+  fronta.push(...H.readRules(nastroj('save_rule_template', { template_id: 'Hotovo → oznámit (šablona)', name: 'Hotovo → oznámit (šablona v2)', trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'notify', to: 'map_owner', message: 'Krok hotov' }] })));
   r = await chatuj(A, { chat_id: chat.id, message: 'Přejmenuj šablonu' });
   chat = r.json.chat; k = posledniKarta(chat, 'akce');
   fronta.push(text('x'));

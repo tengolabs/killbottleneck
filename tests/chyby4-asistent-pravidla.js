@@ -68,7 +68,7 @@ H.beh(async () => {
   }
 
   console.log('== update_rule a šablona pravidla: totéž ==');
-  fronta.push(nastroj('update_rule', { map_id: 'Reklamace', rule_id: 'Po A založ kroky', node_id: 'Krok A', name: 'Po A založ kroky', trigger: TRIG, actions: AKCE([{ title: 'Jen pro mě', owner: 'me' }, { title: 'Nikdo', owner: 'none' }]) }));
+  fronta.push(...H.readRules(nastroj('update_rule', { map_id: 'Reklamace', rule_id: 'Po A založ kroky', node_id: 'Krok A', name: 'Po A založ kroky', trigger: TRIG, actions: AKCE([{ title: 'Jen pro mě', owner: 'me' }, { title: 'Nikdo', owner: 'none' }]) })));
   r = await chatuj({ message: 'Uprav pravidlo Po A založ kroky: jen jeden podkrok pro mě', context: { route: `/map/${map.id}`, map_id: map.id } });
   chat = r.json && r.json.chat; k = chat ? posledniKarta(chat, 'akce') : null;
   expect(!!k, `update_rule: karta k potvrzení (${chat ? JSON.stringify(toolZ(volani[volani.length - 1]).map((m) => m.content)).slice(0, 200) : 'bez chatu'})`);

@@ -2,13 +2,11 @@
 // A conversation that read content someone else can write (a colleague's map, a team overview) must say true;
 // one that read only the user's own private map (or own data) must say false, so the usual flow keeps no card.
 // MUTATION PROOF: with mapaPiseKdokoliJiny returning false, or with unknown read tools treated as own, the suite turns red.
-const path = require('path');
-global.__hooks = path.join(__dirname, '..', 'server', 'pb_hooks');
+const { fakeApp: database, globals } = require('./_fake-app');
 
 let ok = 0, fail = 0;
 const expect = (c, m) => { console.log(`  ${c ? '✅' : '❌'} ${m}`); c ? ok++ : fail++; };
 
-const rec = (o) => ({ id: o.id, getString: (k) => (o[k] === undefined ? '' : String(o[k])), get: (k) => o[k], getBool: (k) => !!o[k] });
 const ME = 'u1';
 const mapy = {
   own: { id: 'own', title: 'Soukromá', owner: ME, team_access: '', archived: false, kind: '' },
@@ -17,33 +15,18 @@ const mapy = {
   colleague: { id: 'colleague', title: 'Kolegova', owner: 'u2', team_access: 'read', archived: false, kind: '' },
 };
 const sdileni = [{ map: 'ownShared', email: 'kolega@example.com', permission: 'read' }];
-const fakeApp = (viditelne) => ({
-  findRecordById: (c, id) => { if (c === 'goalmaps' && viditelne.includes(id)) return rec(mapy[id]); throw new Error('not found'); },
-  findFirstRecordByFilter: (c, f, p) => {
-    if (c === 'map_shares') {
-      const r = sdileni.find((s) => s.map === p.m && (!p.e || s.email === p.e));
-      if (r) return rec(r);
-    }
-    if (c === 'goalmaps' && p && p.n !== undefined) throw new Error('not found');
-    throw new Error('not found');
-  },
-  findRecordsByFilter: (c, f, s, l, o, p) => {
-    if (c === 'map_shares' && p.u !== undefined) return sdileni.filter((x) => mapy[x.map] && mapy[x.map].owner === p.u).map(rec);
-    if (c === 'map_shares') return sdileni.filter((x) => x.email === p.e).map(rec);
-    if (c === 'goalmaps') return viditelne.map((id) => mapy[id]).filter((m) => m.archived === !!p.ar).map(rec);
-    return [];
-  },
-});
+const fakeApp = (viditelne) => { const a = database({ goalmaps: viditelne.map((id) => ({ ...mapy[id] })), map_shares: sdileni.map((x) => ({ ...x })) }); globals(a); return a; };
 const auth = { id: ME, email: () => 'me@example.com', getString: () => '' };
 const volani = (...calls) => [{ role: 'user', content: 'x' }, { role: 'assistant', toolCalls: calls.map(([name, args]) => ({ name, args: args || {} })) }];
 
+let app = fakeApp(['own']);
 const { cetlCiziObsah } = require('../server/pb_hooks/chat.js');
 
 console.log('== own data only: no card ==');
-let app = fakeApp(['own']);
 expect(cetlCiziObsah(app, auth, volani(['get_map', { map_id: 'Soukromá' }])) === false, 'get_map on the user\'s own private map → false');
 expect(cetlCiziObsah(app, auth, volani(['get_my_day'], ['list_maps'])) === false, 'get_my_day / list_maps when every visible map is private → false');
 expect(cetlCiziObsah(app, auth, volani(['list_ideas'], ['get_memory'], ['get_document', { id: 'x' }])) === false, 'own-data tools (ideas, memory, documents) → false');
+expect(cetlCiziObsah(app, auth, volani(['list_rule_templates'])) === true, 'the library of rule templates: any member writes into it → true');
 expect(cetlCiziObsah(app, auth, [{ role: 'user', content: 'x' }]) === false, 'no read at all → false');
 
 console.log('== read then, unreachable now ==');

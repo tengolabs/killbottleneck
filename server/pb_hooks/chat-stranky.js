@@ -38,6 +38,17 @@ const AKCE_TEXT = { // t = the title in quotes, with what tells it apart
 
 // what does not fit is refused, never cut: the end of the content would be missing on the page
 const tooLong = (St, text) => (text.length > St.MAX_ZADANI ? `Error: what a page is written from may have at most ${St.MAX_ZADANI} characters and this has ${text.length} — nothing was started. Shorten the content, or make two pages of it.` : "");
+// what stands in the way of changing a page — the same for the card and for the change itself
+function rewriteError(St, app, auth, a, rec) {
+  if (!rec) return St.chybaOdkazu(app, auth.id, a.page, true);
+  const title = rec.getString("title");
+  const instructions = SPOL().ocisti(a.instructions, Infinity);
+  if (!instructions.trim()) return "Error: instructions are required (what to change).";
+  if (tooLong(St, instructions)) return tooLong(St, instructions);
+  if (rec.getString("stav") === "pise") return `Error: the page "${title}" is being written right now — ask the user to wait until it is ready.`;
+  if (!rec.getString("html")) return `Error: the page "${title}" has no content yet (status ${rec.getString("stav")}); the user can retry it in the Pages panel.`;
+  return "";
+}
 function vykonej(app, auth, L, name, args, ktx) {
   const a = args || {};
   const M = require(`${HOOKS}/mcp-tools.js`);
@@ -77,14 +88,11 @@ function vykonej(app, auth, L, name, args, ktx) {
     }
     case "update_page": {
       const rec = St.podleOdkazu(app, auth.id, a.page, true);
-      if (!rec) return { text: St.chybaOdkazu(app, auth.id, a.page, true) };
-      const pokyny = ocisti(a.instructions, Infinity);
-      if (!pokyny.trim()) return { text: "Error: instructions are required (what to change)." };
-      if (tooLong(St, pokyny)) return { text: tooLong(St, pokyny) };
-      if (rec.getString("stav") === "pise") return { text: `Error: the page "${rec.getString("title")}" is being written right now — ask the user to wait until it is ready.` };
-      if (!rec.getString("html")) return { text: `Error: the page "${rec.getString("title")}" has no content yet (status ${rec.getString("stav")}); the user can retry it in the Pages panel.` };
+      const chyba = rewriteError(St, app, auth, a, rec);
+      // human = for the card, when another window started the writing between the card and the Yes
+      if (chyba) return { text: chyba, human: rec && rec.getString("stav") === "pise" ? require(`${HOOKS}/i18n.js`).t(L, "err.pageWriting") : "" };
       const pred = { zadani: rec.getString("zadani"), title: rec.getString("title"), stav: rec.getString("stav"), chyba: rec.getString("chyba") };
-      const nove = St.zadejPrepis(app, auth.id, rec.id, { zadani: pokyny, title: a.title != null ? String(a.title) : null });
+      const nove = St.zadejPrepis(app, auth.id, rec.id, { zadani: ocisti(a.instructions, Infinity), title: a.title != null ? String(a.title) : null });
       if (ktx && ktx.dok) ktx.dok.push({ id: rec.id, novy: false, stranka: true, pred: pred, po: { title: nove.getString("title") } }); // po = what this turn set (vratitTah)
       return { text: `The page "${nove.getString("title")}" is queued for rewriting; the app rewrites it now (minutes) and keeps the previous version. Reply with ONE short sentence.`,
         karta: { type: "stranka", page_id: nove.id, title: nove.getString("title"), stav: "ceka", akce: "prepis" } };
@@ -127,12 +135,13 @@ function vykonej(app, auth, L, name, args, ktx) {
   }
 }
 
-// kontroly PŘED kartou (kind write): stránka existuje, akce dává smysl
+// kontroly PŘED kartou (kind write, a update_page v rozhovoru, který četl cizí text): stránka existuje, akce dává smysl
 function overZapis(app, auth, name, args) {
   const a = args || {};
   const St = S();
-  if (!["share_page", "delete_page", "revert_page"].includes(name)) return null;
+  if (!["share_page", "delete_page", "revert_page", "update_page"].includes(name)) return null;
   const rec = St.podleOdkazu(app, auth.id, a.page, true);
+  if (name === "update_page") return rewriteError(St, app, auth, a, rec) || SPOL().tooLongForCard(a, "Write the instructions shorter") || null;
   if (!rec) return St.chybaOdkazu(app, auth.id, a.page, true);
   if (name === "revert_page" && !rec.getString("predchozi_html")) return `Error: the page "${rec.getString("title")}" has no previous version to bring back.`;
   if (name === "share_page") {
@@ -165,12 +174,26 @@ function popisAkce(app, auth, L, name, args) {
   const St = S();
   const cs = L !== "en";
   const rec = St.podleOdkazu(app, auth.id, a.page, true);
-  const t = SPOL().ocisti(rec ? rec.getString("title") : String(a.page || ""), 120);
+  const { quotedName } = SPOL(); // a name goes between quotation marks; a new title may come from somebody else's text
+  const t = quotedName(rec ? rec.getString("title") : a.page || "").slice(0, 120);
   const p = (cs ? `„${t}“` : `"${t}"`) + (rec ? require(`${HOOKS}/names.js`).whichText(St, app, auth.id, rec, L) : "");
   if (name === "delete_page") return cs ? `Smazat stránku ${p} — nejde vrátit` : `Delete the page ${p} — cannot be undone`;
+  if (name === "update_page") {
+    const title = a.title != null ? quotedName(St.radek(a.title, St.MAX_TITLE)) : "";
+    return (cs ? `Upravit stránku ${p} (předchozí verze zůstane k vrácení)` : `Change the page ${p} (the previous version is kept)`) + (title ? (cs ? ` · nový název „${title}“` : ` · new title "${title}"`) : "");
+  }
   if (name === "revert_page") return cs ? `Vrátit předchozí verzi stránky ${p}` : `Bring back the previous version of the page ${p}`;
   if (name === "share_page") { const x = AKCE_TEXT[String(a.action || "")]; return x ? x[cs ? "cs" : "en"](p, SPOL().jmenaLidi(app, auth).mailFirst(SPOL().ocisti(String(a.email || ""), 254))) : ""; }
   return "";
 }
 
-module.exports = { NASTROJE, vykonej, overZapis, popisAkce };
+// what the page will be rewritten by, word for word: it may come from a text somebody else has written
+const detailAkce = (app, auth, L, name, a) => (name === "update_page" ? SPOL().ocisti(a.instructions, Infinity) : undefined);
+function storedAs(app, auth, name, a) {
+  if (name !== "update_page") return [];
+  const St = S();
+  const now = St.podleOdkazu(app, auth.id, a.page, true).getString("title");
+  return [[["instructions"], () => false], [["title"], () => [now, ""].includes(St.radek(a.title, St.MAX_TITLE))]];
+}
+
+module.exports = { NASTROJE, vykonej, overZapis, popisAkce, detailAkce, storedAs };
