@@ -58,6 +58,11 @@ const expect = (c, m) => { console.log(`  ${c ? '✅' : '❌'} ${m}`); c ? ok++ 
     ['cs', 'kolik hlášení chyb můžu poslat', 'funkce/hlaseni-chyb', 'kolik-hlaseni-jde-poslat'],
     ['en', 'how do I import a skin', 'tutorials/custom-skin', '_3-import-it-into-killbottleneck'],
     ['en', 'how to export my data', 'features/export-and-import', 'all-my-data-in-one-file'],
+    // dragging on the Kanban (25 Dec 2026): inside the long "The Tasks page" section the steps lost to the automation rules
+    ['cs', 'Jak přesunu úkol v Kanbanu do jiného sloupce?', 'funkce/ukoly-a-muj-den', 'kanban-kartu-pretahnete'],
+    ['cs', 'Jak na telefonu přetáhnu kartu v Kanbanu?', 'funkce/ukoly-a-muj-den', 'kanban-kartu-pretahnete'],
+    ['en', 'How do I move a card to another column?', 'features/tasks-and-my-day', 'kanban-move-a-card'],
+    ['en', 'How do I drag a Kanban card on my phone?', 'features/tasks-and-my-day', 'kanban-move-a-card'],
   ];
   for (const [l, q, strana, kotva] of PRIPADY) {
     const r = N.hledej(q, l);

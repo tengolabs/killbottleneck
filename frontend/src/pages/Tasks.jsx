@@ -1,11 +1,10 @@
-import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import { askDelete } from '@/lib/appDialogs';
-import { sayDone, confirmText } from '@/lib/confirmUndo';
+import { sayDone } from '@/lib/confirmUndo';
 import { notifyUndo } from '@/lib/undoNotice';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/AuthContext';
-import { useTasks } from '@/hooks/useTasks';
 import TaskTable from '@/components/tasks/TaskTable';
 import MyDaySection from '@/components/shared/MyDaySection';
 import TimeLogPanel from '@/components/time/TimeLogPanel';
@@ -18,7 +17,6 @@ const DialogUdalost = lazy(() => import('@/components/tasks/kalendar/DialogUdalo
 const DialogNovaPolozka = lazy(() => import('@/components/tasks/kalendar/DialogNovaPolozka'));
 const DialogNovyKalendar = lazy(() => import('@/components/tasks/kalendar/DialogNovyKalendar'));
 import TaskTimeline from '@/components/tasks/TaskTimeline';
-import TaskDialog from '@/components/tasks/TaskDialog';
 import NewNodeDialog from '@/components/tasks/NewNodeDialog';
 import BufferPanel, { useBufferNodes, BufferEditDialog } from '@/components/goal-map/BufferPanel';
 import NodeEditDialog from '@/components/shared/NodeEditDialog';
@@ -67,8 +65,8 @@ import { useBusy } from '@/hooks/useBusy';
 import { projectLevel, stepPermissions, deniedReasonKey } from '@/lib/permissions';
 import { accessOfMap } from '@/lib/people';
 import PersonPicker from '@/components/shared/PersonPicker';
-import { myWorkNodesByMap } from '@/lib/myWorkNodes';
 import { useWriteLock } from '@/hooks/useWriteLock';
+import { offeredProjects } from '@/lib/offeredProjects';
 
 // kalendar = stránka /kalendar (Richard 14. 10. 2026): stejné jádro (data, dialogy, filtry), jen zamčený pohled
 // kalendáře bez lišty pohledů a bez panelu Můj den; staré /tasks?view=calendar sem přesměruje
@@ -81,8 +79,6 @@ export default function Tasks({ kalendar = false }) {
   const writeLock = useWriteLock();
   const { t } = useTranslation('tasks');
   const [searchParams, setSearchParams] = useSearchParams();
-  const tasksApi = useTasks(user);
-  const { items, loading, byParent } = tasksApi;
 
   const [view, setView] = useState(() => {
     if (kalendar) return 'calendar';
@@ -91,14 +87,12 @@ export default function Tasks({ kalendar = false }) {
     const ulozeny = nactiKlic('kb-tasks-view');
     return POHLEDY_UKOLU.includes(ulozeny) ? ulozeny : 'table'; // uložené 'calendar' z dob záložky → tabulka
   });
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [newNodeOpen, setNewNodeOpen] = useState(false);
   const [calendarDeadline, setCalendarDeadline] = useState('');
   // kalendář: volič „úkol / událost“ pro den + dialog události (nová / detail)
   const [novaPolozkaDen, setNovaPolozkaDen] = useState(null);
   const [udalostDialog, setUdalostDialog] = useState(null); // { udalost: DTO|null, den }
   const [novyKalendarOpen, setNovyKalendarOpen] = useState(false); // „+“ → Sdílený kalendář (správce/manažer)
-  const [editTask, setEditTask] = useState(null);
   const buffer = useBufferNodes(user);
   const [editBufferItem, setEditBufferItem] = useState(null);
   // nápad čekající na převod na úkol (dialog otevřen, smaže se po založení)
@@ -114,13 +108,10 @@ export default function Tasks({ kalendar = false }) {
     if (!isLoadingAuth && !user) navigate('/login', { replace: true });
   }, [isLoadingAuth, user, navigate]);
 
-  // data stránky: mapy (loadMaps), organizace, členové, počty komentářů,
-  // e-maily pro našeptávače — viz useTasksPageData (F3-10)
-  const { maps, setMaps, loadMaps, mapsError, mapsLoaded, org, members, reloadMembers, commentCounts, emailOptions } =
-    useTasksPageData({ user, items, dialogOpen });
+  // the data of the page: projects (loadMaps), organisation, people, addresses for the suggestions
+  const { maps, setMaps, loadMaps, mapsError, mapsLoaded, org, members, reloadMembers, emailOptions } = useTasksPageData({ user });
   // the day changes while the page stays open (midnight) → the deadline filter is recomputed
   const todayKey = useTodayKey();
-  const loadError = mapsError || tasksApi.error;
 
   // pojistka: stránka kalendáře má pohled vždy zamčený (kdyby komponent přežil přechod z /tasks)
   useEffect(() => { if (kalendar && view !== 'calendar') setView('calendar'); }, [kalendar, view]);
@@ -131,9 +122,8 @@ export default function Tasks({ kalendar = false }) {
   };
 
   // filtry + URL předfiltry (?assignee/?owner/?deadline/?status) — viz
-  // useTaskFilters (F3-10). Deep-linky ?convert= a ?task= otevírají DIALOGY,
-  // proto zůstávají tady POD voláním hooku — relativní pořadí efektů nad
-  // searchParams se nemění.
+  // useTaskFilters (F3-10). Deep-link ?convert= otevírá DIALOG, proto zůstává
+  // tady POD voláním hooku — relativní pořadí efektů nad searchParams se nemění.
   const {
     mapFilter, setMapFilter, nodeFilter, assigneeFilter, setAssigneeFilter,
     ownerFilter, setOwnerFilter, statusFilter, setStatusFilter,
@@ -178,41 +168,27 @@ export default function Tasks({ kalendar = false }) {
 
   }, [searchParams, buffer.items, buffer.loaded]);
 
-  // deep-link z notifikace: /tasks?task=<id> otevře rovnou dialog úkolu.
-  // Když úkol v načteném seznamu ještě není (přišel notifikací zvenku),
-  // jednou se seznam přenačte a param se drží, dokud se úkol neobjeví.
-  const deepLinkRefreshRef = useRef('');
-  useEffect(() => {
-    const taskId = searchParams.get('task');
-    if (!taskId) return;
-    const found = items.find((i) => i.id === taskId);
-    if (found) {
-      setEditTask(found);
-      setDialogOpen(true);
-      searchParams.delete('task');
-      setSearchParams(searchParams, { replace: true });
-    } else if (deepLinkRefreshRef.current !== taskId) {
-      deepLinkRefreshRef.current = taskId;
-      tasksApi.refresh();
-    }
-
-  }, [items, searchParams]);
-
-  // odvozené stromy a seznamy (activeMaps, topLevel, nodeTrees, kanban,
-  // kalendář, zásobník) — viz useTaskTrees (F3-10)
-  const { activeMaps, topLevel, rawTrees, nodeTrees, boardNodeItems, calendarItems, bufferItems } = useTaskTrees({
-    items, byParent, maps, user, buffer, matchesFilters, bufferVisible,
+  // odvozené stromy a seznamy (activeMaps, nodeTrees, kanban, kalendář, zásobník) — viz useTaskTrees (F3-10)
+  const { activeMaps, rawTrees, nodeTrees, boardNodeItems, calendarItems, bufferItems } = useTaskTrees({
+    maps, user, buffer, matchesFilters, bufferVisible,
     mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, t, todayKey,
   });
 
   const assigneeSpecials = useMemo(() => [{ value: ALL, label: t('tasksPage.filterAnyone') }, { value: NONE, label: t('tasksPage.filterUnassigned') }], [t]);
 
-  // where I have work of my own, project by project — one rule with the map editor and the server
-  // (assignee of the step OR of a task hung on it); the table and the step window both ask this
-  const myWorkNodes = useMemo(() => myWorkNodesByMap(maps, items, user?.email), [maps, items, user?.email]);
-  // a step the new one may go under (the new-step dialog): a collaborator under the goal or under their own work only
-  // (Richard 24 Dec 2026, the server's workParentAllowed)
-  const canAddUnder = useCallback((map, node) => stepPermissions({ level: projectLevel(map, user), mine: !!myWorkNodes[map.id]?.has(node.id), locked: writeLock }).addChild, [user, myWorkNodes, writeLock]);
+  // What I may do with a step of a project and why not — ONE answer for the table, the board and the step window
+  // (lib/permissions.js). My work = I am the assignee, the same rule as in the map editor and on the server.
+  // Without an assignee: what I may do in the project itself; apex = with its goal, where a new step goes (a collaborator
+  // adds only there or under their own work — Richard 24 Dec 2026).
+  const levels = useMemo(() => Object.fromEntries(maps.map((m) => [m.id, projectLevel(m, user)])), [maps, user]);
+  const permsOf = useCallback((mapId, assignee = '', apex = false) => {
+    const access = { level: levels[mapId] || 'none', mine: !!assignee && assignee === user?.email, locked: writeLock };
+    const perms = stepPermissions({ ...access, apex });
+    return { ...perms, ...access, why: perms.reason ? t(`common:${deniedReasonKey(perms, writeLock)}`) : '' };
+  }, [levels, user?.email, writeLock, t]);
+  const addable = useMemo(() => offeredProjects(maps, { addBy: user }), [maps, user]);
+  const canAddUnder = useCallback((map, node) => permsOf(map.id, node.data?.owner).addChild, [permsOf]);
+  const whyNotStatus = useCallback((item) => { const p = permsOf(item.map_id, item.assignee_email); return p.status ? '' : p.why; }, [permsOf]);
 
   const openNodeInMap = (item) => navigate(`/map/${item.map_id}?node=${item.node_id}`);
   // Projekt, na který je seznam zúžený (?map=<id> z mapy nebo volba v nabídce).
@@ -223,10 +199,10 @@ export default function Tasks({ kalendar = false }) {
 
   // Three states that used to share the sentence "You have no tasks yet" (F2-01): the projects are
   // still on their way · the filters leave nothing · there is really nothing. The tasks ARE the steps
-  // of the projects, so what counts is the full load of the projects, not of the `tasks` collection.
+  // of the projects, so what counts is the full load of the projects.
   const mapsPending = !mapsLoaded && !mapsError;
-  const nothingShown = view !== 'calendar' && items.length === 0 && Object.keys(nodeTrees).length === 0 && bufferItems.length === 0;
-  const firstLoad = loading || (view !== 'calendar' && mapsPending) || (nothingShown && !buffer.loaded);
+  const nothingShown = view !== 'calendar' && Object.keys(nodeTrees).length === 0 && bufferItems.length === 0;
+  const firstLoad = (view !== 'calendar' && mapsPending) || (nothingShown && !buffer.loaded);
   const hiddenByFilters = nothingShown && (!!projektFiltru || buffer.items.length > 0 || Object.values(rawTrees).some((roots) => roots.length > 0));
 
   // události + připomínky k uzlům — jen když je kalendář otevřený
@@ -246,7 +222,7 @@ export default function Tasks({ kalendar = false }) {
   // useMapNodeActions (F3-10)
   const {
     updateMapNode, shareMapWith, handleEditAppearance, handleSetNodeIcon,
-    handleSetProjectIcon, handleStashNodeItem, handleCycleNodeItem,
+    handleSetProjectIcon, handleStashNodeItem, handleCycleNodeItem, handleMoveNodeItem,
     handleAssignNodeItem, handleStashNodeFromTable, handleDeleteNodeFromTable,
     addNodeToMap,
   } = useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editNodeItem, setEditNodeItem, members });
@@ -336,39 +312,14 @@ export default function Tasks({ kalendar = false }) {
       try { await buffer.remove(item.id); } catch { /* nápad zůstane, smaže se ručně */ }
       setPlaceIdea(null);
       toast({ title: t('tasksPage.ideaPlaced'), description: t('tasksPage.ideaPlacedDesc', { title: item.title, project: mapMeta.title || '' }) });
-    } catch {
-      toast({ title: t('tasksPage.ideaPlaceFailed'), variant: 'destructive' });
+    } catch (e) {
+      notifyFailure(t('tasksPage.ideaPlaceFailed'), e);
     }
   }, { key: mapMeta.id });
 
   const handleDeleteBuffer = async (item) => {
     if (!(await askDelete(t('tasksPage.confirmDeleteIdea', { title: item.title })))) return;
     if (await buffer.remove(item.id)) sayDone('done.ideaDeleted', { name: item.title });
-  };
-
-  // Úkol → zásobník: přesun (úkol vč. podúkolů a komentářů zmizí, vznikne nápad)
-  const handleStashTask = async (task) => {
-    // stash = smazání úkolu → stejná práva jako koš (zadavatel / vlastník projektu);
-    // kontrola PŘED zápisem do zásobníku, jinak by se nápad zduplikoval
-    const srcMap = maps.find((m) => m.id === task.map_id);
-    if (task.created_by !== user?.email && srcMap?.created_by !== user?.email) {
-      toast({ title: t('tasksPage.deleteFailed'), variant: 'destructive' });
-      return;
-    }
-    const subCount = (byParent[task.id] || []).length;
-    const warn = subCount > 0
-      ? t('tasksPage.confirmStashTaskWithSubs', { title: task.title, subCount })
-      : t('tasksPage.confirmStashTask', { title: task.title });
-    // not "Undo": the idea keeps only the name, description and due date — sub-tasks and comments are gone
-    if (!(await askDelete(warn, { title: await confirmText('title'), confirmLabel: await confirmText('label.stash') }))) return;
-    try {
-      await buffer.add({ title: task.title, description: task.description || '', deadline: task.deadline || '' });
-      await tasksApi.remove(task.id);
-      setDialogOpen(false);
-      sayDone('done.taskStashed', { name: task.title });
-    } catch {
-      toast({ title: t('tasksPage.stashFailed'), variant: 'destructive' });
-    }
   };
 
   // „Nový úkol" zakládá UZEL (rozhodnutí Richarda 17. 8. 2026) — pod hlavní
@@ -396,39 +347,6 @@ export default function Tasks({ kalendar = false }) {
       notifyFailure(t('newNode.createFailed'), e);
       throw e;
     }
-  };
-
-  // editace zbylé položky (detektor chyby) — TaskDialog už jen upravuje, nic nezakládá
-  const openEdit = (task) => {
-    setEditTask(task);
-    setDialogOpen(true);
-  };
-
-  const handleSave = async (data, taskId) => {
-    try {
-      if (!taskId) throw new Error(t('common:misc.saveFailed'));
-      await tasksApi.update(taskId, data);
-    } catch (e) {
-      toast({ title: t('common:misc.saveFailed'), description: e?.message || t('common:misc.tryAgainPlease'), variant: 'destructive' });
-      throw e;
-    }
-  };
-
-  const handleCycle = (task, next) => {
-    tasksApi.update(task.id, { status: next }).catch(() => {
-      toast({ title: t('common:misc.statusChangeFailed'), variant: 'destructive' });
-    });
-  };
-
-  const handleDelete = async (task) => {
-    const subCount = (byParent[task.id] || []).length;
-    const msg = subCount > 0
-      ? t('tasksPage.confirmDeleteTaskWithSubs', { title: task.title, subCount })
-      : t('tasksPage.confirmDeleteTask', { title: task.title });
-    if (!(await askDelete(msg))) return;
-    tasksApi.remove(task.id)
-      .then(() => sayDone('done.taskDeleted', { name: task.title }))
-      .catch(() => toast({ title: t('tasksPage.deleteFailed'), variant: 'destructive' }));
   };
 
   if (isLoadingAuth || !user) {
@@ -473,17 +391,17 @@ export default function Tasks({ kalendar = false }) {
           defaultCollapsed
           // Klik vede DO MAPY na uzel, stejně jako u cíle (viz Home.jsx).
           // Editovat jde v mapě tužkou nebo dvojklikem a tady v tabulce.
-          onOpenTask={(item) => {
-            if (item.mapId && item.nodeId) { openNodeInMap({ map_id: item.mapId, node_id: item.nodeId }); return; }
-            const orphan = items.find((x) => x.id === item.id); // osiřelý úkol bez uzlu (stará data)
-            if (orphan) openEdit(orphan);
-          }}
+          onOpenTask={(item) => { if (item.mapId && item.nodeId) openNodeInMap({ map_id: item.mapId, node_id: item.nodeId }); }}
           onOpenNode={(item) => openNodeInMap({ map_id: item.mapId, node_id: item.id })}
-          // řádková akce mohla sáhnout na úkol i na uzel mapy → načíst obojí
-          onChanged={() => { tasksApi.refresh(); loadMaps(); }}
+          onChanged={loadMaps}
           // chip → filters is written once (lib/myDayChips.js), Home builds its link from the same
           onChipClick={(kind) => {
             const f = chipFilters(kind);
+            // My day counts across the projects: a project, a task or a search left here would open fewer rows than the
+            // number says (code analysis 6, F2-11)
+            setMapFilter(ALL);
+            clearNodeFilter();
+            setSearch('');
             setOwnerFilter(f.owner || ALL);
             if (f.assignee === 'me') { if (user?.email) setAssigneeFilter(user.email); } else setAssigneeFilter(ALL);
             setDeadlineFilter(f.deadline || ALL);
@@ -636,10 +554,10 @@ export default function Tasks({ kalendar = false }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={() => exportTasksCsv({ nodes: boardNodeItems, tasks: topLevel, byParent, maps: activeMaps, members })}>
+              <DropdownMenuItem onClick={() => exportTasksCsv({ nodes: boardNodeItems, maps: activeMaps, members })}>
                 {t('tasksPage.exportCsv')}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => exportMarkdownReport({ nodes: boardNodeItems, tasks: topLevel, byParent, maps: activeMaps, nodeTrees, members, orgName: org?.name })}>
+              <DropdownMenuItem onClick={() => exportMarkdownReport({ nodes: boardNodeItems, maps: activeMaps, nodeTrees, members, orgName: org?.name })}>
                 {t('tasksPage.exportMd')}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -661,35 +579,12 @@ export default function Tasks({ kalendar = false }) {
           </Button>
         </div>
 
-        {/* Strop 500 úkolů s viditelným dotažením (rozhodnutí vlastníka 1. 9.
-            2026): org nad 500 úkolů dřív TIŠE neviděla nejstarší. Decentní pruh
-            po vzoru TrialBanneru; po „Načíst vše" se dotáhnou zbylé stránky
-            a pruh zmizí. */}
-        {tasksApi.castecne && (
-          <div
-            role="status"
-            data-testid="tasks-strop"
-            className="flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 mb-4 text-xs rounded-md border bg-muted/40 text-muted-foreground"
-          >
-            <span>{t('tasksPage.stropZobrazeno', { shown: items.length, total: tasksApi.total })}</span>
-            <button
-              type="button"
-              data-testid="tasks-strop-nacist"
-              onClick={() => tasksApi.nacistVse()}
-              disabled={loading || tasksApi.refreshing}
-              className="underline underline-offset-2 whitespace-nowrap font-medium"
-            >
-              {t('tasksPage.nacistVse')}
-            </button>
-          </div>
-        )}
-
         {/* A failed load must not look like "no tasks yet" (code analysis 4, F3-05): the nodes of the
             maps ARE the content of this page. Same strip as My day, with "Try again". */}
-        {loadError && (
+        {mapsError && (
           <div role="alert" data-testid="tasks-load-error" className="flex items-center gap-2 text-sm rounded-lg bg-destructive/10 text-destructive px-3 py-2 mb-4">
             <span className="flex-1">{t('tasksPage.loadFailed')}</span>
-            <Button variant="ghost" size="sm" className="h-7" data-testid="tasks-load-retry" onClick={() => { tasksApi.refresh(); loadMaps(); }}>{t('tasksPage.loadRetry')}</Button>
+            <Button variant="ghost" size="sm" className="h-7" data-testid="tasks-load-retry" onClick={() => loadMaps()}>{t('tasksPage.loadRetry')}</Button>
           </div>
         )}
 
@@ -697,7 +592,7 @@ export default function Tasks({ kalendar = false }) {
           <div className="flex justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
-        ) : loadError && nothingShown ? null
+        ) : mapsError && nothingShown ? null
         : hiddenByFilters ? (
           <div className="text-center py-20" data-testid="tasks-empty-filtered">
             <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mx-auto mb-4">
@@ -719,22 +614,12 @@ export default function Tasks({ kalendar = false }) {
               {t('tasksPage.emptyDesc')}
             </p>
             {/* no project yet: the task dialog could only say "create a project first" — offer the project right away */}
-            <Button onClick={activeMaps.length === 0 ? openNewProject : openCreate} data-testid="tasks-empty-create">
-              <Plus className="w-4 h-4" /> {t(activeMaps.length === 0 ? 'tasksPage.createFirstProject' : 'tasksPage.createFirstTask')}
+            <Button onClick={addable.length === 0 ? openNewProject : openCreate} data-testid="tasks-empty-create">
+              <Plus className="w-4 h-4" /> {t(addable.length === 0 ? 'tasksPage.createFirstProject' : 'tasksPage.createFirstTask')}
             </Button>
           </div>
         ) : view === 'timeline' ? (
-          <TaskTimeline
-            tasks={topLevel}
-            byParent={byParent}
-            maps={activeMaps}
-            nodeTrees={nodeTrees}
-            search={search}
-            statusFilter={statusFilter}
-            assigneeFilter={assigneeFilter}
-            onEdit={openEdit}
-            onOpenNode={setEditNodeItem}
-          />
+          <TaskTimeline maps={activeMaps} nodeTrees={nodeTrees} onOpenNode={setEditNodeItem} />
         ) : view === 'calendar' ? (
           <>
           {udalostiChyba && (
@@ -751,48 +636,35 @@ export default function Tasks({ kalendar = false }) {
             maps={activeMaps}
             members={members}
             user={user}
-            tasksApi={tasksApi}
             loadMaps={loadMaps}
             setMaps={setMaps}
             pripominky={pripominkyPodleUzlu}
             kalendare={kalendare}
             onCreate={openCalendarCreate}
-            onOpen={(it) => (it.kind === 'event' ? setUdalostDialog({ udalost: it.raw, den: it.raw.day })
-              : it.kind === 'node' ? setEditNodeItem(it.raw) : openEdit(it.raw))}
+            onOpen={(it) => (it.kind === 'event' ? setUdalostDialog({ udalost: it.raw, den: it.raw.day }) : setEditNodeItem(it.raw))}
           />
           </>
         ) : view === 'board' ? (
           <TaskBoard
-            tasks={topLevel}
-            byParent={byParent}
             maps={activeMaps}
             nodeItems={boardNodeItems}
             members={members}
-            commentCounts={commentCounts}
-            onEdit={openEdit}
+            whyNot={whyNotStatus}
             onOpenNode={setEditNodeItem}
-            onUpdate={(id, patch) => tasksApi.update(id, patch).catch(() => toast({ title: t('tasksPage.moveFailed'), variant: 'destructive' }))}
+            onMove={handleMoveNodeItem}
           />
         ) : (
           <TaskTable
-            tasks={topLevel}
-            byParent={byParent}
             maps={activeMaps}
             members={members}
             nodeTrees={nodeTrees}
             bufferItems={bufferItems}
-            commentCounts={commentCounts}
             meEmail={user?.email}
             onEditAppearance={handleEditAppearance}
             onSetProjectIcon={handleSetProjectIcon}
             onEditProject={handleEditProject}
             onSetNodeIcon={handleSetNodeIcon}
-            onEdit={openEdit}
-            onCycle={handleCycle}
-            onDelete={handleDelete}
-            onAssign={(task, email) => tasksApi.update(task.id, { assignee_email: email }).catch(() => toast({ title: t('tasksPage.assignFailed'), variant: 'destructive' }))}
             onOpenNode={openNodeInMap}
-            onOpenTaskMap={(task) => navigate(`/map/${task.map_id}${task.node_id ? `?node=${task.node_id}` : ''}`)}
             onEditNodeItem={setEditNodeItem}
             onCycleNodeItem={handleCycleNodeItem}
             onAssignNodeItem={handleAssignNodeItem}
@@ -803,15 +675,13 @@ export default function Tasks({ kalendar = false }) {
             onEditBuffer={setEditBufferItem}
             onDeleteBuffer={handleDeleteBuffer}
             onConvertBuffer={handleConvertBuffer}
-            onStashTask={handleStashTask}
             onStashNodeItem={handleStashNodeItem}
-            myWorkNodes={myWorkNodes}
+            permsOf={permsOf}
             // řádková akce (odložit / připnout) — chyba přijde jako argument
             onRowAction={(err, note, retry, undo, name) => {
-              const again = () => { tasksApi.refresh(); loadMaps(); };
               if (err) { notifyFailureRetry(t('common:rowActions.failed'), err, retry); return; }
-              if (note) notifyUndo(note, undo, { description: name, after: again });
-              again();
+              if (note) notifyUndo(note, undo, { description: name, after: loadMaps });
+              loadMaps();
             }}
           />
         )}
@@ -854,26 +724,12 @@ export default function Tasks({ kalendar = false }) {
       <NewNodeDialog
         defaultDeadline={calendarDeadline}
         open={newNodeOpen}
-        maps={activeMaps}
+        maps={addable}
         defaultMapId={mapFilter !== ALL && mapFilter !== NONE ? mapFilter : ''}
         defaultParentId={nodeFilter || ''}
         canAddUnder={canAddUnder}
         onCreate={handleCreateNode}
         onClose={() => setNewNodeOpen(false)}
-      />
-      {/* editor ZBYTKOVÝCH položek (detektor): bez komentářů — nové by po
-          smazání položky osiřely (migrace 1787240000 vlákna mazala jako
-          „bez kontextu") */}
-      <TaskDialog
-        open={dialogOpen}
-        task={editTask}
-        maps={activeMaps}
-        members={members}
-        onShareMap={shareMapWith}
-        onContactsChanged={reloadMembers}
-        onSave={handleSave}
-        onStash={handleStashTask}
-        onClose={() => setDialogOpen(false)}
       />
       <BufferEditDialog item={editBufferItem} onSave={buffer.update} onClose={() => setEditBufferItem(null)} />
 
@@ -887,7 +743,8 @@ export default function Tasks({ kalendar = false }) {
             {t('tasksPage.ideaPlaceHint', { title: placeIdea?.title || '' })}
           </p>
           <div className="max-h-72 overflow-y-auto space-y-1">
-            {maps.filter((m) => !m.archived).map((m) => (
+            {addable.length === 0 && <p className="text-sm py-2">{t('newNode.noMaps')}</p>}
+            {addable.map((m) => (
               <button
                 key={m.id}
                 onClick={() => handlePlaceIntoMap(m)}
@@ -908,8 +765,8 @@ export default function Tasks({ kalendar = false }) {
         // Who may not save the project gets the SAME simplified window as a collaborator has in the
         // map editor (reads the assignment, changes the status of their own work, asks for another
         // deadline, comments) — the full one offered fields the server refuses (analysis 5, x7-1).
-        const perms = stepPermissions({ level: projectLevel(map, user), mine: !!myWorkNodes[map.id]?.has(rawNode.id), locked: writeLock });
-        const deniedWhy = perms.reason ? t(`common:${deniedReasonKey(perms, writeLock)}`) : '';
+        const perms = permsOf(map.id, rawNode.data?.owner);
+        const deniedWhy = perms.why;
         return (
           <NodeEditDialog
             variant={perms.edit ? undefined : 'work'}
@@ -929,9 +786,6 @@ export default function Tasks({ kalendar = false }) {
             onDelete={handleDeleteNodeFromTable}
             onOpenMap={() => openNodeInMap(editNodeItem)}
             onClose={() => setEditNodeItem(null)}
-            map={map}
-            emailOptions={emailOptions}
-            onTasksChanged={() => tasksApi.refresh()}
           />
         );
       })()}

@@ -168,7 +168,6 @@ function EditorContent({ mapId, personalMap = false }) {
   const [isTemplatePreview, setIsTemplatePreview] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [myTasksOnly, setMyTasksOnly] = useState(false);
-  const [ownerEmails, setOwnerEmails] = useState([]);
   // Deep-link /map/:id?view=dashboard — druhá cesta k dashboardu z dlaždice
   // projektu na titulce („šéf se ptá, v jaké fázi to je" → jeden klik).
   // Tlačítko v liště je pod 1850 px schované v ⋮ menu, takže tohle není zdvojení,
@@ -176,11 +175,8 @@ function EditorContent({ mapId, personalMap = false }) {
   const [projectNumber, setProjectNumber] = useState(0); // číslo projektu (#12) — jen do dashboardu a nápovědy názvu (Richard 3. 10. 2026: není dominanta)
   const [dashboardOpen, setDashboardOpen] = useState(
     () => new URLSearchParams(location.search).get('view') === 'dashboard');
-  // odznaky uzlů (komentáře, přílohy, úkoly, běžící agenti) — hooks/useMapCounts.js (F1-07)
-  const {
-    commentCounts, fileCounts, taskStats, mapTasks, mapTaskCount, setTaskStatsVersion, runningAgentNodes,
-  } = useMapCounts({ activeMapId, isPublicView, user, editNodeId });
-  const [taskNodeId, setTaskNodeId] = useState(null);
+  // odznaky uzlů (komentáře, přílohy, běžící agenti) — hooks/useMapCounts.js (F1-07)
+  const { commentCounts, fileCounts, runningAgentNodes } = useMapCounts({ activeMapId, isPublicView, editNodeId });
   // ?hrdla=1 — the demo's link from the website opens a project with the bottleneck badges on (DemoEnter.jsx)
   const [showBottlenecks, setShowBottlenecks] = useState(() => new URLSearchParams(location.search).get('hrdla') === '1');
   // členové + externí kontakty v jednom (kontakty s external:true); reloadMembers
@@ -301,12 +297,6 @@ function EditorContent({ mapId, personalMap = false }) {
   const editNode = useMemo(() => (editNodeRaw && editNodeRaw.type === 'apexNode' && !editNodeRaw.data?.color && color
     ? { ...editNodeRaw, data: { ...editNodeRaw.data, color } }
     : editNodeRaw), [editNodeRaw, color]);
-  // zodpovědné osoby: sdílení mapy + všichni členové týmu (BEZ externích kontaktů —
-  // jejich pseudo-e-maily do našeptávačů sdílení/e-mailů nepatří)
-  const ownerOptions = useMemo(
-    () => [...new Set([...ownerEmails, ...members.filter((m) => !m.external).map((m) => m.email)])].sort(),
-    [ownerEmails, members]
-  );
   // rozpracovaná/demo mapa nemá záznam — přístup má jen autor
   // the title follows what is typed in the bar (the question before sharing names the project)
   const effectiveMapAccess = useMemo(() => (mapShare ? { ...mapShare, title } : { ownerEmail: user?.email || '', sharedWith: [], teamAccess: '', title }), [mapShare, title, user?.email]);
@@ -564,7 +554,6 @@ function EditorContent({ mapId, personalMap = false }) {
         setTitle(map.title || '');
         setColor(map.color || '');
         // sdílení se z veřejného DTO záměrně NEPOSÍLÁ (osobní údaje)
-        setOwnerEmails([user?.email].filter(Boolean));
         setNodes((map.nodes || []).map((n) => ({
           ...n,
           type: n.type === 'note' ? 'note' : (isApexNodeShared(n) ? 'apexNode' : 'goalNode'),
@@ -600,7 +589,6 @@ function EditorContent({ mapId, personalMap = false }) {
             zapamatujServer(m);
             bufferSettle.current(mapId, m.nodes || []); // moves into this map left unfinished last time (KB-02)
             setSharedCount(((m.shared_with || []).concat(m.shared_with_edit || [])).filter((v, i, a) => a.indexOf(v) === i).length);
-            setOwnerEmails([user?.email, ...(m.shared_with_edit || [])].filter((v, i, a) => v && a.indexOf(v) === i));
             setMapShare(accessOfMap(m));
             skipNextSave.current = true;
             setTitle(m.title || '');
@@ -1338,10 +1326,9 @@ function EditorContent({ mapId, personalMap = false }) {
 
   // blokované „čekající" uzly (waitForChildren + nehotový podstrom)
   const waitingSet = useMemo(() => computeWaitingSet(nodes, edges), [nodes, edges]);
-  // Uzly, kde mám SVOU práci: jsem garant uzlu, nebo na něm mám úkol jako
-  // řešitel. Stejný předpis jako serverová kontrola v /node-status — podle něj
-  // dostane ČTENÁŘ mapy tlačítka u svého kroku (a jen u něj).
-  const mojePracovniUzly = useMemo(() => mojePracovniUzlyZ(nodes, mapTasks, user?.email), [nodes, mapTasks, user]);
+  // Uzly, kde mám SVOU práci. Stejný předpis jako serverová kontrola v
+  // /node-status — podle něj dostane ČTENÁŘ mapy tlačítka u svého kroku (a jen u něj).
+  const mojePracovniUzly = useMemo(() => mojePracovniUzlyZ(nodes, user?.email), [nodes, user]);
   // Čtenář (ani vlastník, ani editor, ani spolupracovník), který v mapě přesto
   // nějakou práci má. Veřejný náhled a demo šablony se sem nepočítají — tam se
   // nic neukládá a uživatel nemusí být ani přihlášený.
@@ -1657,12 +1644,10 @@ function EditorContent({ mapId, personalMap = false }) {
       onStashNode: bufferEnabled && canEdit ? handleStashNode : undefined,
       onDetachNode: canEdit ? handleDetachNode : undefined,
       hasParent: (nodeId) => edges.some((e) => e.target === nodeId),
-      taskStats,
       waitingSet,
       runningAgentNodes,
       ruleNodes,
       recurrenceNodes,
-      onShowNodeTasks: user && activeMapId && !isPublicView ? setTaskNodeId : undefined,
       activeMapId, // pro hodinky na uzlu (start měření s map_id)
       direction, // směr stromu → konektory uzlů nahoře/dole vs vlevo/vpravo
       compactNode: personalMap, // „Moje mapa": název 1 řádek + bez progress baru → jednotná výška
@@ -1679,7 +1664,7 @@ function EditorContent({ mapId, personalMap = false }) {
       bottleneckAnalysisMap: bottleneckAnalysis.nodeAnalysisMap,
       totalBottlenecks: bottleneckAnalysis.totalBottlenecks,
     }),
-    [handleAddChild, handleDeleteNode, handleDeleteEdge, handleExpandNode, handleToggleCollapse, handleCycleStatus, handleCycleStatusWork, canWork, ctenarSPraci, mojePracovniUzly, progressMap, hiddenCounts, nodes, edges, searchQuery, canEdit, expandingNodeId, myTasksOnly, user, commentCounts, fileCounts, handleUpdateNote, bufferEnabled, handleStashNode, handleDetachNode, taskStats, activeMapId, isPublicView, ai, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, direction, personalMap, citelnost, mapKind, showBottlenecks, bottleneckAnalysis, processHealth, rhythmById, isPublicView]
+    [handleAddChild, handleDeleteNode, handleDeleteEdge, handleExpandNode, handleToggleCollapse, handleCycleStatus, handleCycleStatusWork, canWork, ctenarSPraci, mojePracovniUzly, progressMap, hiddenCounts, nodes, edges, searchQuery, canEdit, expandingNodeId, myTasksOnly, user, commentCounts, fileCounts, handleUpdateNote, bufferEnabled, handleStashNode, handleDetachNode, activeMapId, isPublicView, ai, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, direction, personalMap, citelnost, mapKind, showBottlenecks, bottleneckAnalysis, processHealth, rhythmById, isPublicView]
   );
 
   if (loading) {
@@ -1764,7 +1749,7 @@ function EditorContent({ mapId, personalMap = false }) {
           isMapOwner, personalMap, archived, activeMapId, ai, mapKind,
         }}
         state={{
-          saveStatus, sharedCount, mapTaskCount, exporting,
+          saveStatus, sharedCount, exporting,
           visibleNodes, canUndo, personalView, showBottlenecks, bottleneckAnalysis,
         }}
         actions={{
@@ -2020,7 +2005,6 @@ function EditorContent({ mapId, personalMap = false }) {
           setRulesDefaults={setRulesDefaults}
           setRulesOpen={setRulesOpen}
           setDashboardOpen={setDashboardOpen}
-          mapTaskCount={mapTaskCount}
         />
         {canEdit && nodes.length === 0 && !dashboardOpen && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -2041,17 +2025,17 @@ function EditorContent({ mapId, personalMap = false }) {
       <EditorDialogs
         mapa={{
           activeMapId, mapId, mapKind, title, nodes, edges, members, effectiveMapAccess,
-          ownerOptions, isMapOwner, mapRules,
+          isMapOwner, mapRules,
         }}
         access={{ user, canEdit, canWork, ctenarSPraci, isPublicView, bufferEnabled, mojePracovniUzly }}
         node={{
           editNode, handleSaveNode, setEditNodeId, handleShareAdd, handleStashNode,
-          setTaskStatsVersion, reloadMembers, setNodes, zrcadliStavDoZakladny, baseUpdated, handleDeadlineRequestChanged,
+          reloadMembers, setNodes, zrcadliStavDoZakladny, baseUpdated, handleDeadlineRequestChanged,
           openRulesFromNode, setMapRules,
         }}
         dialogs={{
           rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
-          taskNodeId, setTaskNodeId, saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
+          saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
           shareOpen, setShareOpen, handleAccessChanged, takeOverOwnWrite,
         }}
       />

@@ -106,7 +106,6 @@ export function LightNodeCells({ item, depth = 0 }) {
           <span className={`text-sm ${item.isApex ? 'font-semibold' : ''} ${item.status === 'done' ? 'line-through opacity-50' : ''}`}>{item.title}</span>
         </div>
       </td>
-      <td className="p-2 hidden md:table-cell" />
       <td className="p-2" colSpan={3} />
     </>
   );

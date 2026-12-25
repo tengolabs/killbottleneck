@@ -20,7 +20,6 @@ console.log('== where the summary links lead ==');
 // /my-day was never an address of the web app: the summary's button and its items without a project led to "page not
 // found" from v1.15.0 until 16 Dec 2026 (main.pb.js now also redirects the old address of the mails already sent)
 expect(C.itemUrl('https://x.cz', { kind: 'node', mapId: 'm1', nodeId: 'n1' }) === 'https://x.cz/map/m1?node=n1&open=1'
-  && C.itemUrl('https://x.cz', { kind: 'task', id: 't1' }) === 'https://x.cz/tasks?task=t1'
   && C.itemUrl('https://x.cz', { kind: 'node', id: 'x' }) === 'https://x.cz/', 'an item leads to its task, one without a project home');
 expect(!/\/my-day["'`]/.test(require('fs').readFileSync(path.join(global.__hooks, 'mailContent.js'), 'utf8')), 'no mail links /my-day any more');
 

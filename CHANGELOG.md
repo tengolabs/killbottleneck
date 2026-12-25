@@ -7,6 +7,31 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.21.0 — 2026-12-25
+
+**Drag a card on the Kanban to another column**
+
+**Upgrade notes:** no migration, no new setting. An exported project file (JSON) no longer carries the empty list of the old
+separate tasks; older files import as before.
+
+- **Drag a card on the Kanban** (the Tasks page) to another column and the status of the task changes; the notice offers Undo.
+  On a phone hold the card with a finger and a bar with the three statuses appears at the bottom. The rules are the same as for
+  the status label in the table: a task you may not change says why, a task waiting for its subtasks asks first, a recurring task
+  says its next due date, and when an automation rule sends the task elsewhere, the notice names the column.
+- **The order inside a column follows the due date**, the nearest on top (in Done the latest on top), tasks without a due date at
+  the bottom.
+- **The links in the top bar fit.** Since v1.19.0 the last one was cut in the middle of a word in common windows, and with a long
+  name of the organisation two of the five were out of sight. Below 1320 px Assistant and Documents now show only their icon, then
+  the name of the organisation is shortened, and from 1024 px up every link is whole.
+- **The Tasks page, the map, Projects and My map no longer read the old separate tasks.** Nobody has had any since August. The
+  table loses its "For task" column, which only showed dashes, and the category in the task window is called Comments.
+- **The timeline shows the same tasks as the table** for the same filter; with Unassigned it used to be empty.
+- **A number in My day opens all of its tasks.** A filter left on the Tasks page from before used to hide some of them.
+- **Worked time on an archived project keeps the project's name**, and pickers of a project offer only the projects where you may
+  write.
+- **The assistant opens the user guide for more questions** — "how do I move / finish / start…" as well.
+- **An API key the server refuses says why** instead of only "The key could not be created".
+
 ## v1.20.0 — 2026-12-25
 
 **ChatGPT and other assistants connect with an address; Connected apps in the account**

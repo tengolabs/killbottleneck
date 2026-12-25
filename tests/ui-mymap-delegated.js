@@ -1,7 +1,7 @@
 // UI e2e: „Moje mapa" — záložky Mám udělat / Zadal jsem + seskupení delegace.
-// Zadal jsem = uzly s owner≠já v mých mapách + úkoly zadané jiným; dedup (úkol
-// na uzlu téhož řešitele počítá uzel); přepínač Dle termínu/lidí/projektů;
-// klik na položku naviguje do mapy projektu; deep-link ?view=delegated.
+// Zadal jsem = úkoly mých projektů, které řeší někdo jiný; přepínač Dle
+// termínu/lidí/projektů; klik na položku naviguje do mapy projektu;
+// deep-link ?view=delegated.
 const puppeteer = require('puppeteer-core');
 const { execSync } = require('child_process');
 const BASE = 'http://127.0.0.1:20508';
@@ -34,9 +34,7 @@ const clickButtonExact = async (page, text) => {
     await page.type('#confirm', 'testheslo123');
     await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }).catch(() => {}), page.click('button[type="submit"]')]);
     await sleep(1500);
-    // mapa s uzlem přiřazeným kolegovi + delegované úkoly (jeden na TOM uzlu =
-    // fold, jeden volně v projektu = vlastní položka) + můj vlastní uzel
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
+    // mapa s úkoly pro dva kolegy, jedním mým a jedním, který zatím nikdo nemá
     const mapId = await page.evaluate(async () => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
       const H = { 'Content-Type': 'application/json', Authorization: auth.token };
@@ -48,21 +46,12 @@ const clickButtonExact = async (page, text) => {
             { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Delegacni projekt', title: 'Delegacni projekt', status: 'todo' } },
             { id: 'n1', type: 'goalNode', position: { x: 0, y: 300 }, data: { title: 'DELEG-UZEL-XYZ', status: 'todo', owner: 'kolega@e2e.cz', deadline: '2026-07-01' } },
             { id: 'n2', type: 'goalNode', position: { x: 200, y: 300 }, data: { title: 'MUJ-UZEL-XYZ', status: 'todo', owner: 'admin@e2e.cz', deadline: '2026-07-30' } },
-            // neutrální uzel pro „volný" delegovaný úkol (bez ownera/termínu,
-            // ať se nefolduje pod n1 a nehne čísly vlastnictví)
-            { id: 'krok', type: 'goalNode', position: { x: 400, y: 300 }, data: { title: 'Krok', status: 'todo' } },
+            { id: 'n3', type: 'goalNode', position: { x: 400, y: 300 }, data: { title: 'DELEG-UKOL-XYZ', status: 'todo', owner: 'jiny@e2e.cz', deadline: '2026-07-28' } },
+            { id: 'n4', type: 'goalNode', position: { x: 600, y: 300 }, data: { title: 'NICI-UKOL-XYZ', status: 'todo' } },
           ],
-          edges: [{ id: 'e1', source: 'apex', target: 'n1', type: 'deletable' }, { id: 'e2', source: 'apex', target: 'n2', type: 'deletable' }, { id: 'e3', source: 'apex', target: 'krok', type: 'deletable' }],
+          edges: ['n1', 'n2', 'n3', 'n4'].map((id) => ({ id: `e-${id}`, source: 'apex', target: id, type: 'deletable' })),
         }),
       })).json();
-            const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
-      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
-      const myId = (auth.record || auth.model || {}).id;
-const mk = (body) => fetch('/api/collections/tasks/records', {
-        method: 'POST', headers: HS, body: JSON.stringify({ status: 'todo', map: m.id, owner: myId, owner_email: (auth.record || auth.model || {}).email, ...body }),
-      });
-      await mk({ title: 'FOLD-DELEG-UKOL', assignee_email: 'kolega@e2e.cz', node_id: 'n1', deadline: '2026-07-02' });
-      await mk({ title: 'DELEG-UKOL-XYZ', assignee_email: 'jiny@e2e.cz', node_id: 'krok', deadline: '2026-07-28' });
       return m.id;
     });
 
@@ -84,9 +73,8 @@ const mk = (body) => fetch('/api/collections/tasks/records', {
     expect(await clickButtonExact(page, 'Zadal jsem'), 'klik na záložku Zadal jsem');
     await sleep(2000);
     txt = await page.evaluate(() => document.body.innerText);
-    expect(txt.includes('DELEG-UZEL-XYZ') && txt.includes('DELEG-UKOL-XYZ'), 'delegovaný uzel i úkol jsou v mapě');
-    expect(!txt.includes('FOLD-DELEG-UKOL'), 'úkol na uzlu téhož řešitele se nezdvojuje (fold do uzlu)');
-    expect(!txt.includes('MUJ-UZEL-XYZ'), 'moje vlastní práce v Zadal jsem není');
+    expect(txt.includes('DELEG-UZEL-XYZ') && txt.includes('DELEG-UKOL-XYZ'), 'úkoly obou kolegů jsou v mapě');
+    expect(!txt.includes('MUJ-UZEL-XYZ') && !txt.includes('NICI-UKOL-XYZ'), 'moje vlastní práce ani úkol bez řešitele v Zadal jsem není');
     expect(txt.includes('Dle termínu') && txt.includes('Dle lidí') && txt.includes('Dle projektů'), 'přepínač seskupení je vidět');
 
     console.log('== seskupení dle lidí / dle projektů ==');

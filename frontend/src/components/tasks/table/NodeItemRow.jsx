@@ -23,11 +23,9 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
   const {
     members,
     accessOf, onShareMap, onContactsChanged,
-    meEmail,
     onRowAction,
     rhythms,
-    stepPerms,
-    isMyWork,
+    permsOf,
     node: { onEdit, onCycle, onAssign, onAddChild, onOpen: onOpenNode, onSetIcon: onSetNodeIcon, onStash: onStashNodeItem },
   } = useTaskTable();
   if (light) {
@@ -40,8 +38,7 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
   const isDone = item.status === 'done';
   // what I may do with THIS step (project level + is it my work + instance lock); a denied
   // control stays in its place, greyed, with the reason — the server would refuse it (x7-1)
-  const mine = isMyWork(item.map_id, item.node_id);
-  const may = stepPerms(item.map_id, mine);
+  const may = permsOf(item.map_id, item.assignee_email);
   // the row's "+" makes a step called "New sub-goal" and opens it to be renamed, so it needs the rename too: a
   // collaborator (who adds, but renames nothing) adds with a typed title — the add line of the project below
   const p = may.addChild && !may.edit ? { ...may, addChild: false } : may;
@@ -117,9 +114,6 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
           {onSetNodeIcon && <NodeIconPopover item={item} onSetNodeIcon={onSetNodeIcon} denied={p.icon ? '' : p.why} />}
         </div>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
-        <span className="text-xs text-muted-foreground">—</span>
-      </TableCell>
       <TableCell className="w-[90px]">
         <AssigneePicker value={item.assignee_email} members={members} onAssign={onAssign ? (email) => onAssign(item, email) : undefined} denied={p.assign ? '' : p.why}
           access={accessOf?.(item.map_id)} onShareAdd={onShareMap ? (email) => onShareMap(item.map_id, email) : undefined} onContactsChanged={onContactsChanged} />
@@ -150,7 +144,7 @@ export default function NodeItemRow({ item, depth = 0, hasChildren, collapsed, o
           {/* „hotovo" tu záměrně NENÍ — cykluje ho štítek stavu vlevo */}
           {onRowAction && (
             <TaskRowActions item={{ ...item, planned: item.plannedOn }} only={['plan']}
-              access={{ level: p.level, mine, locked: p.locked }}
+              access={{ level: p.level, mine: p.mine, locked: p.locked }}
               onDone={(res, note, undo, name) => onRowAction(null, note, null, undo, name)} onError={(e, retry) => onRowAction(e, null, retry)} />
           )}
           {onStashNodeItem && !item.isApex && (

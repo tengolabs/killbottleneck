@@ -6,10 +6,11 @@ import { askIrreversible, sayDone } from '@/lib/confirmUndo';
 import { base44 } from '@/api/base44Client';
 import { shareMap } from '@/api/kb';
 import { nodeRemove } from '@/api/kbSend';
-import { cycleStatus } from '@/lib/statusMeta';
-import { patchNodeData, mergeSavedNode } from '@/lib/taskActions';
+import { cycleStatus, statusConfig } from '@/lib/statusMeta';
+import { patchNodeData, mergeSavedNode, nextDueAfter } from '@/lib/taskActions';
 import { addNodeToMap as addNodeToMapShared, mergeAddedNode, ulozDoMapy } from '@/lib/mapNodes';
-import { notifyFailure, failureText } from '@/lib/notifyFailure';
+import { notifyFailure, notifyFailureRetry, failureText } from '@/lib/notifyFailure';
+import { notifyUndo, doneNextText } from '@/lib/undoNotice';
 import { labelForEmail } from '@/lib/memberLabel';
 import { stashFailureKeepsStep } from '@/lib/stashOutcome';
 
@@ -24,18 +25,23 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
   // lib/taskActions.js:patchNodeData (čerstvé načtení mapy těsně před zápisem
   // zmenšuje okno pro kolizi s auto-save otevřeného editoru) — tady zůstává jen
   // to, co je stránce vlastní: volitelná změna typu uzlu, lokální stav a hláška.
+  // Returns the step as the server left it — the rules of the project have already run (null = it is gone).
+  const writeNode = useCallback(async (item, patch, nodeType) => {
+    // typ i data JEDNÍM uložením — dřív to byly dva zápisy za sebou
+    const saved = await patchNodeData(item.map_id, item.node_id, patch,
+      nodeType ? { type: nodeType } : null);
+    setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes: mergeSavedNode(m.nodes, saved) } : m)));
+    reloadAfterOwnChange(); // the other steps may be older than the server — re-read quietly
+    return saved.node || (saved.nodes || []).find((n) => n.id === item.node_id) || null;
+  }, [setMaps]);
   const updateMapNode = useCallback(async (item, patch, nodeType) => {
     try {
-      // typ i data JEDNÍM uložením — dřív to byly dva zápisy za sebou
-      const saved = await patchNodeData(item.map_id, item.node_id, patch,
-        nodeType ? { type: nodeType } : null);
-      setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes: mergeSavedNode(m.nodes, saved) } : m)));
-      reloadAfterOwnChange(); // the other steps may be older than the server — re-read quietly
+      return await writeNode(item, patch, nodeType);
     } catch (e) {
       notifyFailure(t('tasksPage.saveToMapFailed'), e);
       throw e;
     }
-  }, [setMaps, t, toast]);
+  }, [writeNode, t]);
 
   // Uzel se zadaným úkolem (termínem) odstraní jen zadavatel (assignedBy,
   // legacy fallback vlastník mapy) nebo vlastník — server to vynucuje na PATCH,
@@ -193,6 +199,27 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
     updateMapNode(item, { status: cycleStatus(item.status) }).catch(() => {});
   }, [t, updateMapNode]);
 
+  // A card of the board let go in another column. The same question as the status badge of the table; the notice names
+  // the column. "Undo" only where it puts everything back: a recurring task says its next due date instead, and a task that
+  // a rule of the project sent on at once says where it stands now.
+  const handleMoveNodeItem = useCallback(async (item, status) => {
+    if (item.status === 'todo' && item.waiting) {
+      if (!(await askConfirm(t('tasksPage.confirmStartWaiting')))) return;
+    }
+    const back = item.status;
+    let node;
+    try { node = await writeNode(item, { status }); } catch (e) {
+      notifyFailureRetry(t('tasksPage.moveFailed'), e, () => handleMoveNodeItem(item, status));
+      return;
+    }
+    const column = (value) => statusConfig[value]?.label || '';
+    const now = node?.data?.status || status;
+    const next = status === 'done' ? nextDueAfter({ node }, item) : '';
+    const said = next ? doneNextText(next) : now === status ? t('board.moved', { column: column(status) }) : t('board.movedByRule', { column: column(now) });
+    const undo = next || !node || now !== status ? null : () => writeNode(item, { status: back });
+    notifyUndo(said, undo, { description: item.title });
+  }, [t, writeNode]);
+
   // The question "share the project and assign?" is asked by the person picker itself, the same from
   // every place (lib/people.js confirmAssign) — here only the write.
   const handleAssignNodeItem = useCallback((item, email) => updateMapNode(item, { owner: email }).catch(() => {}), [updateMapNode]);
@@ -250,7 +277,7 @@ export function useMapNodeActions({ maps, setMaps, user, buffer, toast, t, editN
   return {
     updateMapNode, nodeRemovalBlockedBy, removeMapNode, shareMapWith,
     handleEditAppearance, handleSetNodeIcon,
-    handleSetProjectIcon, handleStashNodeItem, handleCycleNodeItem,
+    handleSetProjectIcon, handleStashNodeItem, handleCycleNodeItem, handleMoveNodeItem,
     handleAssignNodeItem, handleStashNodeFromTable, handleDeleteNodeFromTable,
     addNodeToMap,
   };

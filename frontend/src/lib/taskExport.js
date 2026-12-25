@@ -17,103 +17,67 @@ const t = (key, params) => i18next.t(`common:export.${key}`, params);
 
 const statusLabel = (s) => statusConfig[s]?.label || s;
 
-const nodeTitleOf = (map, nodeId) => {
-  if (!nodeId) return '';
-  const n = (map?.nodes || []).find((x) => x.id === nodeId);
-  return n ? (n.data?.title || n.data?.apexText || '') : i18next.t('common:nodeDeleted');
+// the title of the step above this one, '' for a step without a parent
+const parentTitleOf = (map, nodeId) => {
+  const parentId = (map?.edges || []).find((e) => e.target === nodeId)?.source;
+  const parent = parentId && (map.nodes || []).find((n) => n.id === parentId);
+  return parent ? (parent.data?.title || parent.data?.apexText || '') : '';
 };
 
 // nodes = the steps of the projects that match the filters themselves (useTaskTrees → boardNodeItems):
-// a task IS a step, so these are the rows. tasks/byParent = leftovers of the former separate records
-// (normally none), maps = full maps.
-export function exportTasksCsv({ nodes, tasks, byParent, maps, members }) {
+// a task IS a step, so these are the rows. maps = full maps.
+export function exportTasksCsv({ nodes, maps, members }) {
   const mapById = Object.fromEntries(maps.map((m) => [m.id, m]));
   const header = [
     t('colProject'), t('colTask'), t('colParentTask'),
     t('colStatus'), t('colAssignee'), t('colDeadline'), t('colCreatedBy'),
   ];
   const rows = [header];
-  const push = (tk, parentTitle) => rows.push([
-    mapById[tk.map_id]?.title || '',
-    tk.title,
-    parentTitle,
-    statusLabel(tk.status),
-    labelForEmail(members, tk.assignee_email),
-    tk.deadline || '',
-    labelForEmail(members, tk.created_by),
-  ]);
   for (const n of nodes) {
-    const map = mapById[n.map_id];
-    push(n, nodeTitleOf(map, (map?.edges || []).find((e) => e.target === n.node_id)?.source));
-  }
-  for (const tk of tasks) {
-    push(tk, nodeTitleOf(mapById[tk.map_id], tk.node_id));
-    for (const s of byParent[tk.id] || []) push(s, tk.title);
+    rows.push([
+      mapById[n.map_id]?.title || '',
+      n.title,
+      parentTitleOf(mapById[n.map_id], n.node_id),
+      statusLabel(n.status),
+      labelForEmail(members, n.assignee_email),
+      n.deadline || '',
+      labelForEmail(members, n.created_by),
+    ]);
   }
   const csv = rows.map((r) => r.map(csvEscape).join(';')).join('\r\n');
   downloadText(`${t('csvFilename')}-${dateStamp()}.csv`, csv, 'text/csv;charset=utf-8', { bom: true });
 }
 
-// nodeTrees = { mapId: [kořeny] } — osnova projektů, nodes/tasks/byParent jako výše
-export function exportMarkdownReport({ nodes, tasks, byParent, maps, nodeTrees, members, orgName }) {
+// nodeTrees = { mapId: [kořeny] } — osnova projektů, nodes jako výše
+export function exportMarkdownReport({ nodes, maps, nodeTrees, members, orgName }) {
   const mapById = Object.fromEntries(maps.map((m) => [m.id, m]));
   const today = fmtDate(new Date());
   const mark = (s) => (s === 'done' ? 'x' : ' ');
   // an external contact has no address, only an internal key that is never shown
   const who = (email) => (isExternalOwner(email) ? labelForEmail(members, email) : email);
-  const line = (tk, indent) =>
-    `${'  '.repeat(indent)}- [${mark(tk.status)}] ${tk.title}` +
-    `${tk.assignee_email ? ` — @${who(tk.assignee_email)}` : ''}${tk.deadline ? ` (${t('deadlineNote', { date: tk.deadline })})` : ''}` +
-    `${tk.status === 'in_progress' ? ` *(${t('inProgressNote')})*` : ''}`;
+  const agreed = (n) => `${n.assignee_email ? ` — @${who(n.assignee_email)}` : ''}${n.deadline ? ` (${t('deadlineNote', { date: n.deadline })})` : ''}`;
 
   let md = `# ${t('reportTitle')}${orgName ? ` — ${orgName}` : ''}\n\n*${t('generated', { date: today })}*\n`;
 
-  const tasksByMap = {};
-  for (const tk of tasks) (tasksByMap[tk.map_id || ''] = tasksByMap[tk.map_id || ''] || []).push(tk);
-
-  const mapIds = [...new Set([...Object.keys(nodeTrees), ...Object.keys(tasksByMap).filter(Boolean)])];
-  for (const mapId of mapIds) {
-    const map = mapById[mapId];
-    md += `\n## ${t('projectHeading', { title: map?.title || t('unknownProject') })}\n`;
-    const walkNodes = (items, depth) => {
+  for (const [mapId, roots] of Object.entries(nodeTrees)) {
+    md += `\n## ${t('projectHeading', { title: mapById[mapId]?.title || t('unknownProject') })}\n`;
+    const walk = (items, depth) => {
       for (const n of items) {
-        md += `${'  '.repeat(depth)}- [${mark(n.status)}] **${n.title}**${n.assignee_email ? ` — @${who(n.assignee_email)}` : ''}${n.deadline ? ` (${t('deadlineNote', { date: n.deadline })})` : ''}\n`;
-        const nodeTasks = (tasksByMap[mapId] || []).filter((tk) => tk.node_id === n.node_id);
-        for (const tk of nodeTasks) {
-          md += line(tk, depth + 1) + '\n';
-          for (const s of byParent[tk.id] || []) md += line(s, depth + 2) + '\n';
-        }
-        walkNodes(n.children || [], depth + 1);
+        md += `${'  '.repeat(depth)}- [${mark(n.status)}] **${n.title}**${agreed(n)}\n`;
+        walk(n.children, depth + 1);
       }
     };
-    walkNodes(nodeTrees[mapId] || [], 0);
-    const loose = (tasksByMap[mapId] || []).filter((tk) => !tk.node_id);
-    if (loose.length) {
-      md += `\n${t('tasksWithoutNode')}\n`;
-      for (const tk of loose) {
-        md += line(tk, 0) + '\n';
-        for (const s of byParent[tk.id] || []) md += line(s, 1) + '\n';
-      }
-    }
-  }
-
-  const noMap = tasksByMap[''] || [];
-  if (noMap.length) {
-    md += `\n## ${t('looseTasks')}\n`;
-    for (const tk of noMap) {
-      md += line(tk, 0) + '\n';
-      for (const s of byParent[tk.id] || []) md += line(s, 1) + '\n';
-    }
+    walk(roots, 0);
   }
 
   // skluzy na závěr
   const dnes = todayKey();
-  const all = [...nodes];
-  for (const tk of tasks) { all.push(tk); for (const s of byParent[tk.id] || []) all.push(s); }
-  const overdue = all.filter((tk) => isOverdue(tk.deadline, tk.status === 'done', dnes));
+  const overdue = nodes.filter((n) => isOverdue(n.deadline, n.status === 'done', dnes));
   if (overdue.length) {
     md += `\n## ${t('overdueHeading', { count: overdue.length })}\n`;
-    for (const tk of overdue) md += line(tk, 0) + '\n';
+    for (const n of overdue) {
+      md += `- [${mark(n.status)}] ${n.title}${agreed(n)}${n.status === 'in_progress' ? ` *(${t('inProgressNote')})*` : ''}\n`;
+    }
   }
 
   downloadText(`${t('reportFilename')}-${dateStamp()}.md`, md, 'text/markdown;charset=utf-8', { bom: true });

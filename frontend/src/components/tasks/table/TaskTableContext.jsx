@@ -1,8 +1,7 @@
 import { createContext, useContext } from 'react';
 
-// F3-07: TaskTable měl 32 props, z nichž 8 (uzel) + 7 (úkol) + 3 (zásobník) se jen
-// prodrátovávaly do řádků. Handlery a sdílená data (members, meEmail, commentCounts)
-// proto řádky berou z tohoto kontextu — props řádků jsou už jen data.
+// The rows take their handlers and shared data (members, permissions, rhythms) from this context
+// instead of a chain of props through TaskTable (F3-07) — the props of a row are only its data.
 const TaskTableContext = createContext(null);
 
 export function useTaskTable() {

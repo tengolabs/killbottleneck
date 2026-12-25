@@ -10,7 +10,6 @@
     "zadostTelo": "Only the assigner ({{assigner}}) can change the deadline of \"{{title}}\". Send them a proposal for a new date.",
     "zadostOdeslat": "Send request",
     "ciziZadost": "A deadline request from {{who}} is already pending on this task — resolve it in the detail.",
-    "ukolJenZadavatel": "Only the assigner ({{assigner}}) or the project owner can change this task's deadline.",
     "otevritDetail": "Open detail",
     "udalostTitulek": "Move the event from {{from}} to {{to}}?",
     "udalostPozn": "The reminder moves with the event. Invitees will see it on the new day.",

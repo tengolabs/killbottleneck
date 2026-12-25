@@ -29,37 +29,33 @@ export function minutyVObdobi(e, from, to) {
   return prekryv > 0 ? e.duration_min * prekryv / span : 0;
 }
 
-// { todayMin, weekMin, projects: [{name, min}], clients: [{name, min, color}] } — top 5 each
+// { todayMin, weekMin, projects: [{key, name, min}], clients: [{key, name, color, min}] } — top 5 each. Counted by project
+// and client, not by their names: two projects called the same stay two rows (F2-09). Those without a name in
+// `mapTitle` / `clientById` cannot be told apart and share one row; time without a project is grouped by its label.
 /**
  * @param {Array<any>} entries
  * @param {Date} now
  * @param {{mapTitle?: Record<string, string>, clientById?: Record<string, {name?: string, color?: string}>,
- *   names?: {deletedProject?: string, noProject?: string, deletedClient?: string}}} [opts]
+ *   names?: {hiddenProject?: string, noProject?: string, deletedClient?: string}}} [opts]
  */
 export function souhrnCasu(entries, now, { mapTitle = {}, clientById = {}, names = {} } = {}) {
   const { today0, tomorrow0, week0, nextWeek0 } = hraniceObdobi(now);
   let todayMin = 0, weekMin = 0;
-  const byProject = {}, byClient = {};
+  const byProject = new Map(), byClient = new Map();
+  const add = (into, key, min, row) => into.set(key, { key, ...row, min: (into.get(key)?.min || 0) + min });
   for (const e of entries || []) {
     const inWeek = minutyVObdobi(e, week0, nextWeek0);
     if (inWeek <= 0) continue;
     weekMin += inWeek;
     todayMin += minutyVObdobi(e, today0, tomorrow0);
-    const pKey = e.map_id || '';
-    const pName = pKey ? (mapTitle[pKey] || names.deletedProject) : (e.label || names.noProject);
-    byProject[pName] = (byProject[pName] || 0) + inWeek;
+    const title = mapTitle[e.map_id];
+    if (!e.map_id) add(byProject, `label:${e.label || ''}`, inWeek, { name: e.label || names.noProject });
+    else add(byProject, title ? e.map_id : 'hidden', inWeek, { name: title || names.hiddenProject });
     if (e.client_id) {
       const c = clientById[e.client_id];
-      const cName = (c && c.name) || names.deletedClient;
-      if (!byClient[cName]) byClient[cName] = { min: 0, color: (c && c.color) || '' };
-      byClient[cName].min += inWeek;
+      add(byClient, c ? e.client_id : 'deleted', inWeek, { name: c?.name || names.deletedClient, color: c?.color || '' });
     }
   }
-  const top = (obj, val) => Object.entries(obj).sort((a, b) => val(b[1]) - val(a[1])).slice(0, 5);
-  return {
-    todayMin: Math.round(todayMin),
-    weekMin: Math.round(weekMin),
-    projects: top(byProject, (v) => v).map(([name, min]) => ({ name, min: Math.round(min) })),
-    clients: top(byClient, (v) => v.min).map(([name, v]) => ({ name, min: Math.round(v.min), color: v.color })),
-  };
+  const top = (sums) => [...sums.values()].sort((a, b) => b.min - a.min).slice(0, 5).map((r) => ({ ...r, min: Math.round(r.min) }));
+  return { todayMin: Math.round(todayMin), weekMin: Math.round(weekMin), projects: top(byProject), clients: top(byClient) };
 }

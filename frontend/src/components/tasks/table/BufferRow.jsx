@@ -23,9 +23,6 @@ export default function BufferRow({ item }) {
           <span className="text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">{t('taskTable.ideaBadge')}</span>
         </div>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
-        <span className="text-xs text-muted-foreground">—</span>
-      </TableCell>
       <TableCell className="w-[90px]">
         <span className="text-xs text-muted-foreground">—</span>
       </TableCell>

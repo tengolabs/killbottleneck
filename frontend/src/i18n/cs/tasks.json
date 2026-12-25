@@ -33,8 +33,6 @@
     "loadRetry": "Zkusit znovu",
     "eventsLoadFailed": "Události kalendáře se nepodařilo načíst — vidíte poslední známý stav.",
     "eventsTruncated": "Kalendář neukazuje všechny události — je jich víc, než se sem vejde.",
-    "stropZobrazeno": "Zobrazeno {{shown}} z {{total}} úkolů",
-    "nacistVse": "Načíst vše",
     "emptyTitle": "Zatím nemáte žádné úkoly",
     "emptyDesc": "Úkoly rozpracují cíl projektu do konkrétní práce.",
     "createFirstTask": "Vytvořit první úkol",
@@ -57,10 +55,6 @@
     "newSubgoal": "Nový podúkol",
     "addSubgoalFailed": "Podúkol se nepodařilo přidat",
     "confirmDeleteIdea": "Smazat nápad „{{title}}“?",
-    "confirmStashTaskWithSubs": "Odložit položku „{{title}}“ do zásobníku? Smaže se {{subCount}} podpoložek i komentáře.",
-    "confirmStashTask": "Odložit položku „{{title}}“ do zásobníku? Komentáře se smažou.",
-    "confirmDeleteTaskWithSubs": "Smazat položku „{{title}}“? Smaže se i {{subCount}} podpoložek.",
-    "confirmDeleteTask": "Smazat položku „{{title}}“?",
     "moveFailed": "Přesun se nepovedl",
     "assignFailed": "Přiřazení se nepovedlo",
     "deleteFailed": "Smazání se nepovedlo — úkol smí smazat jen zadavatel nebo vlastník projektu",
@@ -100,61 +94,27 @@
     "openInMap": "Otevřít v mapě",
     "quickAddPlaceholder": "Nový úkol do mapy projektu… (napište a stiskněte Enter)",
     "quickAddPlaceholderProcess": "Nový krok procesu… (napište a stiskněte Enter)",
-    "expandSubtasks": "Rozbalit podpoložky ({{subCount}})",
-    "collapseSubtasks": "Sbalit podpoložky",
-    "editTaskTitle": "Upravit položku",
     "ideaBadge": "nápad",
     "deleteFromBuffer": "Smazat ze zásobníku",
-    "nodeDeleted": "úkol smazán",
-    "openNodeInMap": "Otevřít úkol v mapě",
     "emptyFiltered": "Žádné úkoly neodpovídají filtru.",
     "colStatus": "Stav",
     "colTask": "Úkol",
-    "colNode": "K úkolu",
     "colAssignee": "Komu",
     "assignedByShort": "od {{email}}",
     "colDeadline": "Termín",
     "expandProject": "Rozbalit projekt",
     "collapseProject": "Sbalit celý projekt",
-    "noMapSection": "Bez mapy",
     "editApexTitle": "Upravit cíl projektu (termín, lidé…)",
     "bufferSection": "Zásobník nápadů",
     "insertToProject": "Vložit do projektu (pod jeho cíl)"
   },
   "taskDialog": {
-    "titleEdit": "Upravit položku",
-    "titleNewSub": "Nová podpoložka",
-    "titleNew": "Nová položka",
     "labelTitle": "Název",
-    "titlePlaceholder": "Co je potřeba udělat?",
     "labelDescription": "Popis",
-    "descPlaceholder": "Detaily položky…",
     "labelStatus": "Stav",
     "labelDeadline": "Termín",
     "clearDeadline": "Zrušit termín",
-    "deadlineOwnerOnly": "Termín smí změnit jen zadavatel ({{email}}).",
-    "labelAssignee": "Přiřazeno",
-    "labelMap": "Mapa",
-    "labelNode": "Úkol v mapě",
-    "nodeDeletedBox": "Úkol byl smazán — vyberte nový",
-    "pickMapFirst": "Nejdřív vyberte mapu",
-    "timerStopTitle": "Zastavit měření času",
-    "timerStartTitle": "Spustit měření času na této položce",
-    "timerStopButton": "Zastavit stopky",
-    "timerButton": "Stopky",
-    "stashHint": "Položka se vrátí mezi nápady v zásobníku",
-    "stashButton": "Odložit do zásobníku",
-    "pickProject": "Vyberte projekt…",
-    "pickNode": "Vyberte úkol",
-    "moveToNode": "Přesunout na jiný úkol…"
-  },
-  "nodeTasksDialog": {
-    "title": "Starší položky: {{node}}",
-    "nodeFallback": "úkol",
-    "confirmDeleteTask": "Smazat položku „{{title}}“?",
-    "empty": "K tomuto úkolu nejsou žádné starší položky.",
-    "subtasksCount": "podpoložky {{done}}/{{total}}",
-    "legacyNotice": "Tyhle položky už nejde vytvářet — podrobnější práce se dnes zapisuje jako podúkol. Co tu vidíte, je pozůstatek: smažte ho."
+    "stashButton": "Odložit do zásobníku"
   },
   "inviteDialog": {
     "title": "Pozvat do týmu",
@@ -182,9 +142,10 @@
     }
   },
   "board": {
-    "nodeCardTitle": "Otevřít úkol v mapě",
     "nodeBadge": "úkol",
-    "emptyColumn": "Přetáhněte sem úkol"
+    "emptyColumn": "Přetáhněte sem úkol",
+    "moved": "Přesunuto do sloupce {{column}}",
+    "movedByRule": "Pravidlo projektu úkol hned přesunulo do sloupce {{column}}"
   },
   "calendar": {
     "dow": {
@@ -210,8 +171,6 @@
     "itemHeader": "Projekt / Úkol",
     "statusHeader": "Stav",
     "empty": "Žádné položky k zobrazení na časové ose.",
-    "unnamedGoal": "Úkol",
-    "unnamedTask": "Úkol",
     "weekLabel": "{{num}}. týden",
     "sidebarToggleTitle": "Přepnout zobrazení seznamu projektů na mobilu",
     "sidebarShow": "Seznam",
@@ -224,7 +183,8 @@
     "nextWeek": "Další týden",
     "nextMonth": "Další měsíc",
     "todayTitle": "Vystředit na aktuální den",
-    "scrollerTitle": "Kliknutím skočíte na časové ose"
+    "scrollerTitle": "Kliknutím skočíte na časové ose",
+    "panHint": "Posouvejte tažením prstem nebo myší."
   },
   "timeLog": {
     "heading": "Měření času",
@@ -255,7 +215,7 @@
     "thisWeek": "Tento týden",
     "byProject": "Po projektech (týden)",
     "byClient": "Po klientech (týden)",
-    "deletedProject": "(smazaný projekt)",
+    "hiddenProject": "(nepřístupný projekt)",
     "deletedClient": "(smazaný klient)"
   },
   "timeEntry": {
@@ -333,14 +293,13 @@
     "deleteTitle": "Smazat komentář",
     "inputPlaceholder": "Napsat komentář...",
     "addTitle": "Přidat komentář",
-    "taskDiscussionHeading": "Diskuse ze starších položek ({{count}})",
-    "forTask": "k položce: {{title}}",
     "deleteFailed": "Komentář se nepodařilo smazat",
     "olderHidden": "Zobrazeno je posledních {{count}} komentářů, starší tu vidět nejsou."
   },
   "newNode": {
     "title": "Nový úkol",
     "mapLabel": "Projekt",
+    "mapPlaceholder": "Vyberte projekt",
     "parentLabel": "Nadřazený úkol",
     "parentApex": "Cíl projektu (vrchol)",
     "titleLabel": "Název",

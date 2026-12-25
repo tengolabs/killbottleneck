@@ -9,6 +9,7 @@ import { pb } from '@/api/pb';
 import { sledujKolekci } from '@/api/udalosti';
 import { base44 } from '@/api/base44Client';
 import { listAllPages } from '@/lib/listAll';
+import { offeredProjects } from '@/lib/offeredProjects';
 import { useAuth } from '@/lib/AuthContext';
 import { copyToClipboard } from '@/lib/clipboard';
 import { labelForEmail } from '@/lib/memberLabel';
@@ -387,7 +388,7 @@ export function NovaStranka({ sablona, mapId, onOdeslat, onZpet }) {
     let zivy = true;
     // every live project, titles only (the list used to be the 50 most recently changed maps, archived included)
     listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived != true', fields: 'id,title,archived,kind' })
-      .then((rows) => { if (!zivy) return; const m = (rows || []).filter((x) => !x.archived && x.kind !== 'org'); setMapy(m); setMapa((p) => p || (m[0] && m[0].id) || ''); })
+      .then((rows) => { if (!zivy) return; const m = offeredProjects(rows); setMapy(m); setMapa((p) => p || (m[0] && m[0].id) || ''); })
       .catch(() => { if (zivy) setMapy([]); });
     return () => { zivy = false; };
   }, []);

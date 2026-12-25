@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
 import {
-  CalendarDays, ChevronLeft, ChevronRight, Plus, Diamond, CheckSquare, ArrowUpRight, CalendarCheck2, Check, ListFilter, Search, X, Clock, AlertTriangle, CheckCircle2, FolderKanban, PanelLeftClose, PanelLeftOpen, Sparkles, CalendarClock, Bell, Plane, DoorOpen, Building2, Users, Pencil, MapPin,
+  CalendarDays, ChevronLeft, ChevronRight, Plus, Diamond, ArrowUpRight, CalendarCheck2, Check, ListFilter, Search, X, Clock, AlertTriangle, CheckCircle2, FolderKanban, PanelLeftClose, PanelLeftOpen, Sparkles, CalendarClock, Bell, Plane, DoorOpen, Building2, Users, Pencil, MapPin,
 } from 'lucide-react';
 import { STATUSES, statusConfig } from '@/lib/statusMeta';
 import { intlLocale } from '@/lib/locale';
@@ -170,12 +170,10 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
     return m;
   }, [validItems, todayKey]);
   const mapsById = useMemo(() => Object.fromEntries(maps.map((m) => [m.id, m])), [maps]);
-  // hotové se netahají; uzel jen když je mapa i s uzly v paměti (fáze 2 načtení);
-  // úkolový záznam bez mapy by matice odmítla „mapaChybi“ → rovnou vypnout
+  // hotové se netahají; uzel jen když je mapa i s uzly v paměti (fáze 2 načtení)
   // událost se táhne vždy — cizí tažení matice odmítne s vysvětlením (jako žádost u uzlu)
   const smiTahnout = useCallback((item) => dndZapnuto && item.status !== 'done'
-    && (item.kind === 'event'
-      || (!!item.map_id && (item.kind !== 'node' || Array.isArray(mapsById[item.map_id]?.nodes)))), [dndZapnuto, mapsById]);
+    && (item.kind === 'event' || Array.isArray(mapsById[item.map_id]?.nodes)), [dndZapnuto, mapsById]);
   const dnd = useKalendarDnd({
     kontextPro: kontextPresunu || (() => ({})),
     onAkce: onPresun || (() => {}),
@@ -441,10 +439,8 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
             <Check size={11} strokeWidth={2.8} />
           ) : jeUdalost(item) ? (
             item.druh === 'absence' ? <Plane size={10} strokeWidth={2.4} /> : item.druh === 'resource' ? <DoorOpen size={10} strokeWidth={2.4} /> : item.druh === 'shared' ? <Building2 size={10} strokeWidth={2.4} /> : <CalendarClock size={10} strokeWidth={2.4} />
-          ) : item.kind === 'node' ? (
-            <Diamond size={10} strokeWidth={2.4} />
           ) : (
-            <CheckSquare size={10} strokeWidth={2} />
+            <Diamond size={10} strokeWidth={2.4} />
           )}
         </span>
 
@@ -499,10 +495,8 @@ export default function TaskCalendar({ items = [], maps = [], kalendare = [], me
             <CheckCircle2 size={16} className="text-emerald-500" />
           ) : jeUdalost(item) ? (
             <CalendarClock size={15} style={{ color: projColor }} />
-          ) : item.kind === 'node' ? (
-            <Diamond size={15} style={{ color: projColor }} />
           ) : (
-            <CheckSquare size={15} style={{ color: statusColor }} />
+            <Diamond size={15} style={{ color: projColor }} />
           )}
         </div>
 

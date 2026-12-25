@@ -93,7 +93,7 @@ const FIXTURES = [
   console.log('== export „bez lidí": role zůstávají, e-maily ven (checkup 15. 8.) ==');
   const mp = await import(pathToFileURL(path.join(__dirname, '../frontend/src/lib/mapPortable.js')).href);
   const bezLidi = mp.buildMapExport({
-    map: { title: 'x', description: '' }, nodes: [], edges: [], tasks: [], includePeople: false,
+    map: { title: 'x', description: '' }, nodes: [], edges: [], includePeople: false,
     rules: [
       { name: 'osoba+posun', trigger: { type: 'node_status_changed' },
         actions: [{ type: 'set_owner', owner: 'a@b.cz' }, { type: 'move_node', to: 'n1' }] },

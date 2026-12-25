@@ -405,7 +405,7 @@ const api = async (method, path, { token, body } = {}) => {
     const rulesExp = (await api('GET', `/api/kb/rules?map=${zGalerie.id}`, { token: SEF })).json.rules || [];
     const exportObj = mp.buildMapExport({
       map: { title: 'Import proklikem', description: '' },
-      nodes: zGalerie.nodes, edges: zGalerie.edges, tasks: [],
+      nodes: zGalerie.nodes, edges: zGalerie.edges,
       rules: rulesExp.concat([{ name: 'Vadné', trigger: { type: 'node_status_changed' }, actions: [{ type: 'move_node', to: 'neexistuje' }] }]),
       includePeople: true, exportedBy: 'sef@example.com',
     });

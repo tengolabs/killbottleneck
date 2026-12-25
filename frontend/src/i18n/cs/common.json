@@ -47,7 +47,6 @@
     "placeholder": "Vybrat termín…",
     "format": "d. M. yyyy"
   },
-  "nodeDeleted": "(úkol smazán)",
   "appDialog": {
     "confirmTitle": "Potvrzení",
     "deleteTitle": "Tohle nejde vrátit",
@@ -139,8 +138,6 @@
     "generated": "Vygenerováno {{date}} z killBottleneck.",
     "projectHeading": "Projekt: {{title}}",
     "unknownProject": "(neznámý)",
-    "tasksWithoutNode": "Položky bez úkolu:",
-    "looseTasks": "Volné položky (bez projektu)",
     "overdueHeading": "⚠️ Po termínu ({{count}})",
     "deadlineNote": "termín {{date}}",
     "inProgressNote": "probíhá"
@@ -247,6 +244,7 @@
     "awayUntil": "pryč do {{date}}"
   },
   "dnd": {
+    "role": "karta k přetažení",
     "item": "položka",
     "area": "jiné místo",
     "instructions": "Položku přetáhnete myší; na dotykové obrazovce ji podržte a posuňte prstem.",
@@ -257,7 +255,6 @@
     "droppedOutside": "{{item}} puštěno mimo — nic se nezměnilo.",
     "cancel": "Přesun zrušen, {{item}} zůstává na svém místě.",
     "column": "sloupec {{name}}",
-    "beforeTask": "před úkol {{name}}",
     "day": "den {{date}}"
   }
 }

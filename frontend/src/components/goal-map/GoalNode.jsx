@@ -6,7 +6,7 @@ import { MembersContext, labelForEmail, isFormerMember } from '@/lib/memberLabel
 import FormerMemberBadge from '@/components/shared/FormerMemberBadge';
 import { isExternalOwner } from '@/lib/externalContacts';
 import { Handle, Position, useStore } from '@xyflow/react';
-import { Plus, Pencil, Trash2, ChevronDown, Loader2, Flag, TrendingUp, AlertTriangle, List, Wand2, Check, Calendar, CalendarClock, CalendarCheck, MessageSquare, Inbox, Unlink, CheckSquare, Timer, Bot, Zap, RotateCw , Paperclip, Handshake, Flame } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, Loader2, Flag, TrendingUp, AlertTriangle, List, Wand2, Check, Calendar, CalendarClock, CalendarCheck, MessageSquare, Inbox, Unlink, Timer, Bot, Zap, RotateCw , Paperclip, Handshake, Flame } from 'lucide-react';
 import { useGoalMap } from './GoalMapContext';
 import { useTimer } from '@/lib/TimerContext';
 import { getDeadlineStatus, getInitials, formatDeadline } from '@/lib/nodeMeta';
@@ -36,7 +36,7 @@ function GoalNode({ id, data, selected }) {
   // the badge's explanation: a tooltip (title) never shows on a touch screen, so a tap opens it under the badge
   const [hrdloVysvetleni, setHrdloVysvetleni] = useState(false);
   useLazyNs('bottleneck'); // texty důvodů hrdel (tooltip) — líný ns, ať se neveze do lite
-  const { onAddChild, onEditNode, onDeleteNode, onExpandNode, onToggleCollapse, onCycleStatus, statusCycleNodeIds, statusOwnNodeIds, childCount, collapsed, expandingNodeId, searchQuery, readOnly, publicView, getProgress, myTasksOnly, currentUserEmail, commentCounts, fileCounts, onStashNode, onDetachNode, hasParent, taskStats, onShowNodeTasks, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, activeMapId, direction, compactNode, citelnost, orgMap, processMap, processStepIds, rhythmById, showBottlenecks, bottleneckNodeIds, bottleneckAnalysisMap } = useGoalMap();
+  const { onAddChild, onEditNode, onDeleteNode, onExpandNode, onToggleCollapse, onCycleStatus, statusCycleNodeIds, statusOwnNodeIds, childCount, collapsed, expandingNodeId, searchQuery, readOnly, publicView, getProgress, myTasksOnly, currentUserEmail, commentCounts, fileCounts, onStashNode, onDetachNode, hasParent, waitingSet, runningAgentNodes, ruleNodes, recurrenceNodes, activeMapId, direction, compactNode, citelnost, orgMap, processMap, processStepIds, rhythmById, showBottlenecks, bottleneckNodeIds, bottleneckAnalysisMap } = useGoalMap();
   // rytmus opakovaného kroku (ze serveru, vidí ho každý — i čtenář; 21. 10. 2026)
   const rytmus = rhythmById?.[id] || null;
   // PROCES: krok bez rytmu a bez termínu je POPIS procesu, s termínem jednorázový úkol
@@ -515,20 +515,6 @@ function GoalNode({ id, data, selected }) {
               {commentCounts[id]}
             </span>
           )}
-        </div>
-      )}
-      {onShowNodeTasks && taskStats?.[id]?.total > 0 && (
-        <div className="absolute -top-2 -left-2 z-10">
-          <button
-            onClick={(e) => { e.stopPropagation(); onShowNodeTasks(id); }}
-            title={t('node.nodeTasksTitle')}
-            className={`inline-flex items-center gap-0.5 text-3xs font-bold px-1.5 py-0.5 rounded-full text-white shadow-sm hover:opacity-90 ${
-              taskStats[id].done === taskStats[id].total ? 'bg-green-500' : 'bg-amber-500'
-            }`}
-          >
-            <CheckSquare className="w-2.5 h-2.5" />
-            {taskStats[id].done}/{taskStats[id].total}
-          </button>
         </div>
       )}
 

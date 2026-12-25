@@ -14,7 +14,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CalendarClock, CalendarCheck, Star } from 'lucide-react';
 import { availableActions, rowActionAccess, markDone, nextDueAfter, setStatus, plan, unplan, setPlan, planState, toTarget } from '@/lib/taskActions';
-import { formatDay } from '@/lib/rhythm';
+import { doneNextText } from '@/lib/undoNotice';
 import { toast } from '@/components/ui/use-toast';
 import { DENIED_CLASS as DENIED, deniedTitle } from '@/lib/permissions';
 import { focusStateOf, setFocus, clearFocusOf, restoreFocus } from '@/lib/focus';
@@ -45,7 +45,7 @@ const doneGuarded = () => doneGuard.inFlight || Date.now() < doneGuard.until;
 // sentence — touch has no hover).
 
 export default function TaskRowActions({ item, onDone, onError, className = '', only = null, access = null }) {
-  const { t, i18n } = useTranslation('common');
+  const { t } = useTranslation('common');
   const { user, patchUser } = useAuth();
   const [busy, setBusy] = useState('');
   const [open, setOpen] = useState(false);
@@ -109,7 +109,7 @@ export default function TaskRowActions({ item, onDone, onError, className = '', 
       setOpen(false);
       // a recurring task: when it is due next, instead of an "Undo" that would put back only half of it
       const next = isDone ? nextDueAfter(res, item) : '';
-      if (next) onDone?.(res, t('rowActions.doneNext', { date: formatDay(next, i18n.language).replace(/\s/g, '\u00a0') }), null, item.title); // the date wraps as a whole
+      if (next) onDone?.(res, doneNextText(next), null, item.title);
       else onDone?.(res, note, undo, item.title);
     } catch (e) {
       // the second argument repeats the very same action ("Try again" in the message)

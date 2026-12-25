@@ -177,15 +177,6 @@ H.beh(async () => {
   expect((poMobilu.nodes || []).filter((n) => n !== vrchol2).every((n) => n.position.y > vrchol2.position.y), 'po otevření na telefonu jsou pozice v DB pořád svislé');
   const ST = await inst.superuser();
   const ja = ((await inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent("email='a@example.com'")}`, { token: ST })).json.items || [])[0];
-  await inst.api('POST', '/api/collections/tasks/records', { token: ST, body: { title: 'UKOL-NA-UZLU', status: 'todo', map: nova.id, node_id: oblasti[0].id, owner: ja && ja.id, owner_email: 'a@example.com' } });
-  await mobil.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
-  await mobil.goto(`${inst.base}/map/${nova.id}`, { waitUntil: 'networkidle2' });
-  await sleep(2500);
-  chyby.length = 0;
-  expect(await klikText(mobil, '0/1', 'button, span'), 'odznak úkolů (0/1) je na uzlu a jde kliknout');
-  await sleep(1200);
-  expect((await mobil.evaluate(() => document.body.innerText)).includes('UKOL-NA-UZLU'), 'dialog úkolů uzlu ukazuje úkol');
-  expect(!chyby.some((c) => /is not a function|TypeError/i.test(c)), 'po kliku žádný TypeError');
 
   console.log('== Můj den → asistent: „Probrat na ranní poradě“ a u úkolu po termínu „Zasekl ses?“ (fáze D) ==');
   // včera podle KALENDÁŘE, ne „před 24 h“: v den změny času (25. 10. 2026, 25 h) vyšlo Date.now() − 86400000 večer jako dnešek

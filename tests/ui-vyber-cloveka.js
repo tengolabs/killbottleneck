@@ -300,29 +300,6 @@ H.beh(async () => {
     expect(again.length > 0 && JSON.stringify(again) === JSON.stringify(lists['tasks window']), `the Tasks row and the Tasks window offer the same people in the same order (${again.length})`);
   }
 
-  console.log('== 3b) Tasks › row of a leftover item (a `tasks` record of older data): the same list, the same question ==');
-  {
-    // the app no longer creates such records — older data has them, so the superuser puts one in
-    const su = await inst.superuser();
-    const tk = await api('POST', '/api/collections/tasks/records', { token: su, body: { title: 'Zbytkova polozka', status: 'todo', map: map.id, node_id: 'K1', owner: sef.id, owner_email: sef.email } });
-    expect(tk.status === 200, `premise: a leftover item exists in the project (${tk.status})`);
-    await page.goto(`${inst.base}/tasks`, { waitUntil: 'networkidle2' });
-    await page.waitForFunction(() => document.body.innerText.includes('Zbytkova polozka'), { timeout: 20000 }).catch(() => {});
-    await sleep(1500);
-    const row = await rowOf('Zbytkova polozka');
-    const trigger = row.asElement() ? await row.asElement().$('[data-person-picker]') : null;
-    if (expect(!!trigger, 'the leftover item has the assignee circle') && expect(await C.otevri(page, trigger), 'which opens the same list')) {
-      const rows = (await C.nabidka(page)) || [];
-      expect((rows.find((r) => r.email === adam.email) || {}).group === 'others' && (rows.find((r) => r.email === petr.email) || {}).group === 'access', 'grouped by access to the project, as a task is');
-      answer = true; questions.length = 0;
-      await C.klikni(page, adam.email);
-      const task = async () => (await api('GET', `/api/collections/tasks/records/${tk.json.id}`, { token: su })).json;
-      await H.waitFor(async () => (await task()).assignee_email === adam.email, { timeout: 10000, popis: 'leftover item assigned' }).catch(() => {});
-      expect(questions.length === 1 && questions[0] === qWin, `the same question as from the task window (${questions.length} asked)`);
-      expect((await task()).assignee_email === adam.email && ((await mapNow()).shared_with_work || []).includes(adam.email), '„yes“ shares the project as „collaborate“ and the item is his');
-    }
-  }
-
   console.log('== 4) Tasks › filter by person ==');
   {
     const F = '[data-testid="tasks-filter-assignee"]';

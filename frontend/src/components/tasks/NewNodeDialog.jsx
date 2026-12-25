@@ -37,7 +37,8 @@ export default function NewNodeDialog({ open, maps = [], defaultMapId = '', defa
   // onChanged) nesmí smazat rozepsaný název ani výběr (nález panelu 17. 8.)
   useEffect(() => {
     if (!open) return;
-    const mid = defaultMapId && maps.some((m) => m.id === defaultMapId) ? defaultMapId : (maps[0]?.id || '');
+    // the list is narrowed to a project I may not add to → nothing is chosen, so the task does not land elsewhere unnoticed
+    const mid = defaultMapId ? (maps.find((m) => m.id === defaultMapId)?.id || '') : (maps[0]?.id || '');
     setMapId(mid);
     // aktivní filtr na uzel předvyplní rodiče (parita se starou cestou node_id: nodeFilter)
     const map = maps.find((m) => m.id === mid);
@@ -79,7 +80,7 @@ export default function NewNodeDialog({ open, maps = [], defaultMapId = '', defa
             <div className="space-y-1.5">
               <Label>{t('newNode.mapLabel')}</Label>
               <Select value={mapId} onValueChange={(v) => { setMapId(v); setParentId(APEX); }}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger data-testid="new-task-project"><SelectValue placeholder={t('newNode.mapPlaceholder')} /></SelectTrigger>
                 <SelectContent>
                   {maps.map((m) => (
                     <SelectItem key={m.id} value={m.id}>{m.title}</SelectItem>

@@ -16,7 +16,6 @@ export default function LeftRail({
   timeLogOpen, user, isPublicView, isTemplatePreview, activeMapId, mapId, nodes, toggleTimeLog,
   railLeft, searchOpen, setSearchOpen, searchQuery, setSearchQuery,
   myTasksOnly, setMyTasksOnly, mapRules, setRulesDefaults, setRulesOpen, setDashboardOpen,
-  mapTaskCount = 0,
 }) {
   const { t } = useTranslation('editor');
   const navigate = useNavigate();
@@ -141,17 +140,12 @@ export default function LeftRail({
           <button
             onClick={() => navigate(`/tasks?map=${activeMapId}`)}
             style={{ left: railLeft, marginTop: posun }}
-            title={`${t('toolbar.railTasksTitle')}${mapTaskCount > 0 ? ` (${mapTaskCount})` : ''}`}
+            title={t('toolbar.railTasksTitle')}
             aria-label={t('toolbar.railTasksTitle')}
             data-testid="rail-ukoly-projektu"
             className={`absolute top-[19rem] z-30 flex items-center rounded-r-lg border ${railLeft ? '' : 'border-l-0'} bg-card px-2 py-2.5 shadow-md text-muted-foreground hover:bg-secondary transition-all`}
           >
             <CheckSquare className="w-4 h-4" />
-            {mapTaskCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-primary text-primary-foreground text-3xs leading-[1.1rem] text-center font-semibold">
-                {mapTaskCount}
-              </span>
-            )}
           </button>
         )}
         {/* Nahlásit chybu rovnou z mapy — pod dashboardem (Richard 18. 8. 2026),

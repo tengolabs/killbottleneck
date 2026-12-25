@@ -464,28 +464,21 @@ H.beh(async () => {
     expect(!writes.some((w) => /node-(status|update)/.test(w)), `a click on the greyed badge asks the server nothing (${writes.join(' | ') || 'no write'})`);
   }
 
-  console.log('== 7b) "my work" on Tasks = the rule of the map editor and the server ==');
+  console.log('== 7b) a step handed over to her becomes her work on Tasks ==');
   {
-    // Tomáš's step; Lucie gets a TASK hung on it. The server (`nodeIsMine`) and the map editor count
-    // that as her work — Tasks used to compare the step's assignee alone and greyed her status.
     await page.goto(`${inst.base}/tasks`, { waitUntil: 'networkidle2' });
     await sleep(2500);
     const before = await rowState(page, 'Krok s ukolem');
-    expect(before && before.denied.join(',') === 'addChild,assign,defer,icon,plan,status' && before.titles.every((t) => both(t, WHY_OTHER)), `control: without the task Tomáš's step is not hers — the status is greyed (${before && before.denied.join(',')})`);
-    // task records are no longer created by the app (the steps carry the work) — older data has them,
-    // so the record is put in by the superuser, like the other suites do
-    const su = await inst.superuser();
-    const tk = await api('POST', '/api/collections/tasks/records', { token: su, body: { title: 'Lucie pomaha Tomasovi', status: 'todo', map: iso.id, node_id: 'K1', owner: boss.id, owner_email: boss.email, assignee_email: lucie.email } });
-    expect(tk.status === 200 && tk.json.node_id === 'K1', `a task for Lucie hangs on Tomáš's step (${tk.status})`);
-    const mapNow = (await api('GET', `/api/collections/goalmaps/records/${iso.id}`, { token: boss.token })).json;
-    expect(mapNow.nodes.find((n) => n.id === 'K1').data.owner === tomas.email, 'premise: the step itself still belongs to Tomáš');
+    expect(before && before.denied.join(',') === 'addChild,assign,defer,icon,plan,status' && before.titles.every((t) => both(t, WHY_OTHER)), `control: Tomáš's step is not hers — the status is greyed (${before && before.denied.join(',')})`);
+    const over = await api('POST', '/api/kb/node-update', { token: boss.token, body: { mapId: iso.id, nodeId: 'K1', data: { owner: lucie.email } } });
+    expect(over.status === 200 && over.json.node.data.owner === lucie.email, `the boss hands the step over to Lucie (${over.status})`);
     await page.goto(`${inst.base}/tasks`, { waitUntil: 'networkidle2' });
     await sleep(2500);
     const after = await rowState(page, 'Krok s ukolem');
-    expect(after && after.denied.join(',') === 'addChild,assign,defer,icon', `with her task on it the STATUS and the PLAN of the step are active, the rest stays greyed (${after && after.denied.join(',')})`);
+    expect(after && after.denied.join(',') === 'addChild,assign,defer,icon', `now the STATUS and the PLAN of the step are active, the rest stays greyed (${after && after.denied.join(',')})`);
     expect(after && after.titles.length === 4 && after.titles.every((t) => both(t, WHY)), 'and the reason of the greyed rest is the one about her own work');
     const foreign = await rowState(page, 'Zapis rozhodnuti');
-    expect(foreign && foreign.denied.includes('status'), 'Tomáš\'s other step (no task of hers) keeps the status greyed');
+    expect(foreign && foreign.denied.includes('status'), 'Tomáš\'s other step keeps the status greyed');
     // the click goes through — the server agrees with the client
     writes.length = 0;
     const row = await rowHandle(page, 'Krok s ukolem');

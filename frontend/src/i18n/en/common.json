@@ -47,7 +47,6 @@
     "placeholder": "Pick a date…",
     "format": "d MMM yyyy"
   },
-  "nodeDeleted": "(task deleted)",
   "appDialog": {
     "confirmTitle": "Please confirm",
     "deleteTitle": "This cannot be undone",
@@ -139,8 +138,6 @@
     "generated": "Generated {{date}} from killBottleneck.",
     "projectHeading": "Project: {{title}}",
     "unknownProject": "(unknown)",
-    "tasksWithoutNode": "Items without a task:",
-    "looseTasks": "Loose items (no project)",
     "overdueHeading": "⚠️ Overdue ({{count}})",
     "deadlineNote": "due {{date}}",
     "inProgressNote": "in progress"
@@ -247,6 +244,7 @@
     "awayUntil": "away until {{date}}"
   },
   "dnd": {
+    "role": "draggable card",
     "item": "item",
     "area": "another place",
     "instructions": "Drag the item with the mouse; on a touch screen, hold it and move it with your finger.",
@@ -257,7 +255,6 @@
     "droppedOutside": "{{item}} dropped outside — nothing changed.",
     "cancel": "Move cancelled, {{item}} stays where it was.",
     "column": "column {{name}}",
-    "beforeTask": "before the task {{name}}",
     "day": "day {{date}}"
   }
 }

@@ -1,18 +1,15 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
-import { isExternalOwner, useMembersWithContacts } from '@/lib/externalContacts';
+import { useMembersWithContacts } from '@/lib/externalContacts';
 import { listAllPages } from '@/lib/listAll';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { heldOf, changedIds, readAllInstead, assembleReload, heldAfter, overCurrent, fetchByIds, MAP_META_FIELDS as META_FIELDS, MAP_META_KEYS as META_KEYS } from '@/lib/reloadChanged';
 
 const MAP_SORT = '-updated_date,id';
 
-// Načítání dat stránky Úkoly: mapy (dvoufázově), organizace, členové,
-// počty komentářů a e-maily pro našeptávače. Vytaženo z pages/Tasks.jsx
-// (analýza kódu 27. 8. 2026, F3-10) BEZE ZMĚNY chování — `dialogOpen` je stav
-// dialogu stránky (badge komentářů se přenačítá po jeho zavření), proto
-// přichází jako vstup.
-export function useTasksPageData({ user, items, dialogOpen }) {
+// The data of the Tasks page: the projects (in two phases), the organisation, the people and the
+// addresses for the suggestions. A task IS a step of a project, so the projects are the only source.
+export function useTasksPageData({ user }) {
   const [maps, setMaps] = useState([]);
   // členové + externí kontakty (external:true) — viz useMembersWithContacts
   const [members, reloadMembers] = useMembersWithContacts(user);
@@ -24,8 +21,7 @@ export function useTasksPageData({ user, items, dialogOpen }) {
   const [mapsLoaded, setMapsLoaded] = useState(false);
   const userId = user?.id || '';
 
-  // Načtení map je i mimo první render: řádková akce v „Můj den" může sáhnout
-  // na uzel mapy, a pak je potřeba znovu natáhnout stromy, ne jen úkoly.
+  // The projects are loaded again after a row action too (My day may have changed a step).
   const loadGen = useRef(0); // only the load started last may write
   // id → { version of the full record downloaded last, the object that load put into `maps` };
   // empty until the first full load. Kept apart from `maps`: a row action changes `maps` without
@@ -81,20 +77,7 @@ export function useTasksPageData({ user, items, dialogOpen }) {
   }, [userId, loadMaps]);
   useLiveReload(loadMaps, 'goalmaps', !!userId);
 
-  // počty komentářů úkolů pro badge v tabulce/kanbanu; přenačítá se po zavření dialogu
-  const [commentCounts, setCommentCounts] = useState({});
-  useEffect(() => {
-    if (!userId || dialogOpen) return;
-    base44.entities.TaskComment.list('-created_date', 1000)
-      .then((list) => {
-        const counts = {};
-        for (const c of list || []) counts[c.task_id] = (counts[c.task_id] || 0) + 1;
-        setCommentCounts(counts);
-      })
-      .catch(() => {});
-  }, [userId, dialogOpen]);
-
-  // e-maily pro našeptávač/filtr: členové týmu + sdílení map + assignees úkolů
+  // e-maily pro našeptávač/filtr: členové týmu + sdílení map
   // (BEZ pseudo-e-mailů externích kontaktů — do e-mailových našeptávačů nepatří)
   const emailOptions = useMemo(() => {
     const set = new Set();
@@ -104,9 +87,8 @@ export function useTasksPageData({ user, items, dialogOpen }) {
       if (m.created_by) set.add(m.created_by);
       for (const em of m.shared_with || []) set.add(em);
     }
-    for (const task of items) if (task.assignee_email && !isExternalOwner(task.assignee_email)) set.add(task.assignee_email);
     return [...set].sort();
-  }, [maps, items, user, members]);
+  }, [maps, user, members]);
 
-  return { maps, setMaps, loadMaps, mapsError, mapsLoaded, org, members, reloadMembers, commentCounts, emailOptions };
+  return { maps, setMaps, loadMaps, mapsError, mapsLoaded, org, members, reloadMembers, emailOptions };
 }

@@ -6,18 +6,18 @@
 // po termínu s červeným prstencem. Volba pohledu se pamatuje (kb-tasks-view).
 //
 // Fixtura: projekt se 4 cíli — po termínu (včera), dnes, budoucí (+10 dní),
-// hotový (+5 dní). Vše přes API uživatele (uzly s termínem). K tomu úkolové
-// záznamy (kolekce tasks, zakládá jen superuser — „detektor zbytků"): úkol na
-// uzlu n3 + jeho podúkol, úkol BEZ uzlu + jeho podúkol (analýza kódu 2, F2-14 + F2-03).
+// hotový (+5 dní), a dva úkoly bez řešitele a bez termínu (n6 a pod ním n7).
+// Vše přes API uživatele.
 //
 // MUTAČNÍ DŮKAZ: na image z main sada ČERVENÁ — záložka „Časová osa" neexistuje.
-// F2-14/F2-03 (27. 9. 2026): na kódu před opravou padne „úkol na uzlu je na ose"
-// (osa porovnávala tk.node_id s node.id = `node-item-…`, nikdy nesedlo) a
-// „podúkol úkolu bez uzlu je na ose" (větev bez uzlu byParent nečetla).
+// F2-08 (analysis 6, 25 Dec 2026): on v1.19.1 the filter "Unassigned" leaves the axis empty
+// ("Žádné položky k zobrazení") while the table lists the tasks — the axis filtered the already
+// filtered steps a second time by its own rule, which did not know that value.
 // F3-05 (analýza kódu 3, 4. 11. 2026): uzel n5 s PLÁNEM (+8) a termínem (+10) — pruh
 // musí začínat plánem (`data-od`); před opravou osa četla `node.planned_on`, strom ale
 // nese `plannedOn`, takže začátek byl vždy termín − 3 dny (image v0.98-beta: ČERVENÁ).
 const H = require('./_harness');
+const C = require('./_clovek');
 const { expect, sleep } = H;
 
 const UCET = 'osa@e2e.cz';
@@ -45,27 +45,17 @@ H.beh(async () => {
       { id: 'n4', type: 'goalNode', position: { x: 750, y: 380 }, data: { title: 'Hotové vybavení', status: 'done', deadline: den(5), owner: UCET } },
       // F3-05: plán uzlu (+8) musí posunout začátek pruhu (termín +10)
       { id: 'n5', type: 'goalNode', position: { x: 1000, y: 380 }, data: { title: 'Plánovaný start', status: 'todo', deadline: den(10), plannedOn: den(8), owner: UCET } },
+      { id: 'n6', type: 'goalNode', position: { x: 1250, y: 380 }, data: { title: 'Nápojový lístek', status: 'todo' } },
+      { id: 'n7', type: 'goalNode', position: { x: 1250, y: 700 }, data: { title: 'Vybrat dodavatele kávy', status: 'todo' } },
     ],
     edges: [
       { id: 'e1', source: 'apex', target: 'n1' }, { id: 'e2', source: 'apex', target: 'n2' },
       { id: 'e3', source: 'apex', target: 'n3' }, { id: 'e4', source: 'apex', target: 'n4' },
-      { id: 'e5', source: 'apex', target: 'n5' },
+      { id: 'e5', source: 'apex', target: 'n5' }, { id: 'e6', source: 'apex', target: 'n6' },
+      { id: 'e7', source: 'n6', target: 'n7' },
     ],
   } })).json;
   expect(!!mapa.id, 'projekt s termíny založen');
-
-  // úkolové záznamy: běžný účet je zakládat nesmí (slovník 17. 8.: úkol = uzel),
-  // superuser projde — stejná cesta jako fixtury detektoru zbytků (api-rls.js)
-  const ST = await inst.superuser();
-  const uid = (await inst.api('POST', '/api/collections/users/auth-with-password', { body: { identity: UCET, password: H.PW } })).json.record.id;
-  const zalozUkol = async (body) => (await inst.api('POST', '/api/collections/tasks/records', { token: ST, body: {
-    status: 'todo', map: mapa.id, owner: uid, owner_email: UCET, assignee_email: UCET, deadline: den(3), ...body,
-  } })).json;
-  const naUzlu = await zalozUkol({ title: 'Ukol-na-uzlu-XQ', node_id: 'n3' });
-  const podNaUzlu = await zalozUkol({ title: 'Podukol-na-uzlu-XQ', node_id: 'n3', parent: naUzlu.id });
-  const bezUzlu = await zalozUkol({ title: 'Ukol-bez-uzlu-XQ', node_id: '' });
-  const podBezUzlu = await zalozUkol({ title: 'Podukol-bez-uzlu-XQ', node_id: '', parent: bezUzlu.id });
-  expect(!!naUzlu.id && !!podNaUzlu.id && !!bezUzlu.id && !!podBezUzlu.id, 'úkol na uzlu + podúkol, úkol bez uzlu + podúkol založeny');
 
   const { page, chyby } = await H.browser();
   await page.goto(`${inst.base}/login`, { waitUntil: 'networkidle2' });
@@ -103,11 +93,6 @@ H.beh(async () => {
   for (const cil of ['Zpožděná kolaudace', 'Dnešní ochutnávka', 'Budoucí otevření', 'Hotové vybavení']) {
     expect(telo.includes(cil), `cíl „${cil}" je na ose`);
   }
-  // F2-14: úkol navěšený na uzel (n3) i jeho podúkol; F2-03: podúkol úkolu bez uzlu
-  expect(telo.includes('Ukol-na-uzlu-XQ'), 'úkol na uzlu je na ose (F2-14)');
-  expect(telo.includes('Podukol-na-uzlu-XQ'), 'podúkol úkolu na uzlu je na ose');
-  expect(telo.includes('Ukol-bez-uzlu-XQ'), 'úkol bez uzlu je na ose');
-  expect(telo.includes('Podukol-bez-uzlu-XQ'), 'podúkol úkolu bez uzlu je na ose (F2-03)');
   expect(/\d+\. týden/.test(telo), 'týdenní hlavička ukazuje číslo ISO týdne (výchozí škála Týdny)');
   // F3-05: začátek pruhu uzlu = jeho plán (plannedOn), bez plánu dosavadní náhrada termín − 3 dny
   // klíč položky uzlu na ose = `node-<mapa>-<node.id>`, kde node.id ze stromu je `node-item-<mapa>-<uzel>`
@@ -144,6 +129,42 @@ H.beh(async () => {
   const teloPo = await page.evaluate(() => document.body.innerText);
   expect(/\d+\. týden/.test(teloPo), 'po návratu Dnes je týdenní hlavička dál vykreslená');
 
+  console.log('== filtry: osa ukazuje tytéž úkoly jako tabulka (F2-08) ==');
+  // the titles from the top to the bottom: rows of the axis × rows of the table
+  const naOse = () => page.$$eval('[data-testid^="osa-radek-"] span[title]', (els) => els.map((e) => e.getAttribute('title')).filter((v) => !/@|Založeno|Probíhá|Hotovo/.test(v)));
+  const vTabulce = () => page.$$eval('[data-testid="obsah"] table tbody tr td:nth-child(2) span.text-sm', (els) => els.map((e) => (e.textContent || '').trim()));
+  const srovnej = async (popis, ceka) => {
+    const osa = await naOse();
+    await klikTab('Tabulka');
+    const tab = await vTabulce();
+    await klikTab('Časová osa');
+    expect(osa.join(' | ') === ceka.join(' | '), `${popis}: osa ukazuje [${osa.join(', ')}] (čeká se [${ceka.join(', ')}])`);
+    expect(osa.join(' | ') === tab.join(' | '), `${popis}: tabulka totéž [${tab.join(', ')}]`);
+  };
+  const vsechny = ['ROZJEZD KAVÁRNY', 'Zpožděná kolaudace', 'Dnešní ochutnávka', 'Budoucí otevření', 'Hotové vybavení', 'Plánovaný start', 'Nápojový lístek', 'Vybrat dodavatele kávy'];
+  await srovnej('bez filtru', vsechny);
+  const OSOBA = '[data-testid="tasks-filter-assignee"]';
+  await C.vyber(page, OSOBA, { special: '__none__' });
+  await sleep(500);
+  await srovnej('Nepřiřazené', ['ROZJEZD KAVÁRNY', 'Nápojový lístek', 'Vybrat dodavatele kávy']);
+  await C.vyber(page, OSOBA, { special: '__all__' });
+  await sleep(300);
+  await page.type('input[placeholder^="Hledat úkol"]', 'dodavatele');
+  await sleep(500);
+  await srovnej('hledání „dodavatele“ (nadřazené úkoly drží souvislost)', ['ROZJEZD KAVÁRNY', 'Nápojový lístek', 'Vybrat dodavatele kávy']);
+  await page.click('input[placeholder^="Hledat úkol"]', { clickCount: 3 });
+  await page.keyboard.press('Backspace');
+  await sleep(400);
+
+  console.log('== klik na řádek otevře okno úkolu ==');
+  await page.click(`[data-testid="osa-radek-node-${mapa.id}-node-item-${mapa.id}-n6"]`);
+  await page.waitForSelector('[role="dialog"]', { timeout: 8000 }).catch(() => {});
+  await sleep(500);
+  const okno = await page.evaluate(() => { const d = document.querySelector('[role="dialog"]'); return d ? [...d.querySelectorAll('input, textarea')].map((e) => e.value).join('|') : ''; });
+  expect(okno.includes('Nápojový lístek'), `okno úkolu z osy nese jeho název (${okno.slice(0, 60)})`);
+  await page.keyboard.press('Escape');
+  await sleep(500);
+
   console.log('== volba pohledu se pamatuje (kb-tasks-view) ==');
   await page.reload({ waitUntil: 'networkidle2' });
   await sleep(1500);
@@ -152,6 +173,15 @@ H.beh(async () => {
     return el ? (el.textContent || '').trim() : '';
   });
   expect(aktivni === 'Časová osa', `po reloadu je aktivní pohled „${aktivni}" (čeká se Časová osa)`);
+
+  console.log('== English: no Czech word is left on the axis ==');
+  // the language of the account wins over the one stored in the browser
+  const ja = (await inst.api('POST', '/api/collections/users/auth-with-password', { body: { identity: UCET, password: H.PW } })).json;
+  await inst.api('PATCH', `/api/collections/users/records/${ja.record.id}`, { token: ja.token, body: { language: 'en' } });
+  await page.reload({ waitUntil: 'networkidle2' });
+  await sleep(1500);
+  const anglicky = await page.evaluate(() => (document.querySelector('[data-testid="osa-hlavicka-vlevo"]') || document.body).closest('.flex-1.overflow-hidden, .kb-card, .rounded-xl, body').parentElement.innerText);
+  expect(/Drag with a finger or the mouse to move/.test(anglicky) && !/Posouvejte/.test(anglicky), `the hint under the axis is English (${(anglicky.match(/💡[^\n]*/) || ['no hint'])[0]})`);
 
   expect(chyby.length === 0, `konzole bez chyb (${chyby.length}${chyby.length ? ': ' + chyby[0].slice(0, 160) : ''})`);
 }, { nazev: 'UI-CASOVA-OSA' });

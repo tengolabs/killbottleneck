@@ -8,6 +8,8 @@ const nameOf = (entry) => {
   const d = (entry && entry.data && entry.data.current) || {};
   return d.title || (d.stitek && d.stitek.item && d.stitek.item.title) || '';
 };
+// `denied` in the data = the reason this one may not be moved: it is said instead of "picked up", then nothing more
+const deniedOf = (entry) => entry?.data?.current?.denied || '';
 
 export function useDndAccessibility(describeTarget) {
   const { t } = useTranslation('common');
@@ -17,10 +19,10 @@ export function useDndAccessibility(describeTarget) {
     return {
       screenReaderInstructions: { draggable: t('dnd.instructions') },
       announcements: {
-        onDragStart: ({ active }) => t('dnd.start', { item: item(active) }),
-        onDragOver: ({ active, over }) => (over ? t('dnd.over', { item: item(active), target: target(over) }) : t('dnd.outside', { item: item(active) })),
-        onDragEnd: ({ active, over }) => (over ? t('dnd.dropped', { item: item(active), target: target(over) }) : t('dnd.droppedOutside', { item: item(active) })),
-        onDragCancel: ({ active }) => t('dnd.cancel', { item: item(active) }),
+        onDragStart: ({ active }) => deniedOf(active) || t('dnd.start', { item: item(active) }),
+        onDragOver: ({ active, over }) => (deniedOf(active) ? undefined : over ? t('dnd.over', { item: item(active), target: target(over) }) : t('dnd.outside', { item: item(active) })),
+        onDragEnd: ({ active, over }) => (deniedOf(active) ? undefined : over ? t('dnd.dropped', { item: item(active), target: target(over) }) : t('dnd.droppedOutside', { item: item(active) })),
+        onDragCancel: ({ active }) => (deniedOf(active) ? undefined : t('dnd.cancel', { item: item(active) })),
       },
     };
   }, [t, describeTarget]);

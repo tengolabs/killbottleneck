@@ -927,11 +927,10 @@ function notifyTargetPath(n) {
   if (type === "password_reset" || type === "new_version") return "/notifications";
   if (type === "deadline") {
     if (Number(extra.items) > 1) return "/"; // several items: My day lists them all, the first one alone would hide the rest
-    if (n.taskId) return "/tasks?task=" + n.taskId;
     if (n.mapId) return mapPath(true);
     return "/tasks";
   }
-  return n.taskId ? "/tasks?task=" + n.taskId : "/tasks";
+  return "/tasks";
 }
 
 // A meeting whose own name starts with the word ("Schůzka s klientem", "Meeting with Acme", any
@@ -950,7 +949,7 @@ function notifyMailLabels(lang, n, spec) {
   const path = notifyTargetPath(n);
   const p = (spec && spec.params) || {};
   const steps = (spec && spec.lists && spec.lists.steps && spec.lists.steps.items) || [];
-  const kind = /^\/map\/[^?]+\?node=/.test(path) || path.startsWith("/tasks?task=") ? "Task"
+  const kind = /^\/map\/[^?]+\?node=/.test(path) ? "Task"
     : path.startsWith("/map/") ? "Project"
       : n.type === "event_invited" && path.startsWith("/kalendar?udalost=") ? "Event" : "";
   let name = kind === "Project" ? p.project : kind ? (p.title || (steps.length === 1 ? steps[0] : "")) : "";

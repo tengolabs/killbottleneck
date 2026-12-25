@@ -6,7 +6,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Inbox, Trash2, ExternalLink, LayoutGrid, CalendarClock, Bot, Paperclip, ListTodo, Users, History } from 'lucide-react';
+import { Inbox, Trash2, ExternalLink, LayoutGrid, CalendarClock, Bot, Paperclip, MessageSquare, Users, History } from 'lucide-react';
 import { useNodeEditState } from './useNodeEditState';
 import BackgroundChanges from './sections/BackgroundChanges';
 import BasicsSection from './sections/BasicsSection';
@@ -15,7 +15,7 @@ import AssignmentSection from './sections/AssignmentSection';
 import ExecutorSection from './sections/ExecutorSection';
 import FilesSection from './sections/FilesSection';
 import BehaviorSection from './sections/BehaviorSection';
-import TasksCommentsSection from './sections/TasksCommentsSection';
+import CommentsSection from './sections/CommentsSection';
 import HistorySection from './sections/HistorySection';
 import { labelForEmail } from '@/lib/memberLabel';
 
@@ -28,7 +28,7 @@ import { labelForEmail } from '@/lib/memberLabel';
 //
 // extraExecutorContent: sem editor mapy vloží pravidla uzlu (RuleBuilder, M7) —
 // kategorie Automatizace tím roste bez zásahu do tohohle souboru.
-export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAccess, members = [], onShareAdd, onStash, onDelete, onOpenMap, map, emailOptions = [], onTasksChanged, onContactsChanged, extraExecutorContent, extraBehaviorContent, extraAssignmentContent, orgMap, onDeadlineRequestChanged }) {
+export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAccess, members = [], onShareAdd, onStash, onDelete, onOpenMap, onContactsChanged, extraExecutorContent, extraBehaviorContent, extraAssignmentContent, orgMap, onDeadlineRequestChanged }) {
   const { t } = useTranslation('editor');
   const s = useNodeEditState({ node, mapId, onSave, mapAccess, orgMap, onDeadlineRequestChanged });
   const orgNode = !!orgMap && !s.isApex;
@@ -51,13 +51,13 @@ export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAc
         : [
           { id: 'basics', icon: LayoutGrid },
           { id: 'assignment', icon: CalendarClock },
-          { id: 'tasks', icon: ListTodo, badge: s.commentCount || 0 },
+          { id: 'comments', icon: MessageSquare, badge: s.commentCount || 0 },
         ])
       : [
         { id: 'basics', icon: LayoutGrid },
         { id: 'assignment', icon: CalendarClock },
         { id: 'files', icon: Paperclip, badge: s.files.length || 0 },
-        { id: 'tasks', icon: ListTodo, badge: s.commentCount || 0 },
+        { id: 'comments', icon: MessageSquare, badge: s.commentCount || 0 },
         // Životopis (jen ke ČTENÍ) je PŘED Automatizací, ne na konci: „Automatizace
         // bude poslední" je Richardovo rozhodnutí z 15. 8. a nová kategorie ho
         // přebíjet nesmí. Levé menu kategorií není hlavní navigace → anti-bloat
@@ -122,7 +122,7 @@ export default function NodeEditDialogFull({ node, mapId, onSave, onClose, mapAc
                 </>
               )}
               {active === 'files' && !s.isApex && <FilesSection s={s} mapId={mapId} />}
-              {active === 'tasks' && <TasksCommentsSection s={s} map={map} mapId={mapId} />}
+              {active === 'comments' && <CommentsSection s={s} mapId={mapId} />}
               {active === 'history' && <HistorySection mapId={mapId} nodeId={s.node?.id} />}
             </div>
           </main>

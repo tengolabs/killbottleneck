@@ -12,14 +12,14 @@ import { hledaciText } from '@/hooks/useTaskFilters';
 // problému jako `hledaciCache`). Výsledná data jsou identická (ověřeno
 // porovnáním JSON.stringify staré a nové verze na testovacích datech).
 export function useTaskTrees({
-  items, byParent, maps, user, buffer, matchesFilters, bufferVisible,
+  maps, user, buffer, matchesFilters, bufferVisible,
   mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, t,
   // key of today — the deadline filter depends on the day, so the memos must follow it (F3-06)
   todayKey,
 }) {
-  // archivované projekty v úkolech nefigurují (žijí na /archive) — filtruje se
-  // mapa i úkoly na ni navěšené. Stejně jako Home ukazujeme jen projekty, kde
-  // mám roli: moje / sdílené se mnou / mám v nich cíl-uzel či úkol / organizační.
+  // archivované projekty v úkolech nefigurují (žijí na /archive). Stejně jako Home
+  // ukazujeme jen projekty, kde mám roli: moje / sdílené se mnou / mám v nich úkol /
+  // organizační.
   // (RLS vrací i cizí VEŘEJNÉ mapy — ty by tu byly navíc oproti Home.)
   const activeMaps = useMemo(() => {
     const email = user?.email;
@@ -27,20 +27,9 @@ export function useTaskTrees({
       m.created_by_id === user?.id
       || (m.shared_with || []).includes(email)
       || (m.nodes || []).some((n) => n.type !== 'note' && n.data?.owner === email)
-      || items.some((task) => task.map_id === m.id && task.assignee_email === email)
       || !!m.team_access;
     return maps.filter((m) => !m.archived && relevant(m));
-  }, [maps, items, user]);
-  const archivedMapIds = useMemo(
-    () => new Set(maps.filter((m) => m.archived).map((m) => m.id)),
-    [maps]
-  );
-
-  // úkol nejvyšší úrovně projde, když odpovídá sám, nebo některý jeho podúkol
-  const topLevel = useMemo(
-    () => items.filter((task) => !task.parent_id && !archivedMapIds.has(task.map_id) && (matchesFilters(task) || (byParent[task.id] || []).some(matchesFilters))),
-    [items, byParent, archivedMapIds, mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, todayKey]
-  );
+  }, [maps, user]);
 
   // Celý strom uzlů každé mapy (mapa = projekt, uzly = jeho cíle) — odvozeno
   // z JSON mapy, filtry prořezávají větve (uzel zůstane, když odpovídá sám
@@ -125,30 +114,13 @@ export function useTaskTrees({
   }, [nodeTrees]);
 
   // The calendar shows the same nodes, only those with a deadline.
-  const calendarNodeItems = useMemo(() => boardNodeItems.filter((n) => n.deadline), [boardNodeItems]);
-
-  // C3 kalendář: úkoly (i podúkoly) a uzly map s termínem, sjednocené na jeden seznam
-  const calendarItems = useMemo(() => {
-    const out = [];
-    const pushTask = (task) => {
-      // The tree keeps parents when a child matches; the calendar displays each
-      // dated item independently, so a matching sibling cannot bypass filters.
-      // Tvar položky = vstup lib/kalendar.js (slozStitky, smiMenitTermin, vyhodnotPresun):
-      // map_id/node_id pro zápis, created_by/assignedBy/žádost pro rozhodnutí termín × žádost.
-      if (task.deadline && matchesFilters(task)) out.push({
-        key: `t-${task.id}`, title: task.title, deadline: task.deadline, status: task.status, kind: 'task',
-        map_id: task.map_id || '', node_id: task.node_id || '', created_by: task.created_by || '',
-        assignedBy: '', deadlineChangeWanted: '', deadlineChangeRequestedBy: '', raw: task,
-      });
-    };
-    topLevel.forEach((task) => { pushTask(task); (byParent[task.id] || []).forEach(pushTask); });
-    calendarNodeItems.forEach((n) => out.push({
-      key: n.id, title: n.title, deadline: n.deadline, status: n.status, kind: 'node',
-      map_id: n.map_id, node_id: n.node_id, created_by: n.created_by, assignedBy: n.assignedBy,
-      deadlineChangeWanted: n.deadlineChangeWanted, deadlineChangeRequestedBy: n.deadlineChangeRequestedBy, raw: n,
-    }));
-    return out;
-  }, [topLevel, byParent, calendarNodeItems, mapFilter, nodeFilter, assigneeFilter, ownerFilter, statusFilter, deadlineFilter, search, user, todayKey]);
+  // Tvar položky = vstup lib/kalendar.js (slozStitky, smiMenitTermin, vyhodnotPresun):
+  // map_id/node_id pro zápis, created_by/assignedBy/žádost pro rozhodnutí termín × žádost.
+  const calendarItems = useMemo(() => boardNodeItems.filter((n) => n.deadline).map((n) => ({
+    key: n.id, title: n.title, deadline: n.deadline, status: n.status, kind: 'node',
+    map_id: n.map_id, node_id: n.node_id, created_by: n.created_by, assignedBy: n.assignedBy,
+    deadlineChangeWanted: n.deadlineChangeWanted, deadlineChangeRequestedBy: n.deadlineChangeRequestedBy, raw: n,
+  })), [boardNodeItems]);
 
   const bufferItems = useMemo(() => {
     if (!bufferVisible) return [];
@@ -164,5 +136,5 @@ export function useTaskTrees({
     });
   }, [buffer.items, bufferVisible, deadlineFilter, search, todayKey]);
 
-  return { activeMaps, archivedMapIds, topLevel, rawTrees, nodeTrees, boardNodeItems, calendarItems, bufferItems };
+  return { activeMaps, rawTrees, nodeTrees, boardNodeItems, calendarItems, bufferItems };
 }

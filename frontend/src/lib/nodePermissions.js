@@ -16,14 +16,10 @@ export function jeZadavatelNeboVlastnik(n, { isMapOwner, ownerEmail, userEmail }
   return !!userEmail && userEmail === zadavatel;
 }
 
-// Uzly, kde mám SVOU práci: jsem garant uzlu, nebo na něm mám úkol jako
-// řešitel. Stejný předpis jako serverová kontrola v /node-status — podle něj
-// dostane ČTENÁŘ mapy tlačítka u svého kroku (a jen u něj).
-export function mojePracovniUzlyZ(nodes, mapTasks, email) {
+// Uzly, kde mám SVOU práci (jsem jejich řešitel). Stejný předpis jako serverová
+// kontrola v /node-status — podle něj dostane ČTENÁŘ mapy tlačítka u svého
+// kroku (a jen u něj).
+export function mojePracovniUzlyZ(nodes, email) {
   if (!email) return new Set();
-  const set = new Set(nodes.filter((n) => n.data?.owner === email).map((n) => n.id));
-  for (const tk of mapTasks || []) {
-    if (tk.node_id && tk.assignee_email === email) set.add(tk.node_id);
-  }
-  return set;
+  return new Set(nodes.filter((n) => n.data?.owner === email).map((n) => n.id));
 }

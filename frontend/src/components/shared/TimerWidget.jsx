@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
-import { listAllPages } from '@/lib/listAll';
 import { useAuth } from '@/lib/AuthContext';
 import { useTimer, formatElapsed } from '@/lib/TimerContext';
 import { Button } from '@/components/ui/button';
@@ -14,6 +13,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useTranslation } from 'react-i18next';
 import { Square, Timer, Check } from 'lucide-react';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { useTimeProjects } from '@/hooks/useTimeProjects';
 
 const NONE = '__none__';
 
@@ -30,7 +30,7 @@ export default function TimerWidget() {
   const [note, setNote] = useState('');
   const [mapId, setMapId] = useState('');
   const [clientId, setClientId] = useState('');
-  const [maps, setMaps] = useState([]);
+  const projects = useTimeProjects(open && !!running, running);
   const [clients, setClients] = useState([]);
   const [busy, setBusy] = useState(false);
 
@@ -46,16 +46,13 @@ export default function TimerWidget() {
     setNote((v) => (was && v !== was.note ? v : now.note));
     setMapId((v) => (was && v !== was.map ? v : now.map));
     setClientId((v) => (was && v !== was.client ? v : now.client));
-    listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived != true', fields: 'id,title,archived,client' })
-      .then((list) => setMaps((list || []).filter((m) => !m.archived)))
-      .catch(() => {});
     base44.entities.Client.list('name').then(setClients).catch(() => {});
   }, [open, running]);
 
   if (!user) return null;
 
   const patch = () => {
-    const mapTitle = maps.find((m) => m.id === mapId)?.title || '';
+    const mapTitle = projects.titles[mapId] || '';
     const clientName = clients.find((c) => c.id === clientId)?.name || '';
     return {
       map_id: mapId,
@@ -141,13 +138,13 @@ export default function TimerWidget() {
             const id = v === NONE ? '' : v;
             setMapId(id);
             // klient se předvyplní z projektu (jde přepsat níže)
-            const mc = maps.find((m) => m.id === id)?.client_id;
+            const mc = projects.offered.find((m) => m.id === id)?.client_id;
             if (mc) setClientId(mc);
           }}>
             <SelectTrigger className="h-9"><SelectValue placeholder={t('common:misc.noProject')} /></SelectTrigger>
             <SelectContent>
               <SelectItem value={NONE}>{t('common:misc.noProject')}</SelectItem>
-              {maps.map((m) => (
+              {projects.offeredFor(mapId).map((m) => (
                 <SelectItem key={m.id} value={m.id}>{m.title || t('common:misc.untitled')}</SelectItem>
               ))}
             </SelectContent>

@@ -1,7 +1,7 @@
 // "What may I do with this step?" — frontend/src/lib/permissions.js (analysis 5, x7-1 / x7-3).
 // Unit, no Docker: the table level × action, the level read from a project's sharing, and what
 // the row actions (lib/taskActions.js `rowActionAccess`) grey out, and which steps are "my work"
-// (lib/nodePermissions.js + lib/myWorkNodes.js — one rule for the map editor and the Tasks page).
+// (lib/nodePermissions.js — the map editor; pages/Tasks.jsx permsOf — the table, the board, the step window).
 // The same table is checked against the SERVER in tests/step-permissions-server.js.
 const fs = require('fs');
 const path = require('path');
@@ -157,56 +157,52 @@ console.log('== row actions (My day, Tasks, lite) ==');
   ok(d({ kind: 'task', id: 't1', mapId: 'm1' }, { level: 'work', mine: true, locked: '' }) === '', 'a leftover task record is not a step — not denied by the project level');
 }
 
-console.log('== "my work" — one rule for the map editor and the Tasks page ==');
+console.log('== "my work" = I am the assignee: the map editor and the Tasks page ==');
 {
-  // lib/nodePermissions.js has no imports — the same rule as the server's `nodeIsMine`:
-  // I am the step's assignee OR I have a task hung on it
+  // lib/nodePermissions.js has no imports — the same rule as the server's `nodeIsMine`
   const npSrc = fs.readFileSync(path.join(SRC, 'lib/nodePermissions.js'), 'utf8');
-  // lib/myWorkNodes.js = the same rule for every project at once; its only import is that function
-  const mwSrc = fs.readFileSync(path.join(SRC, 'lib/myWorkNodes.js'), 'utf8');
-  ok((mwSrc.match(/^import /gm) || []).length === 1 && /^import \{ mojePracovniUzlyZ \} from '@\/lib\/nodePermissions';$/m.test(mwSrc), 'myWorkNodes.js imports the one rule and nothing else (no second copy of it)');
-  ok(!/\.owner\b|assignee_email/.test(mwSrc.replace(/^\/\/.*$/gm, '')), 'and does not decide „mine“ itself');
-  const N = new Function((npSrc + mwSrc.replace(/^import .*$/gm, '')).replace(/^export /gm, '') + '\nreturn { mojePracovniUzlyZ, myWorkNodesByMap };')();
+  const N = new Function(npSrc.replace(/^export /gm, '') + '\nreturn { mojePracovniUzlyZ };')();
   const node = (id, owner) => ({ id, data: { owner } });
-  const maps = [
-    { id: 'm1', nodes: [node('a', 'me@x.cz'), node('b', 'boss@x.cz'), node('c', 'boss@x.cz'), node('d', '')] },
-    { id: 'm2', nodes: [node('b', 'boss@x.cz'), node('z', 'boss@x.cz')] },
-    { id: 'm3' },
-  ];
-  const tasks = [
-    { id: 't1', map_id: 'm1', node_id: 'b', assignee_email: 'me@x.cz' },      // my task on the boss's step
-    { id: 't2', map_id: 'm1', node_id: 'c', assignee_email: 'other@x.cz' },   // somebody else's task
-    { id: 't3', map_id: 'm2', node_id: 'z', assignee_email: 'me@x.cz' },
-    { id: 't4', map_id: 'm1', node_id: '', assignee_email: 'me@x.cz' },       // a task hung on no step
-    { id: 't5', map_id: '', node_id: 'd', assignee_email: 'me@x.cz' },        // a task of no project
-  ];
+  const nodes = [node('a', 'me@x.cz'), node('b', 'boss@x.cz'), node('c', 'me@x.cz'), node('d', ''), { id: 'e' }];
   const set = (x) => [...x].sort().join(',');
-  ok(set(N.mojePracovniUzlyZ(maps[0].nodes, tasks.filter((t) => t.map_id === 'm1'), 'me@x.cz')) === 'a,b', 'one project: my step (a) + the step with my task (b), nothing else');
-  const by = N.myWorkNodesByMap(maps, tasks, 'me@x.cz');
-  ok(set(by.m1) === 'a,b', `all projects, m1 → a,b (got ${set(by.m1)})`);
-  ok(set(by.m2) === 'z', `m2 → z only: my task on step „b“ of m1 does NOT make step „b“ of m2 mine (got ${set(by.m2)})`);
-  ok(by.m3 instanceof Set && by.m3.size === 0, 'a project without steps → an empty set (no crash)');
-  ok(Object.keys(by).sort().join(',') === 'm1,m2,m3', 'one entry per project');
-  ok(set(N.myWorkNodesByMap(maps, tasks, 'boss@x.cz').m1) === 'b,c', 'the same data seen by the boss → b,c');
-  ok(set(N.myWorkNodesByMap(maps, tasks, 'other@x.cz').m1) === 'c', 'the other solver → only the step with their task');
-  ok(N.myWorkNodesByMap(maps, tasks, '').m1.size === 0 && N.myWorkNodesByMap(maps, tasks, undefined).m1.size === 0, 'nobody signed in → nothing is mine (an unassigned step „d“ does not match an empty e-mail)');
-  ok(N.myWorkNodesByMap(null, null, 'me@x.cz') && Object.keys(N.myWorkNodesByMap(null, null, 'me@x.cz')).length === 0, 'no data yet → an empty answer');
-  // the answer of the whole chain: a reader with a task on the boss's step may change its status
-  const perms = (mapId, nodeId) => P.stepPermissions({ level: 'read', mine: by[mapId].has(nodeId) });
-  ok(perms('m1', 'b').status === true && perms('m1', 'b').reason === 'ownWorkRead', 'reader + my task on the step → status allowed („own work“)');
-  ok(perms('m1', 'c').status === false && perms('m1', 'c').reason === 'othersRead', 'reader + somebody else\'s task on the step → status denied');
+  ok(set(N.mojePracovniUzlyZ(nodes, 'me@x.cz')) === 'a,c', 'my steps → a,c');
+  ok(set(N.mojePracovniUzlyZ(nodes, 'boss@x.cz')) === 'b', 'the same steps seen by the boss → b');
+  ok(N.mojePracovniUzlyZ(nodes, '').size === 0 && N.mojePracovniUzlyZ(nodes, undefined).size === 0, 'nobody signed in → nothing is mine (an unassigned step does not match an empty e-mail)');
+  ok(P.stepPermissions({ level: 'read', mine: true }).status === true && P.stepPermissions({ level: 'read', mine: false }).status === false, 'a reader: the status of my own step yes, of somebody else\'s no');
 
-  // wiring: nobody on the Tasks page decides "mine" by comparing the assignee alone any more
-  const tt = fs.readFileSync(path.join(SRC, 'components/tasks/TaskTable.jsx'), 'utf8');
-  const row = fs.readFileSync(path.join(SRC, 'components/tasks/table/NodeItemRow.jsx'), 'utf8');
-  const page = fs.readFileSync(path.join(SRC, 'pages/Tasks.jsx'), 'utf8');
-  const editor = fs.readFileSync(path.join(SRC, 'pages/GoalMapEditor.jsx'), 'utf8');
-  ok(/myWorkNodesByMap\(maps, items, user\?\.email\)/.test(page) && /myWorkNodes=\{myWorkNodes\}/.test(page), 'Tasks page computes it from ALL loaded tasks and hands it to the table');
-  ok(/mine: !!myWorkNodes\[map\.id\]\?\.has\(rawNode\.id\)/.test(page), 'the step window opened from Tasks asks the same set');
-  ok(/myWorkNodes\[mapId\]\?\.has\(nodeId\)/.test(tt) && /isMyWork\(item\.map_id, item\.node_id\)/.test(row), 'the table row asks the same set');
-  const alone = [['TaskTable.jsx', tt], ['NodeItemRow.jsx', row], ['Tasks.jsx', page]].filter(([, src]) => /mine:[^,}\n]*(assignee(_email)?|owner)\s*===/.test(src)).map(([f]) => f);
-  ok(alone.length === 0, `no „mine: assignee === me“ left (${alone.join(', ') || 'none'})`);
-  ok(/mojePracovniUzlyZ\(nodes, mapTasks, user\?\.email\)/.test(editor), 'the map editor uses the same function');
+  // wiring: the page answers once — for the table, the board and the step window; nobody has a rule of their own
+  const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
+  const page = read('pages/Tasks.jsx');
+  ok(/mine: !!assignee && assignee === user\?\.email/.test(page), 'Tasks page: my work = the assignee is me, an empty one never');
+  ok(/permsOf=\{permsOf\}/.test(page) && /whyNot=\{whyNotStatus\}/.test(page) && /permsOf\(map\.id, rawNode\.data\?\.owner\)/.test(page), 'the table, the board and the step window get that one answer');
+  ok(/permsOf\(item\.map_id, item\.assignee_email\)/.test(read('components/tasks/table/NodeItemRow.jsx')), 'the table row asks it');
+  const own = ['components/tasks/TaskTable.jsx', 'components/tasks/TaskBoard.jsx', 'components/tasks/table/NodeItemRow.jsx'].filter((f) => /stepPermissions|projectLevel/.test(read(f)));
+  ok(own.length === 0, `no second set of rules in the table or on the board (${own.join(', ') || 'none'})`);
+  ok(/mojePracovniUzlyZ\(nodes, user\?\.email\)/.test(read('pages/GoalMapEditor.jsx')), 'the map editor uses the shared function');
+}
+
+console.log('== which projects a picker offers: one rule for all of them (code analysis 6, F2-10) ==');
+{
+  const opSrc = fs.readFileSync(path.join(SRC, 'lib/offeredProjects.js'), 'utf8');
+  const { offeredProjects } = new Function('projectLevel', 'stepPermissions', opSrc.replace(/^import .*$/gm, '').replace(/^export /gm, '') + '\nreturn { offeredProjects };')(P.projectLevel, P.stepPermissions);
+  const me = { id: 'u1', email: 'me@x.cz' };
+  const maps = [
+    { id: 'mine', created_by_id: 'u1' }, { id: 'archived', created_by_id: 'u1', archived: true }, { id: 'org', created_by_id: 'u1', kind: 'org' },
+    { id: 'process', created_by_id: 'u1', kind: 'process' }, { id: 'edit', shared_with: ['me@x.cz'], shared_with_edit: ['me@x.cz'] }, { id: 'team-edit', team_access: 'edit' },
+    { id: 'work', shared_with: ['me@x.cz'], shared_with_work: ['me@x.cz'] }, { id: 'read', shared_with: ['me@x.cz'] }, { id: 'team-read', team_access: 'read' }, { id: 'foreign' },
+  ];
+  const ids = (list) => list.map((m) => m.id).join(' ');
+  ok(ids(offeredProjects(maps)) === 'mine process edit team-edit work read team-read foreign', `to choose from: no archived one, no structure of the organisation (${ids(offeredProjects(maps))})`);
+  ok(ids(offeredProjects(maps, { addBy: me })) === 'mine process edit team-edit work', `to add a task: only where I may (${ids(offeredProjects(maps, { addBy: me }))})`);
+  ok(offeredProjects(null).length === 0 && offeredProjects(undefined, { addBy: me }).length === 0, 'nothing loaded yet → nothing offered');
+  const pickers = ['pages/Tasks.jsx', 'lite/LiteQuickAdd.jsx', 'hooks/useTimeProjects.js', 'components/asistent/NovyDokument.jsx', 'components/asistent/StrankyPohled.jsx'];
+  const without = pickers.filter((f) => !/offeredProjects\(/.test(fs.readFileSync(path.join(SRC, f), 'utf8')));
+  ok(without.length === 0, `every picker asks the rule (without it: ${without.join(', ') || 'none'})`);
+  // the rule reads what the listing brings — a field left out of `fields` would switch a condition off silently
+  const lite = fs.readFileSync(path.join(SRC, 'lite/LiteQuickAdd.jsx'), 'utf8');
+  const missing = ['archived', 'kind', 'owner_email', 'shared_with_edit', 'shared_with_work', 'team_access'].filter((f) => !new RegExp(`fields: '[^']*\\b${f}\\b`).test(lite));
+  const time = ['archived', 'kind', 'title'].filter((f) => !new RegExp(`fields: '[^']*\\b${f}\\b`).test(fs.readFileSync(path.join(SRC, 'hooks/useTimeProjects.js'), 'utf8')));
+  ok(missing.length === 0 && time.length === 0, `their listings bring the fields the rule reads (missing: ${[...missing, ...time].join(', ') || 'none'})`);
 }
 
 console.log(`\n${fail === 0 ? '🟢' : '🔴'} STEP PERMISSIONS PASS ${pass} / FAIL ${fail}`);

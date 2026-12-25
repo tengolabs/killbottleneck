@@ -9,10 +9,8 @@ import { notifyFailure } from '@/lib/notifyFailure';
 import { notifyUndo } from '@/lib/undoNotice';
 
 // Zápisová vrstva kalendáře na stránce Úkoly (Richard 7. 9. 2026):
-//   • termín — přetažení + potvrzovací dialog; uzel přes patchNodeData se zámkem
-//     base_updated A compare-and-set pole `deadline` (kolegova změna se nepřepíše);
-//     úkolový záznam přes tasksApi.update BEZ compare-and-set (PocketBase záznam
-//     nemá zámek verze; server hlídá jen zadavatele — taskDeadlineOwnerOnly);
+//   • termín — přetažení + potvrzovací dialog; patchNodeData se zámkem base_updated
+//     A compare-and-set pole `deadline` (kolegova změna se nepřepíše);
 //   • žádost o termín — POST /api/kb/deadline-requests (stejná routa jako detail
 //     uzlu), Vrátit v hlášce = action 'cancel'.
 // Každá akce dává hlášku, CO se stalo, a kde to jde, nabídne Vrátit (jeden krok
@@ -20,7 +18,7 @@ import { notifyUndo } from '@/lib/undoNotice';
 // ze serveru; žádné optimistické UI.
 export const fmtDen = (k, opts) => (k ? fmtDate(k + 'T00:00:00', opts || { day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
 
-export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
+export function useKalendarZapis({ setMaps, loadMaps, toast }) {
   const { t } = useTranslation('kalendar');
   const { t: tTasks } = useTranslation('tasks');
   const { t: tEditor } = useTranslation('editor');
@@ -29,17 +27,12 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
     notifyFailure(titulek || tTasks('tasksPage.saveToMapFailed'), e);
   }, [tTasks]);
 
-  // jeden zápis jednoho pole; uzel = mapa (zámek + volitelný compare-and-set), úkol = záznam
-  const zapis = useCallback(async (item, pole, hodnota, ocekavane) => {
-    if (item.kind === 'node') {
-      const saved = await patchNodeData(item.map_id, item.node_id, { [pole]: hodnota }, null,
-        ocekavane ? { ocekavane } : undefined);
-      setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes: mergeSavedNode(m.nodes, saved) } : m)));
-      reloadAfterOwnChange(); // the other steps may be older than the server — re-read quietly
-      return;
-    }
-    await tasksApi.update(item.raw.id, { [pole]: hodnota });
-  }, [setMaps, tasksApi]);
+  // termín jednoho kroku; `puvodni` = compare-and-set
+  const zapisTermin = useCallback(async (item, hodnota, puvodni) => {
+    const saved = await patchNodeData(item.map_id, item.node_id, { deadline: hodnota }, null, { ocekavane: { deadline: puvodni } });
+    setMaps((prev) => prev.map((m) => (m.id === item.map_id ? { ...m, nodes: mergeSavedNode(m.nodes, saved) } : m)));
+    reloadAfterOwnChange(); // the other steps may be older than the server — re-read quietly
+  }, [setMaps]);
 
   // jedna hláška pro kolizi i selhání — stejná pro zápis i pro Vrátit
   const chybaTerminu = useCallback((e) => {
@@ -53,7 +46,7 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
 
   const zmenTermin = useCallback(async (item, nova, puvodni) => {
     try {
-      await zapis(item, 'deadline', nova, { deadline: puvodni });
+      await zapisTermin(item, nova, puvodni);
     } catch (e) {
       chybaTerminu(e);
       throw e;
@@ -61,11 +54,11 @@ export function useKalendarZapis({ setMaps, tasksApi, loadMaps, toast }) {
     // the shared notice with "Undo" (lib/undoNotice.jsx): one press only, the name of the item in it
     notifyUndo(t('toast.terminZmenen', { to: fmtDen(nova) }), async () => {
       try {
-        await zapis(item, 'deadline', puvodni, { deadline: nova });
+        await zapisTermin(item, puvodni, nova);
         notifyUndo(t('toast.terminVracen', { from: fmtDen(puvodni) }), null, { description: item.title });
       } catch (e) { chybaTerminu(e); }
     }, { description: item.title });
-  }, [zapis, t, chybaTerminu]);
+  }, [zapisTermin, t, chybaTerminu]);
 
   const zrusZadost = useCallback(async (item) => {
     try {

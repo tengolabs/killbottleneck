@@ -19,6 +19,7 @@ import FixEndDialog from '@/components/time/FixEndDialog';
 import { isAutoStopped, noteForDisplay } from '@/lib/timeFix';
 import { notifyFailure } from '@/lib/notifyFailure';
 import { useBusy } from '@/hooks/useBusy';
+import { useTimeProjects } from '@/hooks/useTimeProjects';
 import ListState from '@/components/shared/ListState';
 import BusyIcon from '@/components/shared/BusyIcon';
 
@@ -30,7 +31,7 @@ const parseDate = (s) => (s ? new Date(String(s).replace(' ', 'T')) : null);
 // narychlo bez cíle se sem zpětně roztřídí).
 export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
   const { t } = useTranslation('tasks');
-  const [maps, setMaps] = useState([]);
+  const projects = useTimeProjects(open);
   const [clients, setClients] = useState([]);
   const [entries, setEntries] = useState([]);
   const [reloadKey, setReloadKey] = useState(0);
@@ -51,9 +52,6 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
 
   useEffect(() => {
     if (!open) return;
-    base44.entities.GoalMap.list('-updated_date', 200, { fields: 'id,title,archived' })
-      .then((list) => setMaps((list || []).filter((m) => !m.archived)))
-      .catch(() => {});
     base44.entities.Client.list('name').then(setClients).catch(() => {});
     // entries that did not load are said, the list does not just stay away (x2-3)
     base44.entities.TimeEntry.list('-started', 20).then((list) => { setEntries((list || []).filter((e) => e.ended)); setLoadError(null); }).catch((e) => setLoadError(e || true));
@@ -98,7 +96,7 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
           </DialogTitle>
         </DialogHeader>
 
-        {open && <TimeSummary key={reloadKey} maps={maps} onEntrySaved={() => setListKey((k) => k + 1)} />}
+        {open && <TimeSummary key={reloadKey} projects={projects} onEntrySaved={() => setListKey((k) => k + 1)} />}
 
         <ListState compact testid="time-entries" error={loadError} onRetry={() => setReloadKey((k) => k + 1)} empty />
         {entries.length > 0 && (
@@ -124,10 +122,10 @@ export default function TimeOverviewDialog({ open, onClose, fixEntryId = '' }) {
                 <Select value={e.map_id || NONE} onValueChange={(v) => patchEntry(e.id, v === NONE
                   ? { map_id: '', node_id: '' }
                   : { map_id: v, ...(v !== e.map_id ? { node_id: '' } : {}) })}>
-                  <SelectTrigger className="h-7 w-[130px] text-xs"><SelectValue placeholder={t('common:labels.project')} /></SelectTrigger>
+                  <SelectTrigger className="h-7 w-[130px] text-xs" data-testid="time-entry-project"><SelectValue placeholder={t('common:labels.project')} /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>{t('common:misc.noProject')}</SelectItem>
-                    {maps.map((m) => (
+                    {projects.offeredFor(e.map_id).map((m) => (
                       <SelectItem key={m.id} value={m.id}>{m.title || t('common:misc.untitled')}</SelectItem>
                     ))}
                   </SelectContent>

@@ -52,6 +52,13 @@ H.beh(async () => {
   const HALA = await project('Hala');
   const CIZI = await project('Petrova dílna', P);
   await inst.api('POST', '/api/kb/share', { token: P, body: { action: 'share', mapId: CIZI.id, email: JANA, permission: 'edit', quiet: true } });
+  // not to be offered (F2-10): a project I only read, an archived one, the structure of the organisation
+  const ROZPOCET = await project('Rozpočet 2027', P);
+  await inst.api('POST', '/api/kb/share', { token: P, body: { action: 'share', mapId: ROZPOCET.id, email: JANA, permission: 'read', quiet: true } });
+  const LONI = await project('Loňský sklad');
+  await inst.api('PATCH', `/api/collections/goalmaps/records/${LONI.id}`, { token: J, body: { archived: true } });
+  const org = await inst.api('POST', '/api/kb/org-map', { token: J });
+  expect(org.status < 300, `the structure of the organisation exists (${org.status})`);
 
   const { page, chyby: errors } = await H.browser({ viewport: { width: 1920, height: 1000 } });
   await page.goto(`${inst.base}/api/health`, { waitUntil: 'domcontentloaded' }); // the same origin without the app
@@ -96,6 +103,38 @@ H.beh(async () => {
   await place('Včera nestihnuté', 'Hala');
   s = await step(HALA.id, 'Včera nestihnuté');
   expect(!!s && s.owner === JANA && await inMyDay('Včera nestihnuté') === 'noDate node', `a plan that has passed counts too: the task does not fall out of My day (${brief(s)}; ${await inMyDay('Včera nestihnuté') || 'nowhere'})`);
+
+  console.log('== the pickers offer only projects the task can go to ==');
+  await idea('Nabídka projektů');
+  const offeredFor = async (title) => {
+    await page.goto(`${inst.base}/tasks?view=table`, { waitUntil: 'networkidle2' });
+    const row = await H.waitFor(async () => (await page.evaluateHandle((t) => [...document.querySelectorAll('tr')].find((r) => r.innerText.includes(t) && r.querySelector('button[title^="Vložit do projektu"]')) || null, title)).asElement(), { popis: `the row of the idea ${title}` });
+    await row.hover();
+    await (await row.$('button[title^="Vložit do projektu"]')).click();
+    await page.waitForSelector('[role="dialog"]', { visible: true, timeout: 5000 });
+    await sleep(300);
+    return page.evaluate(() => [...document.querySelectorAll('[role="dialog"] .overflow-y-auto button')].map((b) => b.innerText.trim()).sort().join(', '));
+  };
+  let offered = await offeredFor('Nabídka projektů');
+  expect(offered === 'Hala, Petrova dílna', `an idea into a project: mine and the one I may edit — not the read-only, archived and organisation ones (${offered})`);
+  const newTask = async (query) => {
+    await page.goto(`${inst.base}/tasks?view=table${query}`, { waitUntil: 'networkidle2' });
+    const b = await H.waitFor(async () => (await page.evaluateHandle(() => [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Nový úkol') || null)).asElement(), { popis: 'the button New task' });
+    await b.click();
+    await page.waitForSelector('[data-testid="new-task-project"]', { visible: true, timeout: 5000 });
+    await sleep(300);
+    const chosen = await page.$eval('[data-testid="new-task-project"]', (x) => x.innerText.trim());
+    await (await page.$('[data-testid="new-task-project"]')).click();
+    await page.waitForSelector('[role="option"]', { visible: true, timeout: 5000 });
+    const list = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((x) => x.innerText.trim()).sort().join(', '));
+    await page.keyboard.press('Escape');
+    return { chosen, list };
+  };
+  let n = await newTask(`&map=${HALA.id}`);
+  expect(n.list === 'Hala, Petrova dílna' && n.chosen === 'Hala', `a new task: the same offer, the project the list is narrowed to is chosen (${n.list}; chosen ${n.chosen})`);
+  n = await newTask(`&map=${ROZPOCET.id}`);
+  expect(n.list === 'Hala, Petrova dílna' && n.chosen === 'Vyberte projekt', `narrowed to a project I only read: nothing is chosen, so the task does not land elsewhere unnoticed (chosen "${n.chosen}")`);
+  await (async () => { for (const x of await ideas()) if (x.title === 'Nabídka projektů') await inst.api('DELETE', `/api/collections/buffer_nodes/records/${x.id}`, { token: J }); })();
   const mine = ((await inst.api('GET', '/api/collections/notifications/records?perPage=100', { token: J })).json.items || []).filter((n) => /Zavolat dodavateli|Podat žádost|Vyzvednout klíče/.test(JSON.stringify(n)));
   expect(mine.length === 0, `nobody gets a notification about their own task (${mine.map((n) => n.type).join(', ') || 'none'})`);
 

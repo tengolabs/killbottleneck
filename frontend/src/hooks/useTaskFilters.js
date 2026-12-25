@@ -24,7 +24,7 @@ export const NONE = '__none__'; // „Bez mapy" / „Nepřiřazené" (Radix Sele
 // Filtry stránky Úkoly: stavy filtrů, URL předfiltry (?assignee/?owner/
 // ?deadline/?status), predikát matchesFilters, viditelnost zásobníku a chip
 // filtru uzlu. Vytaženo z pages/Tasks.jsx (analýza kódu 27. 8. 2026, F3-10)
-// BEZE ZMĚNY chování — deep-linky ?convert= a ?task= zůstávají v Tasks.jsx
+// BEZE ZMĚNY chování — deep-link ?convert= zůstává v Tasks.jsx
 // (otevírají dialogy, jejich stav filtrům nepatří); relativní pořadí efektů
 // nad searchParams drží pořadí volání hooků na stránce.
 export function useTaskFilters({ user, searchParams, setSearchParams, maps, t }) {

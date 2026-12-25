@@ -2,7 +2,7 @@
 // TUTÉŽ množinu — horizont položky z PLÁNU i termínu (server helpers.js:horizonOf ↔
 // klient lib/kalendar.js:horizontDnu, parita v tests/horizont-parity.js).
 //
-// Fixtura (superuser zakládá úkoly, jako ui-myday.js): T1 termín +10 dní, PLÁN DNES
+// Fixtura (tři úkoly projektu): T1 termín +10 dní, PLÁN DNES
 // → server sekce „Dnes“; T2 termín DNES, plán ZÍTRA → server „Zítra“ (plán rozhoduje);
 // T3 termín +3, bez plánu → server „Do týdne“.
 //
@@ -26,26 +26,19 @@ H.beh(async () => {
   const reg = await inst.register(UCET);
   expect(reg.status === 200, `účet založen (${reg.status})`);
   const T = await inst.login(UCET);
-  const uid = (await inst.api('POST', '/api/collections/users/auth-with-password', { body: { identity: UCET, password: H.PW } })).json.record.id;
 
-  // úkol vždy patří do projektu a leží na uzlu → neutrální krok bez termínu (nehne čísly sekcí)
+  const ukol = (id, x, data) => ({ id, type: 'goalNode', position: { x, y: 300 }, data: { status: 'todo', owner: UCET, ...data } });
   const mapa = (await inst.api('POST', '/api/collections/goalmaps/records', { token: T, body: {
     title: 'Testovací projekt',
     nodes: [
       { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Testovací projekt', title: 'Testovací projekt', status: 'todo' } },
-      { id: 'krok', type: 'goalNode', position: { x: 0, y: 300 }, data: { title: 'Krok', status: 'todo' } },
+      ukol('t1', -300, { title: T1, deadline: den(10), plannedOn: den(0) }),
+      ukol('t2', 0, { title: T2, deadline: den(0), plannedOn: den(1) }),
+      ukol('t3', 300, { title: T3, deadline: den(3) }),
     ],
-    edges: [{ id: 'e1', source: 'apex', target: 'krok' }],
+    edges: ['t1', 't2', 't3'].map((id) => ({ id: `e-${id}`, source: 'apex', target: id })),
   } })).json;
-  expect(!!mapa.id, 'projekt založen');
-  const ST = await inst.superuser();
-  const ukol = async (body) => (await inst.api('POST', '/api/collections/tasks/records', { token: ST, body: {
-    status: 'todo', map: mapa.id, node_id: 'krok', owner: uid, owner_email: UCET, assignee_email: UCET, ...body,
-  } })).json;
-  const t1 = await ukol({ title: T1, deadline: den(10), planned_on: den(0) });
-  const t2 = await ukol({ title: T2, deadline: den(0), planned_on: den(1) });
-  const t3 = await ukol({ title: T3, deadline: den(3) });
-  expect(!!t1.id && !!t2.id && !!t3.id, 'tři úkoly založeny (plán dnes / plán zítra / do týdne)');
+  expect(!!mapa.id, 'projekt se třemi úkoly založen (plán dnes / plán zítra / do týdne)');
 
   console.log('== server: sekce a počty chipů (horizonOf: plán rozhoduje do týdne) ==');
   const pulnoc = new Date(); pulnoc.setHours(0, 0, 0, 0);
@@ -108,6 +101,27 @@ H.beh(async () => {
   await H.waitFor(() => page.url().includes('/tasks'), { timeout: 8000, popis: '/tasks' }).catch(() => {});
   await sleep(1500);
   expect(await radky(T1) === 0 && await radky(T2) === 0 && await radky(T3) === 0, 'Po termínu: žádný z úkolů (chip 0 = seznam 0)');
+
+  console.log('== My day on the Tasks page: the number opens as many rows even when a project or a search was left there (F2-11) ==');
+  const other = (await inst.api('POST', '/api/collections/goalmaps/records', { token: T, body: {
+    title: 'Druhý projekt', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Druhý projekt', title: 'Druhý projekt', status: 'todo' } }], edges: [],
+  } })).json;
+  await page.evaluate(() => localStorage.setItem('kb-myday-tasks', '0'));
+  await page.goto(`${inst.base}/tasks?view=table&map=${other.id}`, { waitUntil: 'networkidle2' });
+  await sleep(1200);
+  const strip = () => page.evaluate(() => (document.querySelector('[data-testid="tasks-projekt-nazev"]') || {}).innerText || '');
+  expect(await strip() === 'Druhý projekt' && await radky(T1) === 0, `the list is narrowed to the other project ("${await strip()}")`);
+  const here = await H.waitFor(() => chip('Dnes'), { popis: 'My day on the Tasks page' });
+  await here.h.click();
+  await sleep(900);
+  expect(await radky(T1) === here.hodnota && await strip() === '' && !page.url().includes('map='), `"Dnes ${here.hodnota}" opens ${here.hodnota} row, the project does not narrow it any more (rows ${await radky(T1)}, strip "${await strip()}", ${page.url().split('/').pop()})`);
+  const field = await page.$('input[placeholder^="Hledat"]');
+  await field.type('nic takového');
+  await sleep(500);
+  expect(await radky(T1) === 0, 'a search that finds nothing');
+  await (await chip('Do týdne')).h.click();
+  await sleep(900);
+  expect(await radky(T3) === 1 && await field.evaluate((x) => x.value) === '', `"Do týdne 1" opens 1 row, the search is empty (rows ${await radky(T3)}, "${await field.evaluate((x) => x.value)}")`);
 
   expect(chyby.length === 0, `konzole bez chyb (${chyby.length}${chyby.length ? ': ' + chyby[0].slice(0, 160) : ''})`);
 }, { nazev: 'UI-MYDAY-HORIZONT' });

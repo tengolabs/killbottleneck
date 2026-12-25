@@ -1,7 +1,7 @@
 import { memo, useEffect, useReducer } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Handle, Position } from '@xyflow/react';
-import { Plus, Pencil, ChevronDown, Loader2, Flag, TrendingUp, AlertTriangle, List, Wand2, Check, MessageSquare, CheckSquare, Timer } from 'lucide-react';
+import { Plus, Pencil, ChevronDown, Loader2, Flag, TrendingUp, AlertTriangle, List, Wand2, Check, MessageSquare, Timer } from 'lucide-react';
 import { useGoalMap } from './GoalMapContext';
 import { useTimer } from '@/lib/TimerContext';
 import { statusConfig } from '@/lib/statusMeta';
@@ -47,7 +47,7 @@ function ApexGoalNode({ id, data, selected }) {
   }, []);
   // orgMap: vrchol ORG STRUKTURY není projekt — bez štítku Projekt, stavu,
   // pokroku, AI kouzel i stopek (nález Richardova klik-testu 15. 8.)
-  const { onAddChild, onEditNode, onExpandNode, onToggleCollapse, onCycleStatus, childCount, collapsed, expandingNodeId, searchQuery, readOnly, publicView, getProgress, myTasksOnly, currentUserEmail, commentCounts, taskStats, onShowNodeTasks, activeMapId, direction, citelnost, orgMap, processMap, processHealth } = useGoalMap();
+  const { onAddChild, onEditNode, onExpandNode, onToggleCollapse, onCycleStatus, childCount, collapsed, expandingNodeId, searchQuery, readOnly, publicView, getProgress, myTasksOnly, currentUserEmail, commentCounts, activeMapId, direction, citelnost, orgMap, processMap, processHealth } = useGoalMap();
   // PROCES (21. 10. 2026): cílem je běh, ne dokončení — místo prstence % a stavu
   // vrchol ukazuje zdraví běhu (včas / po termínu / naposledy prošlo)
   const bezPokroku = orgMap || processMap;
@@ -233,20 +233,6 @@ function ApexGoalNode({ id, data, selected }) {
             <MessageSquare className="w-2.5 h-2.5" />
             {commentCounts[id]}
           </span>
-        </div>
-      )}
-      {onShowNodeTasks && taskStats?.[id]?.total > 0 && (
-        <div className="absolute -top-2 -left-2 z-10">
-          <button
-            onClick={(e) => { e.stopPropagation(); onShowNodeTasks(id); }}
-            title={t('node.nodeTasksTitle')}
-            className={`inline-flex items-center gap-0.5 text-3xs font-bold px-1.5 py-0.5 rounded-full text-white shadow-sm hover:opacity-90 ${
-              taskStats[id].done === taskStats[id].total ? 'bg-green-500' : 'bg-amber-500'
-            }`}
-          >
-            <CheckSquare className="w-2.5 h-2.5" />
-            {taskStats[id].done}/{taskStats[id].total}
-          </button>
         </div>
       )}
 

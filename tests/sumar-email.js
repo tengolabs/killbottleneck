@@ -116,7 +116,7 @@ H.beh(async () => {
   expect(/📌 na dnes: 1/.test(tA) && /⏰ po termínu: 0/.test(tA) && /Schůzka s dodavatelem a/.test(tA), 'dlaždice dne (na dnes 1, po termínu 0) a dnešní úkol uživatele');
   expect(/<meta name="color-scheme" content="light only">/.test(tA), 'barevný mail žádá jen světlý režim');
   expect(/Dobré ráno, Admine!/.test(tA) && /Dobré ráno, Jano!/.test(dekoduj(mJ[0] || '')), 'pozdrav jménem v 5. pádě (admin → Admine, jana → Jano)');
-  expect((pondeli ? /🚀/ : /☀️/).test(tA) && /📌 Dnes/.test(tA) && /\/map\/[a-z0-9]+\?node=a1&amp;open=1|\/tasks\?task=/.test(tA), `${pondeli ? 'pondělí: 🚀' : 'klidný den: ☀️'}, sekce 📌 Dnes a odkaz přímo na úkol`);
+  expect((pondeli ? /🚀/ : /☀️/).test(tA) && /📌 Dnes/.test(tA) && /\/map\/[a-z0-9]+\?node=a1&amp;open=1/.test(tA), `${pondeli ? 'pondělí: 🚀' : 'klidný den: ☀️'}, sekce 📌 Dnes a odkaz přímo na úkol`);
   expect(!/<div[^>]*background-color/.test(tA), 'žádné barevné pozadí na <div> (Gmail v Androidu ho zahodí)');
   expect(!/📊/.test(tA), 'týden bez hotové práce = bez grafu (sedm nul jen odrazuje)');
   expect(!/Schůzka s dodavatelem j/.test(tA), 'cizí úkol (Jany) v adminově mailu není');

@@ -190,6 +190,53 @@ H.beh(async () => {
   bp = await box('[data-testid="chat-panel"]');
   expect(l.top === vPruhu && Math.abs(bp.y - l.spodek) <= 1, `pruh odebraný za běhu: panel zpět na spodek lišty ${l.spodek} (od ${Math.round(bp.y)})`);
 
+  const waitTimer = async () => { for (let i = 0; i < 40; i++) { if (await page.evaluate(() => /\d:\d\d/.test(document.querySelector('[data-app-header]').innerText))) return true; await sleep(100); } expect(false, 'the timer did not start'); return false; };
+  // From v1.19.0 the last link of the bar was cut in the middle of a word in common windows ("Šablony" at 1280 px, found 24 Dec 2026).
+  // Room is given up in this order: the words on Assistant and Documents, then the organisation's name — a link never.
+  console.log('== links of the bar: whole in every computer window, whatever the language, the name and the timer ==');
+  if (await page.$('[data-testid="chat-panel"]')) await page.click('[data-testid="chat-zavrit"]');
+  const myId = (await inst.api('GET', '/api/collections/users/records', { token: A })).json.items.find((u) => u.email === 'admin@example.com').id;
+  const setName = async (name) => {
+    const row = (await inst.api('GET', '/api/collections/org_settings/records', { token: A })).json.items[0];
+    return (await inst.api(row ? 'PATCH' : 'POST', `/api/collections/org_settings/records${row ? `/${row.id}` : ''}`, { token: A, body: { name } })).status;
+  };
+  const bar = () => page.evaluate(() => {
+    const h = document.querySelector('[data-app-header]'); const n = h.querySelector('nav').getBoundingClientRect();
+    const links = [...h.querySelectorAll('[data-nav]')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.innerText.trim(), whole: r.left >= n.left - 1 && r.right <= n.right + 1 }; });
+    const button = (id) => { const b = h.querySelector(`[data-testid="${id}"]`); return { words: b.innerText.trim(), said: b.getAttribute('aria-label') || '', width: Math.round(b.getBoundingClientRect().width), height: Math.round(b.getBoundingClientRect().height) }; };
+    const name = h.querySelector('h1');
+    return { links: links.length, cut: links.filter((x) => !x.whole).map((x) => x.text), assistant: button('chat-toggle'), documents: button('lista-dokumenty'), nameWhole: name.scrollWidth <= name.clientWidth + 1, name: name.innerText, wide: document.documentElement.scrollWidth > window.innerWidth };
+  });
+  const WINDOWS = [1024, 1056, 1112, 1152, 1200, 1280, 1319, 1320, 1366, 1440, 1536];
+  const measure = async (what) => {
+    const bad = []; const at = {};
+    for (const w of WINDOWS) { await page.setViewport({ width: w, height: 800 }); await sleep(60); const b = await bar(); at[w] = b; if (b.links !== 5 || b.cut.length || b.wide) bad.push(`${w}: ${b.links} links, cut „${b.cut.join('“, „')}“${b.wide ? ', the page is wider than the window' : ''}`); }
+    expect(!bad.length, `${what}: all five links whole from ${WINDOWS[0]} to ${WINDOWS[WINDOWS.length - 1]} px${bad.length ? ` — ${bad.join(' | ')}` : ''}`);
+    return at;
+  };
+  const openTasks = async () => { await page.goto(`${inst.base}/tasks`, { waitUntil: 'networkidle2' }); await cekej('[data-nav="templates"]'); await sleep(300); };
+  await setName('Truhlárna Dvořák');
+  await openTasks();
+  let at = await measure('Czech, a common name');
+  expect(at[1280].assistant.words === '' && at[1280].documents.words === '' && at[1280].assistant.width === 36 && at[1280].documents.width === 36 && !!at[1280].assistant.said && !!at[1280].documents.said,
+    `1280 px: Assistant and Documents are icons (${at[1280].assistant.width} and ${at[1280].documents.width} px) and still say their names („${at[1280].assistant.said}“, „${at[1280].documents.said}“)`);
+  expect(at[1366].assistant.words === 'Asistent' && at[1366].documents.words === 'Dokumenty', `1366 px: both with words („${at[1366].assistant.words}“, „${at[1366].documents.words}“)`);
+  expect([1152, 1280, 1366, 1440].every((w) => at[w].nameWhole), 'the common name is whole at 1152, 1280, 1366 and 1440 px');
+  await setName('Stavební a obchodní společnost Novák a synové');
+  await openTasks();
+  at = await measure('Czech, a long name');
+  expect(!at[1280].nameWhole && at[1280].name.startsWith('Stavební'), 'a long name gives way (shortened with an ellipsis), not a link');
+  await inst.api('PATCH', `/api/collections/users/records/${myId}`, { token: A, body: { language: 'en' } });
+  await openTasks();
+  expect((await page.$eval('[data-nav="templates"]', (b) => b.innerText.trim())) === 'Templates', 'the bar is in English');
+  await measure('English, a long name');
+  await page.setViewport({ width: 1400, height: 900 });
+  await page.evaluate(() => [...document.querySelectorAll('[data-app-header] button')].find((b) => b.querySelector('svg.lucide-timer')).click());
+  await waitTimer();
+  await measure('with the timer running');
+  await inst.api('PATCH', `/api/collections/users/records/${myId}`, { token: A, body: { language: 'cs' } });
+  await setName('');
+
   console.log('== telefon (390 px): panel asistenta pod dvouřádkovou lištou ==');
   await page.setViewport({ width: 390, height: 844 });
   await page.goto(`${inst.base}/tasks`, { waitUntil: 'networkidle2' });

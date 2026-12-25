@@ -43,12 +43,18 @@ H.beh(async () => {
   const chatuj = async (token, body) => inst.api('POST', '/api/kb/chat', { token, body });
 
   console.log('== a) nabídka nástroje jen u otázek na ovládání ==');
-  for (const veta of ['Jak se přepíná tmavý motiv?', 'Jak to udělám, aby mi chodily e-maily?', 'Jak nastavím připomínku?', 'Kde najdu zásobník nápadů?', 'Je na to nějaký návod?', 'How do I import a skin?', 'Where do I find the idea stash?']) {
+  for (const veta of ['Jak se přepíná tmavý motiv?', 'Jak to udělám, aby mi chodily e-maily?', 'Jak nastavím připomínku?', 'Kde najdu zásobník nápadů?', 'Je na to nějaký návod?', 'How do I import a skin?', 'Where do I find the idea stash?',
+    // in the first person and in the infinitive, with a place or a pronoun before the verb (25 Dec 2026: the live model opened the
+    // guide in 1 of 8 such questions and made the steps up in the others — until then only "jak se …" and a few verbs opened it)
+    'Jak přesunu úkol v Kanbanu do jiného sloupce?', 'Jak na telefonu přetáhnu kartu v Kanbanu?', 'Jak dokončím úkol?', 'Jak spustím stopky?', 'Jak vrátím smazaný projekt?', 'Jak odeberu člověka z projektu?',
+    'Jak naplánuju práci na zítra?', 'Jak napíšu komentář?', 'Jak dokončit úkol?', 'jak vratit zpet zmenu', 'Jak ho přesunu jinam?', 'Jak úkol označím jako hotový?', 'Jak v kalendáři posunu termín?', 'Jak bych sdílela projekt s Petrem?', 'Kde přepnu na Kanban?', 'Kde v aplikaci změním jazyk?']) {
     fronta.push(text('x'));
     await chatuj(A, { message: veta, context: { route: '/' } });
     expect(jmenaNastroju(posledniVolani()).includes('help'), `„${veta}“ nabídne help`);
   }
-  for (const veta of ['Přidej krok nakoupit mléko do projektu Vánoce', 'Co mám dnes dělat?', 'Jak to vypadá s projektem Kuchyň?', 'Jak se daří projektu Kuchyň?', 'Jak se má Petr s poptávkou?', 'Pozice firmy na trhu je dobrá', 'hotovo']) {
+  for (const veta of ['Přidej krok nakoupit mléko do projektu Vánoce', 'Co mám dnes dělat?', 'Jak to vypadá s projektem Kuchyň?', 'Jak se daří projektu Kuchyň?', 'Jak se má Petr s poptávkou?', 'Pozice firmy na trhu je dobrá', 'hotovo',
+    // "how" about the state, the amount or the person, not about the app
+    'Jak jsme na tom s bytem?', 'Jak jsem na tom?', 'Jak dlouho dělám na webu?', 'Jak moc jsem vytížená?', 'Jak pokračuje rekonstrukce?', 'Jak dopadla kontrola?', 'Jak velký je projekt byt?', 'Jak na tom je Lucie?', 'Jak stíhám termíny?', 'Jak se posunul projekt web?', 'Kde jsem skončila?', 'Přesuň úkol okna na pátek']) {
     fronta.push(text('x'));
     await chatuj(A, { message: veta, context: { route: '/' } });
     expect(!jmenaNastroju(posledniVolani()).includes('help'), `„${veta}“ help NEnabídne (žádné tokeny navíc)`);

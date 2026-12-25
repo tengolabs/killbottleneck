@@ -91,7 +91,7 @@ const api = async (method, path, { token, body } = {}) => {
     });
     await sleep(800);
     ok(await page.evaluate(() => !!document.querySelector('[data-testid="org-holder"]')), 'dialog má kategorii Pozice s výběrem držitele');
-    ok(await page.evaluate(() => !document.querySelector('[role="dialog"] [data-cat="tasks"]')), 'kategorie úkolů na pozici NENÍ (server je stejně odmítá)');
+    ok(await page.evaluate(() => !document.querySelector('[role="dialog"] [data-cat="comments"]')), 'kategorie Komentáře na pozici NENÍ (server je stejně odmítá)');
     // holder and deputy are THE person picker (tests/_clovek.js); '' = the "vacant / no deputy" row
     const setSelect = (sel, val) => C.vyber(page, sel, val);
     ok(await setSelect('[data-testid="org-holder"]', 'kolega@example.com'), 'vybrán držitel');

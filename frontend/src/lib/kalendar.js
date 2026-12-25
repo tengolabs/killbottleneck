@@ -64,7 +64,7 @@ export function klicTydne(d) {
 
 // ---- položky → štítky ----
 // items = calendarItems z hooks/useTaskTrees.js:
-//   { key, title, deadline, plannedOn, status, kind:'task'|'node', map_id, node_id,
+//   { key, title, deadline, plannedOn, status, kind:'node'|'event', map_id, node_id,
 //     assignee_email, assignedBy, deadlineChangeWanted, deadlineChangeRequestedBy,
 //     created_by, isApex, raw }
 // Jedna položka dá až DVA štítky: termín (den = deadline) a plán (den = plannedOn).
@@ -104,19 +104,14 @@ export function jeVRozsahuPlanu(den, dnes) {
 export function vlastnikMapy(map) {
   return (map && (map.created_by || map.owner_email)) || '';
 }
-// Termín uzlu: stejný predikát jako detail uzlu (lib/nodePermissions.js);
-// termín úkolu: zrcadlo TaskDialog.jsx (zadavatel = created_by, nebo vlastník mapy).
+// Termín uzlu: stejný predikát jako detail uzlu (lib/nodePermissions.js).
 export function smiMenitTermin(item, { map, userEmail } = {}) {
   if (!item || !userEmail) return false;
   const owner = vlastnikMapy(map);
-  if (item.kind === 'node') {
-    return jeZadavatelNeboVlastnik(
-      { data: { deadline: item.deadline, assignedBy: item.assignedBy } },
-      { isMapOwner: !!owner && owner === userEmail, ownerEmail: owner, userEmail },
-    );
-  }
-  if (!item.deadline) return true;
-  return userEmail === item.created_by || (!!owner && owner === userEmail);
+  return jeZadavatelNeboVlastnik(
+    { data: { deadline: item.deadline, assignedBy: item.assignedBy } },
+    { isMapOwner: !!owner && owner === userEmail, ownerEmail: owner, userEmail },
+  );
 }
 // { akce: 'nic'|'termin'|'zadost'|'plan'|'odmitnout', duvod?, pole?, puvodni?, nova? }
 // Volá se PŘED jakýmkoli zápisem; komponenta podle `akce` otevře dialog, zapíše plán,
@@ -134,15 +129,14 @@ export function vyhodnotPresun(stitek, den, { dnes, userEmail, map } = {}) {
     if (it.end_day) return { akce: 'odmitnout', duvod: 'vicedenni' };
     return { akce: 'udalost', pole: 'day', puvodni: stitek.den, nova: den };
   }
-  if (!map || (it.kind === 'node' && !Array.isArray(map.nodes))) return { akce: 'odmitnout', duvod: 'mapaChybi' };
+  if (!map || !Array.isArray(map.nodes)) return { akce: 'odmitnout', duvod: 'mapaChybi' };
   if (stitek.druh === 'plan') {
     if (!jeVRozsahuPlanu(den, dnes)) return { akce: 'odmitnout', duvod: 'planMimoRozsah' };
-    return { akce: 'plan', pole: it.kind === 'node' ? 'plannedOn' : 'planned_on', puvodni: it.plannedOn || '', nova: den };
+    return { akce: 'plan', pole: 'plannedOn', puvodni: it.plannedOn || '', nova: den };
   }
   if (smiMenitTermin(it, { map, userEmail })) {
     return { akce: 'termin', pole: 'deadline', puvodni: it.deadline, nova: den };
   }
-  if (it.kind !== 'node') return { akce: 'odmitnout', duvod: 'ukolZadavatel' };
   // běžící žádost JINÉHO člověka server odmítne 409 — vlastní jde přepsat (parita se serverem)
   if (it.deadlineChangeWanted && it.deadlineChangeRequestedBy && it.deadlineChangeRequestedBy !== userEmail) {
     return { akce: 'odmitnout', duvod: 'ciziZadost' };

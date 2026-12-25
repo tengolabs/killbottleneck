@@ -169,6 +169,20 @@ H.beh(async () => {
   expect(await landsOn('/vstup?projekt=9999', /^\/(\?|$)/), `an unknown project number lands on the home page (${page.url().replace(inst.base, '')})`);
   expect(await landsOn('/enter?to=https://evil.example.org', /^\/(\?|$)/), `an unknown target is the home page, never a foreign address (${page.url().replace(inst.base, '')})`);
 
+  // the window said only "The key could not be created": a visitor could not tell the lock of the demo from a fault (found 25 Dec 2026)
+  console.log('-- API keys: the refused key says why --');
+  await page.goto(`${inst.base}/`, { waitUntil: 'networkidle2' });
+  await page.click('[data-user-menu]');
+  await page.waitForSelector('[role="menuitem"]', { timeout: 10000 });
+  await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].find((e) => /API klíče|API keys/.test(e.textContent)).click());
+  await page.waitForSelector('#key-label', { timeout: 10000 });
+  const refusal = page.waitForResponse((x) => x.url().endsWith('/api/kb/api-keys') && x.request().method() === 'POST', { timeout: 10000 });
+  await page.focus('#key-label');
+  await page.keyboard.press('Enter');
+  const sentence = (await (await refusal).json()).error || '';
+  const said = async () => page.evaluate(() => [...document.querySelectorAll('[data-testid="toast-viewport"]')].map((e) => e.innerText).join(' '));
+  expect(/ukáz|demo/i.test(sentence) && await until(async () => (await said()).includes(sentence)), `the message carries the server's sentence („${sentence}“ in „${(await said()).replace(/\s+/g, ' ')}“)`);
+
   console.log('-- entry is rate limited per IP --');
   let last = 200;
   for (let i = 0; i < 25 && last !== 429; i++) last = (await api('POST', '/api/kb/demo/enter')).status;

@@ -14,6 +14,7 @@ const ok = (c, m) => (c ? (pass++, console.log('  ✅ ' + m)) : (fail++, console
 const ME = 'ja@example.com';
 const KOLEGA = 'kolega@example.com';
 const EXT = 'ext-abc123@kontakt.invalid';
+const DALSI = 'dalsi@example.com';
 const node = (id, data, type = 'goalNode') => ({ id, type, position: { x: 0, y: 0 }, data });
 const edge = (source, target) => ({ id: `${source}-${target}`, source, target });
 
@@ -49,36 +50,30 @@ const edge = (source, target) => ({ id: `${source}-${target}`, source, target })
   };
   const mapB = {
     id: 'B', title: 'Mapa B', created_by: KOLEGA,
-    nodes: [node('b0', { nodeType: 'apex', apexText: 'Projekt B' }, 'apexNode'), node('b1', { title: 'Cizí', owner: KOLEGA, status: 'todo' })],
-    edges: [edge('b0', 'b1')],
+    nodes: [node('b0', { nodeType: 'apex', apexText: 'Projekt B' }, 'apexNode'), node('b1', { title: 'Cizí', owner: KOLEGA, status: 'todo', deadline: '2026-08-01' }),
+      node('b2', { title: 'Můj v cizím projektu', owner: ME, status: 'todo', deadline: '2026-09-01' })],
+    edges: [edge('b0', 'b1'), edge('b0', 'b2')],
   };
   const mapC = { id: 'C', title: 'Archiv', archived: true, created_by: ME,
     nodes: [node('c0', { nodeType: 'apex' }, 'apexNode'), node('c1', { title: 'Můj v archivu', owner: ME, status: 'todo' })], edges: [edge('c0', 'c1')] };
-  const tasks = [
-    { id: 't1', title: 'Úkol na B', map_id: 'B', node_id: 'b1', assignee_email: ME, created_by: KOLEGA, status: 'todo', deadline: '2026-09-01' },
-    { id: 't2', title: 'Bez termínu', map_id: 'B', node_id: 'b1', assignee_email: ME, created_by: KOLEGA, status: 'todo' },
-    { id: 't3', title: 'Cizí úkol', map_id: 'B', node_id: 'b1', assignee_email: KOLEGA, created_by: ME, status: 'todo', deadline: '2026-08-01' },
-    { id: 't4', title: 'V archivu', map_id: 'C', node_id: 'c1', assignee_email: ME, created_by: ME, status: 'todo', deadline: '2026-08-01' },
-    { id: 't5', title: 'Legacy bez mapy', assignee_email: ME, created_by: ME, status: 'todo' },
-    { id: 't6', title: 'Podúkol', parent_id: 't1', map_id: 'B', assignee_email: ME, created_by: ME, status: 'todo', deadline: '2026-08-02' },
-  ];
-  const pm = buildPersonalMap([mapA, mapB, mapC], tasks, ME, 'Já');
+  const mapF = { id: 'F', title: 'Beze mě', created_by: ME,
+    nodes: [node('f0', { nodeType: 'apex' }, 'apexNode'), node('f1', { title: 'Cizí', owner: KOLEGA, status: 'todo' })], edges: [edge('f0', 'f1')] };
+  const pm = buildPersonalMap([mapA, mapB, mapC, mapF], ME, 'Já');
   const ids = pm.nodes.map((n) => n.id);
   const parentOf = {}; for (const e of pm.edges) parentOf[e.target] = e.source;
   ok(pm.nodes[0].id === 'me' && pm.nodes[0].type === 'personalRoot' && pm.nodes[0].data.title === 'Já', 'kořen „Já" je první uzel');
   ok(parentOf['proj::A'] === 'me' && parentOf['proj::B'] === 'me', 'oba projekty visí pod kořenem');
-  ok(!ids.includes('proj::C') && !ids.includes('C::c1') && !ids.includes('task::t4'), 'archivovaný projekt ani jeho úkol se neukáže');
+  ok(!ids.includes('proj::C') && !ids.includes('C::c1'), 'archivovaný projekt ani jeho úkol se neukáže');
   ok(parentOf['A::a1'] === 'proj::A', 'můj uzel pod vrcholem visí pod uzlem projektu');
   ok(parentOf['A::a2'] === 'proj::A' && parentOf['A::a3'] === 'A::a2', 'cizí mezičlánek zůstává jako kontext, můj uzel pod ním');
   ok(!ids.includes('A::a4') && !ids.includes('A::a5') && !ids.includes('A::n1'), 'hotový, cizí list a lístek ven');
-  ok(parentOf['task::t1'] === 'proj::B', 'můj úkol s termínem = list pod SVÝM projektem (projekt vznikl jen kvůli němu)');
-  ok(!ids.includes('task::t2') && !ids.includes('task::t3') && !ids.includes('task::t6'), 'úkol bez termínu, cizí úkol a podúkol ven');
-  ok(parentOf['task::t5'] === 'me' && pm.targets['task::t5'].type === 'task', 'legacy úkol bez mapy pod kořenem, cíl = dialog úkolu');
+  ok(parentOf['B::b2'] === 'proj::B' && !ids.includes('B::b1'), 'můj úkol v cizím projektu visí pod ním, cizí úkol vedle něj ne');
+  ok(!ids.includes('proj::F'), 'můj projekt, ve kterém nic nedělám, se neukáže');
   ok(pm.targets['A::a3'].mapId === 'A' && pm.targets['A::a3'].nodeId === 'a3' && pm.targets['proj::A'].nodeId === 'a0', 'targets vedou na uzel / vrchol projektu');
   ok(ids.indexOf('proj::B') < ids.indexOf('proj::A'), 'projekty seřazené dle nejbližšího termínu v podstromu (B 1. 9. před A 10. 9.)');
   ok(pm.nodes.every((n) => Number.isFinite(n.position.x) && Number.isFinite(n.position.y)), 'všechny uzly mají spočítané pozice (layoutTree)');
   ok(pm.nodes.length === pm.edges.length + 1, 'strom: hran = uzlů − 1');
-  const emptyPm = buildPersonalMap([mapA], tasks, '', 'Já');
+  const emptyPm = buildPersonalMap([mapA], '', 'Já');
   ok(emptyPm.nodes.length === 0 && emptyPm.edges.length === 0, 'bez e-mailu prázdno');
   const a3 = pm.nodes.find((n) => n.id === 'A::a3');
   ok(a3.data.description === '' && a3.data.nodeType === 'normal' && a3.data.collapsed === false, 'uzel v přehledu: bez popisu, normal, rozbalený');
@@ -94,40 +89,39 @@ const edge = (source, target) => ({ id: `${source}-${target}`, source, target })
       node('d2', { title: 'Pro účetní', owner: EXT, status: 'todo', deadline: '2026-09-02' }),
       node('d3', { title: 'Moje', owner: ME, status: 'todo' }),
       node('d4', { title: 'Hotové kolegy', owner: KOLEGA, status: 'done' }),
+      node('d5', { title: 'Pro dalšího', owner: DALSI, status: 'todo', deadline: '2026-09-01' }),
+      node('d6', { title: 'Zatím nikdo', owner: '', status: 'todo', deadline: '2026-08-01' }),
+      node('d7', { text: 'lístek', owner: KOLEGA }, 'note'),
     ],
-    edges: [edge('d0', 'd1'), edge('d0', 'd2'), edge('d0', 'd3'), edge('d0', 'd4')],
+    edges: [edge('d0', 'd1'), edge('d0', 'd2'), edge('d0', 'd3'), edge('d0', 'd4'), edge('d0', 'd5'), edge('d0', 'd6')],
   };
   const mapE = { id: 'E', title: 'Cizí mapa E', created_by: KOLEGA,
     nodes: [node('e0', { nodeType: 'apex' }, 'apexNode'), node('e1', { title: 'Kolega v cizí', owner: KOLEGA, status: 'todo' })], edges: [edge('e0', 'e1')] };
-  const dtasks = [
-    { id: 'u1', title: 'Fold do uzlu', map_id: 'D', node_id: 'd1', assignee_email: KOLEGA, created_by: ME, status: 'todo', deadline: '2026-09-03' },
-    { id: 'u2', title: 'Zadaný úkol', map_id: 'D', assignee_email: 'dalsi@example.com', created_by: ME, status: 'todo', deadline: '2026-09-01' },
-    { id: 'u3', title: 'Sobě', map_id: 'D', assignee_email: ME, created_by: ME, status: 'todo', deadline: '2026-08-01' },
-    { id: 'u4', title: 'Zadal kolega', map_id: 'D', assignee_email: ME, created_by: KOLEGA, status: 'todo', deadline: '2026-08-01' },
-  ];
-  const flat = buildDelegatedMap([mapD, mapE], dtasks, ME, 'Já', 'flat', members);
+  const mapG = { id: 'G', title: 'Můj archiv', archived: true, created_by: ME,
+    nodes: [node('g0', { nodeType: 'apex' }, 'apexNode'), node('g1', { title: 'V archivu', owner: KOLEGA, status: 'todo' })], edges: [edge('g0', 'g1')] };
+  const flat = buildDelegatedMap([mapD, mapE, mapG], ME, 'Já', 'flat', members);
   const flatKids = flat.edges.filter((e) => e.source === 'me').map((e) => e.target);
-  ok(flatKids.length === 3 && flat.nodes.length === 4, 'flat: 3 položky přímo pod kořenem (2 uzly + 1 úkol)');
-  ok(flatKids.join() === 'task::u2,D::d2,D::d1', 'flat: seřazeno dle termínu (1. 9. → 2. 9. → 5. 9.)');
-  ok(!flat.nodes.some((n) => ['D::d3', 'D::d4', 'E::e1', 'task::u1', 'task::u3', 'task::u4'].includes(n.id)), 'ven: moje, hotové, cizí mapa, úkol foldnutý do uzlu, sobě, zadané mně');
+  ok(flatKids.length === 3 && flat.nodes.length === 4, 'flat: 3 položky přímo pod kořenem');
+  ok(flatKids.join() === 'D::d5,D::d2,D::d1', 'flat: seřazeno dle termínu (1. 9. → 2. 9. → 5. 9.)');
+  ok(!flat.nodes.some((n) => ['D::d3', 'D::d4', 'D::d6', 'D::d7', 'E::e1', 'G::g1'].includes(n.id)), 'ven: moje, hotové, nepřiřazené, lístek, cizí mapa, archiv');
 
-  const people = buildDelegatedMap([mapD, mapE], dtasks, ME, 'Já', 'people', members);
+  const people = buildDelegatedMap([mapD, mapE], ME, 'Já', 'people', members);
   const pParent = {}; for (const e of people.edges) pParent[e.target] = e.source;
   const groups = people.edges.filter((e) => e.source === 'me').map((e) => e.target);
-  ok(groups.join() === `grp::dalsi@example.com,grp::${EXT},grp::${KOLEGA}`, 'people: skupiny dle nejbližšího termínu uvnitř');
-  ok(pParent['D::d1'] === `grp::${KOLEGA}` && pParent['D::d2'] === `grp::${EXT}` && pParent['task::u2'] === 'grp::dalsi@example.com', 'people: položky pod svým člověkem');
+  ok(groups.join() === `grp::${DALSI},grp::${EXT},grp::${KOLEGA}`, 'people: skupiny dle nejbližšího termínu uvnitř');
+  ok(pParent['D::d1'] === `grp::${KOLEGA}` && pParent['D::d2'] === `grp::${EXT}` && pParent['D::d5'] === `grp::${DALSI}`, 'people: položky pod svým člověkem');
   const extGrp = people.nodes.find((n) => n.id === `grp::${EXT}`);
   const kolGrp = people.nodes.find((n) => n.id === `grp::${KOLEGA}`);
   ok(extGrp.data.title === 'Účetní Jana' && extGrp.data.owner === 'Účetní Jana', 'people: externí kontakt JMÉNEM (pseudo-e-mail nikdy)');
   ok(kolGrp.data.title === KOLEGA, 'people: člen zůstává e-mailem (jméno řeší uzel)');
 
-  const proj = buildDelegatedMap([mapD, mapE], dtasks, ME, 'Já', 'projects', members);
+  const proj = buildDelegatedMap([mapD, mapE], ME, 'Já', 'projects', members);
   const prParent = {}; for (const e of proj.edges) prParent[e.target] = e.source;
   const pGroups = proj.edges.filter((e) => e.source === 'me').map((e) => e.target);
   ok(pGroups.join() === 'grp::D', 'projects: jediná skupina = projekt D (klíč ID)');
   ok(proj.nodes.find((n) => n.id === 'grp::D').data.title === 'Moje mapa D' && proj.nodes.find((n) => n.id === 'grp::D').data.owner === '', 'projects: skupina nese název projektu, bez garanta');
-  ok(['D::d1', 'D::d2', 'task::u2'].every((id) => prParent[id] === 'grp::D'), 'projects: všechny tři položky pod projektem');
-  ok(proj.targets['task::u2'].type === 'task' && proj.targets['D::d2'].nodeId === 'd2', 'targets: úkol bez uzlu → dialog, uzel → mapa');
+  ok(['D::d1', 'D::d2', 'D::d5'].every((id) => prParent[id] === 'grp::D'), 'projects: všechny tři položky pod projektem');
+  ok(proj.targets['D::d2'].mapId === 'D' && proj.targets['D::d2'].nodeId === 'd2', 'targets vedou na uzel v mapě');
 
   // ---------- pokrok / sbalení ----------
   console.log('\n— mapProgress —');
@@ -156,9 +150,9 @@ const edge = (source, target) => ({ id: `${source}-${target}`, source, target })
   ok(!jeZadavatelNeboVlastnik(node('x', { deadline: '2026-09-01', assignedBy: KOLEGA }), ctx()), 'cizí zadání ne');
   ok(!jeZadavatelNeboVlastnik(node('x', { deadline: '2026-09-01' }), ctx()) && jeZadavatelNeboVlastnik(node('x', { deadline: '2026-09-01' }), ctx({ userEmail: 'vlastnik@example.com' })), 'starý uzel bez assignedBy: fallback na vlastníka mapy');
   ok(!jeZadavatelNeboVlastnik(node('x', { deadline: '2026-09-01', assignedBy: '' }), ctx({ ownerEmail: '', userEmail: '' })), 'bez e-mailu uživatele ne');
-  const mine = mojePracovniUzlyZ(tn.concat([node('m', { owner: ME })]), [{ node_id: 'b', assignee_email: ME }, { node_id: 'a', assignee_email: KOLEGA }], ME);
-  ok(mine.size === 2 && mine.has('m') && mine.has('b'), 'mojePracovniUzlyZ: garant + řešitel úkolu');
-  ok(mojePracovniUzlyZ(tn, [], '').size === 0, 'mojePracovniUzlyZ: bez e-mailu prázdno');
+  const mine = mojePracovniUzlyZ(tn.concat([node('m', { owner: ME }), node('k', { owner: KOLEGA })]), ME);
+  ok(mine.size === 1 && mine.has('m'), 'mojePracovniUzlyZ: jen kde jsem řešitel');
+  ok(mojePracovniUzlyZ(tn, '').size === 0, 'mojePracovniUzlyZ: bez e-mailu prázdno');
 
   console.log(`\n${fail === 0 ? '🟢' : '🔴'} PERSONAL MAP PASS ${pass} / FAIL ${fail}`);
   process.exit(fail === 0 ? 0 : 1);

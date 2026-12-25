@@ -5,6 +5,10 @@
 // ticking, F6-04). The re-read used to put the server's values over the open form: the note, the
 // project and the client were gone and "Stop" recorded a time without them. Now a field the person
 // has changed stays as it is; an untouched one follows the server.
+//
+// The last part: time on a project that was archived meanwhile keeps its name in the header, the panel and
+// "Worked time" (F2-09), and the pickers offer neither the archived projects nor the structure of the
+// organisation (F2-10).
 const H = require('./_harness');
 const { expect, sleep } = H;
 
@@ -14,6 +18,8 @@ const NOTE = 'Telefonát s Novákem o reklamaci oken';
 H.beh(async () => {
   const inst = await H.startInstance({ slug: 'ui-timer-draft', env: { KB_UVODNI_MAPA: 0 } });
   await inst.register(JANA, { full_name: 'Jana Dvořáková', name: 'Jana Dvořáková' });
+  await inst.register('petr@e2e.cz', { full_name: 'Petr Malý', name: 'Petr Malý' });
+  const P = await inst.login('petr@e2e.cz');
   const auth = (await inst.api('POST', '/api/collections/users/auth-with-password', { body: { identity: JANA, password: H.PW } })).json;
   const J = auth.token;
   const create = async (collection, body) => (await inst.api('POST', `/api/collections/${collection}/records`, { token: J, body })).json;
@@ -37,7 +43,8 @@ H.beh(async () => {
     await H.waitFor(async () => (await entries()).some((e) => !e.ended), { popis: 'the timer runs' });
     await sleep(400);
   };
-  const openForm = async () => { await (await H.waitFor(() => button('^Běžící měření času'), { popis: 'the running time in the header' })).click(); await page.waitForSelector('#timer-note', { visible: true, timeout: 5000 }); await sleep(500); };
+  // the button shows the running time; its title is what is measured
+  const openForm = async () => { await (await H.waitFor(() => button('[|][0-9]+:[0-9][0-9]'), { popis: 'the running time in the header' })).click(); await page.waitForSelector('#timer-note', { visible: true, timeout: 5000 }); await sleep(500); };
   const choose = async (index, option) => { // 0 = project, 1 = client
     const box = await page.evaluateHandle((i) => document.querySelector('#timer-note').closest('[data-radix-popper-content-wrapper]').querySelectorAll('[role="combobox"]')[i], index);
     await box.asElement().click();
@@ -111,6 +118,77 @@ H.beh(async () => {
   await inst.api('POST', '/api/collections/time_entries/records', { token: J, body: { started: new Date().toISOString(), ended: '', note: 'Druhé měření', label: 'Hala', map: HALA.id } });
   expect(await leaveAndReturn(), 'coming back re-reads the running entry');
   expect(await form() === 'Druhé měření | Hala | Bez klienta', `the form shows the entry that runs now (${await form()})`);
+
+  console.log('== time on a project that is archived or no longer mine (F2-09), and what the pickers offer (F2-10) ==');
+  const spent = (map, from, to) => create('time_entries', { map, started: new Date(Date.now() - from * 60000).toISOString(), ended: new Date(Date.now() - to * 60000).toISOString() });
+  const SKLAD = await project('Loňský sklad'), DILNA = await project('Stará dílna');
+  const DUM = (await inst.api('POST', '/api/collections/goalmaps/records', { token: P, body: { title: 'Petrův dům', nodes: [{ id: 'root', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', title: 'Petrův dům', status: 'todo' } }], edges: [] } })).json;
+  const share = (action) => inst.api('POST', '/api/kb/share', { token: P, body: { action, mapId: DUM.id, email: JANA, memberEmail: JANA, permission: 'work', quiet: true } });
+  await share('share');
+  await spent(SKLAD.id, 60, 40);
+  await spent(HALA.id, 40, 28);
+  await spent(DUM.id, 28, 21);
+  await spent(DILNA.id, 21, 17);
+  for (const m of [SKLAD, DILNA]) await inst.api('PATCH', `/api/collections/goalmaps/records/${m.id}`, { token: J, body: { archived: true } });
+  await share('unshare');
+  const org = await inst.api('POST', '/api/kb/org-map', { token: J });
+  const dum = await inst.api('GET', `/api/collections/goalmaps/records/${DUM.id}`, { token: J });
+  expect(org.status < 300 && dum.status === 404, `two projects archived, one not shared any more, the structure of the organisation created (${org.status}, ${dum.status})`);
+
+  const optionsOf = async (box) => { // the first one is "no project", the rest by name
+    await box.click();
+    await page.waitForSelector('[role="option"]', { visible: true, timeout: 5000 });
+    await sleep(200);
+    const list = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((x) => x.innerText.trim()));
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    return [list[0], ...list.slice(1).sort()].join(', ');
+  };
+  // the entries as the person sees them: { '20 min': { name, box } }
+  const entryPickers = async () => {
+    const out = {};
+    for (const box of await page.$$('[data-testid="time-entry-project"]')) {
+      const [time, name] = await box.evaluate((el) => {
+        let row = el;
+        while (row && !/[0-9]+ min/.test(row.innerText)) row = row.parentElement;
+        return [(row.innerText.match(/[0-9]+ min/) || [''])[0], el.innerText.trim()];
+      });
+      out[time] = { name, box };
+    }
+    return out;
+  };
+  const said = (o) => ['20 min', '12 min', '7 min', '4 min'].map((k) => `${k} ${(o[k] || {}).name}`).join(', ');
+  const EXPECTED = '20 min Loňský sklad, 12 min Hala, 7 min (nepřístupný projekt), 4 min Stará dílna';
+
+  await page.reload({ waitUntil: 'networkidle2' });
+  await openForm();
+  const inHeader = await page.evaluateHandle(() => document.querySelector('#timer-note').closest('[data-radix-popper-content-wrapper]').querySelector('[role="combobox"]'));
+  let list = await optionsOf(inHeader.asElement());
+  expect(list === 'Bez projektu, Hala, Web', `the timer in the header offers the live projects only (${list})`);
+  await (await button('\\|Zastavit$')).click();
+  await H.waitFor(async () => (await entries()).every((e) => e.ended), { popis: 'the timer stopped' }).catch(() => {});
+
+  await page.click('[data-user-menu]');
+  const item = await H.waitFor(async () => (await page.evaluateHandle(() => [...document.querySelectorAll('[role="menuitem"]')].find((x) => x.innerText.trim() === 'Odpracovaný čas') || null)).asElement(), { popis: 'Worked time in the menu' });
+  await item.click();
+  await page.waitForSelector('[role="dialog"] [data-testid="time-by-project"]', { visible: true, timeout: 10000 });
+  await sleep(500);
+  const sums = await page.$eval('[data-testid="time-by-project"]', (el) => [...el.children].slice(1).map((r) => r.innerText.replace(/\s+/g, ' ').trim()).join(', '));
+  expect(sums === 'Loňský sklad 20 min, Hala 12 min, (nepřístupný projekt) 7 min, Stará dílna 4 min', `Worked time names the archived projects and counts each one apart (${sums})`);
+  let rows = await entryPickers();
+  expect(said(rows) === EXPECTED, `its entries say their project (${said(rows)})`);
+  list = await optionsOf(rows['20 min'].box);
+  expect(list === 'Bez projektu, Hala, Loňský sklad, Web', `the entry of an archived project offers that one and the live ones (${list})`);
+  list = await optionsOf(rows['12 min'].box);
+  expect(list === 'Bez projektu, Hala, Web', `an entry of a live project does not offer the archived ones (${list})`);
+  await page.keyboard.press('Escape');
+  await H.waitFor(() => page.evaluate(() => !document.querySelector('[role="dialog"]')), { popis: 'Worked time closed' });
+
+  await page.click('button[title^="Měření času"]');
+  await page.waitForSelector('[data-testid="time-entry-project"]', { visible: true, timeout: 10000 });
+  await sleep(700);
+  rows = await entryPickers();
+  expect(said(rows) === EXPECTED, `the panel on the left says the same (${said(rows)})`);
 
   const real = errors.filter((e) => !/ERR_NETWORK_CHANGED/.test(e));
   expect(real.length === 0, `no console errors (${real.slice(0, 3).join(' | ')})`);

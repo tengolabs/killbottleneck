@@ -164,10 +164,9 @@ function cheer(L, pool, seed, params) {
   if (!n) return "";
   return t(L, "cheer." + pool + "." + require(`${__hooks}/mailStats.js`).pickIndex(n, seed), params);
 }
-// where a My day item opens: a step in its map (with its window), a task in Tasks; My day itself is on the home page
+// where a My day item opens: a step in its map (with its window); My day itself is on the home page
 function itemUrl(base, it) {
   if (!base) return "";
-  if (it.kind === "task") return base + "/tasks?task=" + encodeURIComponent(it.id);
   if (it.mapId) return base + "/map/" + it.mapId + "?node=" + encodeURIComponent(it.nodeId || it.id) + "&open=1";
   return base + "/";
 }

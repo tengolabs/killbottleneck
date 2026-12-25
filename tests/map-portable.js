@@ -49,25 +49,23 @@ const EDGES = [
     console.log('== unit: skládání exportu ==');
     const full = buildMapExport({
       map: { title: 'Onboarding', description: 'popis' }, nodes: NODES, edges: EDGES,
-      tasks: [{ id: 't1', title: 'Zavolat klientovi', status: 'todo', assignee_email: 'a@example.com', node_id: 'n1' }],
       includePeople: true, exportedBy: 'a@example.com',
     });
     expect(full.format === EXPORT_FORMAT && looksLikeExport(full), 'export má rozpoznatelný formát');
     expect(full.map.nodes[2].data.executorKind === 'automation' && full.map.nodes[2].data.executorName === 'n8n smlouvy',
       'export nese vykonavatele');
-    expect(full.tasks.length === 1 && full.tasks[0].assignee_email === 'a@example.com', 'export nese úkoly s řešitelem');
+    expect(full.map.nodes[1].data.owner === 'a@example.com' && !('tasks' in full), 'export nese úkoly jako uzly s řešitelem, starý seznam položek v souboru není');
 
     const anon = buildMapExport({ map: { title: 'Onboarding' }, nodes: NODES, edges: EDGES,
-      tasks: [{ id: 't1', title: 'Zavolat', status: 'todo', assignee_email: 'a@example.com' }],
       includePeople: false, exportedBy: 'a@example.com' });
-    expect(anon.map.nodes.every((n) => !n.data.owner) && !anon.tasks[0].assignee_email && !anon.exported_by,
-      'volba „bez jmen" vyprázdní garanty, řešitele i autora exportu');
+    expect(anon.map.nodes.every((n) => !n.data.owner) && !anon.exported_by,
+      'volba „bez jmen" vyprázdní řešitele i autora exportu');
     {
       // the assigner and a pending proposal of another deadline name a person too
       const withAssigner = NODES.map((x) => (x.id === 'n1' ? { ...x, data: { ...x.data, assignedBy: 'sef@example.com', deadlineChangeRequestedBy: 'a@example.com', deadlineChangeWanted: '2026-09-09', deadlineChangeNote: 'later' } } : x));
-      const an2 = buildMapExport({ map: { title: 'Onboarding' }, nodes: withAssigner, edges: EDGES, tasks: [], includePeople: false, exportedBy: 'a@example.com' });
+      const an2 = buildMapExport({ map: { title: 'Onboarding' }, nodes: withAssigner, edges: EDGES, includePeople: false, exportedBy: 'a@example.com' });
       expect(!/@example\.com/.test(JSON.stringify(an2)), 'without names: no e-mail anywhere in the file (assigner, deadline proposal)');
-      const full2 = buildMapExport({ map: { title: 'Onboarding' }, nodes: withAssigner, edges: EDGES, tasks: [], includePeople: true, exportedBy: 'a@example.com' });
+      const full2 = buildMapExport({ map: { title: 'Onboarding' }, nodes: withAssigner, edges: EDGES, includePeople: true, exportedBy: 'a@example.com' });
       expect(full2.map.nodes.find((x) => x.id === 'n1').data.assignedBy === 'sef@example.com', 'with names the assigner stays');
     }
     expect(anon.map.nodes[2].data.executorName === 'n8n smlouvy',
@@ -92,8 +90,10 @@ const EDGES = [
     const B = await login('b@example.com');
 
     // B importuje export, ve kterém je přiřazený a@example.com (existuje)
-    // a nikdo@jinde.cz (neexistuje)
-    let r = await api('POST', '/api/flowmap/map-import', { token: B, body: full });
+    // a nikdo@jinde.cz (neexistuje). Soubor ze starší verze nese navíc seznam
+    // položek-úkolů — uživatel ho má na disku a musí jít pořád načíst.
+    const stary = { ...full, tasks: [{ id: 't1', title: 'Zavolat klientovi', status: 'todo', assignee_email: 'a@example.com', node_id: 'n1' }] };
+    let r = await api('POST', '/api/flowmap/map-import', { token: B, body: stary });
     expect(r.status === 200, `import prošel (${r.status})`);
     expect(r.json.nodes_imported === 3 && r.json.tasks_imported === 0 && r.json.tasks_skipped === 1,
       `3 uzly; položky-úkoly se NEIMPORTUJÍ (slovník 17. 8.) a poctivě se počítají (${r.json.nodes_imported}/${r.json.tasks_imported}/${r.json.tasks_skipped})`);

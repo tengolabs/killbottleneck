@@ -23,7 +23,7 @@ const zaznam = (od, do_, extra = {}) => {
   const a = loc(od); const b = loc(do_);
   return { started: a.toISOString(), ended: b.toISOString(), duration_min: Math.round((b - a) / 60000), ...extra };
 };
-const names = { deletedProject: 'smazaný projekt', noProject: 'bez projektu', deletedClient: 'smazaný klient' };
+const names = { hiddenProject: 'nepřístupný projekt', noProject: 'bez projektu', deletedClient: 'smazaný klient' };
 const souhrn = (now, entries, o = {}) => lib.souhrnCasu(entries, loc(now), { names, ...o });
 
 console.log('== budoucí záznamy se do dneška ani týdne nepočítají ==');
@@ -68,6 +68,19 @@ const proj = Object.fromEntries(s.projects.map((p) => [p.name, p.min]));
 const kl = Object.fromEntries(s.clients.map((c) => [c.name, c.min]));
 ok(proj['Kavárna'] === 60 && proj['Úklid'] === 30 && s.weekMin === 90, `projekty: Kavárna 60 (ne 300), Úklid 30 (je ${JSON.stringify(proj)})`);
 ok(kl['Novák'] === 60 && kl['Dvořák'] === 30 && s.clients.find((c) => c.name === 'Novák').color === '#f00', `klienti: Novák 60, Dvořák 30 (je ${JSON.stringify(kl)})`);
+
+console.log('== the breakdown counts projects, not their names (code analysis 6, F2-09) ==');
+s = souhrn('2026-12-16 10:00', [
+  zaznam('2026-12-14 08:00', '2026-12-14 11:00', { map_id: 'a' }),
+  zaznam('2026-12-15 08:00', '2026-12-15 09:00', { map_id: 'b' }),
+  zaznam('2026-12-15 10:00', '2026-12-15 12:00', { map_id: 'c' }),
+  zaznam('2026-12-15 12:00', '2026-12-15 12:30', { map_id: 'x' }), zaznam('2026-12-15 13:00', '2026-12-15 13:15', { map_id: 'y' }),
+  zaznam('2026-12-15 14:00', '2026-12-15 14:10', { label: 'Střecha' }), zaznam('2026-12-15 15:00', '2026-12-15 15:05', {}),
+], { mapTitle: { a: 'Střecha', b: 'Střecha', c: 'Hala' } });
+ok(s.projects.map((p) => `${p.name} ${p.min}`).join(', ') === 'Střecha 180, Hala 120, Střecha 60, nepřístupný projekt 45, Střecha 10', `two projects of the same name are two rows, a note of the same wording is a third one, those without a name share one row (${s.projects.map((p) => `${p.name} ${p.min}`).join(', ')})`);
+ok(new Set(s.projects.map((p) => p.key)).size === s.projects.length, 'every row has a key of its own');
+s = souhrn('2026-12-16 10:00', [zaznam('2026-12-15 08:00', '2026-12-15 09:00', { client_id: 'k1' }), zaznam('2026-12-15 09:00', '2026-12-15 11:00', { client_id: 'k2' }), zaznam('2026-12-15 11:00', '2026-12-15 12:00', { client_id: 'k1' })], { clientById: { k1: { name: 'Novák', color: '#f00' }, k2: { name: 'Novák' } } });
+ok(s.clients.map((c) => `${c.name} ${c.min} ${c.color || '–'}`).join(', ') === 'Novák 120 #f00, Novák 120 –' && s.projects.length === 1, `and so are two clients of the same name, each with its own colour (${s.clients.map((c) => `${c.name} ${c.min} ${c.color || '–'}`).join(', ')})`);
 
 console.log(`\n${fail ? '🔴' : '🟢'} CAS-SOUHRN PASS ${pass} / FAIL ${fail}`);
 process.exit(fail ? 1 : 0);

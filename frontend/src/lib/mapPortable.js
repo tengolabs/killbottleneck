@@ -16,7 +16,7 @@ export const EXPORT_FORMAT = 'killbottleneck.map/1';
 // Uživatel má ten soubor u sebe na disku roky — importovat MUSÍ jít pořád.
 export const EXPORT_FORMATY_PRIJIMANE = [EXPORT_FORMAT, 'flowmap.map/1'];
 
-// Bez osob: vyprázdní garanty uzlů, žadatele o automatizaci i řešitele úkolů.
+// Bez osob: vyprázdní garanty uzlů i žadatele o automatizaci.
 // Jména automatizací zůstávají — je to popis procesu, ne osobní údaj.
 const stripPeople = (nodes) => nodes.map((n) => (n.type === 'note'
   ? n
@@ -56,7 +56,7 @@ const stripPeopleFromRules = (rules) => rules
   }))
   .filter((r) => r.actions.length > 0);
 
-export function buildMapExport({ map, nodes, edges, tasks = [], rules = [], includePeople = true, exportedBy = '' }) {
+export function buildMapExport({ map, nodes, edges, rules = [], includePeople = true, exportedBy = '' }) {
   const cleanNodes = includePeople ? nodes : stripPeople(nodes);
   // jen tvar pravidla (bez id, created_by, last_*) — ta patří k instanci
   const portableRules = (rules || []).map((r) => ({
@@ -79,17 +79,6 @@ export function buildMapExport({ map, nodes, edges, tasks = [], rules = [], incl
       nodes: cleanNodes,
       edges: edges,
     },
-    tasks: (tasks || []).map((t) => ({
-      id: t.id, // jen pro navázání podúkolů uvnitř souboru; import id přegeneruje
-      title: t.title || '',
-      description: t.description || '',
-      status: t.status || 'todo',
-      deadline: t.deadline || '',
-      assignee_email: includePeople ? (t.assignee_email || '') : '',
-      node_id: t.node_id || '',
-      parent_id: t.parent_id || '',
-      sort_order: t.sort_order || 0,
-    })),
     // automatizační pravidla mapy — id uzlů remapuje import; pole je optional,
     // starší soubory bez něj i starší čtenáři nového souboru fungují dál
     rules: includePeople ? portableRules : stripPeopleFromRules(portableRules),

@@ -156,7 +156,7 @@ H.beh(async () => {
   expect((await titles(page)).length === before.length, 'clearing the search brings every row back');
 
   console.log('== collapsing ==');
-  const header = () => page.evaluateHandle((sel) => [...document.querySelectorAll(`${sel} > tr`)].find((r) => /Alpha long project/.test(r.innerText) && r.querySelector('td[colspan="6"]')), TABLE);
+  const header = () => page.evaluateHandle((sel) => [...document.querySelectorAll(`${sel} > tr`)].find((r) => /Alpha long project/.test(r.innerText) && r.querySelector('td[colspan]')), TABLE);
   await (await header()).asElement().click();
   await settle(page);
   now = await titles(page);

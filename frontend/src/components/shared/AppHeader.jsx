@@ -96,7 +96,9 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
           >
             <OrgLogo org={org} />
           </button>
-          <h1 className="font-heading text-lg font-bold tracking-tight truncate hidden sm:block">
+          {/* The name gives way first (shrink): it can be shortened, a link cannot. Before 25 Dec 2026 both shrank
+              alike — a long name cost two of the five links at 1280 px and one even at 1536 px. */}
+          <h1 className="font-heading text-lg font-bold tracking-tight truncate hidden sm:block shrink-[9999]" title={org?.name || undefined}>
             {/* Dokud si organizace nenastaví vlastní název, stojí tu značka
                 produktu — ne popis „Mapa cílů" (Richard 6. 8. 2026). */}
             {org?.name || t('header.defaultTitle')}
@@ -111,7 +113,7 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
                 key={item.key}
                 data-nav={item.key}
                 onClick={() => navigate(item.to)}
-                className={`px-2 sm:px-3 h-full text-sm font-medium whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                className={`px-2 sm:px-2.5 xl:px-3 h-full text-sm font-medium whitespace-nowrap shrink-0 transition-colors border-b-2 ${
                   active === item.key
                     ? 'border-primary text-primary'
                     : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -123,7 +125,9 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
           </nav>
         </div>
         {/* phone: 4 px gaps and square icons (Assistant, Documents, New project) — with the Documents button the row did not
-            fit and squeezed every icon (390 px: 36 → 32 px); Richard 23 Nov 2026: "the assistant can be narrower" */}
+            fit and squeezed every icon (390 px: 36 → 32 px); Richard 23 Nov 2026: "the assistant can be narrower".
+            Below 1320 px Assistant and Documents are icons on a computer too: with the level switch (v1.19.0) the words no
+            longer fitted beside the five links and "Templates" was cut in the middle at 1280 px (25 Dec 2026). */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0 w-full sm:w-auto justify-end">
           {actions}
           <TimerWidget />
@@ -133,7 +137,7 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
               variant={asistent.open ? 'default' : 'outline'}
               // telefon: zvýrazněné jako „+ Nový" (Richard 29. 9. 2026: „nechal bych i toho agenta");
               // stav „otevřeno" tam barva hlásit nemusí, panel překryje celou obrazovku
-              className="relative max-sm:w-9 max-sm:px-0 max-sm:bg-primary max-sm:text-primary-foreground max-sm:border-primary max-sm:hover:bg-primary/90 max-sm:hover:text-primary-foreground"
+              className="relative max-[1319px]:w-9 max-[1319px]:px-0 max-sm:bg-primary max-sm:text-primary-foreground max-sm:border-primary max-sm:hover:bg-primary/90 max-sm:hover:text-primary-foreground"
               onClick={() => asistent.setOpen((v) => !v)}
               title={popisAs}
               aria-label={popisAs}
@@ -144,7 +148,7 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
               {/* Stejné tlačítko jako v liště editoru (ikona + „Asistent“) — Richard 28. 9. 2026:
                   „v mapě je tlačítko větší a lepší než na home“; na úzkém displeji jen ikona. */}
               <Bot className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('nav.aiChat')}</span>
+              <span className="hidden min-[1320px]:inline">{t('nav.aiChat')}</span>
             </Button>
           )}
           {/* Documents beside the Assistant (Richard 23 Nov 2026: "one more way in — a button at the top"; before, only a small
@@ -153,8 +157,8 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
           {user && stavAs !== 'skryto' && (
             <Button
               variant={asistent.open && asistent.dokOpen ? 'default' : 'outline'}
-              // phone: a square icon like the bell (36 px, not 50) — the row must fit 320 px
-              className="max-sm:w-9 max-sm:px-0"
+              // a square icon like the bell (36 px, not 50) — on a phone the row must fit 320 px
+              className="max-[1319px]:w-9 max-[1319px]:px-0"
               onClick={asistent.toggleDocuments}
               title={t('nav.documentsHint')}
               aria-label={t('nav.documents')}
@@ -162,7 +166,7 @@ export default function AppHeader({ active, backTo, actions, org: orgProp, onInv
               data-testid="lista-dokumenty"
             >
               <Files className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('nav.documents')}</span>
+              <span className="hidden min-[1320px]:inline">{t('nav.documents')}</span>
             </Button>
           )}
           <NotificationBell />

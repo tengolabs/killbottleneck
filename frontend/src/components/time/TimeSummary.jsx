@@ -20,8 +20,8 @@ export const formatMinutes = (min) => {
 
 // Odpracovaný čas „dnes / tento týden" + rozpad po projektech a klientech.
 // Agregace v JS z posledních záznamů (owner-only přes RLS). Běžící stopky se
-// započtou po zastavení. onStats hlásí data nahoru pro PNG export dashboardu.
-export default function TimeSummary({ maps = [], onStats, onEntrySaved }) {
+// započtou po zastavení. projects = useTimeProjects().
+export default function TimeSummary({ projects, onEntrySaved }) {
   const { t } = useTranslation('tasks');
   const { running } = useTimer();
   const [entries, setEntries] = useState([]);
@@ -38,14 +38,12 @@ export default function TimeSummary({ maps = [], onStats, onEntrySaved }) {
 
   const todayKey = useTodayKey(); // "today" must move when the page stays open over midnight (F6-08)
   const stats = useMemo(() => {
-    const mapTitle = Object.fromEntries(maps.map((m) => [m.id, m.title || t('common:misc.untitled')]));
     const clientById = Object.fromEntries(clients.map((c) => [c.id, c]));
-    return souhrnCasu(entries, new Date(), { mapTitle, clientById, names: {
-      deletedProject: t('timeSummary.deletedProject'), noProject: t('common:misc.noProject'), deletedClient: t('timeSummary.deletedClient'),
+    return souhrnCasu(entries, new Date(), { mapTitle: projects.titles, clientById, names: {
+      hiddenProject: t('timeSummary.hiddenProject'), noProject: t('common:misc.noProject'), deletedClient: t('timeSummary.deletedClient'),
     } });
-  }, [entries, clients, maps, t, todayKey]);
-
-  useEffect(() => { onStats?.(stats); }, [stats, onStats]);
+  }, [entries, clients, projects.titles, t, todayKey]);
+  const byProject = projects.loaded ? stats.projects : []; // names first — no "inaccessible project" flashing meanwhile
 
   return (
     <div className="rounded-lg border bg-background p-3 space-y-2.5">
@@ -68,13 +66,13 @@ export default function TimeSummary({ maps = [], onStats, onEntrySaved }) {
         </div>
       </div>
 
-      {(stats.projects.length > 0 || stats.clients.length > 0) && (
+      {(byProject.length > 0 || stats.clients.length > 0) && (
         <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
-          {stats.projects.length > 0 && (
-            <div className="space-y-1">
+          {byProject.length > 0 && (
+            <div className="space-y-1" data-testid="time-by-project">
               <p className="text-2xs text-muted-foreground uppercase tracking-wide">{t('timeSummary.byProject')}</p>
-              {stats.projects.map((p) => (
-                <div key={p.name} className="flex items-center gap-2">
+              {byProject.map((p) => (
+                <div key={p.key} className="flex items-center gap-2">
                   <span className="truncate flex-1 min-w-0">{p.name}</span>
                   <span className="text-xs text-muted-foreground tabular-nums shrink-0">{formatMinutes(p.min)}</span>
                 </div>
@@ -85,7 +83,7 @@ export default function TimeSummary({ maps = [], onStats, onEntrySaved }) {
             <div className="space-y-1">
               <p className="text-2xs text-muted-foreground uppercase tracking-wide">{t('timeSummary.byClient')}</p>
               {stats.clients.map((c) => (
-                <div key={c.name} className="flex items-center gap-2">
+                <div key={c.key} className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: c.color || '#94a3b8' }} />
                   <span className="truncate flex-1 min-w-0">{c.name}</span>
                   <span className="text-xs text-muted-foreground tabular-nums shrink-0">{formatMinutes(c.min)}</span>
@@ -96,7 +94,7 @@ export default function TimeSummary({ maps = [], onStats, onEntrySaved }) {
         </div>
       )}
 
-      <TimeEntryDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={() => { load(); if (onEntrySaved) onEntrySaved(); }} maps={maps} />
+      <TimeEntryDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={() => { load(); if (onEntrySaved) onEntrySaved(); }} maps={projects.offered} />
     </div>
   );
 }

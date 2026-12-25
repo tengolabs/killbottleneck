@@ -5,12 +5,11 @@ import RecurrenceSwitch from '@/components/node-dialog/sections/RecurrenceSwitch
 import RulesDialog from '@/components/rules/RulesDialog';
 import NodeRulesPanel from '@/components/rules/NodeRulesPanel';
 import UnblockRulesHint from '@/components/rules/UnblockRulesHint';
-import NodeTasksDialog from '@/components/tasks/NodeTasksDialog';
 import SaveTemplateDialog from '@/components/shared/SaveTemplateDialog';
 import SkinDialog from '@/components/shared/SkinDialog';
 import ShareDialog from '@/components/goal-map/ShareDialog';
 
-// Dialogy editoru na konci stromu (úprava uzlu, pravidla, úkoly uzlu, šablona,
+// Dialogy editoru na konci stromu (úprava uzlu, pravidla, šablona,
 // vzhled, sdílení, AI poradce, AI chat). Čistě prezentační: JSX přesunuto 1:1
 // z GoalMapEditor (F1-07). Vstupy v balících:
 //   mapa    … data mapy (id, název, uzly, hrany, členové, práva, pravidla)
@@ -20,17 +19,17 @@ import ShareDialog from '@/components/goal-map/ShareDialog';
 export default function EditorDialogs({ mapa, access, node, dialogs }) {
   const {
     activeMapId, mapId, mapKind, title, nodes, edges, members, effectiveMapAccess,
-    ownerOptions, isMapOwner, mapRules,
+    isMapOwner, mapRules,
   } = mapa;
   const { user, canEdit, canWork, ctenarSPraci, isPublicView, bufferEnabled, mojePracovniUzly } = access;
   const {
     editNode, handleSaveNode, setEditNodeId, handleShareAdd, handleStashNode,
-    setTaskStatsVersion, reloadMembers, setNodes, zrcadliStavDoZakladny, baseUpdated, handleDeadlineRequestChanged,
+    reloadMembers, setNodes, zrcadliStavDoZakladny, baseUpdated, handleDeadlineRequestChanged,
     openRulesFromNode, setMapRules,
   } = node;
   const {
     rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
-    taskNodeId, setTaskNodeId, saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
+    saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
     shareOpen, setShareOpen, handleAccessChanged, takeOverOwnWrite,
   } = dialogs;
   return (
@@ -50,9 +49,6 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
         members={members}
         onShareAdd={user && activeMapId ? handleShareAdd : undefined}
         onStash={bufferEnabled && canEdit ? handleStashNode : undefined}
-        map={user && activeMapId && !isPublicView ? { id: activeMapId, title, nodes } : undefined}
-        emailOptions={ownerOptions}
-        onTasksChanged={() => setTaskStatsVersion((v) => v + 1)}
         onContactsChanged={reloadMembers}
         onDeadlineRequestChanged={handleDeadlineRequestChanged}
         onWorkStatusSaved={(nodeId, next, updated) => {
@@ -101,16 +97,6 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
           onClose={() => setRulesOpen(false)}
           onRulesChanged={setMapRules}
           onEnableWaiting={handleEnableWaiting}
-        />
-      )}
-      {taskNodeId && activeMapId && (
-        <NodeTasksDialog
-          map={{ id: activeMapId, title, nodes }}
-          nodeId={taskNodeId}
-          canEdit={canEdit}
-          members={members}
-          onClose={() => setTaskNodeId(null)}
-          onChanged={() => setTaskStatsVersion((v) => v + 1)}
         />
       )}
       <SaveTemplateDialog

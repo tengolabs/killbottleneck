@@ -2,17 +2,13 @@ import { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
 import { sledujKolekci } from '@/api/udalosti';
 
-// Odznaky na kartách uzlů: počty komentářů, příloh, statistika úkolů mapy a
-// uzly s právě běžící automatizací (realtime na agent_runs). Vlastní kolekce
+// Odznaky na kartách uzlů: počty komentářů, příloh a uzly s právě běžící
+// automatizací (realtime na agent_runs). Vlastní kolekce
 // mimo JSON mapy — do autosave nezasahují. Vytaženo z GoalMapEditor.jsx
 // (analýza kódu 27. 8. 2026, F1-07) BEZE ZMĚNY chování.
-export function useMapCounts({ activeMapId, isPublicView, user, editNodeId }) {
+export function useMapCounts({ activeMapId, isPublicView, editNodeId }) {
   const [commentCounts, setCommentCounts] = useState({});
   const [fileCounts, setFileCounts] = useState({});
-  const [taskStats, setTaskStats] = useState({});
-  const [mapTasks, setMapTasks] = useState([]);
-  const [mapTaskCount, setMapTaskCount] = useState(0);
-  const [taskStatsVersion, setTaskStatsVersion] = useState(0);
   // uzly, nad kterými PRÁVĚ běží automatizace (pending/running běh) — jen pro
   // indikátor na uzlu; realtime na agent_runs drží stav bez reloadu
   const [runningAgentNodes, setRunningAgentNodes] = useState(new Set());
@@ -47,29 +43,6 @@ export function useMapCounts({ activeMapId, isPublicView, user, editNodeId }) {
     })();
   }, [activeMapId, isPublicView, editNodeId]);
 
-  // Úkoly mapy → progres na uzlech (podúkoly dědí node_id, počítají se také).
-  // Úkoly žijí ve vlastní kolekci — nezasahují do auto-save JSON mapy.
-  useEffect(() => {
-    if (!activeMapId || isPublicView || !user) return;
-    (async () => {
-      try {
-        const tasks = await base44.entities.Task.filter({ map_id: activeMapId }, 'created_date', 1000);
-        const stats = {};
-        for (const task of tasks || []) {
-          if (!task.node_id) continue;
-          const s = (stats[task.node_id] = stats[task.node_id] || { total: 0, done: 0 });
-          s.total += 1;
-          if (task.status === 'done') s.done += 1;
-        }
-        setTaskStats(stats);
-        setMapTasks(tasks || []);
-        setMapTaskCount((tasks || []).length);
-      } catch (e) {
-        console.error(e);
-      }
-    })();
-  }, [activeMapId, isPublicView, user, taskStatsVersion]);
-
   useEffect(() => {
     if (!activeMapId) { setRunningAgentNodes(new Set()); return undefined; }
     const load = () => {
@@ -90,8 +63,5 @@ export function useMapCounts({ activeMapId, isPublicView, user, editNodeId }) {
     return () => { clearTimeout(timer); unsubscribe(); };
   }, [activeMapId]);
 
-  return {
-    commentCounts, fileCounts, taskStats, mapTasks, mapTaskCount,
-    taskStatsVersion, setTaskStatsVersion, runningAgentNodes,
-  };
+  return { commentCounts, fileCounts, runningAgentNodes };
 }

@@ -36,7 +36,7 @@ const DNES = '2026-09-07';
 const items = [
   { key: 'a', title: 'Termín i plán',  deadline: '2026-09-09', plannedOn: '2026-09-08', status: 'todo', kind: 'node' },
   { key: 'b', title: 'Jen plán',       deadline: '',           plannedOn: '2026-09-09', status: 'todo', kind: 'node' },
-  { key: 'c', title: 'Propadlý plán',  deadline: '2026-09-20', plannedOn: '2026-09-01', status: 'todo', kind: 'task' },
+  { key: 'c', title: 'Propadlý plán',  deadline: '2026-09-20', plannedOn: '2026-09-01', status: 'todo', kind: 'node' },
   { key: 'd', title: 'Hotové s plánem', deadline: '2026-09-09', plannedOn: '2026-09-09', status: 'done', kind: 'node' },
   { key: 'e', title: 'Po termínu',     deadline: '2026-09-04', plannedOn: '',           status: 'in_progress', kind: 'node' },
   { key: 'f', title: 'Áčko na 9.',     deadline: '2026-09-09', plannedOn: '',           status: 'todo', kind: 'node' },
@@ -62,8 +62,8 @@ expect(V(plan(uz()), '2026-09-15', 'a@x').duvod === 'planMimoRozsah' && V(plan(u
 {
   const r = V(plan(uz()), '2026-09-14', 'c@x');
   expect(r.akce === 'plan' && r.pole === 'plannedOn' && r.puvodni === '2026-09-08' && r.nova === '2026-09-14', 'plán na +7 → plan/plannedOn (bez ohledu na zadavatele)');
-  const r2 = V(plan({ ...uz(), kind: 'task', plannedOn: '2026-09-08' }), '2026-09-07', 'c@x');
-  expect(r2.akce === 'plan' && r2.pole === 'planned_on', 'plán úkolu → pole planned_on; dnešek je platný cíl');
+  const r2 = V(plan(uz()), '2026-09-07', 'c@x');
+  expect(r2.akce === 'plan' && r2.nova === '2026-09-07', 'dnešek je platný cíl plánu');
 }
 {
   const r = V(termin(uz()), '2026-09-15', 'a@x');
@@ -75,12 +75,7 @@ expect(V(plan(uz()), '2026-09-15', 'a@x').duvod === 'planMimoRozsah' && V(plan(u
   expect(V(termin(uz({ assignedBy: 'b@x', deadlineChangeWanted: '2026-09-20', deadlineChangeRequestedBy: 'c@x' })), '2026-09-15', 'c@x').akce === 'zadost', 'vlastní běžící žádost jde přepsat');
   expect(V(termin(uz({ deadline: '' })), '2026-09-15', 'c@x').akce === 'nic', 'uzel bez termínu štítek termínu nemá (den štítku prázdný → nic)');
 }
-{
-  const uk = (extra) => ({ key: 't', title: 't', deadline: '2026-09-10', plannedOn: '', status: 'todo', kind: 'task', created_by: 'b@x', ...extra });
-  expect(V(termin(uk()), '2026-09-15', 'b@x').akce === 'termin' && V(termin(uk()), '2026-09-15', 'a@x').akce === 'termin', 'úkol: zadavatel i vlastník mapy mění termín');
-  expect(V(termin(uk()), '2026-09-15', 'c@x').duvod === 'ukolZadavatel', 'úkol: cizí → odmítnout/ukolZadavatel (žádost server pro úkoly nemá)');
-  expect(K.smiMenitTermin(uk({ deadline: '' }), { map: mapa, userEmail: 'c@x' }) === true, 'první nastavení termínu úkolu je volné (jako v TaskDialogu)');
-}
+expect(K.smiMenitTermin(uz({ deadline: '' }), { map: mapa, userEmail: 'c@x' }) === true, 'první nastavení termínu je volné');
 expect(K.smiMenitTermin(uz(), { map: mapa, userEmail: '' }) === false, 'bez přihlášeného e-mailu nikdo termín nemění');
 
 console.log('== události ve sdílených kalendářích (14. 10. 2026): can_edit ze serveru, vícedenní se netáhne ==');

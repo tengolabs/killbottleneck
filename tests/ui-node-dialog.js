@@ -83,9 +83,9 @@ const api = async (method, path, { token, body } = {}) => {
     const kategorie = await page.evaluate(() =>
       [...document.querySelectorAll('[role="dialog"] [data-cat]')].map((b) => b.dataset.cat));
     // 15. 8.: Chování sloučeno do Automatizace (executor) a ta je POSLEDNÍ
-    // pod Úkoly (rozhodnutí Richarda). 19. 8. přibyl Životopis — vklínil se
+    // pod Komentáři (rozhodnutí Richarda). 19. 8. přibyl Životopis — vklínil se
     // PŘED Automatizaci právě proto, aby to rozhodnutí platilo dál.
-    ok(kategorie.join(',') === 'basics,assignment,files,tasks,history,executor',
+    ok(kategorie.join(',') === 'basics,assignment,files,comments,history,executor',
       `velké okno má 6 kategorií, Automatizace pořád poslední (${kategorie.join(',') || 'ŽÁDNÉ'})`);
 
     // ⚠️ Odznaky se čtou z TEXTU tlačítka, ne z počtu prvků — prázdný odznak
@@ -93,7 +93,7 @@ const api = async (method, path, { token, body } = {}) => {
     // vypadaly stejně a kontrola by nedokazovala nic.
     const odznaky = await page.evaluate(() => Object.fromEntries(
       [...document.querySelectorAll('[role="dialog"] [data-cat]')].map((b) => [b.dataset.cat, (b.innerText || '').replace(/\s+/g, ' ').trim()])));
-    ok(/\b1$/.test(odznaky.tasks || ''), `u „Úkoly a komentáře" je počet komentářů (${odznaky.tasks})`);
+    ok(odznaky.comments === 'Komentáře 1', `u „Komentáře" je jejich počet (${odznaky.comments})`);
     ok(/\b2$/.test(odznaky.files || ''), `u „Přílohy" je počet příloh (${odznaky.files})`);
     ok(!/\d$/.test(odznaky.basics || ''), `kategorie bez obsahu odznak NEMÁ (${odznaky.basics})`);
     if (!kategorie.length) throw new Error('velké okno se neotevřelo — dál by se měřilo prázdno');

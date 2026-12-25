@@ -4,7 +4,6 @@ import { askDelete } from '@/lib/appDialogs';
 import { useSpodekHlavicky } from '@/hooks/useSpodekHlavicky';
 import { useAsistent } from '@/lib/AsistentContext';
 import { base44 } from '@/api/base44Client';
-import { listAllPages } from '@/lib/listAll';
 import { useTimer, formatElapsed, formatTimeRange } from '@/lib/TimerContext';
 import { formatMinutes } from '@/components/time/TimeSummary';
 import { Button } from '@/components/ui/button';
@@ -20,6 +19,7 @@ import FixEndDialog from '@/components/time/FixEndDialog';
 import { isAutoStopped, noteForDisplay } from '@/lib/timeFix';
 import { notifyFailure } from '@/lib/notifyFailure';
 import { useBusy } from '@/hooks/useBusy';
+import { useTimeProjects } from '@/hooks/useTimeProjects';
 import ListState from '@/components/shared/ListState';
 import BusyIcon from '@/components/shared/BusyIcon';
 
@@ -44,7 +44,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
   useEffect(() => { if (!open) return undefined; setLeftPanelWidth('timelog', 320); return () => setLeftPanelWidth('timelog', 0); }, [open, setLeftPanelWidth]); // sm:w-80
   const levo = fixed ? asistent.leftInset || 0 : 0; // assistant docked on the left (10 Nov 2026)
   const [entries, setEntries] = useState([]);
-  const [maps, setMaps] = useState([]);
+  const projects = useTimeProjects(open, running);
   const [note, setNote] = useState('');
   const [busy, run] = useBusy();
   const [removing, runRemove] = useBusy();
@@ -55,9 +55,6 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
     base44.entities.TimeEntry.list('-started', 20)
       .then((list) => { setEntries((list || []).filter((e) => e.ended)); setLoadError(null); })
       .catch((e) => setLoadError(e || true)); // entries that did not load are not "nothing tracked yet" (x2-3)
-    listAllPages(base44.entities.GoalMap, '-updated_date,id', 200, { rawFilter: 'archived != true', fields: 'id,title,archived' })
-      .then((list) => setMaps((list || []).filter((m) => !m.archived)))
-      .catch(() => {});
   };
   // načíst při otevření a po startu/zastavení stopek (running mění identitu jen tehdy)
   useEffect(() => { if (open) load(); }, [open, running]);  
@@ -220,10 +217,10 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
                     ? { map_id: '', node_id: '' }
                     : { map_id: v, ...(v !== e.map_id ? { node_id: '' } : {}) })}
                   >
-                    <SelectTrigger className="h-7 flex-1 text-xs"><SelectValue placeholder={t('common:labels.project')} /></SelectTrigger>
+                    <SelectTrigger className="h-7 flex-1 text-xs" data-testid="time-entry-project"><SelectValue placeholder={t('common:labels.project')} /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>{t('common:misc.noProject')}</SelectItem>
-                      {maps.map((m) => (
+                      {projects.offeredFor(e.map_id).map((m) => (
                         <SelectItem key={m.id} value={m.id}>{m.title || t('common:misc.untitled')}</SelectItem>
                       ))}
                     </SelectContent>

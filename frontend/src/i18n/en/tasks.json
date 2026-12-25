@@ -33,8 +33,6 @@
     "loadRetry": "Try again",
     "eventsLoadFailed": "Calendar events could not be loaded — you see the last known state.",
     "eventsTruncated": "The calendar does not show all events — there are more than fit here.",
-    "stropZobrazeno": "Showing {{shown}} of {{total}} tasks",
-    "nacistVse": "Load all",
     "emptyTitle": "You have no tasks yet",
     "emptyDesc": "Tasks break the project goal down into concrete work.",
     "createFirstTask": "Create your first task",
@@ -57,10 +55,6 @@
     "newSubgoal": "New subtask",
     "addSubgoalFailed": "Couldn't add the subtask",
     "confirmDeleteIdea": "Delete idea “{{title}}”?",
-    "confirmStashTaskWithSubs": "Move item “{{title}}” to the idea stash? Its {{subCount}} sub-items and comments will be deleted.",
-    "confirmStashTask": "Move item “{{title}}” to the idea stash? Its comments will be deleted.",
-    "confirmDeleteTaskWithSubs": "Delete item “{{title}}”? Its {{subCount}} sub-items are deleted too.",
-    "confirmDeleteTask": "Delete item “{{title}}”?",
     "moveFailed": "Move failed",
     "assignFailed": "Assignment failed",
     "deleteFailed": "Delete failed — only the assigner or project owner can delete a task",
@@ -100,61 +94,27 @@
     "openInMap": "Open in map",
     "quickAddPlaceholder": "New task for the project map… (type and press Enter)",
     "quickAddPlaceholderProcess": "New process step… (type and press Enter)",
-    "expandSubtasks": "Expand sub-items ({{subCount}})",
-    "collapseSubtasks": "Collapse sub-items",
-    "editTaskTitle": "Edit item",
     "ideaBadge": "idea",
     "deleteFromBuffer": "Delete from stash",
-    "nodeDeleted": "task deleted",
-    "openNodeInMap": "Open task in map",
     "emptyFiltered": "No tasks match the filter.",
     "colStatus": "Status",
     "colTask": "Task",
-    "colNode": "Of task",
     "colAssignee": "Assignee",
     "assignedByShort": "by {{email}}",
     "colDeadline": "Deadline",
     "expandProject": "Expand project",
     "collapseProject": "Collapse whole project",
-    "noMapSection": "No map",
     "editApexTitle": "Edit project goal (deadline, people…)",
     "bufferSection": "Idea stash",
     "insertToProject": "Insert into a project (under its goal)"
   },
   "taskDialog": {
-    "titleEdit": "Edit item",
-    "titleNewSub": "New sub-item",
-    "titleNew": "New item",
     "labelTitle": "Title",
-    "titlePlaceholder": "What needs to be done?",
     "labelDescription": "Description",
-    "descPlaceholder": "Item details…",
     "labelStatus": "Status",
     "labelDeadline": "Deadline",
     "clearDeadline": "Clear deadline",
-    "deadlineOwnerOnly": "Only the assigner ({{email}}) can change the due date.",
-    "labelAssignee": "Assignee",
-    "labelMap": "Map",
-    "labelNode": "Task on the map",
-    "nodeDeletedBox": "The task was deleted — pick a new one",
-    "pickMapFirst": "Pick a map first",
-    "timerStopTitle": "Stop time tracking",
-    "timerStartTitle": "Start time tracking on this item",
-    "timerStopButton": "Stop timer",
-    "timerButton": "Timer",
-    "stashHint": "The item goes back to the ideas in the stash",
-    "stashButton": "Stash for later",
-    "pickProject": "Select a project…",
-    "pickNode": "Pick a task",
-    "moveToNode": "Move to another task…"
-  },
-  "nodeTasksDialog": {
-    "title": "Legacy items: {{node}}",
-    "nodeFallback": "task",
-    "confirmDeleteTask": "Delete item “{{title}}”?",
-    "empty": "This task has no legacy items.",
-    "subtasksCount": "sub-items {{done}}/{{total}}",
-    "legacyNotice": "These items can no longer be created — finer work is now written as a subtask. Anything shown here is leftover data: delete it."
+    "stashButton": "Stash for later"
   },
   "inviteDialog": {
     "title": "Invite to team",
@@ -182,9 +142,10 @@
     }
   },
   "board": {
-    "nodeCardTitle": "Open task in map",
     "nodeBadge": "task",
-    "emptyColumn": "Drag a task here"
+    "emptyColumn": "Drag a task here",
+    "moved": "Moved to {{column}}",
+    "movedByRule": "A project rule moved the task on to {{column}}"
   },
   "calendar": {
     "dow": {
@@ -210,8 +171,6 @@
     "itemHeader": "Project / Task",
     "statusHeader": "Status",
     "empty": "No items to display on the timeline.",
-    "unnamedGoal": "Task",
-    "unnamedTask": "Task",
     "weekLabel": "Week {{num}}",
     "sidebarToggleTitle": "Toggle the project list on mobile",
     "sidebarShow": "List",
@@ -224,7 +183,8 @@
     "nextWeek": "Next week",
     "nextMonth": "Next month",
     "todayTitle": "Center on today",
-    "scrollerTitle": "Click to jump on the timeline"
+    "scrollerTitle": "Click to jump on the timeline",
+    "panHint": "Drag with a finger or the mouse to move."
   },
   "timeLog": {
     "heading": "Time tracking",
@@ -255,7 +215,7 @@
     "thisWeek": "This week",
     "byProject": "By project (week)",
     "byClient": "By client (week)",
-    "deletedProject": "(deleted project)",
+    "hiddenProject": "(inaccessible project)",
     "deletedClient": "(deleted client)"
   },
   "timeEntry": {
@@ -333,14 +293,13 @@
     "deleteTitle": "Delete comment",
     "inputPlaceholder": "Write a comment...",
     "addTitle": "Add comment",
-    "taskDiscussionHeading": "Discussion from legacy items ({{count}})",
-    "forTask": "on item: {{title}}",
     "deleteFailed": "The comment could not be deleted",
     "olderHidden": "Showing the latest {{count}} comments; older ones are not listed here."
   },
   "newNode": {
     "title": "New task",
     "mapLabel": "Project",
+    "mapPlaceholder": "Choose a project",
     "parentLabel": "Parent task",
     "parentApex": "Project goal (top)",
     "titleLabel": "Title",

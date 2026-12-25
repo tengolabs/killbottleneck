@@ -11,6 +11,7 @@
 import i18next from 'i18next';
 import { toast } from '@/components/ui/use-toast';
 import { notifyFailure } from '@/lib/notifyFailure';
+import { formatDay } from '@/lib/rhythm';
 
 // how long the notice stays (base/pendingRemoval.js sends a delete just after it)
 export const UNDO_MS = 7000;
@@ -22,6 +23,10 @@ export function dismissUndo() {
   if (shown) { shown.dismiss(); if (shown.gone) shown.gone(); }
   shown = null;
 }
+
+// a recurring task marked done: when it is due next, instead of an "Undo" that would put back only half of it
+// (lib/taskActions.js nextDueAfter); the date wraps as a whole
+export const doneNextText = (day) => i18next.t('common:rowActions.doneNext', { date: formatDay(day, i18next.language).replace(/\s/g, '\u00a0') });
 
 export function notifyUndo(title, undo, opts = {}) {
   dismissUndo();
@@ -35,7 +40,7 @@ export function notifyUndo(title, undo, opts = {}) {
       <button
         type="button"
         data-testid="undo-action"
-        className="shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-secondary"
+        className="kb-tap-area shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-secondary"
         onClick={async () => {
           if (used) return;
           used = true;

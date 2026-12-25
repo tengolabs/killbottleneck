@@ -129,9 +129,8 @@ export const notifyTarget = (n) => {
   if (n.type === 'deadline') {
     // several items: My day lists them all — the first one alone would hide the rest
     if (n.extra && Number(n.extra.items) > 1) return '/';
-    if (n.task_id) return `/tasks?task=${n.task_id}`;
     if (n.map_id) return `/map/${n.map_id}${nodeQuery(n)}`;
     return '/tasks';
   }
-  return n.task_id ? `/tasks?task=${n.task_id}` : '/tasks';
+  return '/tasks';
 };

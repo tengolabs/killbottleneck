@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.21.0": {
+    cs: [
+      "Kartu v Kanbanu na stránce Úkoly přetáhnete do jiného sloupce, na telefonu ji podržte prstem; hláška nabídne Vrátit.",
+      "Pořadí ve sloupci Kanbanu určuje termín: nahoře je nejbližší, úkoly bez termínu jsou dole.",
+      "Odkazy v horní liště se v užším okně už neusekávají, Asistent a Dokumenty tam mají jen ikonu.",
+      "Časová osa ukazuje pro stejný filtr stejné úkoly jako tabulka.",
+      "Na otázku, jak se co dělá, se asistent podívá do návodu častěji než dřív.",
+    ],
+    en: [
+      "Drag a card on the Kanban on the Tasks page to another column; on a phone hold it with a finger; the notice offers Undo.",
+      "The order inside a Kanban column follows the due date: the nearest on top, tasks without a due date at the bottom.",
+      "The links in the top bar are no longer cut off in a narrower window, where Assistant and Documents show only their icon.",
+      "The timeline shows the same tasks as the table for the same filter.",
+      "When you ask how something is done, the assistant opens the user guide more often than before.",
+    ],
+  },
   "v1.20.0": {
     cs: [
       "killBottleneck jde připojit k ChatGPT a dalším asistentům na webu: okno Připojit AI agenta má novou záložku s adresou ke zkopírování a přihlásíte se v prohlížeči.",

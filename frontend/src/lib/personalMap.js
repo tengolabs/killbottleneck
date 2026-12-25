@@ -1,5 +1,5 @@
 // „Moje mapa" a „Zadal jsem": čisté buildery osobního přehledu (read-only agregát
-// mých uzlů a úkolů napříč projekty). Vytaženo z pages/GoalMapEditor.jsx (nález
+// mých úkolů napříč projekty). Vytaženo z pages/GoalMapEditor.jsx (nález
 // F1-07 analýzy kódu) beze změny chování — editor je jen importuje. Relativní
 // importy, aby soubor šel načíst i z node unit testu (product/tests/personal-map.js).
 import { layoutTree } from './treeLayout.js';
@@ -36,15 +36,11 @@ export const PERSONAL_LAYOUT = (direction, citelnost) => direction === 'horizont
   : { slot: 245, step: 210, apexStep: 210 };
 
 // „Moje mapa": read-only agregace mých uzlů napříč projekty (jen odkazy, ne kopie).
-// Kořen „Já"; hierarchie se drží JEN mezi mými uzly (cizí mezičlánky se vynechají);
-// + moje úkoly s termínem jako listy. Vrací i `targets` (vid→zdroj).
-export function buildPersonalMap(maps, tasks, email, rootLabel) {
+// Kořen „Já", pod ním projekty a v nich moje uzly přes skutečné mezičlánky.
+// Vrací i `targets` (vid→zdroj).
+export function buildPersonalMap(maps, email, rootLabel) {
   const targets = {};
   if (!email) return { nodes: [], edges: [], targets };
-  // archivované projekty do osobního přehledu nepatří (uzly ani jejich úkoly) —
-  // stejně jako panel Můj den a serverový digest
-  const archivedIds = new Set(maps.filter((m) => m.archived).map((m) => m.id));
-  const shown = new Set();
   // sběr položek (uzel + hrana + termín); pushneme až SEŘAZENÉ dle termínu, aby
   // sourozenci šli zleva od nejbližšího termínu (bez termínu na konec)
   const items = [];
@@ -58,7 +54,7 @@ export function buildPersonalMap(maps, tasks, email, rootLabel) {
   const ensureProject = (m) => {
     if (projItems[m.id]) return projItems[m.id];
     const vid = `proj::${m.id}`;
-    targets[vid] = { type: 'node', mapId: m.id, nodeId: apexOf(m) };
+    targets[vid] = { mapId: m.id, nodeId: apexOf(m) };
     const it = {
       deadline: '',
       node: { id: vid, type: 'goalNode', position: { x: 0, y: 0 }, data: {
@@ -70,10 +66,8 @@ export function buildPersonalMap(maps, tasks, email, rootLabel) {
     items.push(it);
     return it;
   };
-  const mapById = {};
-  for (const m of maps) mapById[m.id] = m;
   for (const m of maps) {
-    if (m.archived) continue;
+    if (m.archived) continue; // do osobního přehledu nepatří — jako v panelu Můj den a v souhrnu ze serveru
     const mine = new Set();
     const byId = {};
     for (const n of (m.nodes || [])) {
@@ -97,7 +91,6 @@ export function buildPersonalMap(maps, tasks, email, rootLabel) {
         seen.add(p); p = parentOf[p];
       }
     }
-    for (const nid of mine) shown.add(`${m.id}::${nid}`);
     const included = (id) => mine.has(id) || context.has(id);
     const sourceFor = (nid) => {
       const p = parentOf[nid];
@@ -107,7 +100,7 @@ export function buildPersonalMap(maps, tasks, email, rootLabel) {
     for (const nid of [...mine, ...context]) {
       const d = byId[nid].data || {};
       const vid = `${m.id}::${nid}`;
-      targets[vid] = { type: 'node', mapId: m.id, nodeId: nid };
+      targets[vid] = { mapId: m.id, nodeId: nid };
       items.push({
         deadline: d.deadline || '',
         // popis vynecháme → uzly mají jednotnou výšku a rozestup jde rovnoměrně těsný
@@ -115,25 +108,6 @@ export function buildPersonalMap(maps, tasks, email, rootLabel) {
         edge: { id: `pe-${vid}`, source: sourceFor(nid), target: vid, type: 'deletable' },
       });
     }
-  }
-  for (const tk of tasks) {
-    if (tk.parent_id || tk.status === 'done') continue;
-    if (tk.map_id && archivedIds.has(tk.map_id)) continue;
-    const mineTask = tk.assignee_email === email || (tk.created_by === email && !tk.assignee_email);
-    if (!mineTask) continue;
-    // úkol vždy patří do projektu — jako list se ukazuje jen s termínem
-    // (klik vede na uzel/mapu projektu); legacy úkol bez mapy = fallback na dialog
-    if (tk.map_id && !tk.deadline) continue;
-    if (tk.map_id && tk.node_id && shown.has(`${tk.map_id}::${tk.node_id}`)) continue;
-    const vid = `task::${tk.id}`;
-    targets[vid] = tk.map_id ? { type: 'node', mapId: tk.map_id, nodeId: tk.node_id } : { type: 'task', taskId: tk.id };
-    // úkol s projektem visí pod SVÝM projektem; bez mapy (legacy) pod kořenem
-    const proj = tk.map_id && mapById[tk.map_id] && !mapById[tk.map_id].archived ? ensureProject(mapById[tk.map_id]) : null;
-    items.push({
-      deadline: tk.deadline || '',
-      node: { id: vid, type: 'goalNode', position: { x: 0, y: 0 }, data: { nodeType: 'normal', collapsed: false, title: tk.title, status: tk.status, deadline: tk.deadline || '', owner: '', color: '' } },
-      edge: { id: `pe-${vid}`, source: proj ? proj.node.id : 'me', target: vid, type: 'deletable' },
-    });
   }
   // řazení dle NEJBLIŽŠÍHO termínu v celém PODSTROMU — větev se posune podle
   // nejdřívějšího potomka (uzel bez termínu, ale s brzkým potomkem, jde dopředu).
@@ -160,45 +134,25 @@ export function buildPersonalMap(maps, tasks, email, rootLabel) {
   return { nodes, edges, targets };
 }
 
-// „Zadal jsem" — druhá záložka Mojí mapy: položky, které jsem zadal JINÝM.
-// Uzly s owner≠já v MÝCH mapách + úkoly, které jsem zadal (created_by=já,
-// řešitel≠já); dedup jako panel Můj den (úkol na uzlu téhož řešitele počítá
-// uzel). grouping: 'flat' (dle termínu) | 'people' (dle lidí) | 'projects'.
-export function buildDelegatedMap(maps, tasks, email, rootLabel, grouping, members = []) {
+// „Zadal jsem" — druhá záložka Mojí mapy: úkoly MÝCH projektů, které řeší
+// někdo jiný. grouping: 'flat' (dle termínu) | 'people' (dle lidí) | 'projects'.
+export function buildDelegatedMap(maps, email, rootLabel, grouping, members = []) {
   const targets = {};
   if (!email) return { nodes: [], edges: [], targets };
   const items = []; // { deadline, assignee, project, node }
-  const nodeByKey = {};
-  const mapById = {};
   for (const m of maps) {
-    mapById[m.id] = m;
-    if (m.archived) continue;
-    const iOwn = m.created_by === email;
+    if (m.archived || m.created_by !== email) continue; // archiv do přehledu nepatří
     for (const n of (m.nodes || [])) {
       if (n.type === 'note') continue;
       const d = n.data || {};
-      nodeByKey[`${m.id}:${n.id}`] = { owner: d.owner || '', mapOwner: m.created_by };
-      if (!iOwn || !d.owner || d.owner === email || d.status === 'done') continue;
+      if (!d.owner || d.owner === email || d.status === 'done') continue;
       const vid = `${m.id}::${n.id}`;
-      targets[vid] = { type: 'node', mapId: m.id, nodeId: n.id };
+      targets[vid] = { mapId: m.id, nodeId: n.id };
       items.push({
         deadline: d.deadline || '', assignee: d.owner, project: m.title || '—', projectId: m.id,
         node: { id: vid, type: 'goalNode', position: { x: 0, y: 0 }, data: { ...d, nodeType: 'normal', collapsed: false, description: '', title: d.title || d.apexText || '—' } },
       });
     }
-  }
-  for (const tk of tasks) {
-    if (tk.parent_id || tk.status === 'done') continue;
-    if (tk.map_id && mapById[tk.map_id]?.archived) continue; // archiv do přehledu nepatří
-    if (tk.created_by !== email || !tk.assignee_email || tk.assignee_email === email) continue;
-    const node = tk.map_id && tk.node_id ? nodeByKey[`${tk.map_id}:${tk.node_id}`] : null;
-    if (node && node.mapOwner === email && node.owner === tk.assignee_email) continue; // fold do uzlu
-    const vid = `task::${tk.id}`;
-    targets[vid] = tk.node_id ? { type: 'node', mapId: tk.map_id, nodeId: tk.node_id } : { type: 'task', taskId: tk.id };
-    items.push({
-      deadline: tk.deadline || '', assignee: tk.assignee_email, project: mapById[tk.map_id]?.title || '—', projectId: tk.map_id || '',
-      node: { id: vid, type: 'goalNode', position: { x: 0, y: 0 }, data: { nodeType: 'normal', collapsed: false, title: tk.title, status: tk.status, deadline: tk.deadline || '', owner: tk.assignee_email, color: '' } },
-    });
   }
   const nodes = [{ id: 'me', type: 'personalRoot', position: { x: 0, y: 0 }, data: { title: rootLabel } }];
   const edges = [];

@@ -10,7 +10,6 @@
     "zadostTelo": "Termín „{{title}}“ smí změnit jen zadavatel ({{assigner}}). Pošlete mu návrh nového termínu.",
     "zadostOdeslat": "Odeslat žádost",
     "ciziZadost": "Na tomto úkolu už běží žádost o jiný termín ({{who}}) — vyřiďte ji v detailu.",
-    "ukolJenZadavatel": "Termín tohoto úkolu smí změnit jen zadavatel ({{assigner}}) nebo vlastník projektu.",
     "otevritDetail": "Otevřít detail",
     "udalostTitulek": "Přesunout událost z {{from}} na {{to}}?",
     "udalostPozn": "Připomínka se posune s událostí. Pozvaní ji uvidí v novém dni.",

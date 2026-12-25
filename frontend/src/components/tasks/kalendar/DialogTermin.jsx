@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 // Dialog po přetažení štítku termínu (Richard 7. 9. 2026):
 //   zmena     — „Změnit termín z X na Y?" (zadavatel / vlastník mapy)
 //   zadost    — „Navrhnout termín Y?" + důvod (kdo termín měnit nesmí → žádost)
-//   odmitnuto — proč to nejde (cizí běžící žádost / legacy úkol jen zadavatel)
+//   odmitnuto — proč to nejde (cizí běžící žádost / cizí událost)
 // stav = { rezim, stitek, nova, puvodni, duvod, mapaNazev, zadavatel }
 export default function DialogTermin({ stav, busy, onZavrit, onPotvrdit, onDetail, t, tEditor, tCommon, fmtDen }) {
   const [note, setNote] = useState('');
@@ -79,9 +79,7 @@ export default function DialogTermin({ stav, busy, onZavrit, onPotvrdit, onDetai
                 <DialogDescription>
                   {stav.duvod === 'ciziZadost'
                     ? t('dialog.ciziZadost', { who: stav.zadavatel || '—' })
-                    : stav.duvod === 'udalostCizi'
-                      ? t('dialog.udalostCizi', { who: stav.zadavatel || '—' })
-                      : t('dialog.ukolJenZadavatel', { assigner: stav.zadavatel || '—' })}
+                    : t('dialog.udalostCizi', { who: stav.zadavatel || '—' })}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="mt-4">

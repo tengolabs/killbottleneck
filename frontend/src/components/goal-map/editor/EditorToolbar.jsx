@@ -91,7 +91,7 @@ export default function EditorToolbar({ nav, layout, access, state, actions }) {
     isMapOwner, personalMap, archived, activeMapId, ai, mapKind,
   } = access;
   const {
-    saveStatus, sharedCount, mapTaskCount, exporting,
+    saveStatus, sharedCount, exporting,
     visibleNodes, canUndo, personalView, showBottlenecks, bottleneckAnalysis,
   } = state;
   const {
@@ -259,7 +259,7 @@ export default function EditorToolbar({ nav, layout, access, state, actions }) {
       sekceListy: 'akce1',
       viditelna: user && activeMapId && !isPublicView,
       Ikona: CheckSquare,
-      popisek: `${t('toolbar.tasks')}${mapTaskCount > 0 ? ` (${mapTaskCount})` : ''}`,
+      popisek: t('toolbar.tasks'),
       titulekListy: t('toolbar.tasksTitle'),
       popisekVeSpanu: true, // lišta: text v <span class="hidden sm:inline">
       onClick: () => navigate(`/tasks?map=${activeMapId}`),

@@ -92,7 +92,6 @@ export default function ImportMapDialog({ open, onClose }) {
               <span>
                 {source && <>{t(`importMap.from_${source}`)} </>}
                 {t('importMap.doneNodes', { count: summary.nodes_imported })}
-                {summary.tasks_imported > 0 && `, ${t('importMap.doneTasks', { count: summary.tasks_imported })}`}
               </span>
             </p>
             {summary.assignments_dropped > 0 && (

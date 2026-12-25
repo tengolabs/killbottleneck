@@ -13,7 +13,6 @@ import { Label } from '@/components/ui/label';
 import { CalendarClock, User } from 'lucide-react';
 import DatePicker, { formatDay } from '@/components/DatePicker';
 import CommentThread from '@/components/shared/CommentThread';
-import NodeTaskComments from '@/components/shared/NodeTaskComments';
 import { STATUSES as statuses } from '@/lib/statusMeta';
 import { nodeStatus } from '@/api/kb';
 import { useAuth } from '@/lib/AuthContext';
@@ -154,7 +153,6 @@ export default function NodeEditDialogSimple({ node, mapId, onClose, mapAccess, 
           {/* přílohy i odkazy chtějí EDIT práva → tady jen SEZNAM, bez tlačítek */}
           <FilesSection s={s} mapId={mapId} readOnly />
           <CommentThread entity="Comment" filter={{ goalmap_id: mapId, node_id: node?.id }} />
-          <NodeTaskComments mapId={mapId} nodeId={node?.id} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

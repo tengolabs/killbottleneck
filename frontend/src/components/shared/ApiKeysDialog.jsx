@@ -19,6 +19,7 @@ import { KeyRound, Trash2, Copy, Plus, RefreshCw } from 'lucide-react';
 import BusyIcon from '@/components/shared/BusyIcon';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { useBusy } from '@/hooks/useBusy';
+import { notifyFailure } from '@/lib/notifyFailure';
 import ListState from '@/components/shared/ListState';
 import { todayKey } from '@/lib/day';
 
@@ -62,7 +63,7 @@ export default function ApiKeysDialog({ open, onClose }) {
     setLabel('');
     load();
   });
-  const f = useDialogForm({ open, onClose, submit: () => create(), onError: () => toast({ title: t('apiKeys.createFailed'), variant: 'destructive' }) });
+  const f = useDialogForm({ open, onClose, submit: () => create(), onError: (e) => notifyFailure(t('apiKeys.createFailed'), e) });
 
   // Both end the old key for good — whatever runs on it stops. Asked by the key's name first.
   const nameOf = (k) => k.label || t('apiKeys.noLabel');

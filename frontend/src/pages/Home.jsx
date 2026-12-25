@@ -16,7 +16,6 @@ import TimeLogPanel from '@/components/time/TimeLogPanel';
 import ReportRailButton from '@/components/shared/ReportRailButton';
 import MyDaySection from '@/components/shared/MyDaySection';
 import MapCard from '@/components/home/MapCard';
-import { useTasks } from '@/hooks/useTasks';
 import { nactiKlic, ulozKlic } from '@/lib/storageKeys';
 import { useSidePanels } from '@/hooks/useSidePanels';
 import SkinPattern from '@/components/shared/SkinPattern';
@@ -60,8 +59,6 @@ export default function Home() {
   const [org, setOrg] = useState(null);
   const buffer = useBufferNodes(user);
   const [orgMembers] = useMembersWithContacts(user); // výběr člena v dialogu Sdílet i z úvodní stránky (panel 4. 10. 2026)
-  // only my own tasks, all of them: the badges below count mine, not the org's first 500
-  const { items: taskItems, refresh: refreshTasks } = useTasks(user, { jenMoje: true });
   const { bufferOpen, timeLogOpen, toggleBuffer, toggleTimeLog } = useSidePanels();
 
   useEffect(() => {
@@ -124,30 +121,19 @@ export default function Home() {
   };
 
 
-  // mé nehotové úkoly a cíle v mapě — badge „X úkolů" v sekci Kde působím.
-  // Dedup uzel+úkol: úkol pověšený na můj uzel je detail uzlu, počítá ho uzel;
-  // osiřelý node_id (uzel smazán) se počítá samostatně.
-  const myOpenCount = (m) => {
-    const email = user?.email;
-    const nodes = (m.nodes || []).filter((n) => n.type !== 'note');
-    const myNodeIds = new Set(nodes.filter((n) => n.data?.owner === email).map((n) => n.id));
-    const nodeCount = nodes.filter((n) => n.data?.owner === email && n.data?.status !== 'done').length;
-    const taskCount = taskItems.filter((task) =>
-      task.map_id === m.id && task.assignee_email === email && task.status !== 'done'
-      && !(task.node_id && myNodeIds.has(task.node_id))).length;
-    return nodeCount + taskCount;
-  };
+  // mé nehotové úkoly v projektu — badge „X úkolů" v sekci Kde působím
+  const myOpenCount = (m) => (m.nodes || [])
+    .filter((n) => n.type !== 'note' && n.data?.owner === user?.email && n.data?.status !== 'done').length;
   const isParticipating = (m) =>
     (m.shared_with || []).includes(user?.email)
-    || (m.nodes || []).some((n) => n.type !== 'note' && n.data?.owner === user?.email)
-    || taskItems.some((task) => task.map_id === m.id && task.assignee_email === user?.email);
+    || (m.nodes || []).some((n) => n.type !== 'note' && n.data?.owner === user?.email);
 
   // archivované projekty se na dashboardu neukazují — žijí na stránce /archive.
   // Org struktura (kind='org') taky ne: není to projekt (Richard 15. 8.) —
   // vstup má pod panáčkem a ve Správě organizace.
   const activeMaps = maps.filter((m) => !m.archived && m.kind !== 'org');
   const myAll = activeMaps.filter((m) => m.created_by_id === user?.id);
-  // projekty, kde mám roli: sdílené se mnou, nebo mám přiřazený cíl/úkol
+  // projekty, kde mám roli: sdílené se mnou, nebo v nich mám přiřazený úkol
   const participatingAll = activeMaps.filter((m) => m.created_by_id !== user?.id && isParticipating(m));
   // mapy sdílené celé organizaci, kde žádnou roli nemám
   const orgAll = activeMaps.filter((m) => m.created_by_id !== user?.id && !isParticipating(m) && m.team_access);
@@ -163,7 +149,7 @@ export default function Home() {
   const sekce = (klic) => t(`sections.${filtr === 'process' ? klic.replace('Projects', 'Processes') : klic}`);
 
   // a colleague, the assistant or another window changed a map → the cards and counts follow
-  useLiveReload(() => { refreshTasks(); loadMaps(); }, 'goalmaps', !!isAuthenticated);
+  useLiveReload(() => loadMaps(), 'goalmaps', !!isAuthenticated);
 
   // Archiving can be taken back: done at once, the notice offers "Undo" (analysis 5, x3-4 — it
   // used to ask first here and not at all in the map).
@@ -246,18 +232,11 @@ export default function Home() {
                 onOpenIdea={() => { if (!bufferOpen) toggleBuffer(); }}
                 orgName={org?.name}
                 orgLogo={org?.logo_url}
-                // Klik vede DO MAPY na uzel — u úkolu i u cíle stejně. Záměr
-                // z commitu e55e509 („dialog zůstává jen u úkolů bez mapy") se
-                // splnil až teď: od doby, co má úkol vždycky uzel, není důvod,
-                // aby se dvě položky vedle sebe chovaly po kliknutí jinak.
-                // Editace je v mapě (tužka / dvojklik) a v tabulce úkolů.
-                // Záloha na osiřelý úkol bez uzlu (stará data) zůstává.
-                onOpenTask={(item) => (item.mapId && item.nodeId
-                  ? navigate(`/map/${item.mapId}?node=${item.nodeId}`)
-                  : navigate(`/tasks?task=${item.id}`))}
+                // Klik vede DO MAPY na uzel. Editace je v mapě (tužka / dvojklik)
+                // a v tabulce úkolů.
+                onOpenTask={(item) => navigate(item.mapId && item.nodeId ? `/map/${item.mapId}?node=${item.nodeId}` : '/tasks')}
                 onOpenNode={(item) => navigate(`/map/${item.mapId}?node=${item.id}`)}
-                // řádková akce mohla sáhnout na úkol i na uzel mapy → načíst obojí
-                onChanged={() => { refreshTasks(); loadMaps(); }}
+                onChanged={() => loadMaps()}
                 // chip → filters is written once (lib/myDayChips.js), Tasks uses the same function
                 onChipClick={(kind) => navigate(chipTasksUrl(kind))}
               />

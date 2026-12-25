@@ -91,23 +91,20 @@ H.beh(async () => {
   const step = (id, x, data) => ({ id, type: 'goalNode', position: { x, y: 220 }, data: Object.assign({ status: 'todo' }, data) });
   const map = need('project', await api('POST', '/api/collections/goalmaps/records', { token: J, body: { title: PROJECT, nodes: [
     { id: 'root', type: 'apexNode', position: { x: 300, y: 0 }, data: { apexText: 'Byt', title: 'Byt', status: 'todo' } },
-    step('hang', 0, { title: 'Montáž linky', owner: MAIL.jana, waitForChildren: true }), step('soon', 600, { title: SOON }),
+    step('hang', 0, { title: 'Montáž linky', owner: MAIL.jana, waitForChildren: true }), step('soon', 600, { title: SOON }), step('call', 900, { title: TASK }),
     { ...step('late', 0, { title: LATE }), position: { x: 0, y: 440 } },
-  ], edges: [{ id: 'e1', source: 'root', target: 'hang' }, { id: 'e2', source: 'root', target: 'soon' }, { id: 'e3', source: 'hang', target: 'late' }] } }));
+  ], edges: [{ id: 'e1', source: 'root', target: 'hang' }, { id: 'e2', source: 'root', target: 'soon' }, { id: 'e3', source: 'hang', target: 'late' }, { id: 'e4', source: 'root', target: 'call' }] } }));
   await mail('a project was shared', 'eva', MAIL.eva, /^\/map\/\w+$/, async () => need('share', await api('POST', '/api/kb/share', { token: J, body: { action: 'share', mapId: map.id, email: MAIL.eva, permission: 'work' } })));
   await mail('invitation to a project', 'nobody', OUTSIDER, /^\/register\?/, async () => need('share out', await api('POST', '/api/kb/share', { token: J, body: { action: 'share', mapId: map.id, email: OUTSIDER, permission: 'read' } })));
-  await mail('a step was assigned', 'eva', MAIL.eva, /^\/map\/\w+\?node=\w+/, async () => {
+  await mail('two tasks were assigned at once', 'eva', MAIL.eva, /^\/map\/\w+\?node=\w+/, async () => {
     const cur = need('read', await api('GET', `/api/collections/goalmaps/records/${map.id}`, { token: J }));
     const due = { late: today(-2), soon: today(1) };
     need('assign', await api('PATCH', `/api/collections/goalmaps/records/${map.id}`, { token: J, body: { base_updated: cur.updated,
       nodes: cur.nodes.map((n) => (due[n.id] ? { ...n, data: { ...n.data, owner: MAIL.eva, deadline: due[n.id] } } : n)) } }));
   });
   await mail('a comment', 'eva', MAIL.eva, /^\/map\/\w+\?node=late&open=1$/, async () => need('comment', await api('POST', '/api/collections/comments/records', { token: J, body: { goalmap: map.id, node_id: 'late', text: 'Vezměte laser.' } })));
-  let task;
-  await mail('a task was assigned', 'eva', MAIL.eva, /^\/tasks\?task=/, async () => {
-    task = need('task', await api('POST', '/api/collections/tasks/records', { token: su, body: { title: TASK, status: 'todo', deadline: today(), owner: uid.jana, owner_email: MAIL.jana } }));
-    need('hand over', await api('PATCH', `/api/collections/tasks/records/${task.id}`, { token: J, body: { assignee_email: MAIL.eva } }));
-  });
+  await mail('a task was assigned', 'eva', MAIL.eva, /^\/map\/\w+\?node=call&open=1$/, async () => need('hand over',
+    await api('POST', '/api/kb/node-update', { token: J, body: { mapId: map.id, nodeId: 'call', data: { owner: MAIL.eva, deadline: today() } } })));
   let meeting, far;
   await mail('invited to a meeting', 'eva', MAIL.eva, /^\/kalendar\?udalost=/, async () => {
     meeting = need('event', await api('POST', '/api/kb/events/save', { token: J, body: { title: MEETING, day: today(3), time: '10:00', participants: [MAIL.eva] } })).event;
@@ -122,10 +119,10 @@ H.beh(async () => {
 
   console.log('== the regular e-mails ==');
   await api('PATCH', `/api/collections/users/records/${uid.eva}`, { token: E, body: { sumar_email: true } });
-  const morning = await mail('morning summary', 'eva', MAIL.eva, /^\/tasks\?task=/, () => api('POST', '/api/kb/run-daily-summaries', { token: su }));
+  const morning = await mail('morning summary', 'eva', MAIL.eva, /^\/map\/\w+\?node=call&open=1$/, () => api('POST', '/api/kb/run-daily-summaries', { token: su }));
   const button = ((morning ? M.htmlZ(morning) : '').match(/<a href="([^"]+)"[^>]*>\s*Otevřít Můj den/) || [])[1] || '';
   expect(button.startsWith(inst.base), `its main button "Otevřít Můj den" leads to ${button.slice(inst.base.length) || button || 'nowhere'}`);
-  expect(!!morning && addressesOf(morning).includes(`/tasks?task=${task.id}`) && addressesOf(morning).includes(`/map/${map.id}?node=late&open=1`), 'and its rows lead to the task and to the step');
+  expect(!!morning && ['call', 'late'].every((id) => addressesOf(morning).includes(`/map/${map.id}?node=${id}&open=1`)), 'and its rows lead to the tasks');
   await mail('weekly overview', 'eva', MAIL.eva, /^\/$/, () => api('POST', '/api/kb/run-weekly-emails', { token: su, body: {} }));
   need('entry', await api('POST', '/api/collections/loginlogs/records', { token: E, body: {} }));
   await mail('we have not seen you', 'eva', MAIL.eva, /odhlasit/, async () => {
@@ -134,18 +131,18 @@ H.beh(async () => {
   });
 
   console.log('== every type of notification: the bell and the daily digest open the same place ==');
-  const onStep = { map: map.id, node_id: 'late' }, onMap = { map: map.id }, onTask = { task: task.id }, onEvent = { event_id: meeting.id };
+  const onStep = { map: map.id, node_id: 'late' }, onMap = { map: map.id }, onEvent = { event_id: meeting.id };
   const kinds = [ // [recipient, type, what it is about, extra]
-    ['eva', 'task_assigned', onTask], ['eva', 'task_comment', onTask],
+    ['eva', 'task_assigned', {}], ['eva', 'task_comment', {}],
     ['eva', 'node_assigned', onStep], ['eva', 'node_assigned', onStep, { kind: 'changed' }], ['eva', 'node_assigned', onStep, { kind: 'done' }],
     ['eva', 'node_assigned', onStep, { kind: 'deleted' }], ['eva', 'node_assigned', onMap, { kind: 'archived' }],
     ['eva', 'node_unassigned', onStep], ['eva', 'node_unblocked', onStep], ['eva', 'node_comment', onStep],
     ['eva', 'map_created', onMap], ['eva', 'map_shared', onMap], ['eva', 'map_shared', onMap, { kind: 'unshared' }],
     ['eva', 'ai_request', onStep], ['eva', 'automation_ready', onStep], ['eva', 'agent_done', onStep], ['eva', 'agent_failed', onStep],
-    ['eva', 'deadline', onStep], ['eva', 'deadline', onTask], ['eva', 'deadline', onStep, { items: 3 }], ['eva', 'deadline', {}],
+    ['eva', 'deadline', onStep], ['eva', 'deadline', onStep, { items: 3 }], ['eva', 'deadline', {}],
     ['eva', 'deadline_request', onStep], ['eva', 'deadline_request_resolved', onStep],
     ['eva', 'rule_notice', onStep], ['eva', 'rule_notice', onMap], ['eva', 'rule_notice', onStep, { asistent: 'rozbor' }], ['eva', 'rule_broken', onMap],
-    ['eva', 'timer_autostop', onTask], ['eva', 'timer_autostop', {}],
+    ['eva', 'timer_autostop', {}],
     ['eva', 'reminder', onEvent], ['eva', 'reminder', onStep],
     ['eva', 'event_invited', onEvent], ['eva', 'event_invited', { event_id: far.id }], ['eva', 'event_invited', onEvent, { kind: 'moved' }], ['eva', 'event_invited', onEvent, { kind: 'cancelled' }],
     ['eva', 'absence_requested', onEvent], ['eva', 'absence_decided', onEvent],
@@ -163,8 +160,8 @@ H.beh(async () => {
       const expected = [];
       await sleep(1100); // the digest takes what was created since the previous run
       for (const [, type, ref, extra] of mine.slice(i, i + 10)) {
-        const bell = notifyTarget({ type, map_id: ref.map || '', node_id: ref.node_id || '', event_id: ref.event_id || '', task_id: ref.task || '', extra: extra || null });
-        const server = notifyTargetPath({ type, mapId: ref.map || '', nodeId: ref.node_id || '', eventId: ref.event_id || '', taskId: ref.task || '', extra: extra || {} });
+        const bell = notifyTarget({ type, map_id: ref.map || '', node_id: ref.node_id || '', event_id: ref.event_id || '', extra: extra || null });
+        const server = notifyTargetPath({ type, mapId: ref.map || '', nodeId: ref.node_id || '', eventId: ref.event_id || '', extra: extra || {} });
         const name = type + (extra ? ' ' + JSON.stringify(extra) : '');
         if (bell !== server) differ.push(`${name}: bell ${bell}, e-mail ${server}`);
         add(who, bell, 'notification ' + name);
@@ -186,9 +183,8 @@ H.beh(async () => {
   // what must be on the screen: `page` / `dialog` = texts (also in fields), `step` = the selected step, `sel` = an element
   const SHOWS = [
     [/^\/$/, 'the home page with My day', (m, who) => ({ page: who === 'eva' ? ['Můj den', TASK] : who === 'nobody' ? ['killBottleneck'] : ['Můj den'] })],
-    [/^\/tasks\?task=(\w+)$/, 'the window of the task', () => ({ dialog: [TASK] })],
-    [/^\/tasks$/, 'the list of tasks', () => ({ page: ['Úkoly', TASK] })],
-    [/^\/map\/\w+\?node=(\w+)&open=1$/, 'the window of the step', (m) => ({ dialog: [m[1] === 'late' ? LATE : SOON] })],
+    [/^\/tasks(\?task=\w+)?$/, 'the list of tasks', () => ({ page: ['Úkoly', TASK] })],
+    [/^\/map\/\w+\?node=(\w+)&open=1$/, 'the window of the step', (m) => ({ dialog: [{ late: LATE, call: TASK }[m[1]] || SOON] })],
     [/^\/map\/\w+\?asistent=\w+&node=late$/, 'the assistant with its answer', () => ({ sel: '[data-testid="chat-panel"]', page: ['ODPOVED: dnes začněte'] })],
     [/^\/map\/\w+\?node=late$/, 'the project with the step selected', () => ({ step: LATE })],
     [/^\/map\/\w+$/, 'the project', () => ({ page: [PROJECT, LATE] })],
@@ -266,8 +262,11 @@ H.beh(async () => {
   }
   wrong = await opens(phone, `/map/${map.id}?node=late&open=1`, { dialog: [LATE] });
   expect(!wrong, `a step from an e-mail opens its window ${wrong}`);
-  wrong = await opens(phone, `/tasks?task=${task.id}`, { dialog: [TASK] });
-  expect(!wrong, `a task from an e-mail opens its window ${wrong}`);
+
+  console.log('== the address of an old task record, in e-mails from before August 2026 ==');
+  // the records are gone (a task is a step of a project), the e-mails are still in the mailboxes
+  wrong = await opens(pages.eva, '/tasks?task=71lgtds12cqzahe', { page: ['Úkoly', TASK] });
+  expect(!wrong && !(await pages.eva.$('[role="dialog"]')), `it opens the list of tasks, no window and no error ${wrong}`);
 
   console.log('== not signed in: the sign-in first, then the very same thing ==');
   const jwt = (id, exp) => ['{"alg":"HS256","typ":"JWT"}', JSON.stringify({ id, exp, type: 'auth', collectionId: '_pb_users_auth_' }), 'x'].map((s) => Buffer.from(s).toString('base64url')).join('.');
@@ -279,7 +278,7 @@ H.beh(async () => {
   const fillIn = async (page, who) => { await page.type('#email', MAIL[who]); await page.type('#password', H.PW); await page.keyboard.press('Enter'); };
   const cases = [
     ['eva', `/map/${map.id}?node=late&open=1`, 'never signed in here'], ['eva', `/map/${map.id}?node=late&open=1`, 'the sign-in has expired', PHONE], ['eva', `/map/${map.id}`, 'the server refuses the sign-in'],
-    ['eva', `/tasks?task=${task.id}`, 'the sign-in has expired'], ['eva', `/kalendar?udalost=${meeting.id}`, 'never signed in here'], ['eva', '/notifications', 'the server refuses the sign-in'],
+    ['eva', '/tasks?task=71lgtds12cqzahe', 'the sign-in has expired'], ['eva', `/kalendar?udalost=${meeting.id}`, 'never signed in here'], ['eva', '/notifications', 'the server refuses the sign-in'],
     ['jana', `/admin/users?pozvat=${encodeURIComponent(OUTSIDER)}`, 'the sign-in has expired'], ['eva', '/lite', 'never signed in here', PHONE],
   ];
   let signedInByForm = null;

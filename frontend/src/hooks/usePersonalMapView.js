@@ -23,15 +23,15 @@ export function usePersonalMapView({
   personalMap, user, t, members, setNodes, setEdges, skipNextSave, location, navigate,
   directionRef, canonicalPosRef, appliedDirRef, citelnostRef,
 }) {
-  const personalTargets = useRef({}); // „Moje mapa": vid uzlu → { type, mapId/nodeId/taskId }
+  const personalTargets = useRef({}); // „Moje mapa": vid uzlu → { mapId, nodeId }
   // „Moje mapa": záložka mine=„Mám udělat" / delegated=„Zadal jsem" (?view=delegated)
   // + seskupení záložky Zadal jsem (flat=dle termínu / people / projects)
   const [personalView, setPersonalView] = useState(() =>
     new URLSearchParams(location.search).get('view') === 'delegated' ? 'delegated' : 'mine');
   const [delegatedGrouping, setDelegatedGrouping] = useState(() => nactiKlic('kb-delegated-grouping') || 'flat');
 
-  // „Moje mapa": (pře)načte agregaci mých uzlů + volných úkolů. Voláno při vstupu
-  // i při změně zásobníku (nápad+termín→volný úkol se objeví bez ruční aktualizace).
+  // „Moje mapa": (pře)načte agregaci mých uzlů. Voláno při vstupu i při změně
+  // zásobníku (z nápadu mohl vzniknout úkol projektu).
   // All maps, archived too (the builders need them to leave out tasks of archived projects); a
   // fixed limit of 200 silently dropped the steps of every project beyond it (F5-06). A repeated
   // read downloads in full only the projects that changed (lib/reloadChanged.js). Nothing writes
@@ -50,14 +50,11 @@ export function usePersonalMapView({
   }, []);
   const loadPersonalMap = useCallback(async () => {
     try {
-      const [allMaps, allTasks] = await Promise.all([
-        readMaps(),
-        user ? base44.entities.Task.list('-created_date', 1000) : Promise.resolve([]),
-      ]);
+      const allMaps = await readMaps();
       const rootLabel = user?.full_name || t('myday:myMap.rootLabel');
       const { nodes: pn, edges: pe, targets } = personalView === 'delegated'
-        ? buildDelegatedMap(allMaps, allTasks, user?.email, rootLabel, delegatedGrouping, members)
-        : buildPersonalMap(allMaps, allTasks, user?.email, rootLabel);
+        ? buildDelegatedMap(allMaps, user?.email, rootLabel, delegatedGrouping, members)
+        : buildPersonalMap(allMaps, user?.email, rootLabel);
       personalTargets.current = targets;
       // Respektovat AKTUÁLNÍ směr zobrazení (mobil auto = vodorovně): buildery
       // vracejí kanonické svislé pozice a view-only překlopení se jinak aplikuje
@@ -77,10 +74,8 @@ export function usePersonalMapView({
   useLiveReload(loadPersonalMap, 'goalmaps', !!personalMap);
 
   const onNodeClick = personalMap ? (e, node) => {
-  const tgt = personalTargets.current[node.id];
-  if (!tgt) return;
-  if (tgt.type === 'task') navigate(`/tasks?task=${tgt.taskId}`);
-  else navigate(`/map/${tgt.mapId}?node=${tgt.nodeId}`);
+    const tgt = personalTargets.current[node.id];
+    if (tgt) navigate(`/map/${tgt.mapId}?node=${tgt.nodeId}`);
   } : undefined;
 
   return { personalView, setPersonalView, delegatedGrouping, setDelegatedGrouping, loadPersonalMap, onNodeClick };

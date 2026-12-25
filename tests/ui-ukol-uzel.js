@@ -145,8 +145,8 @@ const cizihoPuvodu = (m) => {
       return true;
     }, hledany);
 
-    // editor mapy má od 14. 8. 2026 VELKÉ okno s kategoriemi — nabídka úkolu
-    // bydlí v kategorii „Úkoly a komentáře", je potřeba na ni kliknout
+    // the editor of the map has a LARGE window with categories (14 Aug 2026); the old offer of a separate task lived
+    // where the comments are now, so that category is opened before looking for it
     const otevriKategorii = (id) => page.evaluate((k) => {
       const b = document.querySelector(`[role="dialog"] [data-cat="${k}"]`);
       if (!b) return false;
@@ -156,7 +156,7 @@ const cizihoPuvodu = (m) => {
 
     expect(await dblclickNa('Objednávky'), 'otevřen dialog běžného cíle');
     await sleep(1000);
-    expect(await otevriKategorii('tasks'), 'kategorie Úkoly a komentáře existuje');
+    expect(await otevriKategorii('comments'), 'kategorie Komentáře existuje');
     await sleep(600);
     let telo = await page.evaluate(() => document.body.innerText);
     expect(!/Úkol k tomuto uzlu/.test(telo), 'ani běžný cíl nabídku položky NEMÁ (zrušeno 17. 8.)');
@@ -165,7 +165,7 @@ const cizihoPuvodu = (m) => {
 
     expect(await dblclickNa('VRCHOL PROJEKT'), 'otevřen dialog vrcholu');
     await sleep(1000);
-    await otevriKategorii('tasks');
+    await otevriKategorii('comments');
     await sleep(600);
     telo = await page.evaluate(() => document.body.innerText);
     expect(!/Úkol k tomuto uzlu/.test(telo), 'vrchol nabídku položky NEMÁ');

@@ -20,19 +20,18 @@ import { useBusy } from '@/hooks/useBusy';
 // nedojede (pár kB, jednou), je tu jen krátký spinner. Když chunk nedojede
 // vůbec (starý tab po nasazení), useLazyNs přesto uvolní → kalendář se ukáže
 // s klíči místo textů, nikdy nezůstane u spinneru.
-export default function KalendarSPresunem({ items = [], maps = [], members = [], kalendare = [], user, tasksApi, loadMaps, setMaps, onOpen, onCreate, pripominky }) {
+export default function KalendarSPresunem({ items = [], maps = [], members = [], kalendare = [], user, loadMaps, setMaps, onOpen, onCreate, pripominky }) {
   const nsReady = useLazyNs('kalendar');
   const { t } = useTranslation('kalendar');
   const { t: tCommon } = useTranslation('common');
   const { t: tEditor } = useTranslation('editor');
   const { toast } = useToast();
-  const zapis = useKalendarZapis({ setMaps, tasksApi, loadMaps, toast });
+  const zapis = useKalendarZapis({ setMaps, loadMaps, toast });
 
   const mapyPodleId = useMemo(() => Object.fromEntries(maps.map((m) => [m.id, m])), [maps]);
   const mapaOf = useCallback((item) => mapyPodleId[item.map_id], [mapyPodleId]);
   const zadavatelOf = useCallback((item) => {
-    const mapa = mapaOf(item);
-    const email = item.kind === 'node' ? (item.assignedBy || vlastnikMapy(mapa)) : (item.created_by || vlastnikMapy(mapa));
+    const email = item.assignedBy || vlastnikMapy(mapaOf(item));
     return email ? (labelForEmail(members, email) || email) : '';
   }, [mapaOf, members]);
 
@@ -48,14 +47,8 @@ export default function KalendarSPresunem({ items = [], maps = [], members = [],
       else if (r.duvod === 'mapaChybi') toast({ title: t('chip.nacita') });
       else if (r.duvod === 'vicedenni') toast({ title: t('toast.vicedenni') });
       else {
-        setDialog({
-          rezim: 'odmitnuto', stitek, nova: den, duvod: r.duvod,
-          zadavatel: r.duvod === 'ciziZadost'
-            ? (labelForEmail(members, item.deadlineChangeRequestedBy) || item.deadlineChangeRequestedBy)
-            : r.duvod === 'udalostCizi'
-              ? (labelForEmail(members, item.created_by) || item.created_by)
-              : zadavatelOf(item),
-        });
+        const kdo = r.duvod === 'ciziZadost' ? item.deadlineChangeRequestedBy : item.created_by;
+        setDialog({ rezim: 'odmitnuto', stitek, nova: den, duvod: r.duvod, zadavatel: labelForEmail(members, kdo) || kdo });
       }
       return;
     }

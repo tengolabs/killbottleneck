@@ -15,7 +15,7 @@ import AssignmentSection from './sections/AssignmentSection';
 import ExecutorSection from './sections/ExecutorSection';
 import FilesSection from './sections/FilesSection';
 import BehaviorSection from './sections/BehaviorSection';
-import TasksCommentsSection from './sections/TasksCommentsSection';
+import CommentsSection from './sections/CommentsSection';
 import ColorPicker from './sections/ColorPicker';
 import { labelForEmail } from '@/lib/memberLabel';
 
@@ -28,9 +28,7 @@ import { labelForEmail } from '@/lib/memberLabel';
 // mapAccess = { ownerEmail, sharedWith: [], teamAccess } — kdo má k mapě přístup.
 // members = adresář týmu. Výběr člena BEZ přístupu → dotaz a přisdílení mapy
 // (onShareAdd, jen vlastník). Volný text zrušen — zodpovědná osoba se jen vybírá.
-// map + emailOptions + onTasksChanged: volitelné — když volající předá mapu (DTO s id+nodes),
-// dialog nabídne založení úkolu k uzlu (vč. opakování) stejným formulářem jako tabulka úkolů.
-export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, mapAccess, members = [], onShareAdd, onStash, onDelete, onOpenMap, map, emailOptions = [], onTasksChanged, onContactsChanged, onDeadlineRequestChanged }) {
+export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, mapAccess, members = [], onShareAdd, onStash, onDelete, onOpenMap, onContactsChanged, onDeadlineRequestChanged }) {
   const { t } = useTranslation('editor');
   const s = useNodeEditState({ node, mapId, onSave, mapAccess, onDeadlineRequestChanged });
 
@@ -52,7 +50,7 @@ export default function NodeEditDialogCompact({ node, mapId, onSave, onClose, ma
               <ColorPicker color={s.color} setColor={s.setColor} labelKey="nodeDialog.colorBgLabel" />
             </>
           )}
-          <TasksCommentsSection s={s} map={map} mapId={mapId} />
+          <CommentsSection s={s} mapId={mapId} />
         </div>
         {/* the narrow window: five buttons do not fit one row — they wrap instead of sticking out of the window */}
         <DialogFooter className="sm:flex-wrap sm:gap-y-2">

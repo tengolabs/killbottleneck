@@ -24,7 +24,6 @@ import { intlLocale, fmtDate } from '@/lib/locale';
 import { getInitials, getDeadlineStatus, formatDeadline } from '@/lib/nodeMeta';
 import { isoTyden, klicTydne, parsujDen, klicDne } from '@/lib/kalendar';
 import { useTodayKey } from '@/hooks/useTodayKey';
-import { hledaciText } from '@/hooks/useTaskFilters';
 
 // Pomocné funkce pro lokální manipulaci s daty bez posunu časových pásem
 const parseDateLocal = (str) => {
@@ -56,17 +55,7 @@ const weekRange = (a, b) => (intlLocale().startsWith('cs')
   ? `${a.getDate()}.${a.getMonth() + 1}. – ${b.getDate()}.${b.getMonth() + 1}.`
   : new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'numeric' }).formatRange(a, b));
 
-export default function TaskTimeline({
-  tasks = [],
-  byParent = {},
-  maps = [],
-  nodeTrees = {},
-  onEdit,
-  onOpenNode,
-  search = '',
-  statusFilter = '__all__',
-  assigneeFilter = '__all__',
-}) {
+export default function TaskTimeline({ maps = [], nodeTrees = {}, onOpenNode }) {
   const { t } = useTranslation('tasks');
   const scrollContainerRef = useRef(null);
   const leftPanelRef = useRef(null);
@@ -98,150 +87,40 @@ export default function TaskTimeline({
 
   const todayKey = fmtDateKey(today);
 
-  // 1. Shromáždění všech položek hierarchicky dle projektů
+  // 1. The rows: the projects with their steps exactly as the page's filters left them (`nodeTrees`
+  // from hooks/useTaskTrees.js, the same trees the table draws). Nothing is filtered here a second
+  // time: an own, simpler rule did not know "Unassigned" and left the axis empty (analysis 6, F2-08).
   const timelineGroups = useMemo(() => {
     const groups = [];
-    const lowerSearch = (search || '').toLowerCase().trim();
-
-    maps.forEach((map) => {
-      const roots = nodeTrees[map.id] || [];
-      const mapTasks = tasks.filter((tk) => tk.map_id === map.id);
+    for (const map of maps) {
       const items = [];
-
-      // jedna položka osy pro uzel / úkol / podúkol (analýza kódu 2, F2-03: dřív 4 opsané
-      // bloky `items.push({...})`; pořadí polí zachováno)
-      const polozkaOsy = (rec, { typ, key, title, depth, start, end }) => ({
-        id: rec.id,
-        key,
-        title,
-        type: typ,
-        kind: typ,
-        depth,
-        status: rec.status || 'todo',
-        assignee: rec.assignee_email,
-        deadline: rec.deadline,
-        startDate: start,
-        endDate: end,
-        mapId: map.id,
-        mapTitle: map.title,
-        mapColor: map.color || '#3b82f6',
-        hasDeadline: !!rec.deadline,
-        raw: rec,
-      });
-
-      // podúkoly úkolu (byParent) — stejná logika pro úkol na uzlu i bez uzlu (F2-03:
-      // větev „bez uzlu" dřív podúkoly nevykreslila, ačkoli rodič prošel filtrem jen díky nim)
-      const pridejPodukoly = (task, taskStart, depth) => {
-        const subs = byParent[task.id] || [];
-        subs.forEach((sub) => {
-          const subDl = sub.deadline ? parseDateLocal(sub.deadline) : null;
-          const subStart = sub.planned_on ? parseDateLocal(sub.planned_on) : (subDl ? addDays(subDl, -1) : taskStart);
-          const subEnd = subDl || (subStart ? addDays(subStart, 1) : addDays(today, 1));
-
-          items.push(polozkaOsy(sub, {
-            typ: 'task',
-            key: `sub-${sub.id}`,
-            title: sub.title || t('timeline.unnamedTask', 'Podúkol'),
-            depth,
-            start: subStart,
-            end: subEnd,
-          }));
-        });
-      };
-
-      const traverseNodes = (nodes, depth = 0) => {
-        nodes.forEach((node) => {
-          const dl = node.deadline ? parseDateLocal(node.deadline) : null;
-          // uzel ze stromu (hooks/useTaskTrees.js) nese plán jako `plannedOn` (úkol má `planned_on`)
-          // a pole `created` nemá — F3-05: dřív se četlo `node.planned_on`, takže plán uzlu začátek
-          // pruhu nikdy neposunul; bez plánu zůstává dosavadní náhrada termín − 3 dny
+      const walk = (nodes, depth) => {
+        for (const node of nodes) {
+          // the bar starts on the planned day; without a plan three days before the deadline
+          const deadline = node.deadline ? parseDateLocal(node.deadline) : null;
           const plan = node.plannedOn ? parseDateLocal(node.plannedOn) : null;
-          const start = plan || (dl ? addDays(dl, -3) : today);
-          const end = dl || addDays(start, 1);
-
-          // skutečné id uzlu v mapě je `node.node_id` (`node.id` = `node-item-<mapa>-<uzel>`,
-          // hooks/useTaskTrees.js) — F2-14: s `node.id` úkol na uzlu nikdy nesedl
-          const nodeTasks = mapTasks.filter((tk) => tk.node_id === node.node_id);
-
-          const matches =
-            (!lowerSearch || (node.title || '').toLowerCase().includes(lowerSearch) || hledaciText(node.description).includes(lowerSearch)) &&
-            (statusFilter === '__all__' || node.status === statusFilter) &&
-            (assigneeFilter === '__all__' || node.assignee_email === assigneeFilter);
-
-          if (matches || nodeTasks.length > 0 || (dl && !lowerSearch)) {
-            items.push(polozkaOsy(node, {
-              typ: 'node',
-              key: `node-${map.id}-${node.id}`,
-              title: node.title || t('timeline.unnamedGoal', 'Úkol'),
-              depth,
-              start,
-              end,
-            }));
-          }
-
-          nodeTasks.forEach((task) => {
-            const taskDl = task.deadline ? parseDateLocal(task.deadline) : null;
-            const taskCreated = task.created ? parseDateLocal(task.created) : (taskDl ? addDays(taskDl, -2) : null);
-            const taskStart = task.planned_on ? parseDateLocal(task.planned_on) : (taskCreated || taskDl || today);
-            const taskEnd = taskDl || (taskStart ? addDays(taskStart, 1) : addDays(today, 1));
-
-            const taskMatches =
-              (!lowerSearch || (task.title || '').toLowerCase().includes(lowerSearch)) &&
-              (statusFilter === '__all__' || task.status === statusFilter) &&
-              (assigneeFilter === '__all__' || task.assignee_email === assigneeFilter);
-
-            if (taskMatches) {
-              items.push(polozkaOsy(task, {
-                typ: 'task',
-                key: `task-${task.id}`,
-                title: task.title || t('timeline.unnamedTask', 'Úkol'),
-                depth: depth + 1,
-                start: taskStart,
-                end: taskEnd,
-              }));
-
-              pridejPodukoly(task, taskStart, depth + 2);
-            }
+          const start = plan || (deadline ? addDays(deadline, -3) : today);
+          items.push({
+            key: `node-${map.id}-${node.id}`,
+            title: node.title,
+            depth,
+            status: node.status,
+            assignee: node.assignee_email,
+            deadline: node.deadline,
+            startDate: start,
+            endDate: deadline || addDays(start, 1),
+            raw: node,
           });
-
-          if (node.children && node.children.length > 0) {
-            traverseNodes(node.children, depth + 1);
-          }
-        });
+          walk(node.children, depth + 1);
+        }
       };
-
-      traverseNodes(roots, 0);
-
-      const unassignedMapTasks = mapTasks.filter((tk) => !tk.node_id);
-      unassignedMapTasks.forEach((task) => {
-        const taskDl = task.deadline ? parseDateLocal(task.deadline) : null;
-        const taskStart = task.planned_on ? parseDateLocal(task.planned_on) : (taskDl ? addDays(taskDl, -2) : today);
-        const taskEnd = taskDl || (taskStart ? addDays(taskStart, 1) : addDays(today, 1));
-
-        items.push(polozkaOsy(task, {
-          typ: 'task',
-          key: `task-${task.id}`,
-          title: task.title,
-          depth: 0,
-          start: taskStart,
-          end: taskEnd,
-        }));
-
-        pridejPodukoly(task, taskStart, 1);
-      });
-
+      walk(nodeTrees[map.id] || [], 0);
       if (items.length > 0) {
-        groups.push({
-          mapId: map.id,
-          title: map.title || t('common:misc.untitled'),
-          color: map.color || '#3b82f6',
-          items,
-        });
+        groups.push({ mapId: map.id, title: map.title || t('common:misc.untitled'), color: map.color || '#3b82f6', items });
       }
-    });
-
+    }
     return groups;
-  }, [maps, tasks, nodeTrees, byParent, search, statusFilter, assigneeFilter, t, today]);
+  }, [maps, nodeTrees, t, today]);
 
   // 2. Výpočet celkového časového rozsahu (minDate až maxDate)
   const { minDate, maxDate, totalDays, datesArray } = useMemo(() => {
@@ -771,10 +650,7 @@ export default function TaskTimeline({
                           <div
                             key={item.key}
                             data-testid={`osa-radek-${item.key}`}
-                            onClick={() => {
-                              if (item.type === 'node') onOpenNode?.(item.raw);
-                              else onEdit?.(item.raw);
-                            }}
+                            onClick={() => onOpenNode?.(item.raw)}
                             className={`h-9 px-2 sm:px-3 flex items-center justify-between gap-1.5 hover:bg-muted/50 cursor-pointer transition-colors text-xs ${
                               hoveredItem?.key === item.key ? 'bg-primary/10' : ''
                             }`}
@@ -786,18 +662,12 @@ export default function TaskTimeline({
                             }}
                           >
                             <div className="flex items-center gap-1 min-w-0">
-                              {item.type === 'node' ? (
-                                <span className="text-3xs text-primary font-bold shrink-0">◇</span>
-                              ) : (
-                                <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50 shrink-0" />
-                              )}
+                              <span className="text-3xs text-primary font-bold shrink-0">◇</span>
                               <span
                                 className={`truncate ${
                                   item.status === 'done'
                                     ? 'line-through text-muted-foreground/60'
-                                    : item.type === 'node'
-                                    ? 'font-medium text-foreground'
-                                    : 'font-normal text-foreground/90'
+                                    : 'font-medium text-foreground'
                                 }`}
                                 title={item.title}
                               >
@@ -1034,10 +904,7 @@ export default function TaskTimeline({
                             onClick={() => setHoveredItem(item)}
                           >
                             <div
-                              onClick={() => {
-                                if (item.type === 'node') onOpenNode?.(item.raw);
-                                else onEdit?.(item.raw);
-                              }}
+                              onClick={() => onOpenNode?.(item.raw)}
                               style={{ left: `${left}px`, width: `${width}px` }}
                               data-testid={`osa-pruh-${item.key}`}
                               data-od={fmtDateKey(item.startDate)}
@@ -1059,8 +926,7 @@ export default function TaskTimeline({
 
                               <div className="relative z-10 flex items-center justify-between w-full min-w-0 gap-1">
                                 <span className="truncate leading-none drop-shadow-xs font-medium">
-                                  {item.type === 'node' ? '◇ ' : ''}
-                                  {item.title}
+                                  {'◇ '}{item.title}
                                 </span>
                                 {item.deadline && (
                                   <span className="text-4xs opacity-90 shrink-0 font-mono hidden sm:group-hover:inline">
@@ -1105,7 +971,7 @@ export default function TaskTimeline({
         </div>
 
         <div className="text-2xs text-muted-foreground hidden sm:block">
-          💡 Posouvejte tažením prstem nebo myší.
+          💡 {t('timeline.panHint')}
         </div>
       </div>
     </div>
