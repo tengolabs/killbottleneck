@@ -1,7 +1,7 @@
 // What a task row and the task details do in the Everyday view — the same writes as the full app and Focus
 // (lib/taskActions.js, /api/kb/node-update, /api/kb/node-add, /api/kb/share), each one with its undo and,
 // when it fails, the reason + "Try again" (never a silent no). Who may do what: lib/permissions.js.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { base44 } from '@/api/base44Client';
 import { pb } from '@/api/pb';
@@ -16,21 +16,29 @@ import { reloadAfterOwnChange, useLiveReload } from '@/hooks/useLiveReload';
 import { projectLevel, stepPermissions, deniedReasonKey } from '@/lib/permissions';
 import { confirmAssign, accessOfMap } from '@/lib/people';
 import { relDay, nodeTitle } from './util';
+import { deferRemoval, usePendingRemovals, withoutPending } from './pendingRemoval';
 
 // One project, read whole (its steps and links) — for the indented list and the task details.
 export function useMap(mapId) {
   const [map, setMap] = useState(null);
   const [failed, setFailed] = useState(false);
+  // the project shown now: a reload of the one shown before (a late refresh — a delete is sent up to 7 s after its
+  // click, base/pendingRemoval.js) must not put that project on this one's screen
+  const current = useRef(mapId);
+  current.current = mapId;
   const reload = useCallback(() => {
     if (!mapId) return Promise.resolve();
     return base44.entities.GoalMap.filter({ id: mapId })
-      .then((list) => { const m = (list || [])[0] || null; setMap(m); setFailed(!m); })
-      .catch(() => setFailed(true));
+      .then((list) => { if (current.current !== mapId) return; const m = (list || [])[0] || null; setMap(m); setFailed(!m); })
+      .catch(() => { if (current.current === mapId) setFailed(true); });
   }, [mapId]);
   useEffect(() => { setMap(null); setFailed(false); reload(); }, [reload]);
   // a colleague's change, the assistant's confirmed card (kb-map-changed), coming back to the tab
   useLiveReload(reload, 'goalmaps', !!mapId);
-  return { map, failed, reload, setMap };
+  // a task deleted here waits for the end of its "Undo" notice — the project is shown without it (base/pendingRemoval.js)
+  const removals = usePendingRemovals();
+  const shown = useMemo(() => withoutPending(map), [map, removals]);
+  return { map: shown, failed, reload, setMap };
 }
 
 const targetOf = (item) => (item.kind === 'task'
@@ -45,7 +53,7 @@ export function useTaskOps({ user, locked, refresh }) {
   // collaborator renames and removes a task they added themselves — Richard 23 Dec 2026)
   const access = useCallback((project, item) => {
     const level = project ? projectLevel(project, user) : 'owner';
-    const perms = stepPermissions({ level, mine: !!item && item.owner === me, locked, added: !!item && !!me && item.addedBy === me });
+    const perms = stepPermissions({ level, mine: !!item && item.owner === me, locked, added: !!item && !!me && item.addedBy === me, apex: !item });
     const reasonKey = deniedReasonKey(perms, locked);
     return { level, perms, reason: perms.reason ? t(`common:${reasonKey}`) : '' };
   }, [user, me, locked, t]);
@@ -154,17 +162,15 @@ export function useTaskOps({ user, locked, refresh }) {
     return nodeId;
   }, [me]);
 
+  // delete with "Undo" (Richard 24 Dec 2026): the task disappears at once and goes from the server only when the notice
+  // is gone; "Undo" brings it back before anything was sent; a refused delete brings it back with the reason
   const remove = useCallback(async (item) => {
-    try {
-      await nodeRemove(item.mapId, item.nodeId);
-      notifyUndo(t('base:det.deleted'), null, { description: item.title });
-      reloadAfterOwnChange();
-      refresh();
-      return true;
-    } catch (e) {
-      notifyFailure(t('base:det.deleteFailed'), e);
-      return false;
-    }
+    const r = deferRemoval(item.mapId, item.nodeId, {
+      sent: () => { reloadAfterOwnChange(); refresh(); },
+      failed: (e) => notifyFailure(t('base:det.deleteFailed'), e),
+    });
+    r.notice = notifyUndo(t('base:det.deleted'), r.cancel, { description: item.title, gone: r.send });
+    return true;
   }, [refresh, t]);
 
   const undoAdd = useCallback((mapId, nodeId) => nodeRemove(mapId, nodeId).then(() => { reloadAfterOwnChange(); refresh(); }), [refresh]);

@@ -167,6 +167,11 @@ async function main() {
     console.log('== v popisech jsou odkazy do dokumentace ==');
     expect(pol.every((p) => /https:\/\//.test(p.description)), 'každá položka nese odkaz na návod');
     expect(pol.every((p) => !/killbottleneck\.com/.test(p.description)), 'česká mapa odkazuje na .cz, ne na .com');
+    // the views are called Everyday, Focus and Expert since v1.19.0; the phone item still promised the "simplified
+    // view", a name the app no longer shows anywhere (Richard 24 Dec 2026: "8. ano")
+    const telefon = pol.find((p) => /telefon/i.test(p.title)) || {};
+    expect(/Soustředění/.test(telefon.description || '') && !/zjednodušen/i.test(telefon.description || ''),
+      `the phone item names Focus (Soustředění), not the old simplified view ("${(telefon.description || '').slice(0, 70)}")`);
 
     console.log('== ČLEN dostane mapu taky: osobní rutinu, bez správy a zvaní ==');
     await api('POST', '/api/collections/users/records', {
@@ -373,6 +378,9 @@ async function main() {
     expect(polEn.length >= 14 && !polEn.some((p) => /vzhled|pozvat/i.test(p.title)),
       'a položky taky anglicky (žádné české názvy)');
     expect(polEn.every((p) => /killbottleneck\.com/.test(p.description)), 'a odkazy míří na .com, ne na .cz');
+    const phoneEn = polEn.find((p) => /phone/i.test(p.title)) || {};
+    expect(/\bFocus\b/.test(phoneEn.description || '') && !/simplified view/i.test(phoneEn.description || ''),
+      `the English phone item names Focus, not the old simplified view ("${(phoneEn.description || '').slice(0, 70)}")`);
     r = await api('POST', '/api/kb/purpose', { token: tokEn, body: { purpose: 'family', replace: true } });
     const mapyEn2 = (await api('GET', '/api/collections/goalmaps/records', { token: tokEn })).json?.items || [];
     const mapaEn2 = mapyEn2.find((m) => /together/i.test(m.title || '')) || {};

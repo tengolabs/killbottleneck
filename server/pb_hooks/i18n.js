@@ -1652,6 +1652,18 @@ const STRINGS = {
     cs: "Jako spolupracovník přidáváte úkoly sami sobě, bez termínu. Termín a předání jinému nastavuje vlastník nebo editor projektu.",
     en: "As a collaborator you add tasks for yourself, without a due date. A due date or handing a task to someone else is for the project's owner or an editor.",
   },
+  "err.workAddParent": {
+    cs: "Jako spolupracovník přidáváte úkol pod cíl projektu nebo pod svůj vlastní úkol. Pod cizí úkol ho přidá vlastník nebo editor projektu.",
+    en: "As a collaborator you add a task under the project's goal or under a task of your own. Under someone else's task it is for the project's owner or an editor.",
+  },
+  "err.workAddRateLimited": {
+    cs: "Jako spolupracovník přidáte do cizích projektů nejvýš {limit} úkolů za hodinu. Zkuste to znovu později.",
+    en: "As a collaborator you can add at most {limit} tasks an hour to other people's projects. Try again later.",
+  },
+  "err.apiWorkAddParent": {
+    cs: "Jako spolupracovník přidáváte úkoly pod cíl projektu (parent_id vynechte) nebo pod svůj vlastní úkol (owner = vy). Pod cizí úkol je přidá vlastník nebo editor mapy.",
+    en: "As a collaborator you add tasks under the project's goal (leave parent_id out) or under a task of your own (owner = you). Under someone else's task they are for the map owner or an editor.",
+  },
   "err.nodePlanOwnOnly": {
     cs: "Plán úkolu smí jako spolupracovník měnit jen ten, kdo na něm má svou práci (zodpovědná osoba nebo řešitel).",
     en: "As a collaborator only someone with their own work on this task (responsible person or assignee) can change its plan.",

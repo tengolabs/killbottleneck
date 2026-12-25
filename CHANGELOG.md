@@ -7,6 +7,30 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.19.2 — 2026-12-25
+
+**Undo after deleting a task in Everyday, and a collaborator adds only under the goal or a task of their own**
+
+**Upgrade notes:** no migration. One new optional setting, `KB_WORK_ADD_MAX_PER_HOUR` (how many tasks a collaborator may add
+in an hour, default 200; empty, zero or an invalid value means 200 — it can only be raised). The service worker moves to v3,
+so a browser drops its old cache once.
+
+- **Undo after deleting a task in Everyday.** The task disappears at once and "Undo" stays at the bottom for 7 seconds. The
+  delete is sent only when the notice goes: it runs out, another notice replaces it, you leave Everyday (for the map, Expert
+  or Focus, or by signing out) or you close the page. Undo before that and nothing was deleted at all — comments, reminders
+  and notifications stay as they were. A delete the server refuses brings the task back with the reason.
+- **A collaborator adds a task only under the project's goal or under a task of their own.** Under somebody else's task the
+  new one turned that task into a group, and its due date fell out of its owner's My day. This holds in the app, through the
+  assistant (it no longer offers such a card), the API (`POST /v1/maps/{id}/nodes` answers 403 `work_parent`) and MCP. A
+  collaborator adds at most 200 tasks an hour in the projects shared with them (429 `work_add_rate`); an add that is refused
+  does not count.
+- **The app icon on a phone's home screen opens your view** — Everyday or Expert, as your account has it — instead of always
+  Focus. An icon installed earlier takes the change when the browser refreshes the app's details.
+- **The assistant panel opened in Expert closes when you switch to Everyday**, which has the assistant in its field at the
+  bottom.
+- **The Appearance window scrolls as one on a phone**; on a narrower phone with a wide font it spilled out of the screen.
+- **The old welcome project says Focus**, the new name of the simplified view.
+
 ## v1.19.1 — 2026-12-25
 
 **The assistant copes with many people at once and its card always says which project**

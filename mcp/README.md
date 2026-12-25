@@ -151,8 +151,11 @@ endpoint `/v1/tasks` returns 410.)
 ## Behaviour and limits
 
 - The key **acts for its owner** (parity with the app): it sees own, team and shared maps and
-  writes according to the access level (`edit`/own writes everything; `work` and `read` only
-  change the status of the owner's own nodes — like ticking a box in the app);
+  writes according to the access level (`edit`/own writes everything; `work` — a collaborator —
+  changes the status and the plan of the owner's own nodes, renames or deletes a node the owner
+  added themselves, and adds the owner's own nodes without a deadline under the apex or under one
+  of the owner's own nodes; `read` only changes the status of the owner's own nodes — like ticking
+  a box in the app);
   `list_maps`/`get_map` return the level as `access`. It never reads the role — other people's
   private and public maps are 404. Administration, AI settings and users are never opened by a key.
 - Assigning an assignee through the API automatically shares the map with them as a

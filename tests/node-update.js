@@ -945,16 +945,21 @@ H.beh(async () => {
     expect(agree === total, `the route lets add exactly who the old path does, and a collaborator too: ${agree} of ${total} levels${bad.length ? ' — ' + bad.join(' ; ') : ''}`);
 
     // a collaborator's new step is their own work (Richard 17 Dec 2026): it is put on them, a plan, a description, a
-    // status and the icon go with it; a due date, somebody else or anything more is refused and nothing is written
+    // status and the icon go with it; a due date, somebody else or anything more is refused and nothing is written.
+    // It goes under the project's goal or under a step of their own, not under somebody else's (Richard 24 Dec 2026).
     {
       const bw = baseline('Collaborator adds');
       const idw = await createMap(boss, 'Collaborator adds', bw.nodes, bw.edges);
       await share(boss, idw, { action: 'share', email: me.email, permission: 'work', quiet: true });
-      let rw = await routeAdd(me, { mapId: idw, parentId: 'OTHER', title: 'my own step', data: { plannedOn: inDays(0), description: 'why', icon: '🚀'.repeat(20), status: 'in_progress' } });
+      const v0 = (await getMap(idw)).updated;
+      let rw = await routeAdd(me, { mapId: idw, parentId: 'OTHER', title: 'under their step', data: { plannedOn: inDays(0) } });
+      expect(rw.status === 403 && (rw.json || {}).code === 'work_parent' && (await getMap(idw)).updated === v0,
+        `a collaborator does not add under somebody else's step: 403 work_parent, nothing written (${rw.status} ${(rw.json || {}).code})`);
+      rw = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'my own step', data: { plannedOn: inDays(0), description: 'why', icon: '🚀'.repeat(20), status: 'in_progress' } });
       const sw = nodeOf(await getMap(idw), (rw.json || {}).nodeId);
       expect(rw.status === 200 && sw && sw.data.owner === me.email && sw.data.plannedOn === inDays(0) && sw.data.description === 'why' && sw.data.status === 'in_progress'
         && Array.from(sw.data.icon || '').length === 16 && !sw.data.deadline && !sw.data.assignedBy,
-        `a collaborator adds a step under somebody else's: on them, with its plan, description, status and a short icon (${rw.status} ${sw && JSON.stringify(sw.data).slice(0, 220)})`);
+        `a collaborator adds a step under the goal: on them, with its plan, description, status and a short icon (${rw.status} ${sw && JSON.stringify(sw.data).slice(0, 220)})`);
       rw = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'nobody named' });
       expect(rw.status === 200 && nodeOf(await getMap(idw), rw.json.nodeId).data.owner === me.email, 'a step sent without a person is theirs too (else nobody could tick it off)');
       rw = await routeAdd(me, { mapId: idw, parentId: 'auto', title: 'myself named', data: { owner: me.email } });

@@ -24,7 +24,9 @@ import { useDialogForm } from '@/hooks/useDialogForm';
 // v dalším kroku (volající otevře dialog uzlu). Žádné položky mimo mapu.
 const APEX = '__apex__';
 
-export default function NewNodeDialog({ open, maps = [], defaultMapId = '', defaultParentId = '', defaultDeadline = '', onCreate, onClose }) {
+// canAddUnder(map, node): may the new step go under that step (a collaborator: only under their own work); the goal is
+// always offered — whoever may not add even there is refused by the server with its reason
+export default function NewNodeDialog({ open, maps = [], defaultMapId = '', defaultParentId = '', defaultDeadline = '', canAddUnder = () => true, onCreate, onClose }) {
   const { t } = useTranslation('tasks');
   const [mapId, setMapId] = useState('');
   const [parentId, setParentId] = useState(APEX);
@@ -39,7 +41,7 @@ export default function NewNodeDialog({ open, maps = [], defaultMapId = '', defa
     setMapId(mid);
     // aktivní filtr na uzel předvyplní rodiče (parita se starou cestou node_id: nodeFilter)
     const map = maps.find((m) => m.id === mid);
-    const parentOk = defaultParentId && (map?.nodes || []).some((n) => n.id === defaultParentId && n.type !== 'note' && !isApexNode(n));
+    const parentOk = defaultParentId && (map?.nodes || []).some((n) => n.id === defaultParentId && n.type !== 'note' && !isApexNode(n) && canAddUnder(map, n));
     setParentId(parentOk ? defaultParentId : APEX);
     setTitle('');
     setDeadline(defaultDeadline);
@@ -48,9 +50,9 @@ export default function NewNodeDialog({ open, maps = [], defaultMapId = '', defa
   const parentOptions = useMemo(() => {
     const map = maps.find((m) => m.id === mapId);
     return (map?.nodes || [])
-      .filter((n) => n.type !== 'note' && !isApexNode(n))
+      .filter((n) => n.type !== 'note' && !isApexNode(n) && canAddUnder(map, n))
       .map((n) => ({ id: n.id, title: n.data?.title || t('tasksPage.nodeFallback') }));
-  }, [maps, mapId, t]);
+  }, [maps, mapId, t, canAddUnder]);
 
   const handleCreate = () => {
     if (!mapId || !title.trim()) return;

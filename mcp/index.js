@@ -295,7 +295,7 @@ server.registerTool('update_map', {
 }));
 
 server.registerTool('add_nodes', {
-  description: 'Add a subtree of nodes to an existing map under parent_id (or under the apex when parent_id is omitted). A node is a goal; a node with an assignee (owner) OR a deadline IS a task — that is the only kind of task in killBottleneck (there is no separate task record; new work = new node). NOTE: this re-computes the layout of the whole map. Max 200 nodes per call. With work access (a collaborator) every new node is the key owner\'s own (owner empty or the key owner) and has no deadline. Returns the updated tree.',
+  description: 'Add a subtree of nodes to an existing map under parent_id (or under the apex when parent_id is omitted). A node is a goal; a node with an assignee (owner) OR a deadline IS a task — that is the only kind of task in killBottleneck (there is no separate task record; new work = new node). NOTE: this re-computes the layout of the whole map. Max 200 nodes per call. With work access (a collaborator) every new node is the key owner\'s own (owner empty or the key owner), has no deadline and goes under the apex or under a node of the key owner\'s own, not under someone else\'s. Returns the updated tree.',
   inputSchema: strict({
     map_id: z.string(),
     parent_id: z.string().optional().describe('Existing node id to attach under; omit for apex'),

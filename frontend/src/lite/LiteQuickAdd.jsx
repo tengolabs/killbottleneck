@@ -54,7 +54,7 @@ export default function LiteQuickAdd({ onClose, onAdded }) {
         // Only projects I can add to — the one rule of lib/permissions.js, a mirror of /api/kb/node-add (owner, named
         // "edit" share, team edit, and a collaborator: their own task, Richard 17 Dec 2026). A read-only project used
         // to be offered too and the write ended with "The requested resource wasn't found" (feature analysis 5 Nov 2026).
-        const active = (list || []).filter((m) => !m.archived && stepPermissions({ level: projectLevel(m, { email: me }) }).addChild);
+        const active = (list || []).filter((m) => !m.archived && stepPermissions({ level: projectLevel(m, { email: me }), apex: true }).addChild);
         setMaps(active);
         // výchozí je naposledy použitý projekt; když žádný není, zůstane
         // prázdno = zásobník, takže rychlý zápis nevyžaduje žádné rozhodnutí

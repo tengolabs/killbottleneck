@@ -132,5 +132,36 @@ H.beh(async () => {
   expect(await shown('[data-testid="zb-side"]'), 'the Everyday list');
   expect((await level()) === 'base', 'the account says Everyday');
 
+  console.log('== the side panel left open in Expert closes on the way to Everyday ==');
+  // Richard 24 Dec 2026 ("7. ano"): on a wide window the panel opened in Expert stayed open over Everyday after the
+  // switch — Everyday shares Expert's saved open state (kb-chat-open) and only a phone closed it on arrival. A switch
+  // made by the assistant itself keeps it (the person is talking to it, the part above).
+  const panelOpen = () => page.evaluate(() => { const el = document.querySelector('[data-testid="chat-panel"]'); return !!el && el.getBoundingClientRect().width > 0; });
+  const savedOpen = () => page.evaluate(() => localStorage.getItem('kb-chat-open'));
+  const panelGone = async (ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (!(await panelOpen())) return true; await sleep(200); } return false; };
+  await page.click('[data-testid="zb-level"]');
+  expect(await shown('[data-testid="zb-level-full"]'), 'the Everyday level menu');
+  await page.click('[data-testid="zb-level-full"]');
+  expect(await atPath(/^\/$/) && await shown('[data-testid="level-switch"]'), `Expert by the level menu (${new URL(page.url()).pathname})`);
+  if (!(await panelOpen())) await page.click('[data-testid="chat-toggle"]');
+  expect(await shown('[data-testid="chat-panel"]') && (await savedOpen()) === '1', 'the side panel is open in Expert');
+  await page.click('[data-testid="level-switch"]');
+  expect(await shown('[data-testid="zb-level-base"]'), 'the view switch of the Expert header');
+  await page.click('[data-testid="zb-level-base"]');
+  expect(await atPath(/^\/base/) && await shown('[data-testid="zb-side"]'), `Everyday by the view switch (${new URL(page.url()).pathname})`);
+  expect(await panelGone() && (await savedOpen()) === '0', `the panel closed on the switch to Everyday (open: ${await panelOpen()}, saved: ${await savedOpen()})`);
+
+  // a visit of the map from Everyday ("Open the map") and "Back to Everyday" from its bar
+  await page.goto(`${inst.base}/base/p/${map.id}`, { waitUntil: 'networkidle2' });
+  expect(await shown('[data-testid="zb-open-map"]'), 'the project in Everyday');
+  await page.click('[data-testid="zb-open-map"]');
+  if (await shown('[data-testid="zb-map-go"]', 4000)) await page.click('[data-testid="zb-map-go"]');
+  expect(await shown('[data-testid="base-navsteva-zpet"]'), 'the visit of the map with the bar back');
+  // the map editor has no app header: the panel opens from its tab on the edge of the screen
+  if (!(await panelOpen()) && await shown('[data-testid="chat-tab"]', 5000)) await page.click('[data-testid="chat-tab"]');
+  expect(await shown('[data-testid="chat-panel"]'), 'the side panel opened during the visit');
+  await page.click('[data-testid="base-navsteva-zpet"]');
+  expect(await atPath(/^\/base/) && await panelGone(), `"Back to Everyday" leaves the panel closed (${new URL(page.url()).pathname})`);
+
   expect(chyby.length === 0, `no console errors (${chyby.slice(0, 3).join(' | ')})`);
 }, { nazev: 'UI-BASE-ASISTENT' });

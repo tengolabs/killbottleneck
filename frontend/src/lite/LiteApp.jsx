@@ -137,7 +137,8 @@ export default function LiteApp() {
   const level = (pick) => import('@/lib/uiLevel').then((m) => navigate(pick(m)));
   const toFull = () => level((m) => m.leaveFocus(user, patchUser));
   const toFullApp = () => level((m) => (inBase ? m.switchLevel('full', user, patchUser) : m.leaveFocus(user, patchUser)));
-  const toBase = () => level((m) => m.switchLevel('base', user, patchUser));
+  // the full app's side panel (saved open) does not come along to Everyday (Richard 24 Dec 2026)
+  const toBase = () => { asistent.setOpen(false); level((m) => m.switchLevel('base', user, patchUser)); };
 
   // Tmavý/světlý režim i v lite — na mobilu jinak nešel přepnout vůbec
   // (ThemeToggle je jen v hlavičce plné verze; Richardův nález 30. 7.).

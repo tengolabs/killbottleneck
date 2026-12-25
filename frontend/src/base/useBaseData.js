@@ -6,7 +6,7 @@
 //   chats     the assistant's recent conversations (the list under "Assistant")
 //   lock      a locked instance (trial or subscription over) — every write is refused, the strip says why
 // A changed project, the return to the tab or a phone waking up re-reads it (hooks/useLiveReload).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pb } from '@/api/pb';
 import { fetchMyDay } from '@/api/myDay';
 import { base44 } from '@/api/base44Client';
@@ -15,6 +15,7 @@ import { sledujKolekci } from '@/api/udalosti';
 import { loadKbConfig } from '@/hooks/useKbConfig';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { useTodayKey } from '@/hooks/useTodayKey';
+import { dayWithoutPending, usePendingRemovals } from './pendingRemoval';
 
 export function useBaseData(user) {
   const [projects, setProjects] = useState(null);
@@ -100,5 +101,9 @@ export function useBaseData(user) {
     for (const id of ids.slice(0, 50)) base44.entities.Notification.update(id, { read: true }).catch(() => {});
   }, [unread]);
 
-  return { projects, truncated, failed, day, unread, unreadMsgs, unreadLoaded, chats, locked, demo, reload, loadProjects, loadDay, loadChats, markProjectRead, setProjects };
+  // a task deleted in Everyday waits for the end of its "Undo" notice — My day goes without it (base/pendingRemoval.js)
+  const removals = usePendingRemovals();
+  const dayShown = useMemo(() => dayWithoutPending(day), [day, removals]);
+
+  return { projects, truncated, failed, day: dayShown, unread, unreadMsgs, unreadLoaded, chats, locked, demo, reload, loadProjects, loadDay, loadChats, markProjectRead, setProjects };
 }

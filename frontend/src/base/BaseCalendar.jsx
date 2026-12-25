@@ -11,6 +11,7 @@ import { todayKey, shiftDay, parseDay } from '@/lib/day';
 import { fmtDate } from '@/lib/locale';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { planState } from '@/lib/taskActions';
+import { isPendingRemoval, usePendingRemovals } from './pendingRemoval';
 
 export function weekDays(start) {
   const d0 = start || todayKey();
@@ -19,6 +20,7 @@ export function weekDays(start) {
 
 export default function BaseCalendar({ data, me, nameOf, assistantWorks, onBack, onNewEvent, onOpenTask, reloadKey }) {
   const { t } = useTranslation(['base', 'lite']);
+  usePendingRemovals(); // a deadline of a task deleted here hides at once (its delete waits for the "Undo" notice)
   const today = todayKey();
   const tomorrow = shiftDay(today, 1);
   const [start, setStart] = useState(today); // the first day shown: today, or a week before / after it
@@ -68,7 +70,7 @@ export default function BaseCalendar({ data, me, nameOf, assistantWorks, onBack,
       if (a.from <= day && a.to >= day) out.push(<div key={`a${a.event_id}${a.email}`} className="zb-cal-it" data-kind="away">{t('base:cal.away', { name: nameOf(a.email) })}{a.title ? ` · ${a.title}` : ''}</div>);
     }
     for (const u of deadlines) {
-      if (u.deadline !== day) continue;
+      if (u.deadline !== day || isPendingRemoval(u.mapId, u.id)) continue; // deleted, waiting for its "Undo" notice
       out.push(
         <button key={`d${u.mapId}${u.id}`} type="button" className="zb-cal-it" data-kind="dl" onClick={() => onOpenTask(u.mapId, u.id)}>
           <Flag className="w-3 h-3 inline -mt-0.5" /> {u.title}{u.owner && u.owner !== me ? ` · ${nameOf(u.owner)}` : ''}

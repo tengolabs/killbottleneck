@@ -16,8 +16,9 @@
 // ⚠️ Zvednout při KAŽDÉ výměně souboru, který se cachuje jménem bez hashe —
 // tedy /icon-*.png a manifest. Aktivace maže všechny cache s jinou verzí,
 // takže bez zvednutí by lidem s nainstalovanou PWA zůstala stará ikona napořád
-// (pravidlo /icon-* je cache-first). v2 = nasazení značky killBottleneck 2026-08-04.
-const VERSION = 'v2';
+// (pravidlo /icon-* je cache-first). v2 = nasazení značky killBottleneck 2026-08-04; v3 = manifest start_url "/"
+// (ikona na ploše otevře zobrazení účtu, 2026-12-24).
+const VERSION = 'v3';
 const SHELL = `kb-shell-${VERSION}`;
 const DATA = `kb-data-${VERSION}`;
 

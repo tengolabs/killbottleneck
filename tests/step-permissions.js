@@ -26,8 +26,8 @@ const TABLE = {
   'edit/other':       '1 1 1 1 1 1 1 1 1 1 1 0 1',
   'work/mine':        '1 1 0 0 1 0 0 0 0 1 1 0 0', // + plan and add (Richard 17 Dec 2026)
   'work/mine+added':  '1 1 0 0 1 1 0 0 1 1 1 0 1', // + rename, delete, stash of a step I added (Richard 23 Dec 2026)
-  'work/other':       '0 0 0 0 1 0 0 0 0 1 1 0 0',
-  'work/other+added': '0 0 0 0 1 0 0 0 0 1 1 0 0', // added by me, handed to somebody else: no longer mine
+  'work/other':       '0 0 0 0 0 0 0 0 0 1 1 0 0', // no step under somebody else's (Richard 24 Dec 2026)
+  'work/other+added': '0 0 0 0 0 0 0 0 0 1 1 0 0', // added by me, handed to somebody else: no longer mine
   'read/mine':        '1 0 0 0 0 0 0 0 0 1 1 0 0',
   'read/mine+added':  '1 0 0 0 0 0 0 0 0 1 1 0 0', // a reader (e.g. a former collaborator) renames nothing
   'read/other':       '0 0 0 0 0 0 0 0 0 0 1 0 0',
@@ -44,6 +44,18 @@ for (const [row, bits] of Object.entries(TABLE)) {
   const perms = P.stepPermissions(rowInput(row));
   const got = A.map((a) => (perms[a] ? '1' : '0')).join(' ');
   ok(got === bits, `${row.padEnd(16)} ${got}${got === bits ? '' : `  (expected ${bits})`}`);
+}
+
+console.log('== a new step into the project = under its goal (Richard 24 Dec 2026) ==');
+{
+  // "add into the project" asks with apex: a collaborator adds under the goal, a reader and a stranger do not,
+  // and a locked instance refuses it to everybody
+  const goal = (level, locked = '') => P.stepPermissions({ level, apex: true, locked }).addChild;
+  ok(['owner', 'comanager', 'edit', 'work'].every((l) => goal(l)), 'owner, co-manager, team edit and a collaborator add under the goal');
+  ok(!goal('read') && !goal('none'), 'a reader and somebody who does not see the project add nothing, not even under the goal');
+  ok(P.LEVELS.every((l) => !goal(l, 'subscription.ended')), 'a locked instance: nobody adds under the goal');
+  ok(!P.stepPermissions({ level: 'work' }).addChild && P.stepPermissions({ level: 'work', mine: true }).addChild,
+    'a collaborator under a step: only their own work (without apex the step is a step, not the goal)');
 }
 
 console.log('== reasons and the lock ==');

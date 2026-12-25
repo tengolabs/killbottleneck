@@ -4785,6 +4785,7 @@ kbRoute("POST", "/node-add", (e) => {
     return e.json(404, { error: t(L, "err.mapNotFound"), code: "map_not_found" });
   }
   let queued = [];
+  let addCounted = false; // the hourly limit below counted this add (once, also when a save conflict repeats the write)
   const out = H.withMapWrite($app, mapId, () => {
     queued = [];
     let map;
@@ -4814,11 +4815,23 @@ kbRoute("POST", "/node-add", (e) => {
       const targets = Object.create(null); // a step may be called "constructor"
       origEdges.forEach((ed) => { if (ed) targets[ed.target] = true; });
       const roots = origNodes.filter((n) => n && n.type !== "note" && !targets[n.id]);
-      const top = roots.find((r) => r.type === "apexNode") || roots[0];
+      // a collaborator's "auto" is the goal (H.isGoalNode) or, in a project without one, the top — never the first
+      // root, which there is somebody's plain step
+      const top = work ? (roots.find(H.isGoalNode) || origNodes.find(H.isGoalNode)) : (roots.find((r) => r.type === "apexNode") || roots[0]);
       parentId = top ? top.id : "";
     }
     const parent = parentId ? origNodes.find((n) => n && n.id === parentId && n.type !== "note") : null;
     if (parentId && !parent) return e.json(404, { error: t(L, "err.parentNotFound"), code: "parent_not_found" });
+    // a collaborator: under the goal or under their own step, never under somebody else's (H.workParentAllowed);
+    // "auto" in a project without a goal (or without any step) makes a step at the top, which is under nobody
+    if (work && !(parentAsked === "auto" && !parentId) && !H.workParentAllowed($app, map, parentId, email, origNodes)) return e.json(403, { error: t(L, "err.workAddParent"), code: "work_parent" });
+    // and at most KB_WORK_ADD_MAX_PER_HOUR new steps an hour (H.workAddOverLimit) — the last check before the save; an
+    // add counted and then not stored gives its count back below
+    if (work && !addCounted) {
+      const over = H.workAddOverLimit($app, e.auth.id, 1);
+      if (over) return e.json(429, { error: t(L, "err.workAddRateLimited", { limit: over }), code: "work_add_rate" });
+      addCounted = true;
+    }
     let ts = new Date().getTime();
     while (origNodes.some((n) => n && n.id === "node-" + ts) || origEdges.some((ed) => ed && ed.id === "edge-" + ts)) ts++;
     const newId = "node-" + ts;
@@ -4870,6 +4883,8 @@ kbRoute("POST", "/node-add", (e) => {
     const link = newEdge ? (H.jsonVal(map, "edges", []).find((ed) => ed && ed.id === newEdge.id) || null) : null;
     return { ok: true, updated: map.getString("updated"), nodeId: newId, node: stored, edge: link };
   });
+  // counted, not stored (the layout or the save refused it, a repeat after a conflict was refused, the conflicts ran out)
+  if (addCounted && !(out && out.ok === true)) H.workAddGiveBack($app, e.auth.id, 1);
   if (out === H.MAP_RETRY) return e.json(409, { error: t(L, "err.mapConflict"), code: "map_conflict" });
   if (out && out.ok === true) {
     H.dispatchQueued($app, queued);
@@ -7343,11 +7358,18 @@ kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
     // every task a collaborator adds is their own: title, description, status, plan; no due date
     const off = H.workTreeItemsOff(info.items, a.user.email());
     if (off) return e.json(403, { error: t(a.lang, "err.apiWorkAddScope", { item: off.item, fields: off.keys.join(", "), allowed: H.WORK_ADD_ITEM_FIELDS.join(", ") }) });
+    // and it goes under the goal (parent_id left out = the goal node, or the top in a project without one, as above) or
+    // under their own step (H.workParentAllowed); the items' own children hang under the new items, which are theirs
+    if (info.parent_id && !H.workParentAllowed($app, map, parentId, a.user.email(), nodes)) return e.json(403, { error: t(a.lang, "err.apiWorkAddParent"), code: "work_parent" });
   }
   const conv = treeItemsToNodes(Array.isArray(info.items) ? info.items : [], null, a.lang);
   if (conv.error) return e.json(400, { error: conv.error });
   if (conv.count === 0) return e.json(400, { error: t(a.lang, "err.itemsRequired") });
   if (conv.count > 200) return e.json(400, { error: t(a.lang, "err.tooManyItems", { max: 200 }) });
+  // a collaborator: at most KB_WORK_ADD_MAX_PER_HOUR new steps an hour, the whole tree counts (H.workAddOverLimit) —
+  // after every other check; a tree the save then refuses gives its count back
+  const counted = w.level !== "edit";
+  if (counted) { const over = H.workAddOverLimit($app, a.user.id, conv.count); if (over) return e.json(429, { error: t(a.lang, "err.workAddRateLimited", { limit: over }), code: "work_add_rate" }); }
   const ts = new Date().getTime();
   const newEdges = parentId
     ? conv.rootIds.map((rid, i) => ({ id: `edge-${ts}-a${i}`, source: parentId, target: rid }))
@@ -7358,7 +7380,10 @@ kbRoute("POST", "/v1/maps/{id}/nodes", (e) => {
   const queued = [];
   const saved = v1SaveMapData($app, map, stampedNodes, edges.concat(conv.edges, newEdges), a.lang, true, a.user.email(), { isOwner: w.isOwner, via: a.via,
     share: { by: a.user, emails: conv.nodes.map((n) => n.data.owner) }, queued: queued });
-  if (saved.error) return e.json(saved.status, { error: saved.error });
+  if (saved.error) {
+    if (counted) H.workAddGiveBack($app, a.user.id, conv.count);
+    return e.json(saved.status, { error: saved.error });
+  }
   H.dispatchQueued($app, queued);
   return e.json(200, { updated: map.getString("updated"), added_ids: conv.nodes.map((n) => n.id), shared: saved.shared,
     tree: mapToTree(jsonVal(map, "nodes", []), jsonVal(map, "edges", [])).tree });

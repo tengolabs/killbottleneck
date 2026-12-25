@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import './base.css';
 import { useLazyNs } from '@/i18n/lazyNs';
 import { useAuth } from '@/lib/AuthContext';
+import { useAsistent } from '@/lib/AsistentContext';
 import { switchLevel } from '@/lib/uiLevel';
 import { LevelMenu } from './BaseDialogs';
 
@@ -14,6 +15,7 @@ export default function LevelSwitch({ anchor, current, onClose }) {
   const ready = useLazyNs('base');
   const { user, patchUser } = useAuth();
   const navigate = useNavigate();
+  const A = useAsistent();
   if (!ready) return null;
   const pick = (level) => {
     onClose();
@@ -24,6 +26,9 @@ export default function LevelSwitch({ anchor, current, onClose }) {
       if (level === 'full' && user && user.ui_level === 'base') switchLevel(level, user, patchUser);
       return;
     }
+    // the side panel opened in the full app does not come along: on a wide window it stayed open over Everyday,
+    // which opens its assistant from its own field (Richard 24 Dec 2026)
+    if (level === 'base') A.setOpen(false);
     navigate(switchLevel(level, user, patchUser));
   };
   return createPortal(<LevelMenu anchor={anchor} onClose={onClose} onPick={pick} current={current} />, document.body);

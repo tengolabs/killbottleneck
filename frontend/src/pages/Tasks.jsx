@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { askDelete } from '@/lib/appDialogs';
 import { sayDone, confirmText } from '@/lib/confirmUndo';
 import { notifyUndo } from '@/lib/undoNotice';
@@ -210,6 +210,9 @@ export default function Tasks({ kalendar = false }) {
   // where I have work of my own, project by project — one rule with the map editor and the server
   // (assignee of the step OR of a task hung on it); the table and the step window both ask this
   const myWorkNodes = useMemo(() => myWorkNodesByMap(maps, items, user?.email), [maps, items, user?.email]);
+  // a step the new one may go under (the new-step dialog): a collaborator under the goal or under their own work only
+  // (Richard 24 Dec 2026, the server's workParentAllowed)
+  const canAddUnder = useCallback((map, node) => stepPermissions({ level: projectLevel(map, user), mine: !!myWorkNodes[map.id]?.has(node.id), locked: writeLock }).addChild, [user, myWorkNodes, writeLock]);
 
   const openNodeInMap = (item) => navigate(`/map/${item.map_id}?node=${item.node_id}`);
   // Projekt, na který je seznam zúžený (?map=<id> z mapy nebo volba v nabídce).
@@ -854,6 +857,7 @@ export default function Tasks({ kalendar = false }) {
         maps={activeMaps}
         defaultMapId={mapFilter !== ALL && mapFilter !== NONE ? mapFilter : ''}
         defaultParentId={nodeFilter || ''}
+        canAddUnder={canAddUnder}
         onCreate={handleCreateNode}
         onClose={() => setNewNodeOpen(false)}
       />

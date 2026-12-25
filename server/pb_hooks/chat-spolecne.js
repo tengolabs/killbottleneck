@@ -413,6 +413,17 @@ function chybaPrav(app, auth, name, a) {
   // checked on a copy (resolveTreeOwners rewrites); an unknown one is told by chybaPredKartou.
   // an idea brings its colour and deadline into the task (napadNaPolozku) and a collaborator's task has neither: the
   // v1 add refuses it (workTreeItemsOff) — said here, before the card, not after the Yes (checkup 24 Dec 2026)
+  // and under the goal or under their own step only (helpers.workParentAllowed, Richard 24 Dec 2026) — before the card
+  if (work && (name === "add_idea_to_map" || name === "add_nodes")) {
+    const H = require(`${__hooks}/helpers.js`);
+    // resolved the way the run resolves it (projectStep → mapSteps: "apex" = the goal node); left out, the API puts the
+    // tasks under the goal node or, in a project without one, at the top — under nobody, nothing to check
+    const ref = String(a.parent_id || "").trim();
+    const pid = ref ? uzelId(app, auth, p.map.id, ref) : "";
+    if (pid && !H.workParentAllowed(app, p.map, pid, auth.email(), H.nodesOf(p.map))) {
+      return `Error: ${vMape} — they add tasks only under the project's goal (parent_id "apex") or under a task of their own, not under someone else's task. Offer to add it under the goal or under one of the user's own tasks; under that task only the map owner or an editor can add it. Nothing was written.`;
+    }
+  }
   if (work && name === "add_idea_to_map") {
     const rec = napadZaznam(app, auth, a.idea_id);
     if (!rec) return null; // the run tells a missing idea

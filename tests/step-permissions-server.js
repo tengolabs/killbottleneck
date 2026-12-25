@@ -9,7 +9,8 @@
 // their own work and adds a step through today's routes only — the old way saves the whole project,
 // which stays with the edit level (the older apps that use it do not offer either action). The same for
 // renaming, removing and stashing a step the collaborator added themselves (Richard 23 Dec 2026) — the third part
-// below creates such a step as the collaborator and sends the actions to it.
+// below creates such a step as the collaborator and sends the actions to it. The fourth part: where a collaborator adds
+// (under the goal or their own step, Richard 24 Dec 2026), through the routes and the API.
 const fs = require('fs');
 const path = require('path');
 const H = require('./_harness');
@@ -175,6 +176,94 @@ H.beh(async () => {
       }
       way = 'route';
     }
+  }
+
+  console.log('== work: a new step goes under the goal or under the collaborator\'s own step, not under somebody else\'s (Richard 24 Dec 2026) ==');
+  {
+    // under somebody else's step the new one made that step a group: its due date fell out of its owner's My day
+    const p = projects.work;
+    const add = (parentId) => api('POST', '/api/kb/node-add', { token: me.token, body: { mapId: p.id, parentId, title: 'a new step' } });
+    for (const [parentId, want, what] of [
+      ['auto', true, 'the goal (auto)'], ['R', true, 'the goal by its id'],
+      ['MINE', true, 'my own step'], ['MINE2', true, 'my own step without a due date'],
+      ['OTHER', false, 'somebody else\'s step'], ['OTHER2', false, 'somebody else\'s step without a due date'],
+      ['', false, 'no parent (a loose step next to the goal)'],
+    ]) {
+      await reset(p);
+      const r = await add(parentId);
+      expect(accepted(r) === want, `/node-add under ${what}: ${want ? 'accepted' : 'refused'} (${r.status} ${JSON.stringify(r.json || {}).slice(0, 110)})`);
+      if (!want) expect(r.status === 403 && r.json && r.json.code === 'work_parent' && /pod cíl projektu nebo pod svůj vlastní úkol/.test(r.json.error || ''), `… 403 work_parent with the sentence that says where it can go`);
+    }
+    await reset(p);
+    const made = await add('auto');
+    const under = made.json && made.json.nodeId ? await add(made.json.nodeId) : { status: 0 };
+    expect(accepted(under), `/node-add under a step the collaborator added themselves (theirs): accepted (${under.status})`);
+    const after = (await api('GET', `/api/collections/goalmaps/records/${p.id}`, { token: boss.token })).json;
+    expect(!(after.edges || []).some((x) => x.source === 'OTHER' || x.source === 'OTHER2'), 'somebody else\'s steps stayed without sub-steps (not one refused add slipped in)');
+
+    // the API: a key acting for the collaborator — the same rule; nested items under their new item are fine
+    const key = await api('POST', '/api/flowmap/api-keys', { token: me.token, body: { label: 'perm', scope: 'read_write' } });
+    expect(key.status === 200 && !!(key.json && key.json.token), `the collaborator gets a read_write key (${key.status})`);
+    const v1add = async (body) => {
+      const m = await api('GET', `/api/kb/v1/maps/${p.id}`, { bearer: key.json.token });
+      return api('POST', `/api/kb/v1/maps/${p.id}/nodes`, { bearer: key.json.token, body: Object.assign({ base_updated: (m.json || {}).updated }, body) });
+    };
+    for (const [body, want, what] of [
+      [{ items: [{ title: 'v1 at the top' }] }, true, 'parent_id left out (under the goal)'],
+      [{ parent_id: 'R', items: [{ title: 'v1 under the goal' }] }, true, 'the goal by its id'],
+      [{ parent_id: 'MINE', items: [{ title: 'v1 mine', children: [{ title: 'v1 nested' }] }] }, true, 'my own step, with a nested item'],
+      [{ parent_id: 'OTHER', items: [{ title: 'v1 theirs' }] }, false, 'somebody else\'s step'],
+      [{ parent_id: 'OTHER2', items: [{ title: 'v1 theirs', children: [{ title: 'v1 nested' }] }] }, false, 'somebody else\'s step, with a nested item'],
+    ]) {
+      await reset(p);
+      const r = await v1add(body);
+      expect(accepted(r) === want, `v1 add under ${what}: ${want ? 'accepted' : 'refused'} (${r.status} ${JSON.stringify(r.json || {}).slice(0, 110)})`);
+      if (!want) expect(r.status === 403 && /pod cíl projektu \(parent_id vynechte\)/.test((r.json || {}).error || ''), '… 403 with the sentence for the API (leave parent_id out)');
+    }
+    // the goal is the goal node, never "the first step" (checkup 25 Dec 2026): a project without a goal node (founded
+    // through the REST collection or an imported file) and one whose goal is an old goalNode with nodeType "apex" behind
+    // a loose step — the server took their first root for the goal, somebody's plain step, and added under it
+    const shared = async (title, nodes, edges) => {
+      const m = (await api('POST', '/api/collections/goalmaps/records', { token: boss.token, body: { title, owner: boss.id, owner_email: boss.email, nodes, edges } })).json;
+      const s = m && m.id ? await api('POST', '/api/kb/share', { token: boss.token, body: { action: 'share', mapId: m.id, email: me.email, permission: 'work', quiet: true } }) : { status: 0 };
+      return s.status === 200 ? m : null;
+    };
+    const parentIn = async (mapId, nodeId) => { const e = (((await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: boss.token })).json || {}).edges || []).find((x) => x.target === nodeId); return e ? e.source : ''; };
+    const kidsIn = async (mapId, id) => (((await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: boss.token })).json || {}).edges || []).filter((x) => x.source === id).length;
+    const addIn = (mapId, parentId, title) => api('POST', '/api/kb/node-add', { token: me.token, body: { mapId, parentId, title } });
+    const v1In = async (mapId, body) => {
+      const m = await api('GET', `/api/kb/v1/maps/${mapId}`, { bearer: key.json.token });
+      return api('POST', `/api/kb/v1/maps/${mapId}/nodes`, { bearer: key.json.token, body: Object.assign({ base_updated: (m.json || {}).updated }, body) });
+    };
+    const NG = await shared('No goal', [node('B', 'the boss\'s step', { owner: boss.email, deadline: inDays(3) }), node('D', 'another step'), node('C', 'under D')],
+      [{ id: 'e-D-C', source: 'D', target: 'C' }]);
+    expect(!!NG, 'a project without a goal node, shared with the collaborator');
+    const ngAuto = await addIn(NG.id, 'auto', 'quick add, no goal');
+    expect(accepted(ngAuto) && ngAuto.json.nodeId && await parentIn(NG.id, ngAuto.json.nodeId) === '',
+      `no goal node: the quick add ("auto") makes a step at the top, not under the boss's first step (${ngAuto.status}, parent "${ngAuto.json && ngAuto.json.nodeId ? await parentIn(NG.id, ngAuto.json.nodeId) : '?'}")`);
+    const ngB = await addIn(NG.id, 'B', 'under the boss\'s first step');
+    expect(ngB.status === 403 && (ngB.json || {}).code === 'work_parent', `no goal node: under the boss's first step by its id: 403 work_parent (${ngB.status})`);
+    const ngV1 = await v1In(NG.id, { parent_id: 'B', items: [{ title: 'v1 under the first step' }] });
+    expect(ngV1.status === 403 && (ngV1.json || {}).code === 'work_parent', `no goal node: v1 under the boss's first step: 403 work_parent (${ngV1.status} ${JSON.stringify(ngV1.json || {}).slice(0, 90)})`);
+    const ngTop = await v1In(NG.id, { items: [{ title: 'v1 at the top' }] });
+    expect(accepted(ngTop), `no goal node: v1 with parent_id left out puts it at the top (${ngTop.status})`);
+    expect(await kidsIn(NG.id, 'B') === 0, 'the boss\'s first step stayed a task, not a group (its due date stays in his My day)');
+    const OG = await shared('Old goal', [node('F', 'a loose step of the boss', { owner: boss.email, deadline: inDays(4) }),
+      { id: 'OG', type: 'goalNode', position: { x: 300, y: 0 }, data: { nodeType: 'apex', apexText: 'Old goal', title: '', status: 'todo' } }], []);
+    expect(!!OG, 'a project whose goal is an old goalNode with nodeType "apex", behind a loose step');
+    const ogAuto = await addIn(OG.id, 'auto', 'quick add, old goal');
+    expect(accepted(ogAuto) && ogAuto.json.nodeId && await parentIn(OG.id, ogAuto.json.nodeId) === 'OG',
+      `old goal: the quick add goes under the goal (${ogAuto.status}, parent "${ogAuto.json && ogAuto.json.nodeId ? await parentIn(OG.id, ogAuto.json.nodeId) : '?'}")`);
+    const ogGoal = await addIn(OG.id, 'OG', 'under the old goal');
+    const ogF = await addIn(OG.id, 'F', 'under the loose step');
+    expect(accepted(ogGoal) && ogF.status === 403 && (ogF.json || {}).code === 'work_parent' && await kidsIn(OG.id, 'F') === 0,
+      `old goal: under the goal by its id accepted (${ogGoal.status}), under the boss's loose step 403 (${ogF.status})`);
+
+    // an editor still adds anywhere (the rule is the collaborator's only)
+    await reset(projects.comanager);
+    const ed = await api('POST', '/api/kb/node-add', { token: me.token, body: { mapId: projects.comanager.id, parentId: 'OTHER', title: 'an editor\'s sub-step' } });
+    expect(accepted(ed), `a co-manager adds under somebody else's step (${ed.status})`);
+    await reset(p);
   }
 
   console.log('== locked instance (subscription over) ==');

@@ -19,7 +19,7 @@ services:
         # "dev" and the update check is not offered — exactly what we want for
         # work in progress. (Dev repo only: staging deploys go through
         # nasadit-staging.sh, which stamps the number — don't run compose by hand.)
-        KB_VERSION: ${KB_VERSION:-v1.19.1}
+        KB_VERSION: ${KB_VERSION:-v1.19.2}
     # Container name. Override with KB_NAME when running two instances side by
     # side on one host (a hard-coded name made the second stack collide).
     container_name: ${KB_NAME:-killbottleneck}
@@ -64,6 +64,9 @@ services:
       # header the proxy fills with the client's IP (X-Forwarded-For), otherwise the
       # whole company counts as one client. Without a proxy leave it empty.
       KB_RATE_LIMITS: ${KB_RATE_LIMITS:-}
+      # Tasks one collaborator may add to other people's projects per hour (app, assistant
+      # and API together). Empty = 200.
+      KB_WORK_ADD_MAX_PER_HOUR: ${KB_WORK_ADD_MAX_PER_HOUR:-}
       KB_TRUSTED_PROXY_HEADER: ${KB_TRUSTED_PROXY_HEADER:-}
       # Cap on uploaded attachments across the whole instance, in MB. Empty = no
       # limit, 0 = uploading disabled (attachments as links only).

@@ -769,10 +769,156 @@ H.beh(async () => {
     await desk.keyboard.press('Enter');
     const rn = a5 && await until(async () => { const d = await nodeData(petr, P5.id, a5.node.id); return d && d.title === 'Objednat štítky na regály' ? d : null; });
     expect(!!rn && await shown(desk, row('Objednat štítky na regály'), 8000), 'she renames it: stored and shown in the list');
+    // Delete with "Undo" (Richard 24 Dec 2026): the task leaves the list at once and the server deletes it only when the
+    // notice is gone — it runs out, the next notice replaces it, the page is left; "Undo" brings it back before anything
+    // was sent (base/pendingRemoval.js)
+    const kept = a5 && a5.node.id;
     await desk.click('[data-testid="zb-detail-delete"]');
-    const del = a5 && await until(async () => !(await nodeData(petr, P5.id, a5.node.id)));
-    expect(!!del && await gone(desk, row('Objednat štítky na regály'), 8000) && await gone(desk, '[data-testid="zb-detail"]', 5000),
-      'and deletes it: gone from the server and the list, the details close');
+    const n5 = await noticeText(desk);
+    expect(await gone(desk, row('Objednat štítky na regály'), 3000) && await gone(desk, '[data-testid="zb-detail"]', 5000)
+      && n5.includes(CS.det.deleted) && !!(await desk.$('[data-testid="undo-action"]')),
+      `Delete: the task leaves the list at once, the details close and the notice offers Undo (${oneLine(n5)})`);
+    expect(!!kept && !!(await nodeData(petr, P5.id, kept)), 'nothing is sent while the notice is on: the server still has the task');
+    await desk.click('[data-testid="undo-action"]');
+    expect(await shown(desk, row('Objednat štítky na regály'), 5000) && !!(await nodeData(petr, P5.id, kept)),
+      'Undo: the task is back in the list and the server never touched it');
+    await H.sleep(7600);
+    expect(!!(await nodeData(petr, P5.id, kept)) && await shown(desk, row('Objednat štítky na regály'), 1000), '… and nothing is sent after the 7 s either');
+    await openDetail('Objednat štítky na regály');
+    const t0 = Date.now();
+    await desk.click('[data-testid="zb-detail-delete"]');
+    const del = kept && await until(async () => !(await nodeData(petr, P5.id, kept)), 15000);
+    const took = Date.now() - t0;
+    expect(!!del && took >= 6500 && await gone(desk, row('Objednat štítky na regály'), 1000),
+      `deleted again and left alone: the server deletes it when the notice runs out (after ${(took / 1000).toFixed(1)} s), the list stays without it`);
+
+    // the next notice replaces the Undo → the delete goes at once
+    await desk.type('[data-testid="zb-input"]', 'Smazat hned');
+    await desk.keyboard.press('Enter');
+    const hned = await until(() => added(petr, P5.id, 'Smazat hned'));
+    await shown(desk, row('Smazat hned'), 8000);
+    await openDetail('Smazat hned');
+    await desk.click('[data-testid="zb-detail-delete"]');
+    const t1 = Date.now();
+    await desk.type('[data-testid="zb-input"]', 'Další úkol');
+    await desk.keyboard.press('Enter');
+    const gone1 = hned && await until(async () => !(await nodeData(petr, P5.id, hned.node.id)), 6000);
+    const took1 = Date.now() - t1;
+    expect(!!gone1 && took1 < 6000, `the next notice (a new task) replaces the Undo: the delete goes at once (${took1} ms)`);
+
+    // leaving the page sends it too (keepalive — the browser finishes it)
+    const dalsi = await until(() => added(petr, P5.id, 'Další úkol'));
+    await shown(desk, row('Další úkol'), 8000);
+    await openDetail('Další úkol');
+    await desk.click('[data-testid="zb-detail-delete"]');
+    await gone(desk, row('Další úkol'), 3000);
+    await desk.reload({ waitUntil: 'domcontentloaded' });
+    const gone2 = dalsi && await until(async () => !(await nodeData(petr, P5.id, dalsi.node.id)), 6000);
+    expect(!!gone2, 'leaving the page (reload) within the 7 s sends the delete');
+
+    // a delete the server refuses brings the task back with the reason: Petr hands it over within those 7 s
+    await shown(desk, '[data-testid="zb-input"]', 15000);
+    await desk.type('[data-testid="zb-input"]', 'Předá to Petr');
+    await desk.keyboard.press('Enter');
+    const pp = await until(() => added(petr, P5.id, 'Předá to Petr'));
+    await shown(desk, row('Předá to Petr'), 8000);
+    await openDetail('Předá to Petr');
+    const errBefore = errors.length;
+    await desk.click('[data-testid="zb-detail-delete"]');
+    const ho = pp && await api('POST', '/api/kb/node-update', { token: petr.token, body: { mapId: P5.id, nodeId: pp.node.id, data: { owner: petr.email } } });
+    const back = await gone(desk, row('Předá to Petr'), 3000) && await shown(desk, row('Předá to Petr'), 12000);
+    expect(!!ho && ho.status === 200 && back && await bodyHas(desk, CS.det.deleteFailed) && await bodyHas(desk, 'smíte smazat jen úkol')
+      && !!(pp && await nodeData(petr, P5.id, pp.node.id)),
+      'refused by the server (Petr handed it over meanwhile): the task comes back in the list, the notice says why');
+    // that refusal is the point here: the browser logs its 403 as a console error, which the last check must not count
+    for (let i = errors.length - 1; i >= errBefore; i--) if (/status of 403/.test(errors[i])) errors.splice(i, 1);
+
+    // (checkup 25 Dec 2026) a task gone meanwhile — Petr deleted it within those 7 s: the late delete gets 404, which is
+    // what it wanted, so neither a failure nor the task coming back
+    await desk.waitForFunction((x) => !document.body.innerText.includes(x), { timeout: 20000 }, CS.det.deleteFailed).catch(() => null);
+    await desk.type('[data-testid="zb-input"]', 'Smaže i Petr');
+    await desk.keyboard.press('Enter');
+    const sp = await until(() => added(petr, P5.id, 'Smaže i Petr'));
+    await shown(desk, row('Smaže i Petr'), 8000);
+    await openDetail('Smaže i Petr');
+    const err404 = errors.length;
+    await desk.click('[data-testid="zb-detail-delete"]');
+    const pd = sp && await api('POST', '/api/kb/node-update', { token: petr.token, body: { mapId: P5.id, nodeId: sp.node.id, remove: true } });
+    await H.sleep(8000);
+    const fail404 = await desk.evaluate((x) => document.body.innerText.includes(x), CS.det.deleteFailed);
+    expect(!!pd && pd.status === 200 && !fail404 && !(await desk.$(row('Smaže i Petr'))),
+      `Petr deleted it within the 7 s: no "${CS.det.deleteFailed}" and the task does not come back (Petr ${pd && pd.status}, failure shown: ${fail404})`);
+    for (let i = errors.length - 1; i >= err404; i--) if (/status of 404/.test(errors[i])) errors.splice(i, 1);
+
+    // a late refresh must not put the project shown before on this one's screen: delete in P5, open P1 and add a task
+    // there within the 7 s — the new notice sends the delete, and its refresh read P5 into P1's list
+    await desk.type('[data-testid="zb-input"]', 'Smazat a jinam');
+    await desk.keyboard.press('Enter');
+    await until(() => added(petr, P5.id, 'Smazat a jinam'));
+    await shown(desk, row('Smazat a jinam'), 8000);
+    await openDetail('Smazat a jinam');
+    await desk.click('[data-testid="zb-detail-delete"]');
+    await gone(desk, row('Smazat a jinam'), 3000);
+    await desk.click(`[data-testid="zb-proj"][data-id="${P1.id}"]`);
+    await shown(desk, row('Vyklidit regály'), 10000);
+    await desk.type('[data-testid="zb-input"]', 'Úkol v jiném projektu');
+    await desk.keyboard.press('Enter');
+    const foreign = await desk.waitForFunction(() => [...document.querySelectorAll('[data-testid="zb-row"]')]
+      .some((r) => ['Spočítat regály', 'Najít nájemce'].includes(r.getAttribute('data-title'))), { timeout: 3500, polling: 50 }).then(() => true, () => false);
+    const p1Added = await until(() => added(jana, P1.id, 'Úkol v jiném projektu'));
+    expect(!foreign && !!p1Added && await shown(desk, row('Vyklidit regály'), 1000),
+      `deleted in "Sklad Brno", then a task added in "Stěhování skladu": its list never shows the other project's tasks (foreign rows seen: ${foreign})`);
+    if (p1Added) await api('POST', '/api/kb/node-update', { token: jana.token, body: { mapId: P1.id, nodeId: p1Added.node.id, remove: true } });
+
+    // leaving Everyday sends a waiting delete at once and closes its notice — "Show in map": the map reads the server,
+    // where the task stood for the rest of the 7 s, and an edit of it met the delete as a conflict
+    await desk.goto(`${BASE}/base/p/${P5.id}`, { waitUntil: 'networkidle2' });
+    await shown(desk, '[data-testid="zb-input"]', 15000);
+    await desk.type('[data-testid="zb-input"]', 'Smazat a do mapy');
+    await desk.keyboard.press('Enter');
+    const sm = await until(() => added(petr, P5.id, 'Smazat a do mapy'));
+    await shown(desk, row('Smazat a do mapy'), 8000);
+    await openDetail('Smazat a do mapy');
+    await desk.click('[data-testid="zb-detail-delete"]');
+    await gone(desk, row('Smazat a do mapy'), 3000);
+    await openDetail('Spočítat regály');
+    await desk.click('[data-testid="zb-detail-map"]');
+    await shown(desk, '[data-testid="zb-map-go"]', 5000);
+    const tLeave = Date.now();
+    await desk.click('[data-testid="zb-map-go"]');
+    const inMap = await atPath(desk, /^\/map\//, 10000);
+    const leftDel = sm && await until(async () => !(await nodeData(petr, P5.id, sm.node.id)), 8000);
+    const tookLeave = Date.now() - tLeave;
+    const undoLeft = !!(await desk.$('[data-testid="undo-action"]'));
+    expect(inMap && !!leftDel && tookLeave < 3000 && !undoLeft,
+      `leaving Everyday for the map sends the waiting delete at once (${tookLeave} ms) and its notice closes (Undo still there: ${undoLeft})`);
+    await desk.goto(`${BASE}/base/p/${P5.id}`, { waitUntil: 'networkidle2' });
+    await shown(desk, '[data-testid="zb-input"]', 15000);
+
+    // signing out within the 7 s: the sign-in is cleared before the page goes, and the delete sent on the way out left
+    // without it (401) — the task came back after the next sign-in. It goes as the account that deleted it now.
+    const lo = await open(jana, 'jana-signout', DESKTOP);
+    await lo.goto(`${BASE}/base/p/${P5.id}`, { waitUntil: 'networkidle2' });
+    await shown(lo, '[data-testid="zb-input"]', 15000);
+    await lo.type('[data-testid="zb-input"]', 'Smazat a odhlásit');
+    await lo.keyboard.press('Enter');
+    const so = await until(() => added(petr, P5.id, 'Smazat a odhlásit'));
+    await shown(lo, row('Smazat a odhlásit'), 8000);
+    await lo.click(`${row('Smazat a odhlásit')} [data-testid="zb-row-open"]`);
+    await shown(lo, '[data-testid="zb-detail-delete"]', 8000);
+    await lo.click('[data-testid="zb-detail-delete"]');
+    await gone(lo, row('Smazat a odhlásit'), 3000);
+    const errOut = errors.length;
+    await lo.click('[data-testid="zb-me"]');
+    await shown(lo, '[data-testid="zb-logout"]', 5000);
+    await lo.click('[data-testid="zb-logout"]');
+    // (the test's context writes the sign-in into every new page, so where the page lands after it is not the point)
+    const outDel = so && await until(async () => !(await nodeData(petr, P5.id, so.node.id)), 6000);
+    expect(!!outDel, `signing out within the 7 s still deletes the task (deleted: ${!!outDel})`);
+    // requests of the page still running while it signs out may be refused as not signed in — not this check's subject
+    for (let i = errors.length - 1; i >= errOut; i--) if (/^\[jana-signout\].*status of 401/.test(errors[i])) errors.splice(i, 1);
+    await lo.browserContext().close();
+
     const d2 = await openDetail('Spočítat regály');
     expect(!!d2 && d2.tag === 'H2' && !d2.del && d2.why.includes(COMMON.permissions.ownWork),
       `a task Petr added, though hers: the name is plain text, no Delete, the line says what she can do (${JSON.stringify(d2)})`);
@@ -785,6 +931,10 @@ H.beh(async () => {
     const bad4 = await api('POST', '/api/kb/node-update', { token: jana.token, body: { mapId: P5.id, nodeId: 'S2', data: { title: 'Přejmenováno' } } });
     expect(bad1.status === 403 && bad2.status === 403 && bad3.status === 403 && bad4.status === 403,
       `the server refuses a task for Petr, planning Petr's task, and removing or renaming a task Petr added, though hers (${bad1.status} ${bad2.status} ${bad3.status} ${bad4.status})`);
+    // and a task under Petr's own one (it would become a group and its due date leave his My day — Richard 24 Dec 2026)
+    const bad5 = await api('POST', '/api/kb/node-add', { token: jana.token, body: { mapId: P5.id, parentId: 'S1', title: 'Pod Petrův úkol' } });
+    expect(bad5.status === 403 && (bad5.json || {}).code === 'work_parent' && !(await added(petr, P5.id, 'Pod Petrův úkol')),
+      `the server refuses a task under Petr's own task, and nothing is stored (${bad5.status} ${(bad5.json || {}).code})`);
   });
 
   // =====================================================================================================
@@ -1073,12 +1223,46 @@ H.beh(async () => {
       const links = d.querySelectorAll('a[href]');
       const last = links[links.length - 1];
       const r = d.getBoundingClientRect();
+      // areas that scroll on their own: the window itself, and (until 24 Dec 2026) the grid of skins inside it too
+      const scrollers = [d, ...d.querySelectorAll('*')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length;
       return { out: Math.round(right - innerWidth), top: Math.round(r.top), below: Math.round(r.bottom - innerHeight),
-        cross: !!cross && inside(cross), last: !!last && inside(last), font: getComputedStyle(document.body).fontFamily.slice(0, 30) };
+        cross: !!cross && inside(cross), last: !!last && inside(last), font: getComputedStyle(document.body).fontFamily.slice(0, 30), scrollers };
     });
     expect(!!skinWin && skinWin.out <= 0 && skinWin.top >= 0 && skinWin.below <= 0 && skinWin.cross && skinWin.last,
       `360 × 640 px, Terminal: the Appearance window stays on the screen (nothing out sideways, top and bottom inside) and both its cross and its last button can be reached (${JSON.stringify(skinWin)})`);
+    // one scroll for the whole window (24 Dec 2026): the grid of skins scrolled inside the scrolling window, two
+    // scrolls nested on a phone, where a finger on the skins moved only them
+    expect(!!skinWin && skinWin.scrollers === 1, `360 × 640 px: the Appearance window scrolls as one, the skins have no scroll of their own (${skinWin && skinWin.scrollers} areas scroll)`);
     await ph.browserContext().close();
+  });
+
+  // =====================================================================================================
+  console.log('== deleting a step keeps the task records hanging on it in My day (checkup 25 Dec 2026) ==');
+  await part('task record on a deleted step', async () => {
+    // a task record carries the step it hangs on in nodeId, and the server keeps it when that step goes (My day: an
+    // orphaned node_id does not lose the item) — Everyday hid it together with the step, until the page was reloaded
+    const P6 = await project(jana, 'Záznamy', [goal('Z0', 'Záznamy', 'Úkoly na kroku', '🗂️'), step('Z1', 'Krok se záznamem', 0, 200)], [link('Z0', 'Z1')]);
+    const su = await inst.superuser();
+    const rec = P6 && await api('POST', '/api/collections/tasks/records', { token: su,
+      body: { title: 'Záznam na kroku', map: P6.id, node_id: 'Z1', assignee_email: jana.email, owner: jana.id, status: 'todo', planned_on: TODAY } });
+    expect(!!P6 && !!rec && rec.status === 200, `a project with a step and a task record on it, for Jana today (${rec && rec.status} ${JSON.stringify((rec && rec.json) || {}).slice(0, 100)})`);
+    const p = await open(jana, 'jana-records', DESKTOP);
+    await p.goto(`${BASE}/base`, { waitUntil: 'networkidle2' });
+    expect(await bodyHas(p, 'Záznam na kroku', 10000), 'My day lists the task record');
+    await p.click(`[data-testid="zb-proj"][data-id="${P6.id}"]`);
+    await shown(p, row('Krok se záznamem'), 10000);
+    await p.click(`${row('Krok se záznamem')} [data-testid="zb-row-open"]`);
+    await shown(p, '[data-testid="zb-detail-delete"]', 8000);
+    await p.click('[data-testid="zb-detail-delete"]');
+    await gone(p, row('Krok se záznamem'), 3000);
+    await p.click('[data-testid="zb-nav-day"]'); // inside Everyday: no page load, the delete waits for its notice
+    const whileWaiting = await bodyHas(p, 'Záznam na kroku', 4000);
+    const stepGone = await until(async () => !(await nodeData(jana, P6.id, 'Z1')), 12000);
+    await H.sleep(1500); // the refresh after the delete
+    const afterSent = await p.evaluate(() => document.body.innerText.includes('Záznam na kroku'));
+    expect(whileWaiting && !!stepGone && afterSent,
+      `the step deleted, its task record stays in My day — while the delete waits (${whileWaiting}) and once the server deleted the step (${afterSent})`);
+    await p.browserContext().close();
   });
 
   // =====================================================================================================

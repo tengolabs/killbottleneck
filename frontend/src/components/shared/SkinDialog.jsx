@@ -225,7 +225,9 @@ export default function SkinDialog({ open, onClose }) {
           <Switch checked={rotace} onCheckedChange={prepniRotaci} aria-label={t('skins.rotace')} data-skin-rotace-switch />
         </label>
 
-        <div className="grid grid-cols-2 gap-2 max-h-[55vh] overflow-y-auto pr-1">
+        {/* No scroll of its own: inside the window that scrolls (above) it made two nested scrolls on a phone, where a
+            finger on the skins moved only them (24 Dec 2026) */}
+        <div className="grid grid-cols-2 gap-2">
           {BUILTIN_SKINS.map((skin) => (
             <SkinCard
               key={skin.id}

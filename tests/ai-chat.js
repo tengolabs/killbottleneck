@@ -1094,6 +1094,26 @@ H.beh(async () => {
     fronta.push(nastroj('add_nodes', { map_id: 'Spolupráce Jany', parent_id: 'apex', items: [{ title: 'Pro Janu', owner: 'clen@example.com' }] }), text('To musí zadat Jana.'));
     r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Přidej úkol pro Janu' } });
     expect(r.json.chat.pending.length === 0 && toolZ(posledniVolani()).some((m) => m.tool_name === 'add_nodes' && /owner/.test(m.content) && /only "work" access/.test(m.content)), 'úkol pro někoho jiného od spolupracovníka → chyba před kartou');
+    // Richard 24. 12. 2026: spolupracovník přidává jen pod cíl nebo pod svůj krok — pod cizí krok karta nejde (server by
+    // ji po „Ano“ odmítl a cizí krok by se jinak změnil na skupinu, jeho termín by zmizel z Mého dne řešitelky)
+    const zAdd = (tool) => String((toolZ(posledniVolani()).filter((m) => m.tool_name === tool).slice(-1)[0] || {}).content || '');
+    fronta.push(nastroj('add_nodes', { map_id: 'Spolupráce Jany', parent_id: 'Krok Jany', items: [{ title: 'Pod cizí krok', owner: 'me' }] }), text('Pod krok Jany přidá jen Jana.'));
+    r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Přidej úkol pod krok Jany' } });
+    expect(r.json.chat.pending.length === 0 && /only "work" access/.test(zAdd('add_nodes')) && /under the project's goal/.test(zAdd('add_nodes')),
+      `úkol pod CIZÍ krok od spolupracovníka → chyba před kartou, řekne kam smí (${zAdd('add_nodes').slice(0, 160)})`);
+    const napadP = (await inst.api('POST', '/api/collections/buffer_nodes/records', { token: A, body: { title: 'Zkontrolovat smlouvu', owner: meA.id } })).json;
+    fronta.push(nastroj('add_idea_to_map', { idea_id: napadP.id, map_id: 'Spolupráce Jany', parent_id: 'Krok Jany' }), text('Pod krok Jany přidá jen Jana.'));
+    r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Dej nápad Zkontrolovat smlouvu pod krok Jany' } });
+    expect(!!napadP.id && r.json.chat.pending.length === 0 && /under the project's goal/.test(zAdd('add_idea_to_map')),
+      `nápad pod CIZÍ krok od spolupracovníka → chyba před kartou (${zAdd('add_idea_to_map').slice(0, 160)})`);
+    fronta.push(nastroj('add_nodes', { map_id: 'Spolupráce Jany', parent_id: 'Můj krok', items: [{ title: 'Pod můj krok', owner: 'me' }] }));
+    r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Přidej si úkol pod můj krok' } });
+    // (the card waits for the Yes — no tool answer of this turn yet; the count of cards is the evidence, not an old answer)
+    expect(r.json.chat.pending.length === 1, `úkol pod VLASTNÍ krok spolupracovníka → karta jde (${r.json.chat.pending.length} karta)`);
+    if (r.json.chat.pending.length) {
+      fronta.push(text('Dobře, nepřidávám.'));
+      r = await inst.api('POST', '/api/kb/chat/potvrdit', { token: A, body: { chat_id: chat.id, action_id: r.json.chat.pending[0].id, ok: false } });
+    }
     // modely posílají i prázdná pole: deadline "" nic nenastaví, karta jde (kartu odmítneme, mapa se nemění)
     fronta.push(nastroj('add_nodes', { map_id: 'Spolupráce Jany', parent_id: 'apex', items: [{ title: 'Bez termínu', owner: 'me', deadline: '' }] }));
     r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Přidej si úkol Bez termínu' } });

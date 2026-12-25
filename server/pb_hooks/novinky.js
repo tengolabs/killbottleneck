@@ -10,6 +10,20 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.19.2": {
+    cs: [
+      "Smazaný úkol v Základu jde 7 sekund vrátit tlačítkem Vrátit.",
+      "Spolupracovník přidá úkol pod cíl projektu nebo pod svůj vlastní úkol, pod cizí úkol už ne.",
+      "Ikona aplikace na ploše telefonu otevře vaše zobrazení a panel asistenta z Expertu se při přechodu do Základu zavře.",
+      "Okno Vzhled se na telefonu posouvá jako celek a nic z něj nepřetéká.",
+    ],
+    en: [
+      "A task deleted in Everyday can be brought back with Undo for 7 seconds.",
+      "A collaborator adds a task under the project's goal or under a task of their own, no longer under somebody else's.",
+      "The app icon on a phone's home screen opens your view, and the assistant panel from Expert closes when you switch to Everyday.",
+      "The Appearance window scrolls as one on a phone and nothing spills out of it.",
+    ],
+  },
   "v1.19.1": {
     cs: [
       "Když asistentovi píše hodně lidí najednou, zprávy počkají, až na ně přijde řada, místo aby se aplikace zastavila.",

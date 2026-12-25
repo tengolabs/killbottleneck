@@ -80,8 +80,8 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
   // "My work" = the same rule as the map editor and the server (lib/nodePermissions.js, lib/myWorkNodes.js): I am the
   // step's assignee OR I have a task hung on it. myWorkNodes = { mapId: Set(nodeId) } from the page.
   const isMyWork = useCallback((mapId, nodeId) => !!nodeId && !!myWorkNodes[mapId]?.has(nodeId), [myWorkNodes]);
-  const stepPerms = useCallback((mapId, mine) => {
-    const perms = stepPermissions({ level: levels[mapId] || 'none', mine: !!mine, locked });
+  const stepPerms = useCallback((mapId, mine, apex) => {
+    const perms = stepPermissions({ level: levels[mapId] || 'none', mine: !!mine, locked, apex: !!apex });
     return { ...perms, level: levels[mapId] || 'none', locked, why: perms.reason ? t(`common:${deniedReasonKey(perms, locked)}`) : '' };
   }, [levels, locked, t]);
   const canEditMap = (m) => !!m && stepPerms(m.id, false).edit;
@@ -342,7 +342,7 @@ export default function TaskTable({ tasks, byParent, maps, members = [], nodeTre
               {renderNodeRows(sec.nodeRoots, 0)}
               {sec.mapId && onQuickAddNode && (
                 <QuickAddNodeRow process={sec.map?.kind === 'process'} onAdd={(title) => onQuickAddNode(sec.mapId, title)}
-                  denied={stepPerms(sec.mapId, false).addChild ? '' : stepPerms(sec.mapId, !!meEmail).why} />
+                  denied={stepPerms(sec.mapId, false, true).addChild ? '' : stepPerms(sec.mapId, !!meEmail).why} />
               )}
               {sec.tasks.map((task) => (
                 <Fragment key={task.id}>

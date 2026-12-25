@@ -4205,6 +4205,55 @@ function nodeIsMine(app, mapId, node, email) {
   } catch (err) { return false; }
 }
 
+// The project's goal: the apex node, an old one kept as a goalNode with nodeType "apex" too (the rule of apexRemoved
+// and of the client's isApexNode). Never apexNodeId's fallback "the first root": in a project without a goal node that
+// is somebody's plain step.
+function isGoalNode(n) {
+  return !!n && (n.type === "apexNode" || ((n.data || {}).nodeType === "apex"));
+}
+
+// A collaborator ("work" share) adds a step only under the project's goal or under a step that is their own work
+// (Richard 24 Dec 2026). Under somebody else's step the new one made that step a group: its due date then fell out of
+// its owner's My day and of Everyday's calendar, which leave groups out (buildBaseDeadlines). /node-add, the v1 add
+// and through it the assistant and MCP. `nodes` = the map's nodes when the caller has them parsed already.
+function workParentAllowed(app, map, parentId, email, nodes) {
+  if (!parentId) return false;
+  const parent = (nodes || jsonVal(map, "nodes", [])).find((n) => n && n.id === parentId && n.type !== "note");
+  return !!parent && (isGoalNode(parent) || nodeIsMine(app, map.id, parent, email));
+}
+
+// How many steps one collaborator may add into projects they only collaborate on, per hour (Richard 24 Dec 2026): a
+// script or an agent with a collaborator's key must not flood somebody else's project. KB_WORK_ADD_MAX_PER_HOUR,
+// default 200; `count` = the steps this write adds (a v1 tree counts all of them). Atomic (store.setFunc) like the
+// assistant's hourly brake — concurrent requests would otherwise read the same count. Returns 0 when it fits (and
+// counts it), else the limit for the message (and counts nothing). A write that is counted and then not stored (the
+// layout or the save refuses it, the conflicts run out) gives its count back: workAddGiveBack. An empty, zero or
+// invalid KB_WORK_ADD_MAX_PER_HOUR means the default.
+function workAddOverLimit(app, userId, count) {
+  const cap = parseInt(env("WORK_ADD_MAX_PER_HOUR"), 10);
+  const limit = cap > 0 ? cap : 200;
+  const n = Math.max(1, Number(count) || 0);
+  const hour = Math.floor(Date.now() / 3600000);
+  let refused = false;
+  app.store().setFunc("workadd:" + userId, (old) => {
+    const prev = String(old || "").split(":");
+    const used = Number(prev[0]) === hour ? Number(prev[1]) || 0 : 0;
+    if (used + n > limit) { refused = true; return old; }
+    return hour + ":" + (used + n);
+  });
+  return refused ? limit : 0;
+}
+// the count of a write that workAddOverLimit counted and that was not stored — within the same hour only (a new hour
+// started meanwhile has nothing of it)
+function workAddGiveBack(app, userId, count) {
+  const n = Math.max(1, Number(count) || 0);
+  const hour = Math.floor(Date.now() / 3600000);
+  app.store().setFunc("workadd:" + userId, (old) => {
+    const prev = String(old || "").split(":");
+    if (Number(prev[0]) !== hour) return old;
+    return hour + ":" + Math.max(0, (Number(prev[1]) || 0) - n);
+  });
+}
 // v1: mapa, kterou vlastník API klíče VIDÍ — klíč jedná za svého vlastníka
 // (Richard 25. 8. 2026; do té doby vědomý dluh „jen vlastní mapy"). RLS se
 // u vlastních rout NEuplatní, autorizace je tady. Vrací {map, level, isOwner}
@@ -12118,7 +12167,7 @@ module.exports = { readingOnce, once, nodesOf, edgesOf, mapRows, readableRow, af
   normText,
   fmtDateLocal, addDaysStr, mapChangeGroups, jeAdminNeboManazer,
   instanceDay, userDay, withUserDay, dayFromRequest, shiftDay, USER_DAY_HEADER, dayMath,
-  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, emailsByName, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, repairUndoAllowed, noteRepairLines, forgetRepairLines, forgetRepairMap, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
+  oznamNovouVerzi, env, zalozUvodniMapu, instancePurpose, jeNedotcenaUvodniMapa, isExternalOwner, extContactId, extPseudoEmail, resolveOwner, emailsByName, resolveTreeOwners, resolveRuleItemOwners, memberRows, externalContactRows, userLimitReached, userLimit, userCount, userLimitExceeded, stehujeme, predplatneSkoncilo, trialUntil, trialExpired, odmitnutiBrany, apexNodeId, assertTaskNode, userSeesMap, jsonList, jsonVal, mapToDto, publicMapDto, syncShares, notify, NOTIFY_TYPES, NOTIFY_ALWAYS, notifyChannels, nodesToWaitState, aiConfig, extraJson, dalsiTermin, validateMapData, poskozeneHrany, strukturaZhorsena, repairUndoAllowed, noteRepairLines, forgetRepairLines, forgetRepairMap, apiKeyAuth, normalizeMapData, normalizeNodeShapes, canonicalNodeData, normalizeExecutorKind, treeItemsToNodes, ikonaUzlu, mapToTree, V1_NODE_FIELDS, V1_TREE_ITEM_FIELDS, V1_BODY_FIELDS, FOREIGN_FIELD_HINTS, unknownKeys, hintsFor, unknownFieldsError, unknownTreeItemKeys, unknownTreeItemsError, strictRuleShapeError, validatePlannedOn, checkBufferDates, checkTreePlans, TEXT_LIMITS, tooLongError, treeTooLongError, notifyAutomationRequests, satisfyAutomationRequests, stampAutomationRequesters, aiManagerEmails, smiEditovatOrgStrukturu, orgManagerEmails, layoutTreeServer, mapAccessLevel, shareLevel, jeAdmin, jeAdminNeboAiManazer, shareRowsFor, nodeIsMine, workParentAllowed, isGoalNode, workAddGiveBack, workAddOverLimit, v1ReadableMap, v1WritableMap, autoShareAssignees, v1SaveMapData, formatSeriesTitle, assignSeriesNumber, formatProjectNumber, prefixProjectNumber, assignProjectNumber, notifyAssignedFromNodes, runAutoTemplates, autoHour, deadlineHour, runDeadlineNotices, digestHour, runEmailDigests, notifyBudget, summaryHour, summaryMinute, summaryCronDue,
   buildMyDay, buildPortfolio, buildExport, mapStagnantNodes, importJednuMapu, minuteLimitHit, mapCompletion, rhythmOfAction, recurrenceOfRule, nodeAssigner, mayChangeDeadline, recurrenceOfRecord, prepniObnovuPodkroku, mapRecurrence, recurrenceByMaps, processHealth, logMapChanges, logTaskChange, queueAgentRun, dispatchQueuedAgentRuns, agentRunByToken, agentRunFiles, webhookHostBlocked, webhookVyjimka, aiHostBlocked, puvodUrl, sifrujTajemstvi, odsifrujTajemstvi, sifrovaciKlic, vlastniAiZaznam, vlastniAiConfig, vlastniAiDto, vlastniOtisk, extraZakazane, isPrivateHost, ipv6Privatni, prelozenyHost, failStaleAgentRuns, agentTimeoutMin, publicBaseUrl, publicBaseUrlFromRequest, readHooksText, collectUserTaskDigest, generateDailySummary, summaryModelText, runDailySummaries, summaryAiConfig, pracovatSeNesmi, dgOf, findBlockingForOwnerServer, parsePbDate, nowUtcString, pbDateString, normalizeTimeEntry, stopRunningEntries, autoStopStaleTimers, sanitizeUserSkin, sanitizeUserFocus, apexRemoved, taskDeadlineDenied, userOwnsTaskMap, logTaskDeleted, stampAssignedBy, deadlineChangeDenied, nodeDeleteDenied, emailHasAccount, shareInviteRow, pendingShareRows, upsertShareInvite, shareInviteTokenValid, newShareInviteToken, claimShareInvitesByToken, parkUnclaimedShares, jePosledniAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor, userDeletionSummary, userLeftovers, cleanupBeforeUserDelete, memberOpenStepsSummary, reassignMemberSteps, removeEmailFromAllShares, renameEmailEverywhere, memberMapsHandover, notifyMapHandover, MAP_CONFLICT_MARK, MAP_RETRY, isMapConflict, mergeConcurrentMapWrite, bumpMapVersion, withMapWrite,
   stampDeadlineRequesters, satisfyDeadlineRequests,
   billingNacti, billingKompletni,

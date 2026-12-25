@@ -19,11 +19,14 @@ export function useFeed(map, apexId) {
   const mapId = map ? map.id : '';
   const titles = useRef({});
   titles.current = Object.fromEntries(((map && map.nodes) || []).map((n) => [n.id, nodeTitle(n)]));
+  // the project shown now: a late reload of the one shown before must not fill this one's Activity (see useMap)
+  const current = useRef(mapId);
+  current.current = mapId;
   const reload = useCallback(() => {
     if (!mapId) return;
     loadFeed(mapId, apexId, (id) => titles.current[id] || '')
-      .then((items) => { setFeed(items); setFailed(false); })
-      .catch(() => setFailed(true));
+      .then((items) => { if (current.current !== mapId) return; setFeed(items); setFailed(false); })
+      .catch(() => { if (current.current === mapId) setFailed(true); });
   }, [mapId, apexId]);
   useEffect(() => { setFeed(null); reload(); }, [reload]);
   // a colleague's tick changes the map, not the comments: Activity follows both, or the list and Activity disagreed

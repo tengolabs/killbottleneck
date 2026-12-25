@@ -35,6 +35,7 @@ import BaseTaskPanel from './BaseTaskPanel';
 import BaseCalendar from './BaseCalendar';
 import { useBaseData } from './useBaseData';
 import { useTaskOps, useMap } from './useTaskOps';
+import { leaveRemovals } from './pendingRemoval';
 import { buildTree, nodeTitle, DAY_IDEAS } from './util';
 
 // Everyday's texts come with its chunk (fetched beside it) instead of one round trip later through useLazyNs — on a
@@ -161,6 +162,8 @@ function BaseShell({ screen }) {
   };
   // a phone arriving here with the panel left open in the full app gets the list, not a chat over it
   useEffect(() => { if (phone && A.open) A.setOpen(false); }, []);
+  // leaving Everyday (the map, Expert, Focus, signing out): a delete waiting for its notice goes now (pendingRemoval.js)
+  useEffect(() => leaveRemovals, []);
   useEffect(() => { if (A.open) data.loadChats(); }, [A.open]);
 
   // ---- layers: details, a menu, a window ----

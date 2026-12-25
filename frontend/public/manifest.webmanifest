@@ -2,7 +2,7 @@
   "name": "killBottleneck",
   "short_name": "killBottleneck",
   "description": "A living map of your work — and a simple list of what to do today.",
-  "start_url": "/lite",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

@@ -8,7 +8,8 @@
 //   save the map (PATCH goalmaps — title, plan, assignee, add, remove, icon)   owner · co-manager · team edit
 //   status of one step (POST /node-status)      whoever may save the map; the others who see it ONLY on their own work
 //   plan of one step (/node-update), a new step (/node-add)   also a collaborator: the plan of their own work, and
-//                                                a new step that is their own (Richard 17 Dec 2026)
+//                                                a new step that is their own (Richard 17 Dec 2026) — under the
+//                                                project's goal or under their own work only (Richard 24 Dec 2026)
 //   rename / remove / stash one step (/node-update)   also a collaborator: a step they ADDED themselves that is still
 //                                                their work (Richard 23 Dec 2026); the server also refuses removing
 //                                                one with sub-steps — the caller knows the tree, this table does not
@@ -41,7 +42,10 @@ export function projectLevel(map, user) {
 // level = projectLevel(…); mine = the step is MY work (I am its assignee or
 // have a task hung on it — lib/nodePermissions.js, the server's `nodeIsMine`); added = I added the step (its
 // server stamp data.addedBy is my e-mail, exactly — the server's `stepAddedBy`);
-// locked = '' or the reason the instance is locked ('subscription.ended' | 'trial.expired').
+// locked = '' or the reason the instance is locked ('subscription.ended' | 'trial.expired');
+// apex = the step is the project's goal — "add into the project" asks with apex (a new step goes under the goal).
+// addChild = may add a step UNDER this one: a collaborator under the goal or under their own work only, not under
+// somebody else's step (that one would become a group and its due date leave its owner's My day).
 // Returns { <action>: boolean …, reason } — reason says why something is denied:
 //   ''            nothing is denied
 //   'locked'      the instance is locked
@@ -53,7 +57,7 @@ export function projectLevel(map, user) {
 //   'readOnly'    I do not see this project as a member (a public board) — nothing can be written
 // Each has its sentence in common:permissions.<reason> — the sentence must say exactly what the
 // table above allows (tests/step-permissions.js compares them).
-export function stepPermissions({ level = 'none', mine = false, locked = '', added = false } = {}) {
+export function stepPermissions({ level = 'none', mine = false, locked = '', added = false, apex = false } = {}) {
   const save = !locked && (level === 'owner' || level === 'comanager' || level === 'edit');
   const sees = !locked && (save || level === 'work' || level === 'read');
   const work = sees && level === 'work';
@@ -63,7 +67,7 @@ export function stepPermissions({ level = 'none', mine = false, locked = '', add
   out.share = save && level !== 'edit';
   out.status = save || (sees && !!mine);
   out.plan = save || (work && !!mine);
-  out.addChild = save || work;
+  out.addChild = save || (work && (!!mine || !!apex));
   out.deadlineRequest = save || work || (sees && !!mine);
   out.comment = sees;
   // a collaborator's own added step: rename, remove, stash (= remove + keep it as an idea)
