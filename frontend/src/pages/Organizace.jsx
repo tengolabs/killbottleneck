@@ -10,7 +10,7 @@ import { useEffect, useCallback, useState, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Flame, PauseCircle, Folder, Users, Download, ChevronDown, Map as MapIcon, Target, CheckSquare,
+  Flame, PauseCircle, Folder, Users, Download, ChevronDown, Map as MapIcon, Target,
   Building2, Share2, History, Shield, ArrowLeft, Loader2, UserPlus, Lock, AlertTriangle, RotateCw,
 } from 'lucide-react';
 import { fmtRun } from '@/components/goal-map/proces/processFormat';
@@ -331,7 +331,7 @@ export default function Organizace() {
                         <tbody>
                           {s.overdue.slice(0, rowLimit).map((o) => (
                             <tr key={`${o.kind}-${o.id}`} className="hover:bg-secondary/50">
-                              <td className={td}><Link to={itemHref(o)} data-testid="organizace-item" className="inline-flex items-center gap-1.5 font-medium hover:underline">{o.kind === 'task' ? <CheckSquare className="w-3.5 h-3.5 text-muted-foreground" /> : <Target className="w-3.5 h-3.5 text-primary" />}{o.title}</Link></td>
+                              <td className={td}><Link to={itemHref(o)} data-testid="organizace-item" className="inline-flex items-center gap-1.5 font-medium hover:underline"><Target className="w-3.5 h-3.5 text-primary" />{o.title}</Link></td>
                               <td className={`${td} hidden md:table-cell`}>{mapLink(o)}</td>
                               <td className={td}>{who(o)}</td>
                               <td className={`${td} whitespace-nowrap text-red-600 dark:text-red-400`}>{formatDeadline(o.deadline)}</td>

@@ -51,11 +51,12 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
 
     const me = await register('admin@e2e.cz');
     const kolega = await register('kolega@e2e.cz');
-    // SLOVNÍK 17. 8. 2026: položky-úkoly nejde založit uživatelem (403) — zbytková
-    // data pro tenhle test zakládá superuser s explicitním owner/owner_email.
+    // the superuser puts one record into the old collection of tasks (nobody else can) and moves the clock of a step
     execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     const ST = (await api('/api/collections/_superusers/auth-with-password', { body: { identity: 'su@e2e.local', password: 'supersu12345' } })).json.token;
     const today = day(0);
+    let poradi = 0;
+    const ukol = (id, title, data) => ({ id, type: 'goalNode', position: { x: 600 + 200 * poradi++, y: 300 }, data: { title, status: 'todo', ...data } });
 
     // moje mapa: uzel přiřazený mně (s termínem dnes) + uzel delegovaný kolegovi
     const mapa = (await api('/api/collections/goalmaps/records', {
@@ -66,22 +67,23 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
           { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Můj projekt', title: 'Můj projekt', status: 'todo' } },
           { id: 'n1', type: 'goalNode', position: { x: 0, y: 300 }, data: { title: 'UZEL-MUJ', status: 'todo', owner: me.email, deadline: today, icon: '🚀' } },
           { id: 'n2', type: 'goalNode', position: { x: 200, y: 300 }, data: { title: 'UZEL-KOLEGOVI', status: 'todo', owner: kolega.email, deadline: day(3) } },
-          // n0 = neutrální uzel pro úkoly (bez garanta/termínu nic nepřidá do
-          // sekcí ani nesloží úkoly do uzlu) — úkol musí viset na NE-vrcholu
-          { id: 'n0', type: 'goalNode', position: { x: 400, y: 300 }, data: { title: 'ZAZEMI-UKOLU', status: 'todo' } },
+          ukol('u-po', 'UKOL-PO-TERMINU', { owner: me.email, deadline: day(-4) }),
+          ukol('u-tyden', 'UKOL-PRISTI-TYDEN', { owner: me.email, deadline: day(4) }),
+          ukol('u-hotovy', 'UKOL-HOTOVY', { owner: me.email, deadline: today, status: 'done' }),
+          ukol('u-kolega', 'UKOL-ZADANY-KOLEGOVI', { owner: kolega.email, deadline: day(2) }),
+          ukol('u-dnes', 'UKOL-TERMIN-DNES', { owner: kolega.email, status: 'done' }), // mine from the part about today's due date on
         ],
-        edges: [{ id: 'e1', source: 'apex', target: 'n1' }, { id: 'e2', source: 'apex', target: 'n2' }, { id: 'e0', source: 'apex', target: 'n0' }],
+        edges: ['n1', 'n2', 'u-po', 'u-tyden', 'u-hotovy', 'u-kolega', 'u-dnes'].map((id) => ({ id: `e-${id}`, source: 'apex', target: id })),
       },
     })).json;
-
-    // výchozí node_id = neutrální n0; konkrétní test si ho může přebít (viz n1 níž)
-    const mkTask = (body, zadal) => api('/api/collections/tasks/records', { token: ST, body: { map: mapa.id, node_id: 'n0', owner: (zadal || me).id, owner_email: (zadal || me).email, ...body } });
-    await mkTask({ title: 'UKOL-PO-TERMINU', status: 'todo', assignee_email: me.email, deadline: day(-4) });
-    await mkTask({ title: 'UKOL-PRISTI-TYDEN', status: 'todo', assignee_email: me.email, deadline: day(4) });
-    await mkTask({ title: 'UKOL-HOTOVY', status: 'done', assignee_email: me.email, deadline: today });
-    await mkTask({ title: 'UKOL-ZADANY-KOLEGOVI', status: 'todo', assignee_email: kolega.email, deadline: day(2) });
-    // úkol pověšený na MŮJ uzel — detail uzlu, NESMÍ se počítat podruhé
-    await mkTask({ title: 'UKOL-NA-MEM-UZLU', status: 'todo', assignee_email: me.email, node_id: 'n1', deadline: today });
+    // one step changed the way the app does it, and read back
+    const zmen = (id, data, kdo, mapId) => api('/api/kb/node-update', { token: (kdo || me).token, body: { mapId: mapId || mapa.id, nodeId: id, data } });
+    const precti = async (id) => ((await api(`/api/collections/goalmaps/records/${mapa.id}`, { token: me.token })).json.nodes.find((n) => n.id === id) || {}).data || {};
+    // A record left in the old collection (there have been none since August 2026) is counted nowhere, not even with a
+    // due date in the past and me as the one to do it.
+    const zbytek = await api('/api/collections/tasks/records', { token: ST, body: { map: mapa.id, node_id: 'n2', owner: me.id, owner_email: me.email,
+      title: 'STARY-ZAZNAM', status: 'todo', assignee_email: me.email, deadline: day(-9) } });
+    expect(zbytek.status === 200, `the old collection still exists (${zbytek.status})`);
 
     console.log('== základní sekce a počty ==');
     let r = await api(myDayUrl(today), { token: me.token });
@@ -97,14 +99,13 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
     // i ve dne, kdy člověk nezvedl prst. Bere se ze záznamníku změn, proto se
     // úkol ZALOŽENÝ rovnou jako hotový nepočítá — nikdo ho neodbavil.
     expect(d.counts.done === 0, `úkol založený rovnou jako hotový se nepočítá (${d.counts.done})`);
-    const kOdbaveni = (d.sections.week.find((i) => i.title === 'UKOL-PRISTI-TYDEN') || {}).id;
-    await api(`/api/collections/tasks/records/${kOdbaveni}`, { token: me.token, method: 'PATCH', body: { status: 'done' } });
+    await zmen('u-tyden', { status: 'done' });
     let po = await api(myDayUrl(today), { token: me.token });
     expect(po.json.counts.done === 1, `odbavený úkol se započítal (${po.json.counts.done})`);
     expect(titlesIn(po.json.sections.doneToday).includes('UKOL-PRISTI-TYDEN'),
       `a je dohledatelný v „hotovo dnes" (${titlesIn(po.json.sections.doneToday)})`);
     // vrátit zpět, ať navazující části sady sedí
-    await api(`/api/collections/tasks/records/${kOdbaveni}`, { token: me.token, method: 'PATCH', body: { status: 'todo' } });
+    await zmen('u-tyden', { status: 'todo' });
 
     console.log('== vrácení hotového ho VYNDÁ z „hotovo dnes" ==');
     // Nález z ostrého provozu 8. 8. 2026 (viděno v lite): uživatelka práci
@@ -122,16 +123,14 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
       'zároveň je zpátky mezi otevřenou prací — zmizet by bylo horší');
     // Filtrace nesmí položku vyřadit NAVŽDY: kdo si to rozmyslí dvakrát, musí
     // druhé odbavení taky vidět.
-    await api(`/api/collections/tasks/records/${kOdbaveni}`, { token: me.token, method: 'PATCH', body: { status: 'done' } });
+    await zmen('u-tyden', { status: 'done' });
     zpet = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(zpet.json.sections.doneToday).includes('UKOL-PRISTI-TYDEN'),
       'druhé odbavení téže položky se v „hotovo dnes" objeví znovu');
-    await api(`/api/collections/tasks/records/${kOdbaveni}`, { token: me.token, method: 'PATCH', body: { status: 'todo' } });
+    await zmen('u-tyden', { status: 'todo' });
 
-    console.log('== totéž u UZLU (přesný případ uživatelky: uzel v úvodní mapě) ==');
-    // Uzly jdou do deníku jinou cestou než úkoly (logMapChanges při uložení
-    // mapy, ne hook úkolu) — a uživatelka klikala právě na uzel. Kdyby se
-    // opravila jen cesta úkolů, v provozu by se nezměnilo nic.
+    console.log('== the same through the save of the WHOLE project (the editor of the map) ==');
+    // the log of changes is written on another way there (the goalmaps update hook, not /api/kb/node-update)
     const uzly = (await api(`/api/collections/goalmaps/records/${mapa.id}`, { token: me.token })).json.nodes;
     const prepniUzel = (stav) => api(`/api/collections/goalmaps/records/${mapa.id}`, {
       token: me.token, method: 'PATCH',
@@ -185,39 +184,36 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
     expect(!titlesIn(dnesni.sections.stuck).includes('UZEL-ZASEKNUTY'),
       `čerstvý cíl v „nehýbe se" NENÍ (${titlesIn(dnesni.sections.stuck)})`);
 
-    console.log('== dedup uzel + úkol ==');
+    console.log('== a record left in the old collection of tasks ==');
     const vsechny = [].concat(d.sections.overdue, d.sections.today, d.sections.week, d.sections.blocking);
-    expect(!titlesIn(vsechny).includes('UKOL-NA-MEM-UZLU'),
-      `úkol pověšený na můj uzel se nepočítá podruhé (${titlesIn(vsechny)})`);
-    expect(d.counts.open === 3, `otevřená práce = 3 položky (${d.counts.open})`);
+    expect(!JSON.stringify(d).includes('STARY-ZAZNAM'), 'is nowhere in My day');
+    expect(d.counts.open === 3 && d.counts.overdue === 1, `open work = 3 steps, 1 overdue (${d.counts.open}, ${d.counts.overdue})`);
 
     console.log('== „zadal jsem" se nemíchá do mých čísel ==');
     const deleg = titlesIn(d.sections.delegated);
     expect(deleg.includes('UKOL-ZADANY-KOLEGOVI') && deleg.includes('UZEL-KOLEGOVI'),
-      `delegovaný úkol i uzel jsou v sekci Zadal jsem (${deleg})`);
+      `oba delegované úkoly jsou v sekci Zadal jsem (${deleg})`);
     expect(!titlesIn(vsechny).some((t) => deleg.includes(t)), 'delegované položky nejsou v mých sekcích');
     expect((d.sections.delegated[0] || {}).assignee === kolega.email
       || (d.sections.delegated[1] || {}).assignee === kolega.email,
     'delegovaná položka nese e-mail řešitele');
 
     console.log('== plán („kdy to chci řešit") NEPŘEPISUJE termín ==');
-    const tydenniId = (d.sections.week.find((i) => i.title === 'UKOL-PRISTI-TYDEN') || {}).id;
     const tydenniDeadline = (d.sections.week.find((i) => i.title === 'UKOL-PRISTI-TYDEN') || {}).deadline;
-    await api(`/api/collections/tasks/records/${tydenniId}`, { token: me.token, method: 'PATCH', body: { planned_on: today } });
+    await zmen('u-tyden', { plannedOn: today });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.today).includes('UKOL-PRISTI-TYDEN'),
       `naplánované na dnes vyskočí do sekce Dnes (${titlesIn(r.json.sections.today)})`);
     expect((r.json.sections.today[0] || {}).title === 'UKOL-PRISTI-TYDEN',
       `naplánované se řadí první (${(r.json.sections.today[0] || {}).title})`);
     // JÁDRO celé změny: termín musí zůstat netknutý
-    const poPlanu = (await api(`/api/collections/tasks/records/${tydenniId}`, { token: me.token })).json;
+    const poPlanu = await precti('u-tyden');
     expect(poPlanu.deadline === tydenniDeadline,
       `TERMÍN se plánováním NEZMĚNIL (${poPlanu.deadline} = ${tydenniDeadline})`);
 
     console.log('== propadlý úkol naplánovaný na zítra ==');
     const zitra = day(1);
-    const propadlyId = (d.sections.overdue.find((i) => i.title === 'UKOL-PO-TERMINU') || {}).id;
-    await api(`/api/collections/tasks/records/${propadlyId}`, { token: me.token, method: 'PATCH', body: { planned_on: zitra } });
+    await zmen('u-po', { plannedOn: zitra });
     r = await api(myDayUrl(today), { token: me.token });
     // Richard 27. 7. 2026: plán se respektuje (položka jde do „Zítra"),
     // ale zpoždění nesmí zmizet — proto termín zůstává v minulosti a UI ho
@@ -226,18 +222,18 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
       `propadlý úkol naplánovaný na zítra je v sekci Zítra (${titlesIn(r.json.sections.tomorrow)})`);
     expect(!titlesIn(r.json.sections.overdue).includes('UKOL-PO-TERMINU'),
       'a už neleží zároveň v Po termínu');
-    const propadly = (await api(`/api/collections/tasks/records/${propadlyId}`, { token: me.token })).json;
+    const propadly = await precti('u-po');
     expect(propadly.deadline === day(-4), `jeho propadlý termín zůstal (${propadly.deadline})`);
 
     console.log('== vzdálený plán NESCHOVÁ blížící se termín ==');
     // Kdyby plán vyhrál vždycky, naplánování na za měsíc by uklidilo do
     // „Ostatní" i úkol s termínem za tři dny — a termín je dohoda s někým jiným.
-    await api(`/api/collections/tasks/records/${tydenniId}`, { token: me.token, method: 'PATCH', body: { planned_on: day(30) } });
+    await zmen('u-tyden', { plannedOn: day(30) });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.week).includes('UKOL-PRISTI-TYDEN'),
       `úkol s termínem do týdne zůstal v Tento týden i s plánem na za měsíc (${titlesIn(r.json.sections.week)})`);
     // dopředu naopak plán posunout SMÍ — to je celý jeho smysl
-    await api(`/api/collections/tasks/records/${tydenniId}`, { token: me.token, method: 'PATCH', body: { planned_on: today } });
+    await zmen('u-tyden', { plannedOn: today });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.today).includes('UKOL-PRISTI-TYDEN'), 'plán na dnes položku dopředu posune');
 
@@ -247,24 +243,24 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
     // změnila se jen ikonka. Richard 8. 8. z ostrého provozu: „jediné, kdy mi to
     // nefunguje." Vědomý důsledek: „řešit příští týden" u dnešního termínu
     // položku z dnešního seznamu odklidí — termín se ale NEMĚNÍ.
-    const dnesId = (await mkTask({ title: 'UKOL-TERMIN-DNES', status: 'todo', assignee_email: me.email, deadline: today })).json.id;
+    await zmen('u-dnes', { owner: me.email, status: 'todo', deadline: today });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.today).includes('UKOL-TERMIN-DNES'), 'bez plánu leží podle termínu v Dnes');
-    await api(`/api/collections/tasks/records/${dnesId}`, { token: me.token, method: 'PATCH', body: { planned_on: day(1) } });
+    await zmen('u-dnes', { plannedOn: day(1) });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.tomorrow).includes('UKOL-TERMIN-DNES'),
       `plán na zítra ho přenese do Zítra (${titlesIn(r.json.sections.tomorrow)})`);
     expect(!titlesIn(r.json.sections.today).includes('UKOL-TERMIN-DNES'),
       `a v Dnes už neleží zároveň (${titlesIn(r.json.sections.today)})`);
     // JÁDRO celého modelu: termín je dohoda s někým jiným a plánování ho nesmí hnout
-    expect((await api(`/api/collections/tasks/records/${dnesId}`, { token: me.token })).json.deadline === today,
+    expect((await precti('u-dnes')).deadline === today,
       'termín zůstal dnešní');
     // zítra to bude po termínu a NEZMIZÍ — zpoždění se schovat nedá
     r = await api(myDayUrl(day(1)), { token: me.token });
     expect(titlesIn(r.json.sections.today).includes('UKOL-TERMIN-DNES'),
       `zítra je to práce na dnes a propadlý termín zůstává vidět (${titlesIn(r.json.sections.today)})`);
     // „řešit příští týden" u dnešního termínu — vědomě schválený důsledek
-    await api(`/api/collections/tasks/records/${dnesId}`, { token: me.token, method: 'PATCH', body: { planned_on: day(7) } });
+    await zmen('u-dnes', { plannedOn: day(7) });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.week).includes('UKOL-TERMIN-DNES'),
       `plán na příští týden ho odklidí do Do týdne (${titlesIn(r.json.sections.week)})`);
@@ -273,7 +269,7 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
     // oprav"). Nejdřív se opravil jen dnešek, čímž tatáž nevysvětlitelnost zůstala
     // o den dál: „rozhodnu se to řešit v pondělí" a položka mi visela v Zítra,
     // protože zítřejší termín byl blíž než plán.
-    await api(`/api/collections/tasks/records/${dnesId}`, { token: me.token, method: 'PATCH', body: { deadline: day(1), planned_on: day(7) } });
+    await zmen('u-dnes', { deadline: day(1), plannedOn: day(7) });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.week).includes('UKOL-TERMIN-DNES'),
       `termín zítra + plán na pondělí jde podle plánu (${titlesIn(r.json.sections.week)})`);
@@ -283,18 +279,18 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
     // dozadu" (Richard 8. 8. 2026). Z lišty to ani nejde (nejpozdější volba je
     // nejbližší pondělí, tedy ≤ 7 dní), ale přes API/MCP ano — a tam by se jinak
     // dal blížící se termín schovat.
-    await api(`/api/collections/tasks/records/${dnesId}`, { token: me.token, method: 'PATCH', body: { deadline: day(1), planned_on: day(30) } });
+    await zmen('u-dnes', { deadline: day(1), plannedOn: day(30) });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.tomorrow).includes('UKOL-TERMIN-DNES'),
       `plán na za měsíc zítřejší termín NEschová (${titlesIn(r.json.sections.tomorrow)})`);
-    await api(`/api/collections/tasks/records/${dnesId}`, { token: me.token, method: 'PATCH', body: { deadline: day(3), planned_on: day(30) } });
+    await zmen('u-dnes', { deadline: day(3), plannedOn: day(30) });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.week).includes('UKOL-TERMIN-DNES'),
       'ani termín za tři dny');
-    await api(`/api/collections/tasks/records/${dnesId}`, { token: me.token, method: 'PATCH', body: { status: 'done' } });
+    await zmen('u-dnes', { status: 'done' });
 
     console.log('== plán vyprší sám ==');
-    await api(`/api/collections/tasks/records/${tydenniId}`, { token: me.token, method: 'PATCH', body: { planned_on: day(-1) } });
+    await zmen('u-tyden', { plannedOn: day(-1) });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.week).includes('UKOL-PRISTI-TYDEN'),
       'včerejší plán neplatí a položka se vrátila podle termínu (bez úklidového cronu)');
@@ -330,13 +326,10 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
     // nedosáhne — rozhodnout musí poslední změna stavu v deníku.
     const archMapa = (await api('/api/collections/goalmaps/records', {
       token: me.token,
-      body: { title: 'ARCHIV-PROJEKT', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Archiv', title: 'Archiv', status: 'todo' } }, { id: 'arch1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Archivní krok', status: 'todo' } }], edges: [{ id: 'e-arch1', source: 'apex', target: 'arch1' }] },
+      body: { title: 'ARCHIV-PROJEKT', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Archiv', title: 'Archiv', status: 'todo' } }, { id: 'arch1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'UKOL-V-ARCHIVU', status: 'todo', owner: me.email, deadline: today } }], edges: [{ id: 'e-arch1', source: 'apex', target: 'arch1' }] },
     })).json;
-    const archUkol = (await api('/api/collections/tasks/records', {
-      token: ST, body: { map: archMapa.id, node_id: 'arch1', title: 'UKOL-V-ARCHIVU', status: 'todo', assignee_email: me.email, deadline: today, owner: me.id, owner_email: me.email },
-    })).json;
-    await api(`/api/collections/tasks/records/${archUkol.id}`, { token: me.token, method: 'PATCH', body: { status: 'done' } });
-    await api(`/api/collections/tasks/records/${archUkol.id}`, { token: me.token, method: 'PATCH', body: { status: 'todo' } });
+    await zmen('arch1', { status: 'done' }, me, archMapa.id);
+    await zmen('arch1', { status: 'todo' }, me, archMapa.id);
     await api(`/api/collections/goalmaps/records/${archMapa.id}`, { token: me.token, method: 'PATCH', body: { archived: true } });
     r = await api(myDayUrl(today), { token: me.token });
     expect(!titlesIn(r.json.sections.doneToday).includes('UKOL-V-ARCHIVU'),
@@ -348,16 +341,14 @@ const titlesIn = (list) => (list || []).map((i) => i.title);
     // moje „→ hotovo". Tady zabírá jen pojistka podle aktuálního stavu.
     const sefovaMapa = (await api('/api/collections/goalmaps/records', {
       token: kolega.token,
-      body: { title: 'SEFUV-PROJEKT', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Šéf', title: 'Šéf', status: 'todo' } }, { id: 's1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Šéfův krok', status: 'todo' } }], edges: [{ id: 'e-s1', source: 'apex', target: 's1' }] },
+      body: { title: 'SEFUV-PROJEKT', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Šéf', title: 'Šéf', status: 'todo' } }, { id: 's1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'UKOL-OD-SEFA', status: 'todo', owner: me.email, deadline: today } }], edges: [{ id: 'e-s1', source: 'apex', target: 's1' }] },
     })).json;
-    const zadany = (await api('/api/collections/tasks/records', {
-      token: ST, body: { map: sefovaMapa.id, node_id: 's1', title: 'UKOL-OD-SEFA', status: 'todo', assignee_email: me.email, deadline: today, owner: kolega.id, owner_email: kolega.email },
-    })).json;
-    await api(`/api/collections/tasks/records/${zadany.id}`, { token: me.token, method: 'PATCH', body: { status: 'done' } });
+    await api('/api/kb/share', { token: kolega.token, body: { action: 'share', mapId: sefovaMapa.id, email: me.email, permission: 'work' } });
+    await api('/api/kb/node-status', { token: me.token, body: { mapId: sefovaMapa.id, nodeId: 's1', status: 'done' } });
     r = await api(myDayUrl(today), { token: me.token });
     expect(titlesIn(r.json.sections.doneToday).includes('UKOL-OD-SEFA'),
       `co jsem odbavil, vidím v „hotovo dnes" (${titlesIn(r.json.sections.doneToday)})`);
-    await api(`/api/collections/tasks/records/${zadany.id}`, { token: kolega.token, method: 'PATCH', body: { status: 'todo' } });
+    await zmen('s1', { status: 'todo' }, kolega, sefovaMapa.id);
     r = await api(myDayUrl(today), { token: me.token });
     expect(!titlesIn(r.json.sections.doneToday).includes('UKOL-OD-SEFA'),
       `po vrácení šéfem už jako hotové nesvítí (${titlesIn(r.json.sections.doneToday)})`);

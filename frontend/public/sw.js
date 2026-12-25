@@ -24,6 +24,16 @@ const DATA = `kb-data-${VERSION}`;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting(); // nová verze nesmí čekat na zavření všech karet
+  // Writes bypass the worker entirely (static routing, Chromium 123+). Without it Chrome hands even a POST to the fetch
+  // event below first, and a keepalive request sent while the page goes away — the delayed delete in Everyday
+  // (base/pendingRemoval.js) sends it in pagehide — was dropped on a reload or another address: it never left the
+  // browser (25 Dec 2026). Not in waitUntil: a refused route must not fail the install and keep the old worker.
+  if (e.addRoutes) {
+    try {
+      Promise.resolve(e.addRoutes(['POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ condition: { requestMethod: m }, source: 'network' }))))
+        .catch((err) => console.warn('sw: addRoutes', err));
+    } catch (err) { console.warn('sw: addRoutes', err); }
+  }
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest'])).catch(() => {}));
 });
 
@@ -35,27 +45,56 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+const isHtml = (res) => /text\/html/i.test(res.headers.get('content-type') || '');
+
+let outdated = false; // the server no longer has a file of the saved page: that page is older than the server
+let hanging = false; // the last page went out from the saved copy, because the network had not answered
+
 const cacheFirst = async (req) => {
   const hit = await caches.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) (await caches.open(SHELL)).put(req, res.clone());
+  // a file the server no longer has comes back as the home page with 200: kept under the name of a piece of code, it
+  // would break that part of the app in this browser for good
+  if (isHtml(res)) outdated = true;
+  else if (res.ok) (await caches.open(SHELL)).put(req, res.clone());
   return res;
 };
 
-const networkFirst = async (req, cacheName, fallbackReq, htmlOnly) => {
-  try {
-    const res = await fetch(req);
-    // htmlOnly: the offline shell under '/' must only ever be an HTML page — an attachment or a JSON
+// Every release brings files with new names and nothing else takes the old ones away. Once too many lie here, the
+// server's list of its own files (vite.config.js) says which ones still count — not what the page asked for: Chrome
+// takes files out of its memory without telling the worker. Of the others the newest stay, for a tab left open on the
+// release before. Only after a page came from the server; without the list nothing is deleted.
+const dropOldFiles = async (cache) => {
+  const files = (await cache.keys()).filter((r) => new URL(r.url).pathname.startsWith('/assets/')); // in the order they came
+  if (files.length <= 500) return;
+  const current = new Set((await (await fetch('/files.json', { cache: 'no-store' })).json()).map((f) => `/${f}`));
+  const old = files.filter((r) => !current.has(new URL(r.url).pathname));
+  await Promise.all(old.slice(0, -150).map((r) => cache.delete(r)));
+};
+
+// A network that hangs (a weak signal, a stuck server) is not an error and nothing fails for minutes: after `limit` ms
+// the saved copy goes out, when there is one. No limit = only an error brings the saved copy. An answer that comes after
+// the limit is not kept — a page of a newer release would lie here without its files, and My day could belong to
+// a person who has signed out in the meantime.
+const networkFirst = async (req, limit, cacheName, key, page) => {
+  let gaveUp = false;
+  const answer = fetch(req).then(async (res) => {
+    // page: the offline shell under '/' must only ever be an HTML page — an attachment or a JSON
     // answer opened as a navigation used to overwrite it and the app then opened as a file offline
-    const html = /text\/html/i.test(res.headers.get('content-type') || '');
-    if (res.ok && (!htmlOnly || html)) (await caches.open(cacheName)).put(fallbackReq || req, res.clone());
+    if (res.ok && !gaveUp && (!page || isHtml(res))) {
+      const cache = await caches.open(cacheName);
+      cache.put(key, res.clone());
+      if (page) { outdated = false; hanging = false; dropOldFiles(cache).catch(() => {}); }
+    }
     return res;
-  } catch (err) {
-    const hit = await caches.match(fallbackReq || req);
-    if (hit) return hit;
-    throw err;
+  });
+  const failed = answer.then(() => false, () => true);
+  if (await (limit ? Promise.race([failed, new Promise((r) => { setTimeout(() => r(true), limit); })]) : failed)) {
+    const hit = await caches.match(key);
+    if (hit) { gaveUp = true; if (page) hanging = true; return hit; }
   }
+  return answer;
 };
 
 self.addEventListener('fetch', (e) => {
@@ -76,7 +115,8 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     // server answers opened in a tab (attachments, exports, OAuth redirects, the admin UI) are not the app
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_/')) return;
-    e.respondWith(networkFirst(req, SHELL, new Request('/'), true));
+    // outdated: the app reloads itself to get the new release (main.jsx) — the old page again would not help
+    e.respondWith(networkFirst(req, outdated ? 0 : 4000, SHELL, new Request('/'), true));
     return;
   }
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icon-')) {
@@ -87,6 +127,9 @@ self.addEventListener('fetch', (e) => {
   // proto zná obě cesty — jinak by offline „Můj den" po vydání zmizel
   if (url.pathname === '/api/kb/my-day' || url.pathname === '/api/flowmap/my-day') {
     // klíč bez ?today= — offline chceme poslední známý stav, ne miss kvůli datu
-    e.respondWith(networkFirst(req, DATA, new Request(url.origin + url.pathname)));
+    // The limit only for the first one after a start on a hanging network. Any other time the person waits for the fresh
+    // one: after a tick on a slow network the saved copy would show the task as not done.
+    e.respondWith(networkFirst(req, hanging ? 3000 : 0, DATA, new Request(url.origin + url.pathname)));
+    hanging = false;
   }
 });

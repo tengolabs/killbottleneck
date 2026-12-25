@@ -196,12 +196,29 @@ H.beh(async () => {
   r = await v1(A, '/rule-templates', { name: 'Šablona s asistentem', trigger: offer.trigger, actions: offer.actions });
   expect(r.status === 200, `a rule template with it → 200 (${r.status} ${errOf(r)})`);
 
+  // the reference promises 400 for a field it does not know on EVERY write; pages answered 200 to a typo and the team
+  // did not see the page (S4-10; pictures: ai-obrazky.js)
+  await novyKlic(A);
+  console.log('== v1 pages — unknown fields ==');
+  const html = '<!doctype html><html><head><title>x</title></head><body><h1>x</h1></body></html>';
+  r = await v1(A, '/pages', { title: 'Ceník', html, team_visble: true });
+  expect(r.status === 400 && /team_visble/.test(errOf(r)) && /title, html, team_visible/.test(errOf(r)) && !((await v1(A, '/pages')).json.pages || []).length, `a typo in team_visible → 400 with the list and no page (${errOf(r).slice(0, 110)})`);
+  r = await v1(A, '/pages', { title: 'Ceník', html, team_visible: true });
+  const page = (r.json || {}).page || {};
+  expect(r.status === 200 && page.team_visible === true, `the right field → 200 and the team sees it (${r.status} ${errOf(r)})`);
+  r = await v1(A, `/pages/${page.id}`, { titel: 'Jiný', title: 'Jiný' });
+  expect(r.status === 400 && /titel/.test(errOf(r)), `a typo in an update → 400 (${errOf(r).slice(0, 90)})`);
+  r = await v1(A, `/pages/${page.id}/share`, { action: 'link_on', mail: 'x@y.cz' });
+  expect(r.status === 400 && /mail/.test(errOf(r)), `a typo in sharing → 400 (${errOf(r).slice(0, 90)})`);
+  const after = ((await v1(A, `/pages/${page.id}`)).json || {}).page || {};
+  expect(after.title === 'Ceník' && after.share_url === '', `nothing refused was stored (${after.title}, "${after.share_url}")`);
+
   // ---------------------------------------------------------------- MCP HTTP
   await novyKlic(A);
   console.log('== MCP /mcp (HTTP) — katalog a neznámé argumenty ==');
   r = await inst.api('POST', '/mcp', { bearer: A.key, body: { jsonrpc: '2.0', id: rpcId++, method: 'tools/list', params: {} } });
   const tools = ((r.json || {}).result || {}).tools || [];
-  expect(tools.length === 37 && tools.every((t) => t.inputSchema.additionalProperties === false), `tools/list: 37 nástrojů, každý additionalProperties:false (${tools.filter((t) => t.inputSchema.additionalProperties === false).length})`);
+  expect(tools.length === 39 && tools.every((t) => t.inputSchema.additionalProperties === false), `tools/list: 39 nástrojů, každý additionalProperties:false (${tools.filter((t) => t.inputSchema.additionalProperties === false).length})`);
   const un = tools.find((t) => t.name === 'update_node') || { inputSchema: { properties: {} } };
   expect(!!un.inputSchema.properties.planned_on, 'update_node má planned_on');
   const an = tools.find((t) => t.name === 'add_nodes') || { inputSchema: {} };
@@ -239,7 +256,7 @@ H.beh(async () => {
 
   // ---------------------------------------------------------------- MCP stdio
   await novyKlic(A);
-  console.log('== MCP stdio (npm balíček) — strict ==');
+  console.log('== MCP přes místní balíček (stdio) — neznámé pole odmítne instance ==');
   const proc = spawn('node', [path.join(__dirname, '../mcp/index.js')], { env: { ...process.env, KB_URL: inst.base, KB_API_KEY: A.key }, stdio: ['pipe', 'pipe', 'pipe'] });
   H.uklidPridat && H.uklidPridat(() => proc.kill());
   let buf = ''; const pending = new Map();
@@ -262,7 +279,7 @@ H.beh(async () => {
     await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '0' } });
     proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     const st = (await rpc('tools/list', {})).result.tools;
-    expect(st.length === 37 && st.every((t) => t.inputSchema.additionalProperties === false), 'stdio tools/list: 37× additionalProperties:false (schéma říká pravdu)');
+    expect(st.length === 39 && st.every((t) => t.inputSchema.additionalProperties === false), 'stdio tools/list: 39× additionalProperties:false (schéma říká pravdu)');
     let s = await rpc('tools/call', { name: 'update_node', arguments: { map_id: mapId, node_id: k2.id, priority: 'high' } });
     const stext = JSON.stringify(s);
     expect(/-32602/.test(stext) && /priority/.test(stext), `stdio update_node priority → -32602 (ne tiché zahození) (${stext.slice(0, 120)})`);

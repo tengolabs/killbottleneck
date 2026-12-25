@@ -54,9 +54,7 @@ export function dayWithoutPending(day) {
   const sections = {};
   for (const [k, list] of Object.entries(day.sections)) {
     if (!Array.isArray(list)) { sections[k] = list; continue; }
-    // a task record ("task") is no step: its nodeId is the step it hangs on, and the server keeps it when that step is
-    // deleted (helpers.js, My day: an orphaned node_id does not lose the item)
-    const kept = list.filter((it) => !(it && it.mapId && it.kind !== 'task' && isPendingRemoval(it.mapId, it.nodeId || it.id)));
+    const kept = list.filter((it) => !(it && it.mapId && isPendingRemoval(it.mapId, it.nodeId || it.id)));
     if (kept.length !== list.length) changed = true;
     sections[k] = kept;
   }

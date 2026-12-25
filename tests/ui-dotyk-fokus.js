@@ -43,7 +43,7 @@ async function seed(inst) {
   for (const t of ['Světla do chodby', 'Věšák']) await inst.api('POST', '/api/collections/buffer_nodes/records', { token: A, body: { title: t, owner: me.id } });
   const ev = await inst.api('POST', '/api/kb/events/save', { token: A, body: { title: 'Schůzka s malířem', day: den(0), time: '14:00' } });
   const SU = await inst.superuser();
-  for (let i = 0; i < 3; i++) await inst.api('POST', '/api/collections/notifications/records', { token: SU, body: { user: me.id, type: 'task_assigned', text: `tomas@example.com vám přiřadil práci: Úkol ${i + 1}`, map: mapa.id, count: 1, read: i > 1, dedup_key: '' } });
+  for (let i = 0; i < 3; i++) await inst.api('POST', '/api/collections/notifications/records', { token: SU, body: { user: me.id, type: 'node_assigned', text: `tomas@example.com vám přiřadil práci: Úkol ${i + 1}`, map: mapa.id, count: 1, read: i > 1, dedup_key: '' } });
   expect(!!mapa.id && !!arch.id && ev.status === 200, `seed: projekt se 6 úkoly, archivovaný projekt, 2 nápady, událost, 3 zprávy (${mapa.id ? 'ok' : 'chybí mapa'}, ${ev.status})`);
   return { mapa, arch, A };
 }

@@ -172,6 +172,14 @@ const api = async (method, path, { token, body } = {}) => {
     ok(jeSelect, 'dialog Sdílet z úvodní stránky má výběr člena');
     m = jeSelect ? await moznosti() : [];
     ok(m.length === 1 && m[0] === KOLEGYNE, `z úvodní stránky se nabízí jen nenasdílená kolegyně (${m.join(', ')})`);
+    // the icon is on my own projects only: the window must offer what an owner may (missing 20 Aug – 25 Dec 2026)
+    const prepinace = await page.$$eval('[role="dialog"] [role="switch"]', (x) => x.length);
+    ok(prepinace === 2, `a vlastník tu má i celou organizaci a veřejný odkaz (přepínačů ${prepinace})`);
+    await page.click('[role="dialog"] [role="switch"]');
+    await sleep(1200);
+    await page.keyboard.press('Escape');
+    const odznak = await page.waitForSelector('[title^="Sdíleno s celou organizací"]', { timeout: 8000 }).then(() => true).catch(() => false);
+    ok(odznak, 'po zavření okna karta ukazuje, že projekt vidí celá organizace');
 
     ok(errs.length === 0, `konzole bez chyb (${errs.length}${errs.length ? ': ' + errs[0].slice(0, 160) : ''})`);
   } catch (err) {

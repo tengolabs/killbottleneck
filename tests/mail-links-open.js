@@ -123,7 +123,8 @@ H.beh(async () => {
   const button = ((morning ? M.htmlZ(morning) : '').match(/<a href="([^"]+)"[^>]*>\s*Otevřít Můj den/) || [])[1] || '';
   expect(button.startsWith(inst.base), `its main button "Otevřít Můj den" leads to ${button.slice(inst.base.length) || button || 'nowhere'}`);
   expect(!!morning && ['call', 'late'].every((id) => addressesOf(morning).includes(`/map/${map.id}?node=${id}&open=1`)), 'and its rows lead to the tasks');
-  await mail('weekly overview', 'eva', MAIL.eva, /^\/$/, () => api('POST', '/api/kb/run-weekly-emails', { token: su, body: {} }));
+  await mail('weekly overview', 'eva', MAIL.eva, /^\/$/, () => api('POST', '/api/kb/run-weekly-emails', { token: su,
+    body: { now: new Date(Date.now() + 7 * 86400000).toISOString() } })); // eva signed up today: the first overview comes a week later
   need('entry', await api('POST', '/api/collections/loginlogs/records', { token: E, body: {} }));
   await mail('we have not seen you', 'eva', MAIL.eva, /odhlasit/, async () => {
     await api('PATCH', `/api/collections/users/records/${uid.eva}`, { token: su, body: { last_login: new Date(Date.now() - 4 * 86400000).toISOString() } });
@@ -133,7 +134,6 @@ H.beh(async () => {
   console.log('== every type of notification: the bell and the daily digest open the same place ==');
   const onStep = { map: map.id, node_id: 'late' }, onMap = { map: map.id }, onEvent = { event_id: meeting.id };
   const kinds = [ // [recipient, type, what it is about, extra]
-    ['eva', 'task_assigned', {}], ['eva', 'task_comment', {}],
     ['eva', 'node_assigned', onStep], ['eva', 'node_assigned', onStep, { kind: 'changed' }], ['eva', 'node_assigned', onStep, { kind: 'done' }],
     ['eva', 'node_assigned', onStep, { kind: 'deleted' }], ['eva', 'node_assigned', onMap, { kind: 'archived' }],
     ['eva', 'node_unassigned', onStep], ['eva', 'node_unblocked', onStep], ['eva', 'node_comment', onStep],

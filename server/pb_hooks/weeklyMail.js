@@ -8,6 +8,7 @@
 //  · KB_WEEKLY_EMAIL_MAX mails per instance and week (default 100; hosted instances 20, tenant-add.sh) —
 //    Brevo has 300 mails a day for the whole fleet
 //  · an empty week (nothing done in the last two weeks and nothing open) sends nothing
+// Whoever signed up this week was not here in the reported one and starts with the next overview (S5-04).
 // Never twice: one mail_budget row per person and week (`weekly:<Monday>`, unique with the user) is written
 // BEFORE sending; a failed send removes it so the next run tries again.
 // When: Monday from the morning summary's time + 30 min (summaryHour/summaryMinute), KB_WEEKLY_HOUR moves the hour.
@@ -48,7 +49,8 @@ function send(app, opts) {
   const MS = require(`${__hooks}/mailStats.js`);
   const now = (opts && opts.now) || new Date();
   const today = H.instanceDay(now);
-  const marker = "weekly:" + MS.mondayOf(today);
+  const monday = MS.mondayOf(today);
+  const marker = "weekly:" + monday;
   const artDay = H.instanceDay(new Date()); // the picture is always today's (opts.now only moves the reported week, for tests)
   let people = [];
   try { people = app.findRecordsByFilter("users", "weekly_email_off = false && notify_email_mode != 'none'", "", 2000, 0); } catch (err) { return 0; }
@@ -62,6 +64,7 @@ function send(app, opts) {
     if (left <= 0) { try { app.logger().warn("weekly_email: the weekly cap is used up", "max", cap()); } catch (e2) { /* the log is a bonus */ } break; }
     let row = null;
     try {
+      if (H.instanceDay(new Date(u.getString("created").replace(" ", "T"))) >= monday) continue;
       try { if (app.findFirstRecordByFilter("mail_budget", "user = {:u} && day = {:d}", { u: u.id, d: marker })) continue; } catch (err) { /* not yet this week */ }
       const L = userLang(u);
       const m = C.weeklyMail(app, u, L, now, () => C.moodArt(app, { day: artDay, mood: "weekly", draw: true, owner: u, L: L, cache: pictures }));

@@ -47,61 +47,27 @@ const rozbalDen = async (p) => {
           nodes: [
             { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Klik mapa', title: 'Klik mapa', status: 'todo' } },
             { id: 'n1', type: 'goalNode', position: { x: 0, y: 300 }, data: { title: 'PRESLY-CIL-XYZ', status: 'todo', owner: 'admin@e2e.cz', deadline: '2026-07-01', icon: '🚀' } },
-            // dočasný neutrální uzel — jen k LEGÁLNÍMU vyrobení osiřelého úkolu
-            // (server nový úkol na neexistujícím uzlu odmítá 400); hned po
-            // založení úkolu se z mapy zase smaže → úkol osiří
-            { id: 'docasny', type: 'goalNode', position: { x: 200, y: 300 }, data: { title: 'Dočasný', status: 'todo' } },
           ],
           edges: [
             { id: 'e1', source: 'apex', target: 'n1', type: 'deletable' },
-            { id: 'e2', source: 'apex', target: 'docasny', type: 'deletable' },
           ],
         }),
       });
       return (await r.json()).id;
     });
-    // dedup: úkol na existujícím uzlu n1 (fold) + úkol s osiřelým node_id (počítá se sám).
-    // Osiřelost se vyrábí legálně: úkol vznikne na uzlu 'docasny', pak se uzel
-    // (i s hranou) PATCHem mapy smaže — ponechané node_id osiří (vzor api-rls.js).
-    // SLOVNÍK 17. 8. 2026: zbytkové položky sází superuser (create = 403)
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
-    await page.evaluate(async (mapId) => {
-      const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
-      const H = { 'Content-Type': 'application/json', Authorization: auth.token };
-      const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
-      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
-      const myId = (auth.record || auth.model || {}).id;
-      const mk = (body) => fetch('/api/collections/tasks/records', {
-        method: 'POST', headers: HS,
-        body: JSON.stringify({ ...body, assignee_email: 'admin@e2e.cz', status: 'todo', deadline: '2026-07-01', owner: myId, owner_email: 'admin@e2e.cz' }),
-      });
-      await mk({ title: 'FOLDNUTY-UKOL-XYZ', map: mapId, node_id: 'n1' });
-      await mk({ title: 'OSIRELY-UKOL-XYZ', map: mapId, node_id: 'docasny' });
-      const stav = await (await fetch(`/api/collections/goalmaps/records/${mapId}`, { headers: H })).json();
-      await fetch(`/api/collections/goalmaps/records/${mapId}`, {
-        method: 'PATCH', headers: H,
-        body: JSON.stringify({
-          nodes: stav.nodes.filter((n) => n.id !== 'docasny'),
-          edges: stav.edges.filter((ed) => ed.target !== 'docasny'),
-          base_updated: stav.updated,
-        }),
-      });
-    }, mapId);
     await page.goto(`${BASE}/tasks`, { waitUntil: 'networkidle2' });
     await sleep(1500);
     await rozbalDen(page);
     await sleep(1500);
-    // jen text PANELU Můj den — v tabulce úkolů níž foldnutý úkol správně JE (řádek = detail)
+    // jen text PANELU Můj den — tabulka úkolů níž má tentýž krok taky
     const panelText = await page.evaluate(() => {
       const h = [...document.querySelectorAll('h2')].find((el) => (el.innerText || '').includes('Můj den'));
       return h ? h.closest('.rounded-xl').innerText : '';
     });
     expect(panelText.includes('PRESLY-CIL-XYZ'), 'uzel je v panelu Můj den');
     expect(panelText.includes('🚀'), 'nastavená ikona uzlu je v panelu vidět (11. 9. 2026: server ji neposílal)');
-    expect(!panelText.includes('FOLDNUTY-UKOL-XYZ'), 'úkol na uzlu se v panelu NEukazuje podruhé (fold do uzlu)');
-    expect(panelText.includes('OSIRELY-UKOL-XYZ'), 'úkol s osiřelým node_id se počítá samostatně');
-    // hlavička sekce má CSS uppercase → innerText je „PO TERMÍNU (2)"
-    expect(/po termínu \(2\)/i.test(panelText), `sekce Po termínu počítá práci jednou: uzel + osiřelý = 2 (${(panelText.match(/po termínu \(\d+\)/i) || [''])[0]})`);
+    // hlavička sekce má CSS uppercase → innerText je „PO TERMÍNU (1)"
+    expect(/po termínu \(1\)/i.test(panelText), `sekce Po termínu počítá krok jednou (${(panelText.match(/po termínu \(\d+\)/i) || [''])[0]})`);
     // klik na položku v panelu Můj den (sekce Po termínu)
     let clicked = false;
     for (const h of await page.$$('button')) {

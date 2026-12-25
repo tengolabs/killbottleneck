@@ -391,6 +391,27 @@ H.beh(async () => {
     expect((await notifs(A, 'rule_broken')).length === 1, 'vlastník dostal „pravidlo selhalo" PRÁVĚ JEDNOU, ne spam');
     const r7rec = (await api('GET', `/api/collections/automation_rules/records/${r7.id}`, { token: ST })).json;
     expect(!!r7rec.last_error && r7rec.error_notified === true, 'pravidlo nese last_error + error_notified');
+    {
+      // S3-09 (code analysis 6): the key of the notice had no day in it, so after a repair the same rule could break
+      // for months without a word — only the rules window knew. The first notice is moved to another day here.
+      const flip = async (status) => {
+        nodes = nodes.map((n) => (n.id === 'H' ? node('H', Object.assign({}, n.data, { status })) : n));
+        await patchMap(A, map, nodes, EDGES.concat(dvanactEdges));
+      };
+      const first = (await notifs(A, 'rule_broken'))[0];
+      // straight in the database: the server does not let anybody rewrite a notice, not even its operator
+      inst.exec(`sqlite3 /app/pb_data/data.db "UPDATE notifications SET dedup_key = replace(dedup_key, date('now'), '2026-01-05') WHERE id = '${first.id}'"`);
+      await flip('done');
+      expect((await notifs(A, 'rule_broken')).length === 1, 'another day without a repair: no second notice');
+      const fixed = await api('POST', '/api/kb/rules/save', { token: A, body: { map: map.id, id: r7.id, name: 'Rozbité', node_id: 'H', trigger: { type: 'node_status_changed' },
+        actions: [{ type: 'create_subnodes', parent: 'X', items: [{ title: 'x' }] }] } });
+      expect(fixed.status === 200, `the rule is repaired (${fixed.status} ${JSON.stringify(fixed.json).slice(0, 120)})`);
+      // broken again behind the rule's back, as when the step it points to is deleted
+      await api('PATCH', `/api/collections/automation_rules/records/${r7.id}`, { token: ST, body: { actions: [{ type: 'create_subnodes', parent: 'zase-pryc', items: [{ title: 'x' }] }] } });
+      await flip('todo');
+      await flip('done');
+      expect((await notifs(A, 'rule_broken')).length === 2, `a repaired rule broken again is told once more (${(await notifs(A, 'rule_broken')).length})`);
+    }
     await api('PATCH', `/api/collections/automation_rules/records/${r7.id}`, { token: ST, body: { enabled: false } });
 
     console.log('== RLS: log vidí jen kdo vidí mapu; kolekce pravidel zamčená ==');

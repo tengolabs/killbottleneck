@@ -78,28 +78,21 @@ const badgeInfo = (page) => page.evaluate(() => {
     await sleep(1500);
 
     const today = new Date().toLocaleDateString('en-CA');
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     await page.evaluate(async (today) => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
       const H = { 'Content-Type': 'application/json', Authorization: auth.token };
-      const m = await (await fetch('/api/collections/goalmaps/records', {
+      await (await fetch('/api/collections/goalmaps/records', {
         method: 'POST', headers: H,
         body: JSON.stringify({
           title: 'FOKUS-PROJEKT',
           nodes: [
             { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'FOKUS-PROJEKT', title: 'FOKUS-PROJEKT', status: 'todo' } },
-            // úkol musí ležet na uzlu → neutrální krok (bez ownera/termínu, ať nehne čísly sekcí)
-            { id: 'krok', type: 'goalNode', position: { x: 0, y: 300 }, data: { title: 'Krok', status: 'todo' } },
+            { id: 'a', type: 'goalNode', position: { x: 0, y: 300 }, data: { title: 'FOKUS-A', status: 'todo', owner: 'fokus@e2e.cz', deadline: today } },
+            { id: 'b', type: 'goalNode', position: { x: 300, y: 300 }, data: { title: 'FOKUS-B', status: 'todo', owner: 'fokus@e2e.cz', deadline: today } },
           ],
-          edges: [{ id: 'e1', source: 'apex', target: 'krok' }],
+          edges: [{ id: 'e1', source: 'apex', target: 'a' }, { id: 'e2', source: 'apex', target: 'b' }],
         }),
       })).json();
-      const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
-      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
-      const myId = (auth.record || auth.model || {}).id;
-      const mk = (b) => fetch('/api/collections/tasks/records', { method: 'POST', headers: HS, body: JSON.stringify({ map: m.id, node_id: 'krok', owner: myId, owner_email: 'fokus@e2e.cz', ...b }) });
-      await mk({ title: 'FOKUS-A', status: 'todo', assignee_email: 'fokus@e2e.cz', deadline: today });
-      await mk({ title: 'FOKUS-B', status: 'todo', assignee_email: 'fokus@e2e.cz', deadline: today });
     }, today);
 
     console.log('== označení z řádkových akcí + badge + začátek sekce ==');
@@ -124,7 +117,7 @@ const badgeInfo = (page) => page.evaluate(() => {
         { headers: { Authorization: auth.token } })).json();
       return r.focus;
     });
-    expect(onServer && onServer[today] && onServer[today].kind === 'task',
+    expect(onServer && onServer[today] && onServer[today].kind === 'node',
       `users.focus na serveru nese dnešní volbu (${JSON.stringify(onServer)})`);
 
     console.log('== jiný řádek NAHRADÍ předchozí (vždy max jeden na den) ==');
@@ -206,9 +199,9 @@ const badgeInfo = (page) => page.evaluate(() => {
       await fetch(`/api/collections/users/records/${id}`, {
         method: 'PATCH', headers: H,
         body: JSON.stringify({ focus: {
-          '2020-01-01': { kind: 'task', id: 'stary', map: 'x' },
-          [today]: { kind: 'task', id: 'ok', map: 'x' },
-          'nesmysl': { kind: 'task', id: 'x', map: 'x' },
+          '2020-01-01': { kind: 'node', id: 'stary', map: 'x' },
+          [today]: { kind: 'node', id: 'ok', map: 'x' },
+          'nesmysl': { kind: 'node', id: 'x', map: 'x' },
         } }),
       });
       return (await (await fetch(`/api/collections/users/records/${id}`, { headers: H })).json()).focus;

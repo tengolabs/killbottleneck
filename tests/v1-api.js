@@ -217,10 +217,9 @@ const login = async (email) => (await api('POST', '/api/collections/users/auth-w
     // ať odstraněná cesta neprozrazuje nic anonymům.
     r = await api('GET', '/api/flowmap/v1/tasks');
     expect(r.status === 401, `GET /v1/tasks bez klíče → 401, ne 410 (${r.status})`);
-    // PB kolekce: uživatelské založení položky je zakázané (superuser = fixtury)
+    // PB kolekce: uživatelské založení položky je zakázané pravidlem (createRule = null)
     r = await api('POST', '/api/collections/tasks/records', { token: A,
       body: { title: 'Pokus o položku', map: mapId, status: 'todo' } });
-    // dvě vrstvy zákazu: createRule=null (400 z pravidel) + hook (403) — obě znamenají NE
     expect(r.status === 400 || r.status === 403, `create v kolekci tasks jako uživatel neprojde (${r.status})`);
 
     console.log('== limity a eskalace ==');

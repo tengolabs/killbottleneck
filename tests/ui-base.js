@@ -806,15 +806,40 @@ H.beh(async () => {
     const took1 = Date.now() - t1;
     expect(!!gone1 && took1 < 6000, `the next notice (a new task) replaces the Undo: the delete goes at once (${took1} ms)`);
 
-    // leaving the page sends it too (keepalive — the browser finishes it)
-    const dalsi = await until(() => added(petr, P5.id, 'Další úkol'));
-    await shown(desk, row('Další úkol'), 8000);
-    await openDetail('Další úkol');
-    await desk.click('[data-testid="zb-detail-delete"]');
-    await gone(desk, row('Další úkol'), 3000);
-    await desk.reload({ waitUntil: 'domcontentloaded' });
-    const gone2 = dalsi && await until(async () => !(await nodeData(petr, P5.id, dalsi.node.id)), 6000);
-    expect(!!gone2, 'leaving the page (reload) within the 7 s sends the delete');
+    // leaving the page sends it too (keepalive — the browser finishes it). On a page the service worker controls, as in
+    // the browser people use: Chrome handed the keepalive request sent in pagehide to the worker first and dropped it on
+    // a reload or another address, so the delete never left the browser and the task came back (v1.19.2–v1.21.0, found
+    // 25 Dec 2026; public/sw.js now routes writes past the worker). A single try passed by luck now and then — three
+    // reloads and another address, each after the details were open a while (that lost it most often): all must arrive.
+    const controlled = () => until(() => desk.evaluate(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller)), 15000);
+    const leaves = [['Další úkol', 'reload'], ['Odejít 2', 'reload'], ['Odejít 3', 'reload'], ['Odejít jinam', 'address']];
+    const free = [], lost = [];
+    for (const [title, how] of leaves) {
+      if (title !== 'Další úkol') {
+        await shown(desk, '[data-testid="zb-input"]', 15000);
+        await desk.type('[data-testid="zb-input"]', title);
+        await desk.keyboard.press('Enter');
+      }
+      const t = await until(() => added(petr, P5.id, title));
+      await shown(desk, row(title), 8000);
+      if (!(await controlled())) free.push(title);
+      await openDetail(title);
+      await H.sleep(2500);
+      await desk.click('[data-testid="zb-detail-delete"]');
+      await gone(desk, row(title), 3000);
+      // another address: a server answer, not the app (about:blank would trip the sign-in script of open() on localStorage)
+      if (how === 'reload') await desk.reload({ waitUntil: 'domcontentloaded' });
+      else await desk.goto(`${BASE}/api/health`);
+      const out = !!t && await until(async () => !(await nodeData(petr, P5.id, t.node.id)), 8000);
+      if (!out) {
+        lost.push(`${title} (${how})`);
+        // put the list back as it should be, so the checks below test their own thing
+        if (t) await api('POST', '/api/kb/node-update', { token: petr.token, body: { mapId: P5.id, nodeId: t.node.id, remove: true } });
+      }
+      if (how === 'address' || !out) await desk.goto(`${BASE}/base/p/${P5.id}`, { waitUntil: 'networkidle2' });
+    }
+    expect(!free.length, `every try runs on a page the service worker controls, as in the browser (not controlled: ${free.join(', ') || 'none'})`);
+    expect(!lost.length, `leaving the page within the 7 s sends the delete — 3 reloads and another address (lost: ${lost.join(', ') || 'none'})`);
 
     // a delete the server refuses brings the task back with the reason: Petr hands it over within those 7 s
     await shown(desk, '[data-testid="zb-input"]', 15000);
@@ -1234,35 +1259,6 @@ H.beh(async () => {
     // scrolls nested on a phone, where a finger on the skins moved only them
     expect(!!skinWin && skinWin.scrollers === 1, `360 × 640 px: the Appearance window scrolls as one, the skins have no scroll of their own (${skinWin && skinWin.scrollers} areas scroll)`);
     await ph.browserContext().close();
-  });
-
-  // =====================================================================================================
-  console.log('== deleting a step keeps the task records hanging on it in My day (checkup 25 Dec 2026) ==');
-  await part('task record on a deleted step', async () => {
-    // a task record carries the step it hangs on in nodeId, and the server keeps it when that step goes (My day: an
-    // orphaned node_id does not lose the item) — Everyday hid it together with the step, until the page was reloaded
-    const P6 = await project(jana, 'Záznamy', [goal('Z0', 'Záznamy', 'Úkoly na kroku', '🗂️'), step('Z1', 'Krok se záznamem', 0, 200)], [link('Z0', 'Z1')]);
-    const su = await inst.superuser();
-    const rec = P6 && await api('POST', '/api/collections/tasks/records', { token: su,
-      body: { title: 'Záznam na kroku', map: P6.id, node_id: 'Z1', assignee_email: jana.email, owner: jana.id, status: 'todo', planned_on: TODAY } });
-    expect(!!P6 && !!rec && rec.status === 200, `a project with a step and a task record on it, for Jana today (${rec && rec.status} ${JSON.stringify((rec && rec.json) || {}).slice(0, 100)})`);
-    const p = await open(jana, 'jana-records', DESKTOP);
-    await p.goto(`${BASE}/base`, { waitUntil: 'networkidle2' });
-    expect(await bodyHas(p, 'Záznam na kroku', 10000), 'My day lists the task record');
-    await p.click(`[data-testid="zb-proj"][data-id="${P6.id}"]`);
-    await shown(p, row('Krok se záznamem'), 10000);
-    await p.click(`${row('Krok se záznamem')} [data-testid="zb-row-open"]`);
-    await shown(p, '[data-testid="zb-detail-delete"]', 8000);
-    await p.click('[data-testid="zb-detail-delete"]');
-    await gone(p, row('Krok se záznamem'), 3000);
-    await p.click('[data-testid="zb-nav-day"]'); // inside Everyday: no page load, the delete waits for its notice
-    const whileWaiting = await bodyHas(p, 'Záznam na kroku', 4000);
-    const stepGone = await until(async () => !(await nodeData(jana, P6.id, 'Z1')), 12000);
-    await H.sleep(1500); // the refresh after the delete
-    const afterSent = await p.evaluate(() => document.body.innerText.includes('Záznam na kroku'));
-    expect(whileWaiting && !!stepGone && afterSent,
-      `the step deleted, its task record stays in My day — while the delete waits (${whileWaiting}) and once the server deleted the step (${afterSent})`);
-    await p.browserContext().close();
   });
 
   // =====================================================================================================

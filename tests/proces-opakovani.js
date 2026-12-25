@@ -48,6 +48,23 @@ H.beh(async () => {
   if (puvTZ === undefined) delete process.env.TZ; else process.env.TZ = puvTZ;
   expect(poPulnoci === '2026-10-30' && poPulnociRytmus === '2026-10-31', `„dnes“ = místní den instance, ne UTC (${poPulnoci}, ${poPulnociRytmus})`);
   expect(!!RR.buildRecurrenceRule('n', { freq: 'monthly', every: 1, day: 31 }, 'x').actions.find((x) => x.month_day === 31), 'buildRecurrenceRule nese month_day');
+  {
+    // S3-12 (code analysis 6): a due date is a local day, the stamp of the tick is UTC — an evening tick west of
+    // Greenwich counted as a day late and a tick after midnight east of it as in time
+    const row = (o) => ({ getString: (k) => String(o[k] || '') });
+    const late90 = (tz, ticked, deadline) => {
+      process.env.TZ = tz;
+      try {
+        const rows = [row({ item_id: 'K', field: 'deadline', to: deadline, created: '2026-10-20 08:00:00.000Z' }), row({ item_id: 'K', field: 'status', to: 'done', created: ticked })];
+        const health = SH.processHealth({ findRecordsByFilter: () => rows }, { id: 'm', getString: () => JSON.stringify([{ id: 'K', type: 'goalNode', data: { title: 'Krok', deadline: '2026-11-04' } }]) },
+          { today: '2026-10-30', recurrence: { K: { freq: 'weekly', every: 1 } } });
+        return health.steps[0].runs90 === 1 ? health.steps[0].late90 : `runs90 ${health.steps[0].runs90}`;
+      } finally { if (puvTZ === undefined) delete process.env.TZ; else process.env.TZ = puvTZ; }
+    };
+    const vychod = late90('Pacific/Kiritimati', '2026-10-28 12:00:00.000Z', '2026-10-28'); // 29 Oct 02:00 there
+    const zapad = late90('America/Lima', '2026-10-29 02:00:00.000Z', '2026-10-28'); // 28 Oct 21:00 there
+    expect(vychod === 1 && zapad === 0, `after the due date = by the local day of the tick (east ${vychod}, west ${zapad})`);
+  }
 
   const inst = await H.startInstance({ slug: 'proces-opak', env: { KB_UVODNI_MAPA: 0, KB_PURPOSE_ASK: 0 } });
   const { api } = inst;
@@ -141,15 +158,11 @@ H.beh(async () => {
   const zbyle = r.json.reminders || r.json.items || r.json || [];
   expect(Array.isArray(zbyle) && zbyle.length === 0, 'hotový jednorázový krok připomínku nemá (beze změny)');
 
-  console.log('== úkoly kroku se obnoví taky ==');
-  // kolekce úkolů je od 17. 8. 2026 legacy (nové úkoly = uzly) — starý úkol založí superuser
-  const ST = await inst.superuser();
-  r = await api('POST', '/api/collections/tasks/records', { token: ST, body: { title: 'Úkol u kroku', map: map.id, node_id: 'S1', status: 'done', assignee_email: 'a@example.com', owner: (await fresh(map.id)).owner, owner_email: 'a@example.com' } });
-  const ukol = r.json;
-  expect(r.status === 200 && ukol.id, `úkol u podkroku založen (${r.status})`);
+  console.log('== a second pass: the checklist done in the meantime goes back once more ==');
+  await hotovo(map, 'S1');
+  const mezi = findNode(await fresh(map.id), 'S1').data.status;
   await hotovo(map, 'ZK');
-  r = await api('GET', `/api/collections/tasks/records/${ukol.id}`, { token: ST });
-  expect(r.json.status === 'todo', `úkol v podstromu zpět na todo (${r.json.status})`);
+  expect(mezi === 'done' && findNode(await fresh(map.id), 'S1').data.status === 'todo', `a sub-step done before the second pass is back on todo (${mezi})`);
 
   console.log('== každý N-tý: týden po 2, měsíc po 2, den po 3 — parita server × klient ==');
   const pripady = [

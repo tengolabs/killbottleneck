@@ -11,6 +11,7 @@ export const KOD = {
   MOC_VELKE: 'mocVelke',          // nad limit UI
   NENALEZENO: 'nenalezeno',       // hledaný text na stránce není
   NEVEJDE_SE: 'nevejdeSe',        // nový text je delší, než je místo (i po zmenšení)
+  ZNAKY: 'znaky',                 // the font for corrections has not got the characters of the new text (Cyrillic, emoji)
 };
 
 export class ChybaPdf extends Error {

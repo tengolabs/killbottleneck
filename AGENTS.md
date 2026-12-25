@@ -11,7 +11,7 @@ web client, the REST API and the MCP server's backend.
 | `server/pb_hooks/` | Server logic: PocketBase JS hooks (Goja runtime — no npm, no `async`, CommonJS `require`) |
 | `server/pb_migrations/` | Versioned schema and data migrations; `--automigrate=0`, every change is a file here |
 | `frontend/` | React + Vite web client (`src/`), i18n catalogs in `frontend/src/i18n/{cs,en}/` |
-| `mcp/` | `killbottleneck-mcp` — stdio MCP server talking to an instance's `/api/kb/v1/*` |
+| `mcp/` | `killbottleneck-mcp` — local (stdio) MCP server that hands every request over to the instance's `/mcp`; the tools live in `server/pb_hooks/mcp-tools.js`, after a change there run `node mcp/gen-tools.mjs` |
 | `tests/` | Regression suites (Node, `_harness.js`); most start a fresh instance from the Docker image |
 | `scripts/` | Repository tooling (third-party license list, help index, …) |
 

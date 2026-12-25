@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.22.0": {
+    cs: [
+      "Projekt předáte kolegovi v okně Sdílet dole: stane se vlastníkem, dozví se to ve zvonečku a vy zůstanete spolusprávcem.",
+      "Když vám někdo vrátí hotový úkol k dopracování, přijde vám upozornění.",
+      "Okno Sdílet ukazuje lidi jménem, a když ho vlastník otevře z titulní stránky, má v něm i celou organizaci a veřejný odkaz.",
+      "Šablony v galerii mají svoje obrázky.",
+      "Úkol smazaný v Základu zůstane smazaný, i když do 7 sekund obnovíte stránku nebo přejdete na jinou adresu; dřív se mohl vrátit.",
+    ],
+    en: [
+      "Hand a project over to a colleague at the bottom of the Share window: they become the owner, find it in the bell, and you stay a co-manager.",
+      "When somebody puts your finished task back for more work, you get a notification.",
+      "The Share window shows people by name, and opened from the home page it gives the owner the whole organization and the public link as well.",
+      "Templates in the gallery have their own pictures.",
+      "A task deleted in Everyday stays deleted even when you reload the page or go to another address within 7 seconds; before, it could come back.",
+    ],
+  },
   "v1.21.0": {
     cs: [
       "Kartu v Kanbanu na stránce Úkoly přetáhnete do jiného sloupce, na telefonu ji podržte prstem; hláška nabídne Vrátit.",

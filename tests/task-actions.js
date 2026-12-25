@@ -79,20 +79,16 @@ console.log('== stav plánu (vyprší sám, bez úklidu) ==');
 console.log('== rozpoznání cíle (dva tvary položky) ==');
 {
   // tvar „Můj den"
-  const mydayTask = { kind: 'task', id: 'T1', raw: {} };
   const mydayNode = { kind: 'node', id: 'n5', mapId: 'M1' };
   const mydayIdea = { kind: 'idea', id: 'B1' };
-  ok(JSON.stringify(toTarget(mydayTask)) === JSON.stringify({ kind: 'task', id: 'T1', mapId: '', nodeId: '' }),
-    'Můj den: úkol → cíl typu task');
   ok(JSON.stringify(toTarget(mydayNode)) === JSON.stringify({ kind: 'node', id: 'n5', mapId: 'M1', nodeId: 'n5' }),
     'Můj den: uzel → cíl typu node (id uzlu = id položky)');
   ok(toTarget(mydayIdea).kind === 'idea', 'Můj den: nápad → cíl typu idea');
 
   // tvar stránky Úkoly
-  const tableTask = { id: 'T2', map_id: 'M1', node_id: 'n9' };
   const tableNode = { id: 'node-item-M1-n9', isNode: true, map_id: 'M1', node_id: 'n9' };
-  ok(toTarget(tableTask).kind === 'task' && toTarget(tableTask).id === 'T2',
-    'Úkoly: úkol pověšený na uzel je pořád ÚKOL (píše se do tasks, ne do mapy)');
+  ok(toTarget({ kind: 'task', id: 'T1' }) === null && toTarget({ id: 'T2', map_id: 'M1', node_id: 'n9' }) === null,
+    'a record of the old collection of tasks is no target any more');
   ok(toTarget(tableNode).kind === 'node' && toTarget(tableNode).nodeId === 'n9'
     && toTarget(tableNode).mapId === 'M1',
     'Úkoly: řádek uzlu → cíl typu node podle map_id/node_id, ne podle id řádku');
@@ -103,10 +99,8 @@ console.log('== rozpoznání cíle (dva tvary položky) ==');
 
 console.log('== nabídka akcí ==');
 {
-  ok(JSON.stringify(availableActions({ kind: 'task', id: 'T1' })) === JSON.stringify(['done', 'plan']),
-    'úkol: hotovo + naplánovat (žádné „odložit termín" — termín je dohoda)');
   ok(JSON.stringify(availableActions({ kind: 'node', id: 'n1', mapId: 'M1' })) === JSON.stringify(['done', 'plan']),
-    'uzel mapy umí totéž co úkol');
+    'úkol: hotovo + naplánovat (žádné „odložit termín" — termín je dohoda)');
   ok(JSON.stringify(availableActions({ kind: 'idea', id: 'B1' })) === JSON.stringify(['plan']),
     'nápad ze zásobníku: jen naplánovat (hotovo u nápadu nedává smysl)');
   ok(availableActions({ kind: 'delegated', id: 'T3' }).length === 0,

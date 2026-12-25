@@ -49,7 +49,7 @@ const pragueDate = (offset = 0) => {
     const A = await login('a@example.com');
     const B = await login('b@example.com');
     const ST = (await api('POST', '/api/collections/_superusers/auth-with-password', { body: { identity: SU.email, password: SU.pw } })).json.token;
-    // SLOVNÍK 17. 8. 2026: položky sází superuser (uživatelský create = 403)
+    // for the one record in the old collection of tasks (nobody but the superuser can put it there)
     const uidA = ((await api('GET', `/api/collections/users/records?filter=${encodeURIComponent("email='a@example.com'")}`, { token: ST })).json.items || [])[0].id;
 
     const OLD = pragueDate(-3), TODAY = pragueDate(0), TOM = pragueDate(1), FAR = pragueDate(10);
@@ -63,11 +63,10 @@ const pragueDate = (offset = 0) => {
         { id: 'n3', type: 'goalNode', position: { x: 0, y: 3 }, data: { title: 'Zítra', status: 'todo', owner: 'b@example.com', deadline: TOM } },
         { id: 'n4', type: 'goalNode', position: { x: 0, y: 4 }, data: { title: 'Daleko', status: 'todo', owner: 'b@example.com', deadline: FAR } },
         { id: 'n5', type: 'goalNode', position: { x: 0, y: 5 }, data: { title: 'Hotový', status: 'done', owner: 'b@example.com', deadline: OLD } },
-        // neutrální uzel pro úkoly (bez garanta a termínu, ať sám nic nehlásí)
-        // — úkol musí viset na konkrétním NE-vrcholovém uzlu
-        { id: 'tn', type: 'goalNode', position: { x: 0, y: 6 }, data: { title: 'Zázemí úkolů', status: 'todo' } },
+        { id: 'n6', type: 'goalNode', position: { x: 0, y: 6 }, data: { title: 'Prošlý druhý', status: 'todo', owner: 'b@example.com', deadline: OLD } },
+        { id: 'n7', type: 'goalNode', position: { x: 0, y: 7 }, data: { title: 'Nikoho', status: 'todo' } },
       ],
-      edges: [1, 2, 3, 4, 5].map((i) => ({ id: `e${i}`, source: 'root', target: `n${i}` })).concat([{ id: 'etn', source: 'root', target: 'tn' }]),
+      edges: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: `e${i}`, source: 'root', target: `n${i}` })),
     } })).json;
 
     // the notices count only work in projects the person sees (S3-08)
@@ -75,14 +74,11 @@ const pragueDate = (offset = 0) => {
     const s1 = await share(map.id, { email: 'b@example.com' });
     expect(s1.status === 200, `projekt je s řešitelem sdílený (${s1.status})`);
 
-    // úkol po termínu patří do stejného kbelíku jako prošlý uzel → jedna zpráva
-    await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
-      title: 'Prošlý úkol', status: 'todo', deadline: OLD, assignee_email: 'b@example.com', map: map.id, node_id: 'tn',
+    // a record left in the old collection of tasks is not reminded of (there have been none since August 2026)
+    const old = await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
+      title: 'Starý záznam', status: 'todo', deadline: pragueDate(-9), assignee_email: 'b@example.com', map: map.id, node_id: 'n7',
     } });
-    // hotový úkol se nepočítá
-    await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
-      title: 'Hotový úkol', status: 'done', deadline: OLD, assignee_email: 'b@example.com', map: map.id, node_id: 'tn',
-    } });
+    expect(old.status === 200, `the old collection still exists (${old.status})`);
 
     // archivovaný projekt se nepřipomíná (archiv = hotovo)
     const arch = (await api('POST', '/api/collections/goalmaps/records', { token: A, body: {
@@ -106,7 +102,7 @@ const pragueDate = (offset = 0) => {
     expect(n1.totalItems === 3, `tři kbelíky = tři zprávy (${n1.totalItems})`);
     const texts = n1.items.map((x) => x.text).join(' | ');
     n1.items.forEach((x) => console.log(`     • ${x.text}`));
-    expect(/2 úkoly po termínu/.test(texts), 'kbelík „po termínu" sloučil uzel i úkol do 2 položek');
+    expect(/2 úkoly po termínu/.test(texts), 'kbelík „po termínu" sloučil oba prošlé úkoly do jedné zprávy (a starý záznam nepočítá)');
     expect(texts.includes(csDen(OLD)), 'zpráva nese nejstarší prošlý termín');
     expect(!/Daleko|V archivu|Hotov/.test(texts), 'vzdálený termín, archiv ani hotové položky se nepřipomínají');
 
@@ -132,23 +128,13 @@ const pragueDate = (offset = 0) => {
       title: 'Plánovaná práce',
       nodes: [
         { id: 'r', type: 'apexNode', position: { x: 0, y: 0 }, data: { apexText: 'P', title: 'P', status: 'todo' } },
-        // uzel má plán pod `plannedOn` — druhá cesta do notifikací než úkol
         { id: 'cu', type: 'goalNode', position: { x: 0, y: 1 }, data: { title: 'Uzel dnes s plánem', status: 'todo', owner: 'c@example.com', deadline: TODAY, plannedOn: PRISTE } },
         { id: 'du', type: 'goalNode', position: { x: 0, y: 2 }, data: { title: 'Uzel dnes bez plánu', status: 'todo', owner: 'd@example.com', deadline: TODAY } },
-        // neutrální uzel pro úkoly — bez garanta a termínu sám nic nehlásí
-        { id: 'tu', type: 'goalNode', position: { x: 0, y: 3 }, data: { title: 'Zázemí úkolů', status: 'todo' } },
-      ],
-      edges: [{ id: 'ec', source: 'r', target: 'cu' }, { id: 'ed', source: 'r', target: 'du' }, { id: 'et', source: 'r', target: 'tu' }],
+      ].concat([['c', PRISTE], ['d', '']].flatMap(([who, plannedOn], i) => [['z', 'Zítřejší', TOM], ['p', 'Propadlý', OLD]].map(([k, title, deadline], j) => (
+        { id: who + k, type: 'goalNode', position: { x: 0, y: 3 + 2 * i + j }, data: { title: `${title} ${who}`, status: 'todo', owner: `${who}@example.com`, deadline, plannedOn } })))),
+      edges: ['cu', 'du', 'cz', 'cp', 'dz', 'dp'].map((id) => ({ id: `e-${id}`, source: 'r', target: id })),
     } })).json;
-    for (const [email, planned] of [['c@example.com', PRISTE], ['d@example.com', '']]) {
-      await share(mapCD.id, { email });
-      await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
-        title: 'Zítřejší úkol', status: 'todo', deadline: TOM, assignee_email: email, map: mapCD.id, node_id: 'tu', planned_on: planned,
-      } });
-      await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
-        title: 'Propadlý úkol', status: 'todo', deadline: OLD, assignee_email: email, map: mapCD.id, node_id: 'tu', planned_on: planned,
-      } });
-    }
+    for (const email of ['c@example.com', 'd@example.com']) await share(mapCD.id, { email });
     r = await api('POST', '/api/flowmap/run-deadline-notices', { token: ST });
     expect(r.status === 200, `běh proběhl (${r.status})`);
     const nC = await deadlineNotifs(C);
@@ -168,10 +154,9 @@ const pragueDate = (offset = 0) => {
     // nastavit (nejpozději nejbližší pondělí), přes API/MCP ano.
     await reg('e@example.com');
     const E = await login('e@example.com');
-    await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: uidA, owner_email: 'a@example.com',
-      title: 'Zítřejší s plánem na měsíc', status: 'todo', deadline: TOM,
-      assignee_email: 'e@example.com', map: mapCD.id, node_id: 'tu', planned_on: pragueDate(30),
-    } });
+    await share(mapCD.id, { email: 'e@example.com' });
+    await api('POST', '/api/kb/node-add', { token: A, body: { mapId: mapCD.id, parentId: 'r', title: 'Zítřejší s plánem na měsíc',
+      data: { owner: 'e@example.com', deadline: TOM, plannedOn: pragueDate(30) } } });
     r = await api('POST', '/api/flowmap/run-deadline-notices', { token: ST });
     const nE = await deadlineNotifs(E);
     nE.items.forEach((x) => console.log(`     • E: ${x.text}`));

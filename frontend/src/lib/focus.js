@@ -4,7 +4,7 @@
 // jsou data (YYYY-MM-DD), čte se jen dnešek a zítřek, staré server zahazuje
 // (vzor „plán do minulosti vyprší sám", žádný úklidový cron).
 //
-// Tvar users.focus: { "2026-07-31": { kind: 'node'|'task', id, map }, ... }
+// Tvar users.focus: { "2026-07-31": { kind: 'node', id, map }, ... }
 // — max 2 záznamy, obsah sanitizuje users hook (vzor notify_prefs/skin_custom).
 import { base44 } from '@/api/base44Client';
 import { toTarget } from '@/lib/taskActions';

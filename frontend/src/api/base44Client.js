@@ -8,8 +8,8 @@ import i18next from 'i18next';
 //   created_by_id ↔ owner · created_by ↔ owner_email
 //   created_date ↔ created · updated_date ↔ updated
 //   Comment.goalmap_id ↔ goalmap · LoginLog.user_id ↔ user
-//   Task.map_id ↔ map · Task.parent_id ↔ parent · TaskComment.task_id ↔ task
 import { pb, signInChangedElsewhere } from './pb';
+import { kbSend } from './kbSend';
 import { smazKliceAsistenta } from '@/lib/storageKeys';
 import { leavingApp } from '@/lib/backLayers';
 
@@ -20,8 +20,6 @@ const COLLECTIONS = {
   User: 'users',
   LoginLog: 'loginlogs',
   BufferNode: 'buffer_nodes',
-  Task: 'tasks',
-  TaskComment: 'task_comments',
   Notification: 'notifications',
   DailySummary: 'daily_summaries',
   Client: 'clients',
@@ -34,11 +32,9 @@ const COLLECTIONS = {
 // přejmenování polí DTO → PB (relace mají v PB kratší jména)
 const FIELD_MAP = {
   Comment: { goalmap_id: 'goalmap' },
-  Task: { map_id: 'map', parent_id: 'parent' },
-  TaskComment: { task_id: 'task' },
-  Notification: { task_id: 'task', map_id: 'map' },
+  Notification: { map_id: 'map' },
   GoalMap: { client_id: 'client' },
-  TimeEntry: { map_id: 'map', task_id: 'task', client_id: 'client' },
+  TimeEntry: { map_id: 'map', client_id: 'client' },
   AgentRun: { map_id: 'map' },
   NodeFile: { map_id: 'map' },
 };
@@ -111,29 +107,10 @@ const toDto = (name, r) => {
       return { ...base, user_id: r.user, email: r.email };
     case 'BufferNode':
       return { ...base, title: r.title, description: r.description, color: r.color, deadline: r.deadline, planned_on: r.planned_on || '', created_by_id: r.owner };
-    case 'Task':
-      return {
-        ...base,
-        title: r.title,
-        description: r.description,
-        status: r.status,
-        deadline: r.deadline,
-        // „kdy to chci řešit" — YYYY-MM-DD; NENÍ to termín (ten se mění vědomě)
-        planned_on: r.planned_on || '',
-        assignee_email: r.assignee_email,
-        map_id: r.map || '',
-        node_id: r.node_id,
-        parent_id: r.parent || '',
-        sort_order: r.sort_order || 0,
-        created_by_id: r.owner,
-        created_by: r.owner_email,
-      };
-    case 'TaskComment':
-      return { ...base, task_id: r.task, text: r.text, author_email: r.author_email };
     case 'Notification':
       // `extra` (asistent z pravidla, pozvat= ze žádosti správci) dřív DTO zahazoval →
       // notifyTarget větve na n.extra byly v živé appce mrtvé (nález /checkup 14. 10. 2026)
-      return { ...base, type: r.type, text: r.text, read: !!r.read, task_id: r.task || '', map_id: r.map || '', node_id: r.node_id || '', event_id: r.event_id || '', extra: (r.extra && typeof r.extra === 'object') ? r.extra : null };
+      return { ...base, type: r.type, text: r.text, read: !!r.read, map_id: r.map || '', node_id: r.node_id || '', event_id: r.event_id || '', extra: (r.extra && typeof r.extra === 'object') ? r.extra : null };
     case 'AgentRun':
       // token_hash ani secret se sem NIKDY nedostanou — server je v kolekci drží,
       // ale DTO je whitelist a běžný klient je k ničemu nepotřebuje
@@ -172,7 +149,6 @@ const toDto = (name, r) => {
       return {
         ...base,
         map_id: r.map || '',
-        task_id: r.task || '',
         node_id: r.node_id || '',
         client_id: r.client || '',
         label: r.label || '',
@@ -304,6 +280,7 @@ const entityApi = (name) => {
 const authError = (err, fallback, message) => {
   const e = new Error(message || fallback);
   e.status = err?.status;
+  e.isTimeout = !!err?.isTimeout;
   return e;
 };
 // no answer from the server at all (offline, server down) — the SDK reports status 0
@@ -336,8 +313,6 @@ export const base44 = {
     User: entityApi('User'),
     LoginLog: entityApi('LoginLog'),
     BufferNode: entityApi('BufferNode'),
-    Task: entityApi('Task'),
-    TaskComment: entityApi('TaskComment'),
     Notification: entityApi('Notification'),
     DailySummary: entityApi('DailySummary'),
     Client: entityApi('Client'),
@@ -358,7 +333,9 @@ export const base44 = {
         // of the check) reads as an EMPTY success there — the token in the browser was
         // overwritten with nothing and the next page found the person signed out (found by
         // the regression before v1.16.0). The answer is stored only when it carries a sign-in.
-        const res = await pb.send('/api/collections/users/auth-refresh', { method: 'POST' });
+        // The limit: a hanging network gives no error for minutes, and a person the browser remembers need not wait
+        // for it — the app starts with what it knows and AuthContext asks again on its own (as with no network).
+        const res = await kbSend('/api/collections/users/auth-refresh', { timeoutMs: pb.authStore.record?.id ? 6000 : 0 });
         if (!res?.token || !res?.record?.id) throw new Error('auth-refresh: an answer without a sign-in'); // no status = "unknown", like a dropped connection
         if (signInChangedElsewhere()) throw new Error('auth-refresh: changed in another tab'); // ours must not overwrite it
         pb.authStore.save(res.token, res.record);

@@ -96,7 +96,6 @@
     "ownersHeading": "Rozpad podle vlastníka",
     "overdueHeading": "Po termínu ({{count}})",
     "noOverdue": "Žádné úkoly po termínu.",
-    "taskBadge": "úkol",
     "upcomingHeading": "Blíží se termín ({{count}})",
     "noUpcoming": "Žádné blížící se termíny.",
     "pdf": "Uložit PDF",

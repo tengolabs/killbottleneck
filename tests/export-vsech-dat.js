@@ -154,11 +154,18 @@ const titles = (maps) => (maps || []).map((m) => m.map.title);
     expect(I.maps_skipped.some((x) => x.reason === 'org'), 'org mapa se přeskočila přiznaně');
     expect(I.ideas_imported === 1, `zásobník nápadů nahrán (${I.ideas_imported})`);
     expect(I.calendars_imported === 0 && I.calendars_skipped >= 1 && I.events_imported === 0 && I.events_skipped >= 1, `člen: kalendáře nezakládá, cizí události se nezdvojí (${JSON.stringify({ c: I.calendars_imported, cs: I.calendars_skipped, e: I.events_imported, es: I.events_skipped })})`);
-    r = await api('/api/kb/import-all', { token: admin.token, body: { format: A.format, maps: [], buffer_nodes: [], calendars: [{ name: 'KAL-NOVY', kind: 'absence', needs_approval: true }, { name: 'KAL-FIREMNI', kind: 'shared' }], events: A.events } });
-    expect(r.status === 200 && r.json.calendars_imported === 1 && r.json.calendars_skipped === 1 && r.json.events_imported >= 1, `admin: nový kalendář založen, existující přeskočen, vlastní události nahrány (${r.status} ${JSON.stringify(r.json).slice(0, 160)})`);
+    // S1-07 (code analysis 6): the file brought back into the instance it came from used to found every event of its
+    // owner a second time, without a word. Two alike in the FILE are two events, though: only what was here before counts.
+    const firemni = A.events.find((ev) => ev.title === 'UDALOST-FIREMNI');
+    const vlastni = A.events.filter((ev) => ev.owner_email === admin.email).length;
+    const nova = { ...firemni, title: 'UDALOST-NOVA', series: '' };
+    r = await api('/api/kb/import-all', { token: admin.token, body: { format: A.format, maps: [], buffer_nodes: [], calendars: [{ name: 'KAL-NOVY', kind: 'absence', needs_approval: true }, { name: 'KAL-FIREMNI', kind: 'shared' }], events: A.events.concat([nova, { ...nova, note: 'druhá' }]) } });
+    expect(r.status === 200 && r.json.calendars_imported === 1 && r.json.calendars_skipped === 1, `admin: nový kalendář založen, existující přeskočen (${r.status})`);
+    expect(vlastni >= 1 && r.json.events_imported === 2 && r.json.events_duplicate === vlastni, `events that are here already are not founded again and are counted (${r.json.events_imported} new, ${r.json.events_duplicate} of ${vlastni} known)`);
     const kalPo = (await api('/api/kb/calendars', { token: admin.token })).json.calendars || [];
     expect(kalPo.some((c) => c.name === 'KAL-NOVY' && c.kind === 'absence' && c.needs_approval === true), 'importovaný kalendář má druh i schvalování');
-    expect(((await api('/api/kb/events?from=2030-01-01&to=2030-01-31', { token: admin.token })).json.events || []).filter((ev) => ev.title === 'UDALOST-FIREMNI' && ev.calendar_name === 'KAL-FIREMNI').length === 2, 'vlastní firemní akce je po importu podruhé v témž kalendáři');
+    const vLednu = ((await api('/api/kb/events?from=2030-01-01&to=2030-01-31', { token: admin.token })).json.events || []).filter((ev) => ev.calendar_name === 'KAL-FIREMNI').map((ev) => ev.title).sort();
+    expect(vLednu.join() === 'UDALOST-FIREMNI,UDALOST-NOVA,UDALOST-NOVA', `the events of the file stand in the calendar of their name (${vLednu.join()})`);
     const po = (await api('/api/collections/goalmaps/records?perPage=200', { token: clen.token })).json;
     expect(po.totalItems === pred + 49, `člen má o 49 map víc (${pred} → ${po.totalItems})`);
     const arch2 = po.items.find((m) => m.title === 'ADMINOVA-ARCHIV');

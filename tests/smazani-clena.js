@@ -164,6 +164,9 @@ H.beh(async () => {
   const evPozvany = await udalost(odch, { title: 'OBED-S-KOLEGOU', day: den(4), time: '12:00', participants: [kolega.email] });
   const evFirma = await udalost(odch, { title: 'PORADA-TYMU', day: den(5), time: '10:00', calendar: 'Firemní', participants: [kolega.email, admin.email] });
   const evDovolena = await udalost(odch, { title: 'DOVOLENA-ODCHAZEJICIHO', day: den(6), end_day: den(8), calendar: 'Nepřítomnosti' });
+  // written down by the administrator: for the leaving person alone, and for them together with a colleague (S5-05)
+  const evZaNej = await udalost(admin, { title: 'DOVOLENA-ZAPSANA-SPRAVCEM', day: den(6), end_day: den(8), calendar: 'Nepřítomnosti', participants: [odch.email] });
+  const evSpolecna = await udalost(admin, { title: 'SKOLENI-OBOU', day: den(6), calendar: 'Nepřítomnosti', participants: [odch.email, kolega.email] });
   // pages and assistant images are written only by the server (assistant) → set up by the superuser
   const img = async (title) => (await su('POST', '/api/collections/ai_images/records', { user: odch.id, title, model: 'klein', preset: 'ctverec', stav: 'hotovo' })).json;
   const imgPouzity = await img('POUZITY'); const imgVolny = await img('VOLNY');
@@ -198,7 +201,7 @@ H.beh(async () => {
   expect(!JSON.stringify(r.json).includes('JEN-KE-CTENI') && !JSON.stringify(r.json).includes(CTENI.id) && !JSON.stringify(r.json).includes('SOUKROMY'), 'projekt, který admin nevidí, dialog nejmenuje (jen počet)');
   expect(sm.pages_private === 2 && sm.pages_kept === 3, `stránky: 2 zaniknou (soukromá a ta jen s veřejným odkazem), 3 zůstanou (${sm.pages_private}, ${sm.pages_kept})`);
   expect(sm.templates_personal === 1 && sm.templates_kept === 1, `šablony: 1 osobní zanikne, 1 týmová zůstane (${sm.templates_personal}, ${sm.templates_kept})`);
-  expect(sm.events_private === 2 && sm.events_kept === 2, `události: 2 soukromé zaniknou, 2 zůstanou (${sm.events_private}, ${sm.events_kept})`);
+  expect(sm.events_private === 3 && sm.events_kept === 2, `události: 2 soukromé a nepřítomnost, kterou za něj zapsal správce, zaniknou; 2 zůstanou (${sm.events_private}, ${sm.events_kept})`);
   expect(sm.files_kept === 3 && sm.time_kept === 3, `v projektech ostatních a v předávaných: 3 přílohy, 3 záznamy času (${sm.files_kept}, ${sm.time_kept})`);
   r = await inst.api('GET', '/api/kb/users/map-counts', { token: admin.token });
   expect(r.status === 200 && ((r.json || {}).counts || {})[odch.id] === 9, `počet v řádku člověka = počet v dialogu (${r.status} ${((r.json || {}).counts || {})[odch.id]})`);
@@ -250,6 +253,10 @@ H.beh(async () => {
   expect((await su('GET', `/api/collections/templates/records/${tplOsobni.id}`)).status === 404, 'osobní šablona zanikla');
   expect((await su('GET', `/api/collections/events/records/${evOsobni.id}`)).status === 404, 'soukromá událost zanikla');
   expect((await su('GET', `/api/collections/events/records/${evDovolena.id}`)).status === 404, 'vlastní nepřítomnost zanikla (týkala se jen jeho)');
+  expect((await su('GET', `/api/collections/events/records/${evZaNej.id}`)).status === 404, 'nepřítomnost, kterou za něj zapsal správce, zanikla taky');
+  expect((await su('GET', `/api/collections/events/records/${evSpolecna.id}`)).status === 200, 'společná nepřítomnost s kolegou zůstala');
+  const pryc = (await inst.api('GET', `/api/kb/away?from=${den(6)}&to=${den(8)}`, { token: kolega.token })).json.away.map((a) => `${a.email} ${a.title}`);
+  expect(pryc.join() === `${kolega.email} SKOLENI-OBOU`, `„kdo je pryč“ ukazuje jen kolegu, ne správce, který nepřítomnost zapsal (${pryc.join(', ')})`);
   expect((await su('GET', `/api/collections/ai_pages/records/${pgSoukroma.id}`)).status === 404, 'soukromá stránka zanikla');
   expect((await su('GET', `/api/collections/ai_images/records/${imgVolny.id}`)).status === 404, 'nepoužitý obrázek asistenta zanikl');
   expect((await pocet('notifications', `user="${odch.id}"`)).length === 0 && (await pocet('map_shares', `email="${odch.email}"`)).length === 0, 'zvoneček a řádky sdílení zmizely');

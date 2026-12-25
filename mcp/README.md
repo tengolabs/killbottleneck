@@ -3,10 +3,13 @@
 **English** | [Česky](README.cs.md)
 
 A thin [MCP](https://modelcontextprotocol.io) server (stdio): it connects an AI assistant
-(Claude Desktop, Claude Code, …) to your killBottleneck instance through its authenticated
-`/api/kb/v1/*` REST API. No extra service — it runs locally next to the assistant and talks
-to the instance over HTTP(S) with your API key. Works identically for free self-hosted and
-hosted instances.
+(Claude Desktop, Claude Code, …) to your killBottleneck instance. No extra service — it runs
+locally next to the assistant and hands its requests over to the instance's own MCP endpoint
+(`/mcp`) over HTTP(S) with your API key. Works identically for free self-hosted and hosted
+instances.
+
+It has no tools of its own: you always get those of the version your instance runs, and the
+package does not have to be updated with it (instances v0.18 and newer).
 
 > **Instance on an HTTPS domain?** Then you do not even need this local server — every
 > instance exposes MCP directly at `https://YOUR-DOMAIN/mcp` (Streamable HTTP, the same tools,
@@ -23,9 +26,9 @@ at `/agent-setup.md`.
 
 ## Installation
 
-Nothing to install — the package is on npm (`killbottleneck-mcp`, its version follows the app)
+Nothing to install — the package is on npm (`killbottleneck-mcp`)
 and in the MCP Registry (`com.killbottleneck/killbottleneck`); `npx -y killbottleneck-mcp`
-fetches it on its own. From the repository (offline machine, pinned version): `cd mcp && npm install`
+fetches it on its own. From the repository (a machine without internet): `cd mcp && npm install`
 and `node /path/to/mcp/index.js`. The app shows a ready-made `claude mcp add …` command in the
 **API keys** dialog.
 
@@ -75,7 +78,7 @@ docker run -i --rm -e KB_URL=https://company.killbottleneck.com -e KB_API_KEY=kb
 ## Remote connection (without the local server)
 
 Every instance also exposes MCP directly at **`/mcp`** (Streamable HTTP, stateless, the same
-37 tools, the same API keys). Handy for an instance on a public HTTPS domain — the assistant
+39 tools, the same API keys). Handy for an instance on a public HTTPS domain — the assistant
 connects from anywhere without installing anything locally.
 
 **Claude Code:**
@@ -134,6 +137,8 @@ approving access; the issued token is then visible and revocable in the app unde
 | `delete_calendar` | delete a shared calendar with its events — admin/manager only, irreversible |
 | `who_is_away` | who is away when (absences) in a range of days, default today…+14 |
 | `create_reminder` | a timed reminder on a node relative to its deadline (a day before at HH:MM); does not change the deadline, one per node |
+| `list_reminders` | the key owner's reminders, soonest first; `map_id` = one project only |
+| `delete_reminder` | cancels the reminder on a node; the node and its deadline stay |
 | `get_portfolio` | the view from above, like the Organization page: projects with % done, overdue, stalled, people, changes in 7 days — over the team and shared maps the key owner sees |
 | `my_day` | the key owner's own day, like the My day panel: overdue, today, tomorrow, this week, what blocks others, work handed over, done today, today's events and who is away — with map and node ids |
 | `search` | words across the owner's projects (titles, `#12` numbers, step titles, descriptions, owners; accents ignored, stems match); `scope` active / archived / all |
@@ -170,11 +175,9 @@ endpoint `/v1/tasks` returns 410.)
   max 2 MB; max 20 keys per account.
 - Prompt-injection defence: outputs with user content are prefixed with a notice that they are
   DATA, not instructions (task titles can be written by a colleague).
-- Concurrent edits: the server **requires** the map version with every write (the client must
-  read first) — a hard guard against overwriting without reading. This MCP server handles it
-  for you: when writing to a map it has not read yet, it reads it first; when someone changes it
-  in the editor in the meantime, it gets a conflict and returns the current tree so the
-  assistant can repeat the edit on the fresh version.
+- Concurrent edits: every write starts from the fresh version of the map, which the instance
+  reads by itself; a change made by somebody else before that stays. When both writes meet in the
+  same moment, the assistant gets a conflict with the current tree and can repeat its edit on it.
 - Notifications (task-node assignment, unblocking of a waiting node) work exactly as from the app.
 
 ## License

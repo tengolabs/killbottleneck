@@ -154,7 +154,6 @@ console.log('== row actions (My day, Tasks, lite) ==');
   const idea = { kind: 'idea', id: 'b1' };
   ok(d(idea, { level: 'none', mine: true, locked: '' }) === '', 'an idea is my own record — the project level does not apply');
   ok(d(idea, { level: 'owner', mine: true, locked: 'trial.expired' }).includes('plan'), 'an idea on a locked instance: plan denied');
-  ok(d({ kind: 'task', id: 't1', mapId: 'm1' }, { level: 'work', mine: true, locked: '' }) === '', 'a leftover task record is not a step — not denied by the project level');
 }
 
 console.log('== "my work" = I am the assignee: the map editor and the Tasks page ==');

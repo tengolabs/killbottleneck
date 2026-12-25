@@ -18,7 +18,8 @@ function strop() {
 // Until 9 Dec 2026 one painted banner per instance and day (title sumar:<day>) and plain paragraphs.
 
 // Pošle dnešní sumáře těm, kdo o ně stojí. Vrací počet odeslaných mailů. Nikdy nehází (pád jednoho nezastaví dávku).
-function odesli(app) {
+// opts.withoutText: an instance without AI — the mail goes out without the AI paragraph.
+function odesli(app, opts) {
   if (!app.settings().smtp.enabled) return 0;
   const { instanceDay } = require(`${__hooks}/helpers.js`);
   const { userLang } = require(`${__hooks}/i18n.js`);
@@ -40,7 +41,7 @@ function odesli(app) {
       let sumar = null;
       try { sumar = app.findFirstRecordByFilter("daily_summaries", "user = {:u} && date = {:d}", { u: u.id, d: den }); } catch (err) { sumar = null; }
       if (!sumar || sumar.getBool("odeslano")) continue; // bez sumáře (nic otevřeného) = žádný mail
-      if (!sumar.getString("text")) continue; // emptied after an archive (clearSummariesForMap) — the next run of the batch writes it again (runDailySummaries) and sends it then
+      if (!sumar.getString("text") && !(opts && opts.withoutText)) continue; // emptied after an archive (clearSummariesForMap) — the next run of the batch writes it again (runDailySummaries) and sends it then
       const L = userLang(u);
       const ds = C.dailyStatsOf(app, u, L, now);
       const art = C.moodArt(app, { day: den, mood: ds.s.mood, draw: true, owner: u, L: L, cache: obrazky });

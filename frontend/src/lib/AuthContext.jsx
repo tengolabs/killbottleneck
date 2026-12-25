@@ -30,6 +30,17 @@ const RETRY_MAX_MS = 5 * 60 * 1000;
 let leavingOnPurpose = false;
 export const markLeavingOnPurpose = (on = true) => { leavingOnPurpose = on; };
 
+// The language and the skin saved with the account win on every device (skin: the account's choice > the instance's
+// default; the copy in localStorage only covers the time before this). Applied from whatever tells us whose the app is:
+// the server's answer, or the sign-in the browser remembers when that answer does not come in time — right after the
+// first sign-in on a device nothing else here knows them, and the app stayed in the browser's language.
+const applyChoices = (account) => {
+  try {
+    if (LANGS.includes(account.language) && account.language !== i18next.language) setLang(account.language);
+  } catch (e) { /* the language must not bring the sign-in down */ }
+  syncSkin(account).catch(() => {});
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -73,26 +84,19 @@ export const AuthProvider = ({ children }) => {
       unverified.current = false;
       verifiedAt.current = Date.now();
 
-      // Jazyk uloženy u účtu je po přihlášení zdroj pravdy (přenáší volbu mezi
-      // zařízeními); účet bez volby převezme aktuální jazyk z tohoto zařízení.
-      try {
-        if (LANGS.includes(currentUser.language)) {
-          if (currentUser.language !== i18next.language) setLang(currentUser.language);
-        } else {
-          base44.entities.User.update(currentUser.id, { language: i18next.language }).catch(() => {});
-        }
-      } catch (e) { /* jazyk nesmí shodit přihlášení */ }
-
-      // Skin: volba účtu > instanční default (stejná dělba jako jazyk; cache
-      // v localStorage už drží poslední stav, tohle jen tiše srovná rozdíl).
-      syncSkin(currentUser).catch(() => {});
+      applyChoices(currentUser);
+      // an account without a language takes the one this device has now
+      if (!LANGS.includes(currentUser.language)) {
+        base44.entities.User.update(currentUser.id, { language: i18next.language }).catch(() => {});
+      }
 
       // Záznam přihlášení (fire and forget)
       try {
         await base44.entities.LoginLog.create({});
       } catch (e) { /* ignore */ }
     } catch (error) {
-      console.error('User auth check failed:', error);
+      // our own time limit is no failure: the app goes on with the remembered sign-in and asks again
+      console[error?.isTimeout ? 'warn' : 'error']('User auth check failed:', error);
       // Signed out ONLY when the server refused the sign-in. No network, a 5xx during a
       // deploy or a 429 say nothing about the account: the person stays signed in with what
       // the browser remembers (the lite view then reads the last "My day" kept by the service
@@ -102,6 +106,7 @@ export const AuthProvider = ({ children }) => {
         unverified.current = true;
         setUser(remembered);
         setIsAuthenticated(true);
+        applyChoices(remembered);
         scheduleRetry();
       } else {
         setUser(null);

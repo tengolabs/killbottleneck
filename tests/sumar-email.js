@@ -69,9 +69,8 @@ H.beh(async () => {
     const tok = {};
     for (const e of emaily) { await inst.register(e, { name: e.split('@')[0] }); tok[e] = await inst.login(e); }
     for (const e of emaily) {
-      const uid = (await inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent(`email="${e}"`)}`, { token: su })).json.items[0].id;
-      const mapa = (await inst.api('POST', '/api/collections/goalmaps/records', { token: tok[e], body: { title: 'Dílna ' + e[0], nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Agenda', status: 'todo' } }], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
-      await inst.api('POST', '/api/collections/tasks/records', { token: su, body: { title: `Schůzka s dodavatelem ${e[0]}`, status: 'todo', deadline: today, assignee_email: e, map: mapa.id, node_id: 'a1', owner: uid, owner_email: e } });
+      const mapa = (await inst.api('POST', '/api/collections/goalmaps/records', { token: tok[e], body: { title: 'Dílna ' + e[0], nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: `Schůzka s dodavatelem ${e[0]}`, status: 'todo', owner: e, deadline: today } }], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
+      if (!mapa.id) throw new Error(`projekt pro ${e}: ${JSON.stringify(mapa).slice(0, 120)}`);
     }
     return { inst, su, tok };
   };
@@ -174,8 +173,8 @@ H.beh(async () => {
   await inst.register(OLGA, { name: 'olga' });
   const tOlga = await inst.login(OLGA);
   const idOlga = (await inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent(`email="${OLGA}"`)}`, { token: su })).json.items[0].id;
-  const mapaOlgy = (await inst.api('POST', '/api/collections/goalmaps/records', { token: tOlga, body: { title: 'Dílna o', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Agenda', status: 'todo' } }], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
-  await inst.api('POST', '/api/collections/tasks/records', { token: su, body: { title: 'Schůzka s dodavatelem o', status: 'todo', deadline: today, assignee_email: OLGA, map: mapaOlgy.id, node_id: 'a1', owner: idOlga, owner_email: OLGA } });
+  const mapaOlgy = (await inst.api('POST', '/api/collections/goalmaps/records', { token: tOlga, body: { title: 'Dílna o', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Schůzka s dodavatelem o', status: 'todo', owner: OLGA, deadline: today } }], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
+  if (!mapaOlgy.id) throw new Error(`projekt pro ${OLGA}: ${JSON.stringify(mapaOlgy).slice(0, 120)}`);
   r = await inst.api('PATCH', `/api/collections/users/records/${idOlga}`, { token: tOlga, body: { sumar_email: true } });
   expect(r.status === 200, `další člověk si sumář zapne (${r.status})`);
   await behni(inst, su);
@@ -201,6 +200,18 @@ H.beh(async () => {
   expect(mAB[0] && !/ai_images/.test(dekoduj(mAB[0])) && /SUMAR-AI/.test(dekoduj(mAB[0])), 'bez služby obrázků mail jde bez banneru, s textem');
   b.inst.stop();
 
+  // S5-06 (code analysis 6): on an instance without AI the switch said "Saved" and no mail ever came
+  console.log('== an instance without AI: the same mail, only without the AI paragraph ==');
+  const n = await pripravInst('sumar-email-bez-ai', { KB_SUMMARY_PROVIDER: 'none', KB_SUMMARY_URL: '' }, ['eva@example.com', 'ota@example.com']);
+  const eva = (await n.inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent('email="eva@example.com"')}`, { token: n.su })).json.items[0];
+  await n.inst.api('PATCH', `/api/collections/users/records/${eva.id}`, { token: n.tok['eva@example.com'], body: { sumar_email: true } });
+  await behni(n.inst, n.su); await H.sleep(800);
+  await behni(n.inst, n.su); await H.sleep(800);
+  const mE = mailyPro('eva@example.com').map(dekoduj);
+  expect(mE.length === 1 && mailyPro('ota@example.com').length === 0, `who turned it on gets one mail a day, the other one none (${mE.length}, ${mailyPro('ota@example.com').length})`);
+  expect(/Dobré ráno, Evo!/.test(mE[0] || '') && /📌 na dnes: 1/.test(mE[0] || '') && /Schůzka s dodavatelem e/.test(mE[0] || '') && !/SUMAR-AI|Sumář dne/.test(mE[0] || ''), 'the greeting, the numbers and the tasks are there, the AI paragraph is not');
+  n.inst.stop();
+
   console.log('== obrázek nálady z naší brány (mode=mail_art): sdílený, instance nic nekreslí ==');
   const g = await pripravInst('sumar-email-brana', { KB_AI_PROVIDER: 'api', KB_AI_URL: brana.base + '/v1/advisor', KB_AI_TOKEN: 'gw_tok' }, ['dana@example.com']);
   const dana = (await g.inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent('email="dana@example.com"')}`, { token: g.su })).json.items[0];
@@ -209,7 +220,7 @@ H.beh(async () => {
   const predTyden = new Date(Date.now() - 4 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/Prague' });
   const mapaD = (await g.inst.api('GET', '/api/collections/goalmaps/records', { token: g.tok['dana@example.com'] })).json.items[0];
   for (const n of [1, 2, 3]) {
-    await g.inst.api('POST', '/api/collections/tasks/records', { token: g.su, body: { title: `Resty ${n}`, status: 'todo', deadline: predTyden, assignee_email: 'dana@example.com', map: mapaD.id, node_id: 'a1', owner: dana.id, owner_email: 'dana@example.com' } });
+    await g.inst.api('POST', '/api/kb/node-add', { token: g.tok['dana@example.com'], body: { mapId: mapaD.id, title: `Resty ${n}`, parentId: 'auto', data: { owner: 'dana@example.com', deadline: predTyden } } });
   }
   const predBrana = branaPozadavky.length;
   await behni(g.inst, g.su);

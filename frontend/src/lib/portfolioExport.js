@@ -64,7 +64,7 @@ export function exportPortfolioMarkdown({ data, nameOf, orgName }) {
     for (const p of procesy) {
       const h = p.health || {};
       md += h.recurring > 0
-        ? `- **${esc(p.title)}** [${accessLabel(p)}] ${t('cols.processLate')}: ${h.late} · ${t('cols.processOk')}: ${h.ok} · ${t('cols.processLast')}: ${h.last ? h.last.at.slice(0, 10) : '—'}\n`
+        ? `- **${esc(p.title)}** [${accessLabel(p)}] ${t('cols.processLate')}: ${h.late} · ${t('cols.processOk')}: ${h.ok} · ${t('cols.processLast')}: ${h.last ? localDay(h.last.at) : '—'}\n`
         : `- **${esc(p.title)}** [${accessLabel(p)}] ${t('processDescribesOnly')}\n`;
     }
   }
@@ -116,7 +116,7 @@ export function exportPortfolioCsv({ data, nameOf }) {
   for (const p of s.people) rows.push([t('sections.people'), who(p.email, { owner_label: p.owner_label }), p.overdue, p.stuck, p.open, p.maps]);
   rows.push([]);
   rows.push([t('export.colSection'), t('cols.when'), t('cols.what'), t('cols.project'), t('cols.change'), t('cols.who')]);
-  for (const c of s.changes) rows.push([t('sections.changes'), String(c.when).slice(0, 10), c.title, c.mapTitle, `${fieldLabel(c.field)}: ${changeValue(c, c.from, nameOf)} → ${changeValue(c, c.to, nameOf)}`, actorLabel(c.actor, nameOf)]);
+  for (const c of s.changes) rows.push([t('sections.changes'), localDay(c.when), c.title, c.mapTitle, `${fieldLabel(c.field)}: ${changeValue(c, c.from, nameOf)} → ${changeValue(c, c.to, nameOf)}`, actorLabel(c.actor, nameOf)]);
   const csv = rows.map((r) => r.map(csvEscape).join(';')).join('\r\n');
   downloadText(`${t('export.filename')}-${data.today}.csv`, csv, 'text/csv;charset=utf-8', { bom: true });
 }

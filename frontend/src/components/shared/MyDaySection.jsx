@@ -58,7 +58,7 @@ const PER_SECTION = 5;
 // „Můj den" — JEDEN osobní přehled sdílený Home i stránkou Úkoly (nahrazuje
 // dřívější MyWorkSection + TasksDashboard). Vše je KLIKACÍ: chipy s čísly
 // filtrují/odkazují, položky otevírají úkol/uzel (chování dodá stránka přes
-// onOpenTask/onOpenNode/onChipClick). AI je jen volitelný řádek povzbuzení
+// onOpenNode/onChipClick). AI je jen volitelný řádek povzbuzení
 // (bez AI se prostě nezobrazí) — úkoly nikdy nevyjmenovává.
 //
 // ⚠️ CO JE MOJE PRÁCE se počítá NA SERVERU (pb_hooks/helpers.js:buildMyDay) —
@@ -71,7 +71,7 @@ const PER_SECTION = 5;
 // být rozbalené, Úkoly sbalené; jeden sdílený klíč to svazoval dohromady).
 // maps: the projects the page has loaded anyway — the access level of a row is read from them
 // (lib/permissions.js); a project not in the list yet denies nothing (as before).
-export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask, onOpenNode, onOpenIdea, onChipClick, onChanged, orgName = '', orgLogo = '', storageKey = 'kb-myday', defaultCollapsed = false }) {
+export default function MyDaySection({ user, ideas = [], maps = null, onOpenNode, onOpenIdea, onChipClick, onChanged, orgName = '', orgLogo = '', storageKey = 'kb-myday', defaultCollapsed = false }) {
   const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t, i18n } = useTranslation('myday');
   const navigate = useNavigate();
@@ -265,8 +265,7 @@ export default function MyDaySection({ user, ideas = [], maps = null, onOpenTask
     // nápad otevírá stránka nad CELÝM záznamem ze zásobníku (server posílá jen
     // to, co panel kreslí) — proto dopárování přes id
     if (item.kind === 'idea') onOpenIdea?.({ ...item, raw: ideaById[item.id] });
-    else if (item.kind === 'node' || item.isNode) onOpenNode?.(item);
-    else onOpenTask?.(item);
+    else onOpenNode?.(item);
   };
 
   return (

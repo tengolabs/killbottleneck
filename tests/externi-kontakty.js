@@ -110,7 +110,7 @@ const pragueDate = (offset = 0) => {
     const invPseudo = await api('POST', '/api/kb/invite', { token: ADMIN, body: { email: pseudo(ucetni.id) } });
     expect(invPseudo.status === 400, `pozvánka na ext-adresu odmítnuta (${invPseudo.status})`);
 
-    console.log('== zadání externímu: uzel i úkol s termínem ==');
+    console.log('== zadání externímu: dva kroky s termínem ==');
     const OLD = pragueDate(-2);
     const mapa = (await api('POST', '/api/collections/goalmaps/records', { token: A, body: {
       title: 'Účetnictví',
@@ -118,22 +118,11 @@ const pragueDate = (offset = 0) => {
         { id: 'root', type: 'apexNode', position: { x: 0, y: 0 }, data: { apexText: 'Účetnictví', title: 'Účetnictví', status: 'todo' } },
         { id: 'n1', type: 'goalNode', position: { x: 0, y: 1 }, data: { title: 'Roční závěrka', status: 'todo', owner: pseudo(ucetni.id), deadline: OLD } },
         { id: 'n2', type: 'goalNode', position: { x: 0, y: 2 }, data: { title: 'Podklady pro závěrku', status: 'todo', owner: 'anna@example.com' } },
+        { id: 'n3', type: 'goalNode', position: { x: 0, y: 3 }, data: { title: 'Zpracovat DPH', status: 'todo', owner: pseudo(ucetni.id), deadline: OLD } },
       ],
-      edges: [
-        { id: 'e1', source: 'root', target: 'n1' },
-        { id: 'e2', source: 'root', target: 'n2' },
-      ],
+      edges: ['n1', 'n2', 'n3'].map((id) => ({ id: `e-${id}`, source: 'root', target: id })),
     } })).json;
     expect(!!mapa?.id, 'mapa s externím garantem uzlu vznikla');
-    // ⚠️ tady se láme riziko TLD .invalid: email pole úkolu musí pseudo-adresu vzít
-    // SLOVNÍK 17. 8. 2026: položku sází superuser (uživatelský create = 403)
-    const uidA3 = ((await api('GET', `/api/collections/users/records?filter=${encodeURIComponent("email='anna@example.com'")}`, { token: ST })).json.items || [])[0].id;
-    const ukol = (await api('POST', '/api/collections/tasks/records', { token: ST, body: {
-      title: 'Zpracovat DPH', status: 'todo', deadline: OLD,
-      assignee_email: pseudo(ucetni.id), map: mapa.id, node_id: 'n2',
-      owner: uidA3, owner_email: 'anna@example.com',
-    } })).json;
-    expect(!!ukol?.id, `tasks.assignee_email přijal pseudo-adresu ${pseudo(ucetni.id)}`);
 
     console.log('== „Zadal jsem": jméno kontaktu, ne pseudo-e-mail ==');
     const den = (await api('GET', '/api/kb/my-day', { token: A })).json;
@@ -141,9 +130,9 @@ const pragueDate = (offset = 0) => {
     const uzelDeleg = deleg.find((d) => d.title === 'Roční závěrka');
     const ukolDeleg = deleg.find((d) => d.title === 'Zpracovat DPH');
     expect(!!uzelDeleg, `uzel externího je v sekci Zadal jsem (${deleg.length} položek)`);
-    expect(!!ukolDeleg, 'úkol externího je v sekci Zadal jsem');
+    expect(!!ukolDeleg, 'druhý krok externího je v sekci Zadal jsem');
     expect(uzelDeleg?.assignee_label === 'Účetní Nováková' && uzelDeleg?.external === true, `uzel nese jméno kontaktu (${uzelDeleg?.assignee_label})`);
-    expect(ukolDeleg?.assignee_label === 'Účetní Nováková', `úkol nese jméno kontaktu (${ukolDeleg?.assignee_label})`);
+    expect(ukolDeleg?.assignee_label === 'Účetní Nováková', `druhý krok nese jméno kontaktu (${ukolDeleg?.assignee_label})`);
 
     console.log('== termínový cron: upozornění dostane ZADAVATEL, externí NIC ==');
     const notifs = async (token) => (await api(
@@ -204,7 +193,6 @@ const pragueDate = (offset = 0) => {
     const den3 = (await api('GET', '/api/kb/my-day', { token: A })).json;
     const sirotek = (den3?.sections?.delegated || []).find((d) => d.title === 'Roční závěrka');
     expect(!!sirotek && sirotek.external === true && !sirotek.assignee_label, 'po smazání kontaktu položka zůstává, bez jména (FE ukáže „Externí kontakt")');
-    expect((await api('GET', `/api/collections/tasks/records/${ukol.id}`, { token: A })).status === 200, 'úkol je po smazání kontaktu dál čitelný');
 
     console.log(`\nVÝSLEDEK: ${pass} OK, ${fail} FAIL`);
     process.exitCode = fail ? 1 : 0;

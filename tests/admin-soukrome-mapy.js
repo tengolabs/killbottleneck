@@ -7,10 +7,9 @@
 //   • POST /maps/{id}/transfer by an administrator on a private project = 404 (as if it did
 //     not exist) and nothing changes; on a project the administrator can see it works;
 //   • the owner can still hand over their own (even private) project;
-//   • every transfer leaves a row in the project's change log and — when somebody else than
-//     the owner did it — a notification to the previous owner (in their language);
-//   • POST /users/{id}/transfer-maps on a LIVING account moves only the visible projects,
-//     keeps the previous owner as a co-admin and never touches the private ones;
+//   • every transfer leaves a row in the project's change log, tells the new owner and — when somebody
+//     else than the previous owner did it — the previous one as well (in their language);
+//   • taking a team project over from a LIVING account keeps the previous owner as a co-admin;
 //   • GET /users/map-counts gives the administrator one number per account (F4-06);
 //   • DELETING the member hands the projects shared with other people to their co-admin —
 //     the administrator still neither sees nor gets them — and the private ones go.
@@ -109,27 +108,25 @@ H.beh(async () => {
   zm = await zmeny(P2.id);
   expect(zm.length === 1 && zm[0].actor_email === clen.email && zm[0].to === kolega.email, `i převod vlastníkem je v záznamu změn (${zm.length})`);
   expect((await zvonecek(clen)).filter((n) => n.map === P2.id).length === 0, 'sám sobě vlastník oznámení neposílá');
+  zv = (await zvonecek(kolega)).filter((n) => n.map === P2.id);
+  expect(zv.length === 1 && /přešel na vás — jste jeho novým vlastníkem/.test(zv[0].text), `nový vlastník se o předání dozví (${zv.length}: ${zv[0] && zv[0].text})`);
   // PATCH of the owner field takes the same path
   r = await inst.api('PATCH', `/api/collections/goalmaps/records/${P2.id}`, { token: kolega.token, body: { owner: clen.id } });
   expect(r.status === 200, `PATCH owner vlastníkem (${r.status})`);
   zm = await zmeny(P2.id);
   expect(zm.length === 2 && zm.some((x) => x.from === kolega.email && x.to === clen.email), `i PATCH pole owner je v záznamu změn (${zm.length})`);
   zv = (await zvonecek(clen)).filter((n) => n.map === P2.id);
-  expect(zv.length === 0, 'nový vlastník není „původní vlastník" — oznámení nedostal');
+  expect(zv.length === 1 && /přešel na vás/.test(zv[0].text), `a zpráva novému vlastníkovi odejde i touhle cestou (${zv.length})`);
 
-  console.log('== hromadné převzetí u ŽIVÉHO účtu ==');
-  r = await inst.api('POST', `/api/kb/users/${clen.id}/transfer-maps`, { token: kolega.token, body: {} });
-  expect(r.status === 403, `jen administrátor (${r.status})`);
-  r = await inst.api('POST', `/api/kb/users/${clen.id}/transfer-maps`, { token: admin.token, body: {} });
-  expect(r.status === 200 && r.json.transferred === 1 && r.json.skipped.length === 0, `převeden jen projekt, který admin vidí — týmový (${r.status} ${JSON.stringify(r.json)})`);
-  // SOUKROMA-DVA went to the colleague and back, so the colleague stayed its co-admin → it now counts as "shared with others"
-  expect(r.json.private_count === 1 && r.json.hidden_shared_count === 2, `ostatní zůstaly a hlásí se jen počtem: private_count 1, hidden_shared_count 2 (${r.json.private_count}, ${r.json.hidden_shared_count})`);
+  console.log('== převzetí týmového projektu od ŽIVÉHO účtu ==');
+  r = await inst.api('POST', `/api/kb/maps/${T.id}/transfer`, { token: admin.token, body: { email: admin.email } });
+  expect(r.status === 200, `administrátor převzal projekt, který vidí (${r.status})`);
   const vlastni = (await inst.api('GET', `/api/collections/goalmaps/records?perPage=50&filter=${encodeURIComponent(`owner="${clen.id}"`)}`, { token: ST })).json.items.map((m) => m.title).sort();
-  expect(JSON.stringify(vlastni) === JSON.stringify(['SDILENA-S-KOLEGOU', 'SOUKROMA', 'SOUKROMA-DVA']), `živý účet o soukromé projekty nepřišel (${vlastni.join(', ')})`);
+  expect(JSON.stringify(vlastni) === JSON.stringify(['SDILENA-S-KOLEGOU', 'SOUKROMA', 'SOUKROMA-DVA']), `ostatní projekty živému účtu zůstaly (${vlastni.join(', ')})`);
   const tPo = await get(clen, T.id);
   expect(tPo.status === 200 && tPo.json.owner === admin.id && (tPo.json.shared_with_edit || []).includes(clen.email), 'převzatý projekt živý účet dál vidí jako spolusprávce');
   zv = (await zvonecek(clen)).filter((n) => n.map === T.id);
-  expect(zv.length === 1 && /váš projekt „TYMOVA“ převeden/.test(zv[0].text), `o hromadném převzetí dostal oznámení (${zv.length})`);
+  expect(zv.length === 1 && /váš projekt „TYMOVA“ převeden/.test(zv[0].text), `o převzetí dostal oznámení (${zv.length})`);
   expect((await zmeny(T.id)).length === 1, 'a převod je v záznamu změn');
   expect((await get(admin, P.id)).status === 404, 'soukromý projekt admin nevidí ani potom');
 

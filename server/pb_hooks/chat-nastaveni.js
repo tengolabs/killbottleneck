@@ -44,7 +44,7 @@ const PREDVOLBY = {
 const KLIENTSKE = ["theme", "mode", "readability"];
 // zrcadlo helpers.js NOTIFY_TYPES bez NOTIFY_ALWAYS (password_reset nejde vypnout) — hlídá tests/chat-rezimy.js
 const NOTIFY_NASTAVITELNE = [
-  "task_assigned", "task_comment", "node_assigned", "node_unblocked", "map_created", "timer_autostop",
+  "node_assigned", "node_unblocked", "map_created", "timer_autostop",
   "node_unassigned", "node_comment", "map_shared", "ai_request", "automation_ready", "deadline",
   "agent_done", "agent_failed", "user_joined", "deadline_request", "deadline_request_resolved",
   "rule_notice", "rule_broken", "org_notice", "reminder", "event_invited",

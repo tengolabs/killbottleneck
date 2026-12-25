@@ -43,12 +43,6 @@ const login = async (email) => (await api('POST', '/api/collections/users/auth-w
 
     await reg(VLASTNIK); await reg(WORKER); await reg(CTENAR); await reg(EDITOR);
     const V = await login(VLASTNIK), W = await login(WORKER), R = await login(CTENAR), E = await login(EDITOR);
-    // SLOVNÍK 17. 8. 2026: položky sází superuser (uživatelský create = 403)
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
-    const ST = (await api('POST', '/api/collections/_superusers/auth-with-password', { body: { identity: 'su@e2e.local', password: 'supersu12345' } })).json.token;
-    const vId = ((await api('GET', `/api/collections/users/records?filter=${encodeURIComponent(`email='${VLASTNIK}'`)}`, { token: ST })).json.items || [])[0].id;
-    const suTask = (body) => api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: vId, owner_email: VLASTNIK, ...body } });
-
     const mapa = await api('POST', '/api/collections/goalmaps/records', {
       token: V,
       body: {
@@ -98,20 +92,17 @@ const login = async (email) => (await api('POST', '/api/collections/users/auth-w
     r = await api('POST', '/api/kb/node-status', { token: E, body: { mapId, nodeId: 'n2', status: 'in_progress' } });
     expect(r.status === 200, `editor přes routu smí kterýkoli uzel (${r.status})`);
 
-    console.log('== řešitel úkolu na uzlu smí jeho stav taky ==');
-    r = await suTask({ title: 'Podúkol pro spolupracovníka', status: 'todo', map: mapId, node_id: 'n2', assignee_email: WORKER });
-    expect(r.status === 200, `zbytková položka na uzlu založena superuserem (${r.status})`);
+    console.log('== the step handed over to them: the right comes with the work ==');
+    r = await api('POST', '/api/kb/node-update', { token: V, body: { mapId, nodeId: 'n2', data: { owner: WORKER } } });
+    expect(r.status === 200, `vlastník předal spolupracovníkovi i druhý krok (${r.status})`);
     r = await api('POST', '/api/kb/node-status', { token: W, body: { mapId, nodeId: 'n2', status: 'done' } });
-    expect(r.status === 200, `s úkolem na uzlu už spolupracovník stav změní (${r.status})`);
+    expect(r.status === 200, `teď už jeho stav změní (${r.status})`);
 
-    console.log('== komentáře a vlastní task ==');
+    console.log('== komentáře ==');
     r = await api('POST', '/api/collections/comments/records', {
       token: W, body: { goalmap: mapId, node_id: 'n1', text: 'Hotovo, mrkněte.' },
     });
     expect(r.status === 200, `spolupracovník komentuje (${r.status})`);
-    const task = await suTask({ title: 'Task pro workera', status: 'todo', map: mapId, node_id: 'n1', assignee_email: WORKER });
-    r = await api('PATCH', `/api/collections/tasks/records/${task.json.id}`, { token: W, body: { status: 'done' } });
-    expect(r.status === 200, `svůj úkolový záznam odškrtne (${r.status})`);
 
     console.log('== UI: badge spolupracovníka + klik na stav vlastního uzlu ==');
     browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });

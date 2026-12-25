@@ -121,7 +121,7 @@ const EDGES = [{ id: 'e1', source: 'root', target: 'n1' }];
     const all = await notifs(A);
     expect(all.items.every((x) => x.user === rA.json.id), 'A vidí jen svoje notifikace');
     r = await api('POST', '/api/collections/notifications/records', {
-      token: A, body: { user: rB.json.id, type: 'task_assigned', text: 'podvrh' },
+      token: A, body: { user: rB.json.id, type: 'node_assigned', text: 'podvrh' },
     });
     expect(r.status === 400 || r.status === 403, `klient notifikaci nezaloží (${r.status})`);
   } catch (err) {

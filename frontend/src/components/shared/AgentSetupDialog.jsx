@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
 import { Cable, Copy, Check } from 'lucide-react';
 import { useLazyNs } from '@/i18n/lazyNs';
+import { serverOrigin } from '@/lib/serverUrl';
 
 // „Připoj svého AI agenta" (vzor onboardingu Runpod, Richard 10. 10. 2026): JEDEN řádek
 // ke zkopírování do Claude Code / Cursoru / Codexu. Agent si z adresy instance stáhne
@@ -53,7 +54,7 @@ export default function AgentSetupDialog({ open = true, onClose, fromMenu = fals
     return () => { alive = false; };
   }, [open]);
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const origin = serverOrigin(); // in the Android app the page itself is served from the phone (F4-09)
   // Řádek je v jazyce uživatele (Richard 13. 10.: anglický řádek v české appce = agent
   // odpovídá anglicky). Návod sám je anglicky, pravidlo „mluv jazykem zadání“ má v sobě.
   const line = t('line', { url: origin });

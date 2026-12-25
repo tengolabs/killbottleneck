@@ -80,6 +80,17 @@ export function drawableText(text, font) {
   }
   return lines.join('\n');
 }
+// would drawing this text lose something — a character the font has not and nothing stands in for it (Cyrillic, emoji)?
+export function losesCharacters(text, font) {
+  const src = String(text == null ? '' : text);
+  if (/^[\x20-\x7e\n]*$/.test(src) || !font || !font.getCharacterSet) return false;
+  const set = charSetOf(font);
+  for (const ch of src.normalize('NFC')) {
+    const cp = ch.codePointAt(0);
+    if (ch !== '\n' && !isInvisible(cp) && !set.has(cp) && SUBSTITUTES[ch] === undefined) return true;
+  }
+  return false;
+}
 // the same for every string inside plain data (invoice DTO, document, outline); other values pass through
 export function drawableData(value, font) {
   if (typeof value === 'string') return drawableText(value, font);

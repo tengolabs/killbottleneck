@@ -6,9 +6,9 @@
 // tedy dál hlásí „nehotovo" a zadavatel nevidí, že je uděláno.
 //
 // ZÁVAZNÉ PRAVIDLO (rozhodnuto 20. 8. 2026): právo plyne z PRÁCE. Kdo mapu VIDÍ
-// a má na uzlu svou práci (garant `data.owner` nebo řešitel úkolu), smí přepnout
-// stav TOHO uzlu — bez ohledu na to, jakou cestou se k mapě dostal. Zadání úkolu
-// navíc POVÝŠÍ sdílení na „spolupracovníka", ať to vlastník v seznamu vidí.
+// a je zodpovědný za uzel (`data.owner`), smí přepnout stav TOHO uzlu — bez ohledu
+// na to, jakou cestou se k mapě dostal. Zadání úkolu navíc POVÝŠÍ sdílení na
+// „spolupracovníka", ať to vlastník v seznamu vidí.
 //
 // Mutační pojistky (jinak by sada byla vždy zelená): musí projít povolené cesty
 // (čtenář se svou prací, týmový přístup, spolupracovník) A ZÁROVEŇ musí padnout
@@ -23,7 +23,7 @@ const PORT = 20563;
 const BASE = `http://127.0.0.1:${PORT}`;
 const PW = 'TajneHeslo.2026';
 const VLASTNIK = 'vlastnik@e2e.cz';
-const CTENAR = 'ctenar@e2e.cz';      // sdíleno ke čtení, má na uzlu ÚKOL
+const CTENAR = 'ctenar@e2e.cz';      // sdíleno ke čtení, má na uzlu svou práci (a starý záznam na cizím)
 const GARANT = 'garant@e2e.cz';      // sdíleno ke čtení, je GARANT uzlu
 const TYM = 'tym@e2e.cz';            // mapu vidí jen přes team_access = read
 const CIZI = 'cizi@e2e.cz';          // nemá k mapě žádný přístup
@@ -58,15 +58,10 @@ const stavUzlu = async (token, mapId, nodeId) =>
     for (const email of [VLASTNIK, CTENAR, GARANT, TYM, CIZI, EDITOR]) await reg(email);
     const V = await login(VLASTNIK), C = await login(CTENAR), G = await login(GARANT),
       T = await login(TYM), X = await login(CIZI), E = await login(EDITOR);
-    // ⚠️ LEGACY VĚTEV: položky v `tasks` se od 17. 8. 2026 NEZAKLÁDAJÍ (slovník:
-    // úkol = uzel s řešitelem; prázdná kolekce je detektor chyby, badge v UI).
-    // Sada je sem sází superuserem SCHVÁLNĚ — na starých instancích taková data
-    // pořád leží a řešitel je musí umět odškrtnout. Klik-testovací scénáře je
-    // stavět NESMÍ, jinak si vyrobí oranžový odznak „0/1" jako 20. 8. 2026.
+    // for one record in the old collection of tasks (nobody but the superuser can put it there)
     execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     const ST = (await api('POST', '/api/collections/_superusers/auth-with-password', { body: { identity: 'su@e2e.local', password: 'supersu12345' } })).json.token;
     const vId = ((await api('GET', `/api/collections/users/records?filter=${encodeURIComponent(`email='${VLASTNIK}'`)}`, { token: ST })).json.items || [])[0].id;
-    const suTask = (body) => api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: vId, owner_email: VLASTNIK, ...body } });
 
     // ⚠️ KAŽDÝ uzel na SVÉ souřadnici. Se společnou pozicí leží karty na sobě
     // a měření „trefí myš tlačítko?" testuje překryv, ne opravu (20. 8. 2026).
@@ -81,7 +76,7 @@ const stavUzlu = async (token, mapId, nodeId) =>
         title: 'Zavedení',
         nodes: [
           { id: 'apex', type: 'apexNode', position: { x: 300, y: 0 }, data: { nodeType: 'apex', apexText: 'PROJEKT', title: 'PROJEKT', status: 'todo' } },
-          uzel('n-ukol', 'Úkol čtenáře'),
+          uzel('n-ukol', 'Úkol čtenáře', CTENAR),
           uzel('n-garant', 'Krok garanta', GARANT),
           uzel('n-tym', 'Krok týmu', TYM),
           uzel('n-cizi', 'Cizí krok'),
@@ -96,14 +91,13 @@ const stavUzlu = async (token, mapId, nodeId) =>
     await api('POST', '/api/kb/share', { token: V, body: { action: 'share', mapId, email: GARANT, permission: 'read' } });
     await api('POST', '/api/kb/share', { token: V, body: { action: 'share', mapId, email: EDITOR, permission: 'edit' } });
     await api('POST', '/api/kb/share', { token: V, body: { action: 'set_team_access', mapId, access: 'read' } });
-    let r = await suTask({ title: 'Úkol pro čtenáře', status: 'todo', map: mapId, node_id: 'n-ukol', assignee_email: CTENAR });
-    expect(r.status === 200, `úkol čtenáři na uzlu založen (${r.status})`);
-    r = await suTask({ title: 'Úkol pro člena týmu', status: 'todo', map: mapId, node_id: 'n-tym', assignee_email: TYM });
-    expect(r.status === 200, `úkol členovi týmu založen (${r.status})`);
+    // a record left in the old collection, on a step that is not the reader's: it gives no right to it any more
+    let r = await api('POST', '/api/collections/tasks/records', { token: ST, body: { owner: vId, owner_email: VLASTNIK, title: 'Starý záznam', status: 'todo', map: mapId, node_id: 'n-cizi', assignee_email: CTENAR } });
+    expect(r.status === 200, `starý záznam čtenáři na cizím kroku založen (${r.status})`);
 
     console.log('== POVOLENÉ cesty: kdo má práci, ten ji odškrtne ==');
     r = await api('POST', '/api/kb/node-status', { token: C, body: { mapId, nodeId: 'n-ukol', status: 'done' } });
-    expect(r.status === 200, `čtenář odškrtne uzel se SVÝM ÚKOLEM (${r.status} ${r.json?.error || ''})`);
+    expect(r.status === 200, `čtenář odškrtne SVŮJ úkol (${r.status} ${r.json?.error || ''})`);
     expect(await stavUzlu(V, mapId, 'n-ukol') === 'done', 'stav se propsal do mapy (vidí vlastník)');
     r = await api('POST', '/api/kb/node-status', { token: G, body: { mapId, nodeId: 'n-garant', status: 'in_progress' } });
     expect(r.status === 200, `čtenář přepne uzel, kde je GARANT (${r.status} ${r.json?.error || ''})`);
@@ -115,6 +109,8 @@ const stavUzlu = async (token, mapId, nodeId) =>
     console.log('== ZAKÁZANÉ cesty: rozvolnění se nesmí přelít jinam ==');
     r = await api('POST', '/api/kb/node-status', { token: C, body: { mapId, nodeId: 'n-garant', status: 'todo' } });
     expect(r.status === 403, `čtenář NEPŘEPNE cizí uzel (${r.status})`);
+    r = await api('POST', '/api/kb/node-status', { token: C, body: { mapId, nodeId: 'n-cizi', status: 'todo' } });
+    expect(r.status === 403, `ani cizí uzel, na kterém má starý záznam (${r.status})`);
     r = await api('POST', '/api/kb/node-status', { token: X, body: { mapId, nodeId: 'n-ukol', status: 'todo' } });
     expect(r.status === 403, `kdo mapu nevidí, nezmění nic — ani přes routu (${r.status})`);
     // ↑ this account does see the project (team access "read" above), so "no write access" is right. A project
@@ -136,25 +132,6 @@ const stavUzlu = async (token, mapId, nodeId) =>
     expect(r.status !== 200, `čtenář dál NEUKLÁDÁ celou mapu — RLS beze změny (${r.status})`);
     r = await api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: T, body: { title: 'Přepsáno' } });
     expect(r.status !== 200, `týmový čtenář dál NEPŘEPÍŠE mapu (${r.status})`);
-
-    console.log('== obchvat přes PŘESUN úkolu na cizí uzel ==');
-    // `node_id` je od 20. 8. 2026 autorizační pole (/node-status podle něj pouští
-    // změnu stavu), takže si ho řešitel NESMÍ přepsat. Bez zámku si čtenář přesunul
-    // svůj úkol na cizí krok a získal právo ho přepnout — změřeno panelem, a šlo to
-    // i před touhle vlnou (tehdy úrovni „spolupracovník").
-    const mujUkol = ((await api('GET', `/api/collections/tasks/records?filter=${encodeURIComponent(`assignee_email='${CTENAR}'`)}`, { token: C })).json.items || [])[0];
-    r = await api('PATCH', `/api/collections/tasks/records/${mujUkol.id}`, { token: C, body: { node_id: 'n-cizi' } });
-    const poPresunu = (await api('GET', `/api/collections/tasks/records/${mujUkol.id}`, { token: C })).json;
-    expect(poPresunu?.node_id === 'n-ukol', `řešitel si úkol NEPŘESUNE na cizí krok (zůstalo ${poPresunu?.node_id})`);
-    r = await api('POST', '/api/kb/node-status', { token: C, body: { mapId, nodeId: 'n-cizi', status: 'done' } });
-    expect(r.status === 403, `a tím pádem cizí krok nepřepne (${r.status})`);
-    r = await api('PATCH', `/api/collections/tasks/records/${mujUkol.id}`, { token: C, body: { assignee_email: 'nekdo@jiny.cz' } });
-    const poPredani = (await api('GET', `/api/collections/tasks/records/${mujUkol.id}`, { token: C })).json;
-    expect(poPredani?.assignee_email === CTENAR, `řešitel si úkol NEPŘEDÁ dál (zůstalo ${poPredani?.assignee_email})`);
-    r = await api('PATCH', `/api/collections/tasks/records/${mujUkol.id}`, { token: V, body: { node_id: 'n-cizi' } });
-    const poZadavateli = (await api('GET', `/api/collections/tasks/records/${mujUkol.id}`, { token: V })).json;
-    expect(poZadavateli?.node_id === 'n-cizi', `ZADAVATEL úkol přesunout smí (${poZadavateli?.node_id})`);
-    await api('PATCH', `/api/collections/tasks/records/${mujUkol.id}`, { token: V, body: { node_id: 'n-ukol' } });
 
     console.log('== veřejná vývěska nepouští k zápisu ==');
     const verejna = await api('POST', '/api/collections/goalmaps/records', {

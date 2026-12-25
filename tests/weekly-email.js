@@ -89,6 +89,10 @@ H.beh(async () => {
   await map(A.inst, A.tok['eva@example.com'], 'eva@example.com', 'Eva map', 1, []);
   // dita: nothing at all → an empty week, no mail
 
+  // everybody signed up this week: the run of this week reports a week when nobody was here yet (S5-04)
+  r = await run(A.inst, A.su);
+  await H.sleep(800);
+  expect(r.status === 200 && r.json.sent === 0 && mailsTo('ana@example.com').length === 0, `an account younger than the reported week gets no overview yet (${JSON.stringify(r.json)})`);
   r = await run(A.inst, A.su, weekAhead);
   await H.sleep(800);
   expect(r.status === 200 && r.json.sent === 2, `the run sent 2 mails — ana and eva (${JSON.stringify(r.json)})`);
@@ -146,13 +150,13 @@ H.beh(async () => {
   for (const [env, what] of [[{ KB_TRIAL_UNTIL: '2020-01-01' }, 'the trial is over'], [{ KB_PREDPLATNE_SKONCILO: 1 }, 'the subscription ended']]) {
     const locked = await startAgain(env);
     const off = await locked.api('PATCH', `/api/collections/users/records/${C.id[jan]}`, { token: C.tok[jan], body: { weekly_email_off: true } });
-    r = await run(locked, C.su);
+    r = await run(locked, C.su, weekAhead); // a week ahead: a new account gets no overview anyway
     await H.sleep(800);
     expect(off.status === 402 && r.status === 200 && r.json.sent === 0 && mailsTo(jan).length === 0,
       `${what}: the switch is refused (${off.status}) and no overview goes out (${JSON.stringify(r.json)}, ${mailsTo(jan).length} mails)`);
   }
   const paid = await startAgain({});
-  r = await run(paid, C.su);
+  r = await run(paid, C.su, weekAhead);
   await H.sleep(800);
   expect(r.json.sent === 1 && mailsTo(jan).length === 1, `unlocked again: the overview of the same work comes (${JSON.stringify(r.json)}, ${mailsTo(jan).length} mails)`);
   paid.stop();

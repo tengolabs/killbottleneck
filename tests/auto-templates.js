@@ -61,7 +61,7 @@ const pragueDow = () => { const d = new Date(new Date().toLocaleString('en-US', 
     // šablonu zakládá VLASTNÍK (hook nastaví owner z přihlášení)
     const tpl = (await api('POST', '/api/collections/templates/records', { token: OT, body: {
       title: 'E2E auto šablona', node_type: 'mise',
-      ai_nodes: [{ id: 'n1', title: 'Kořen', parentId: null }],
+      ai_nodes: [{ id: 'n1', title: 'Kořen', parentId: null }, { id: 'n2', title: 'Sečíst tržby', parentId: 'n1', owner: 'owner@e2e.local' }],
       auto_create: 'weekly', auto_day: dow, auto_last: '',
     } })).json;
     expect(!!tpl.id, `šablona založena (owner z hooku, due day=${dow})`);
@@ -72,6 +72,10 @@ const pragueDow = () => { const d = new Date(new Date().toLocaleString('en-US', 
     const after1 = await ownerMaps();
     expect(r1.created === 1, `první běh: created=1 (dostal ${r1.created})`);
     expect(after1.length === before + 1, `vznikl 1 projekt vlastníka (${before}->${after1.length})`);
+    // S2-10 (code analysis 6): next to "a new project from the template" the owner also got "Owner assigns you the tasks…"
+    const mine = after1.some((m) => (m.nodes || []).some((n) => n.data.title === 'Sečíst tržby' && n.data.owner === 'owner@e2e.local'));
+    const told = ((await api('GET', '/api/collections/notifications/records?perPage=50', { token: OT })).json.items || []).map((n) => n.type);
+    expect(mine && told.join() === 'map_created', `the owner hears of the new project once and is not told that they assign work to themselves (${mine}, ${told.join()})`);
 
     const tpl2 = (await api('GET', `/api/collections/templates/records/${tpl.id}`, { token: ST })).json;
     expect(tpl2.auto_last === pragueToday(), `guard auto_last = pražský dnešek ${pragueToday()} (${tpl2.auto_last})`);

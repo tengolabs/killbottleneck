@@ -3,9 +3,12 @@
 [English](README.md) | **Česky**
 
 Tenký [MCP](https://modelcontextprotocol.io) server (stdio): připojí AI asistenta
-(Claude Desktop, Claude Code, …) k vaší killBottleneck instanci přes zabezpečené
-`/api/kb/v1/*` REST API. Žádná další služba — běží lokálně u asistenta a mluví
-s instancí přes HTTP(S) s vaším API klíčem.
+(Claude Desktop, Claude Code, …) k vaší killBottleneck instanci. Žádná další služba —
+běží lokálně u asistenta a jeho požadavky předává přes HTTP(S) s vaším API klíčem
+na vlastní MCP adresu instance (`/mcp`).
+
+Vlastní nástroje nemá: dostanete vždycky ty, které má verze vaší instance, a balíček
+s ní nemusíte aktualizovat (instance v0.18 a novější).
 
 > **Instance na HTTPS doméně?** Pak nepotřebujete ani tento lokální server —
 > každá instance vystavuje MCP rovnou na `https://VASE-DOMENA/mcp` (Streamable
@@ -22,9 +25,9 @@ neopisuje. Návod (anglicky) vystavuje každá instance sama na `/agent-setup.md
 
 ## Instalace
 
-Nic — balíček je na npm (`killbottleneck-mcp`, verze sleduje verzi aplikace) a v MCP Registry
+Nic — balíček je na npm (`killbottleneck-mcp`) a v MCP Registry
 (`com.killbottleneck/killbottleneck`); `npx -y killbottleneck-mcp` si ho stáhne sám. Z repozitáře
-(offline stroj, přibitá verze): `cd mcp && npm install` a `node /cesta/mcp/index.js`.
+(stroj bez internetu): `cd mcp && npm install` a `node /cesta/mcp/index.js`.
 Aplikace hotový příkaz `claude mcp add …` ukáže v dialogu **API klíče**.
 
 ## Konfigurace (env)
@@ -73,7 +76,7 @@ docker run -i --rm -e KB_URL=https://firma.killbottleneck.com -e KB_API_KEY=kb_u
 ## Vzdálené připojení (bez lokálního serveru)
 
 Každá instance vystavuje MCP i přímo na **`/mcp`** (Streamable HTTP, stateless,
-stejných 37 nástrojů, stejné API klíče). Hodí se pro instanci na veřejné HTTPS
+stejných 39 nástrojů, stejné API klíče). Hodí se pro instanci na veřejné HTTPS
 doméně — asistent se připojí odkudkoli, bez instalace čehokoli lokálně.
 
 **Claude Code:**
@@ -133,6 +136,8 @@ pak vidíte a rušíte v aplikaci pod „API klíče".
 | `delete_calendar` | smazání sdíleného kalendáře i s událostmi — jen správce/manažer, nejde vrátit |
 | `who_is_away` | kdo je kdy pryč (nepřítomnosti) v rozsahu dní, výchozí dnes…+14 |
 | `create_reminder` | časová připomínka k uzlu relativně k termínu (den před v HH:MM); termín nemění, jedna na uzel |
+| `list_reminders` | připomínky vlastníka klíče od nejbližší; `map_id` = jen jeden projekt |
+| `delete_reminder` | zruší připomínku u uzlu; uzel i termín zůstanou |
 | `get_portfolio` | pohled shora jako stránka Organizace: projekty s % hotovo, po termínu, nehýbe se, lidé, změny za 7 dní — nad týmovými a sdílenými mapami, které vlastník klíče vidí |
 | `my_day` | vlastní den vlastníka klíče jako panel Můj den: po termínu, dnes, zítra, tento týden, co někoho blokuje, práce zadaná druhým, hotovo dnes, dnešní události a kdo je pryč — s id mapy a uzlu |
 | `search` | slova napříč projekty vlastníka (názvy, čísla `#12`, názvy kroků, popisy, řešitelé; bez diakritiky, shoda podle kmene); `scope` active / archived / all |
@@ -166,11 +171,9 @@ záznam neexistuje. Novou práci zakládejte přes `add_nodes`, odbavujte přes
   tělo požadavku max 2 MB; max 20 klíčů na účet.
 - Obrana proti prompt injection: výstupy s uživatelským obsahem jsou uvozené
   upozorněním, že jde o DATA, ne instrukce (názvy úkolů může psát i kolega).
-- Souběžné úpravy: server **vyžaduje** verzi mapy u každého zápisu (klient ji musí
-  nejdřív načíst) — tvrdá ochrana proti přepsání beze čtení. Tenhle MCP server to
-  řeší za vás: při zápisu do mapy, kterou ještě nečetl, si ji sám načte; když ji
-  mezitím změní někdo v editoru, dostane konflikt a vrátí aktuální strom, aby
-  asistent úpravu zopakoval nad čerstvou verzí.
+- Souběžné úpravy: každý zápis vychází z čerstvé verze mapy, kterou si instance sama
+  načte; co mezitím změnil někdo jiný, zůstane. Když se oba zápisy potkají ve stejné
+  chvíli, dostane asistent konflikt s aktuálním stromem a úpravu nad ním zopakuje.
 - Notifikace (přiřazení úkolu-uzlu, odblokování čekajícího uzlu) fungují stejně
   jako z aplikace.
 

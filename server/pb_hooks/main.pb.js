@@ -1241,7 +1241,6 @@ onRecordCreateRequest((e) => {
   // the autosave has not written yet. Links built from it encode the id (notifyTargetPath).
   e.next();
   // komentář u uzlu mapy oznámit garantovi uzlu i vlastníkovi projektu (kromě autora)
-  // — dosud notifikoval jen komentář u ÚKOLU (task_comments), u uzlu nic.
   try {
     const map = e.app.findRecordById("goalmaps", e.record.getString("goalmap"));
     const nodeId = e.record.getString("node_id");
@@ -1306,11 +1305,6 @@ onRecordUpdateRequest((e) => {
   for (const f of ["author", "author_email", "goalmap", "node_id"]) e.record.set(f, o.get(f));
   e.next();
 }, "comments");
-onRecordUpdateRequest((e) => {
-  const o = e.record.original();
-  for (const f of ["author", "author_email", "task"]) e.record.set(f, o.get(f));
-  e.next();
-}, "task_comments");
 
 onRecordCreateRequest((e) => {
   e.record.set("user", e.auth.id);
@@ -1433,121 +1427,8 @@ onRecordCreateRequest((e) => {
 onRecordCreateRequest((e) => { require(`${__hooks}/helpers.js`).checkBufferDates(e); e.next(); }, "buffer_nodes");
 onRecordUpdateRequest((e) => { require(`${__hooks}/helpers.js`).checkBufferDates(e); e.next(); }, "buffer_nodes");
 
-// tasks: vytváření ZAKÁZÁNO (slovník, Richard 17. 8. 2026): úkol = uzel
-// s řešitelem nebo termínem, nová práce = nový uzel. Kolekce zůstává jen ke
-// čtení a mazání zbytků — badge v UI je detektor chyby, ne funkce. Superuser
-// projde (testovací fixtury detektoru, admin zásah), nastaví si pole sám.
-onRecordCreateRequest((e) => {
-  if (!e.hasSuperuserAuth()) {
-    const { t, userLang } = require(`${__hooks}/i18n.js`);
-    throw new ForbiddenError(t(userLang(e.auth), "err.taskCreateDisabled"));
-  }
-  e.next();
-}, "tasks");
-
-onRecordUpdateRequest((e) => {
-  const { notify, logTaskChange, assertTaskNode, taskDeadlineDenied, userOwnsTaskMap } = require(`${__hooks}/helpers.js`);
-  const { t, userLang } = require(`${__hooks}/i18n.js`);
-  const L = userLang(e.auth);
-  const orig = e.record.original();
-  const prevAssignee = orig.getString("assignee_email");
-  e.record.set("owner", orig.getString("owner")); // owner pole neměnná
-  e.record.set("owner_email", orig.getString("owner_email"));
-  // Termín úkolu = dohoda se zadavatelem — existující termín smí změnit/smazat
-  // jen zadavatel (owner) nebo vlastník projektu; řešitel/editor mapy ne
-  // (updateRule je pouští na všechna pole). První nastavení zůstává volné.
-  const canSetDeadline = e.hasSuperuserAuth()
-    || (e.auth && (e.auth.id === orig.getString("owner") || userOwnsTaskMap(e.app, orig, e.auth.id)));
-  if (taskDeadlineDenied(orig.getString("deadline"), e.record.getString("deadline"), canSetDeadline)) {
-    throw new BadRequestError(t(L, "err.taskDeadlineOwnerOnly", { title: orig.getString("title") }));
-  }
-  // Projekt je taky NEMĚNNÝ. Bez tohohle šlo VLASTNÍ úkol PATCHem přesunout do
-  // CIZÍ mapy (createRule to blokuje, update ne) a psát tím falešné řádky do
-  // cizího „Co se změnilo" i posílat cizímu člověku notifikace — doloženo PoC
-  // panelu 27. 7. 2026. Přesun mezi projekty by chtěl vlastní routu s kontrolou
-  // práv k CÍLOVÉ mapě; do té doby se prostě nepřesouvá.
-  e.record.set("map", orig.getString("map"));
-  // ⚠️ BEZPEČNOST: PŘESUN NA JINÝ UZEL smí jen ZADAVATEL (owner) nebo vlastník
-  // projektu — stejný okruh jako u termínu výš. Od chvíle, kdy „právo plyne
-  // z práce" (20. 8. 2026), je `node_id` AUTORIZAČNÍ pole: /node-status podle
-  // něj pouští změnu stavu uzlu. Řešitel si tudy jinak přepsal svůj úkol na
-  // CIZÍ krok (updateRule ho pouští na všechna pole, `assertTaskNode` přesun
-  // mezi existujícími uzly povoluje) a získal právo přepnout cizí krok —
-  // změřeno panelem 20. 8. 2026, a fungovalo to i PŘED touhle vlnou (tehdy
-  // úrovni „spolupracovník"). Vrací se tiše, stejně jako `map` a `owner` výš.
-  const smiPresunout = e.hasSuperuserAuth()
-    || (e.auth && (e.auth.id === orig.getString("owner") || userOwnsTaskMap(e.app, orig, e.auth.id)));
-  if (!smiPresunout) e.record.set("node_id", orig.getString("node_id"));
-  // Řešitele taky nepředává řešitel: `assignee_email` rozhoduje o právu ke kroku
-  // a jeho změna posílá notifikaci jménem měnícího. Zadavatel a vlastník ano.
-  if (!smiPresunout) e.record.set("assignee_email", orig.getString("assignee_email"));
-  // Úkol drží KONKRÉTNÍ EXISTUJÍCÍ uzel i při každé úpravě — žádné odpojení,
-  // žádný vrchol, žádné výjimky pro stará data (Richard 13. 8.: „prostě to
-  // nepůjde"; existující hříšníky přesouvá migrace 1786640000). Jediné, co se
-  // dědí, je PŮVODNÍ osiřelý uzel (smazaný po založení) — nový nevznikne.
-  const chybaUzlu = assertTaskNode(e.app, e.record, orig.getString("node_id"));
-  if (chybaUzlu) throw new BadRequestError(t(L, chybaUzlu));
-  const parentId = e.record.getString("parent");
-  if (parentId && parentId !== orig.getString("parent")) {
-    if (parentId === e.record.id) {
-      throw new BadRequestError(t(L, "err.taskOwnParent"));
-    }
-    const parent = e.app.findRecordById("tasks", parentId);
-    if (parent.getString("parent")) {
-      throw new BadRequestError(t(L, "err.subtaskNoChildren"));
-    }
-  }
-  e.next();
-  // A3: změna úkolu do záznamníku (orig = stav před uložením)
-  try { logTaskChange(e.app, e.record, orig, e.auth ? e.auth.email() : ""); } catch (err) { /* historie je bonus */ }
-  const assignee = e.record.getString("assignee_email");
-  if (assignee && assignee !== prevAssignee) {
-    notify(e.app, {
-      email: assignee,
-      actorEmail: e.auth.email(),
-      type: "task_assigned",
-      taskId: e.record.id,
-      mapId: e.record.getString("map") || null,
-      textKey: "notify.taskAssigned",
-      params: { actor: e.auth.email(), title: e.record.getString("title") },
-    });
-  }
-
-  // Opakování zrušeno se zákazem vytváření (17. 8. 2026) — dokončení
-  // opakujícího zbytku už NESMÍ plodit další výskyt (spawnNextRecurrence pryč).
-}, "tasks");
-
-// Smazání úkolu do záznamníku změn — deleteRule pouští jen zadavatele a
-// vlastníka projektu, ale i jejich mazání musí zanechat stopu v „Co se
-// změnilo" (uzly ji mají, úkoly dosud ne).
-onRecordDeleteRequest((e) => {
-  const { logTaskDeleted } = require(`${__hooks}/helpers.js`);
-  e.next(); // log až po úspěšném smazání; e.record drží hodnoty i po něm
-  logTaskDeleted(e.app, e.record, e.auth ? e.auth.email() : "");
-}, "tasks");
-
-onRecordCreateRequest((e) => {
-  const { notify, env } = require(`${__hooks}/helpers.js`);
-  e.record.set("author", e.auth.id);
-  e.record.set("author_email", e.auth.email());
-  e.next();
-  // komentář oznámit vlastníkovi úkolu i přiřazenému (kromě autora)
-  try {
-    const task = e.app.findRecordById("tasks", e.record.getString("task"));
-    const payload = {
-      actorEmail: e.auth.email(),
-      type: "task_comment",
-      taskId: task.id,
-      mapId: task.getString("map") || null,
-      textKey: "notify.taskComment",
-      params: { actor: e.auth.email(), title: task.getString("title") },
-    };
-    const targets = new Set([task.getString("owner_email"), task.getString("assignee_email")].filter(Boolean));
-    for (const email of targets) {
-      notify(e.app, Object.assign({ email: email }, payload));
-    }
-  } catch (err) { /* notifikace nesmí shodit komentář */ }
-}, "task_comments");
+// The old collections `tasks` and `task_comments` are closed by their rules (migration old_tasks_closed): nobody but the
+// superuser writes there, so they need no hooks. They stay for "Download my data".
 
 // node_files: autor + metadata z přihlášení a ze souboru; nahrání přílohy k uzlu
 // s automatizací ji rovnou SPUSTÍ (Richard 26.7.: „místo formuláře nahraju soubor").
@@ -1759,7 +1640,7 @@ onRecordUpdateRequest((e) => {
   try {
     const note = e.record.getString("note").trim();
     if (justStopped && note
-      && !e.record.getString("map") && !e.record.getString("task") && !e.record.getString("node_id")) {
+      && !e.record.getString("map") && !e.record.getString("node_id")) {
       const fmt = (d) => (d ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") : "?");
       const s = parsePbDate(e.record.getString("started"));
       const en = parsePbDate(e.record.getString("ended"));
@@ -3838,8 +3719,9 @@ kbRoute("POST", "/advisor", (e) => {
 // projects). The owner, or an administrator who ALREADY has access to the project under
 // the ordinary rules (team access / named share) — decision 11 Nov 2026: an administrator
 // must not take over a private project of another person, and to them it does not exist
-// (404). The previous owner stays a co-admin (edit), is notified, and the transfer is
-// written to the project's change log. The org structure can only go to an administrator.
+// (404). The previous owner stays a co-admin (edit), both are notified (but for the one who
+// did it), and the transfer is written to the project's change log. The org structure can
+// only go to an administrator. Button: components/goal-map/TransferSection.jsx.
 kbRoute("POST", "/maps/{id}/transfer", (e) => {
   const { jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, userSeesMap } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
@@ -3924,44 +3806,6 @@ kbRoute("GET", "/users/{id}/maps", (e) => {
   return e.json(200, Object.assign({ count: o.total, maps: maps, private_count: o.privateCount, hidden_shared_count: o.hiddenSharedCount,
     steps: memberOpenStepsSummary($app, uid, actor, target) },
     userDeletionSummary($app, uid, actor)));
-});
-
-// Transfer the projects of an account to another member (default = the calling
-// administrator) — the step before deleting the account. Only the projects the caller
-// already has access to are transferred; private ones stay untouched and are reported
-// as `private_count` / `hidden_shared_count` (decision 11 Nov 2026). The previous owner
-// STAYS a co-admin and is notified: the route does not know whether the account will
-// really be deleted, and a living account must never silently lose its projects
-// (findings S4-01/S3-02). When the account is deleted, the users delete hook removes its
-// address from every share list, so nothing revives on re-registration.
-// `skipped` = visible maps that could not be transferred (the org structure when the
-// target is not an admin) — the client must refuse to delete the account while it is
-// non-empty.
-kbRoute("POST", "/users/{id}/transfer-maps", (e) => {
-  const { jeAdmin, transferMapOwnership, transferTargetError, recordMapTransfer, ownedMapsFor } = require(`${__hooks}/helpers.js`);
-  const { t, userLang } = require(`${__hooks}/i18n.js`);
-  const L = userLang(e.auth);
-  if (!e.hasSuperuserAuth() && (!e.auth || !jeAdmin(e.auth))) return e.json(403, { error: t(L, "err.adminOnly") });
-  const uid = e.request.pathValue("id");
-  let prev;
-  try { prev = $app.findRecordById("users", uid); } catch (err) { return e.json(404, { error: t(L, "err.userNotFound") }); }
-  const email = String((e.requestInfo().body || {}).email || "").trim().toLowerCase(); // accounts are lower-case (finding S3-05)
-  // a superuser is not a member: without `email` there is nobody to hand the projects to (S3-06)
-  let newOwner = e.hasSuperuserAuth() ? null : (e.auth || null);
-  if (email) { try { newOwner = $app.findFirstRecordByData("users", "email", email); } catch (err) { newOwner = null; } }
-  if (!newOwner || newOwner.getString("kind") === "guest") return e.json(400, { error: t(L, "err.transferTargetNotMember") });
-  if (newOwner.id === uid) return e.json(400, { error: t(L, "err.transferSameOwner") });
-  const o = ownedMapsFor($app, uid, e.hasSuperuserAuth() ? null : e.auth);
-  let n = 0;
-  const skipped = [];
-  for (const m of o.visible) {
-    if (transferTargetError($app, m, newOwner, L)) { skipped.push({ id: m.id, title: m.getString("title"), kind: m.getString("kind") }); continue; }
-    transferMapOwnership($app, m, newOwner);
-    recordMapTransfer($app, m, prev.getString("email"), newOwner.getString("email"), e.auth ? e.auth.email() : "");
-    n += 1;
-  }
-  return e.json(200, { transferred: n, skipped: skipped, owner_email: newOwner.getString("email"),
-    private_count: o.privateCount, hidden_shared_count: o.hiddenSharedCount });
 });
 
 kbRoute("POST", "/share", (e) => {
@@ -4145,31 +3989,26 @@ kbRoute("POST", "/share", (e) => {
   }
 
   if (action === "list") {
-    // `has_work`: člen má na mapě SVOU práci (garant uzlu / řešitel legacy
-    // úkolu) — tedy i s úrovní „Číst" si svůj krok odškrtne (právo z práce,
-    // /node-status). Bez příznaku seznam říkal míň, než je pravda (Richard 20. 8.).
+    // `has_work`: the member owns a step of the map, so they tick it off even with the level "read" (the right follows
+    // from the work, /node-status). Without the flag the list said less than the truth (Richard 20 Aug 2026).
     const workEmails = {};
     jsonVal(map, "nodes", []).forEach((n) => {
       if (!n || n.type === "note") return;
       const g = String(((n.data || {}).owner) || "").trim().toLowerCase();
       if (g) workEmails[g] = true;
     });
-    try {
-      $app.findRecordsByFilter("tasks", "map = {:m}", "", 0, 0, { m: map.id }).forEach((r) => {
-        const a = r.getString("assignee_email").trim().toLowerCase();
-        if (a) workEmails[a] = true;
-      });
-    } catch (err) { /* legacy úkoly nemusí existovat */ }
     const members = sharedWith.map((emailVal) => {
-      let fullName = null;
+      let name = null, fullName = null; // the whole app calls people by `name` first (memberLabel)
       let registered = false;
       try {
         const u = $app.findFirstRecordByFilter("users", "email = {:email}", { email: emailVal });
+        name = u.getString("name") || null;
         fullName = u.getString("full_name") || null;
         registered = true;
       } catch (err) { /* neregistrovaný — jen e-mail */ }
       return {
         email: emailVal,
+        name: name,
         full_name: fullName,
         registered: registered,
         permission: permOf(emailVal),
@@ -4187,7 +4026,7 @@ kbRoute("POST", "/share", (e) => {
         if (isExternalOwner(w) || (ownerEmail && w === ownerEmail) || maILc(sharedWith, w)) return;
         try {
           const u = $app.findFirstRecordByFilter("users", "email = {:email}", { email: w });
-          teamWorkers.push({ email: u.getString("email"), full_name: u.getString("full_name") || null });
+          teamWorkers.push({ email: u.getString("email"), name: u.getString("name") || null, full_name: u.getString("full_name") || null });
         } catch (err) { /* není člen instance — ručně vepsaný e-mail bez účtu */ }
       });
       teamWorkers.sort((a, b) => a.email.localeCompare(b.email));
@@ -4535,7 +4374,7 @@ kbRoute("POST", "/node-status", (e) => {
   const level = mapAccessLevel($app, map, e.auth.id, email);
   const canEditMap = level === "edit";
   // ⭐ PRÁVO PLYNE Z PRÁCE (Richard 20. 8. 2026): kdo mapu VIDÍ a má na uzlu
-  // SVOU práci (garant / řešitel úkolu — kontrola `mine` níže), ten smí přepnout
+  // SVOU práci (zodpovídá za něj — kontrola `mine` níže), ten smí přepnout
   // stav TOHO uzlu. Dřív to uměl jen „spolupracovník" (work), takže komu se mapa
   // nasdílela KE ČTENÍ nebo ji viděl jen přes týmový přístup, dostal úkol a NEMĚL
   // ho jak odškrtnout (403 „nemáte právo zápisu"). Doloženo reprodukcí 20. 8.:
@@ -4553,7 +4392,7 @@ kbRoute("POST", "/node-status", (e) => {
   const origEdges = jsonVal(map, "edges", []);
   const node = origNodes.find((n) => n.id === String(info.nodeId || "") && n.type !== "note");
   if (!node) return e.json(404, { error: t(L, "err.nodeNotFound") });
-  if (!canEditMap && !nodeIsMine($app, map.id, node, email)) {
+  if (!canEditMap && !nodeIsMine(node, email)) {
     return e.json(403, { error: t(L, "err.nodeStatusOwnOnly") });
   }
   const newNodes = origNodes.map((n) => (n.id === node.id
@@ -4674,7 +4513,7 @@ kbRoute("POST", "/node-update", (e) => {
         const which = ownAddedRule ? (remove ? "err.workRemoveOwnAddedOnly" : "err.workRenameOwnAddedOnly") : level === "work" ? "err.workUpdateScope" : "err.noWriteAccess";
         return e.json(403, { error: t(L, which), code: ownAddedRule ? "own_added_only" : "status_only" });
       }
-      if (!H.nodeIsMine($app, map.id, node, email)) {
+      if (!H.nodeIsMine(node, email)) {
         const which = remove ? "err.workRemoveOwnAddedOnly" : renames ? "err.workRenameOwnAddedOnly" : hasStatus ? "err.nodeStatusOwnOnly" : "err.nodePlanOwnOnly";
         return e.json(403, { error: t(L, which), code: remove || renames ? "own_added_only" : "own_work_only" });
       }
@@ -4943,7 +4782,7 @@ kbRoute("POST", "/deadline-requests", (e) => {
   const origEdges = jsonVal(map, "edges", []);
   const node = origNodes.find((n) => n.id === String(info.nodeId || "") && n.type !== "note");
   if (!node) return e.json(404, { error: t(L, "err.nodeNotFound") });
-  if (!hasAccess && !nodeIsMine($app, map.id, node, email)) {
+  if (!hasAccess && !nodeIsMine(node, email)) {
     return e.json(403, { error: t(L, "err.deadlineRequestOwnWorkOnly") });
   }
   const d = node.data || {};
@@ -6187,15 +6026,14 @@ kbRoute("POST", "/map-import", (e) => {
 // 26. 8. 2026: „kde jde naimportovat všechna data?"). Každý projekt jde stejnou
 // cestou jako /map-import (mapa + pravidla; úkoly-položky se přiznaně
 // přeskakují, komentáře/přílohy/sdílení/změny zůstávají v souboru jen ke
-// čtení), navíc zásobník nápadů importujícího. Org mapa se nezakládá. Vše
+// čtení), navíc zásobník nápadů importujícího a jeho vlastní události. Org mapa se nezakládá. Vše
 // vlastní importér, nikomu se nic nesdílí, žádné notifikace. Zápis → po
-// vypršení zkušebky 402 (middleware). Strop 50 MB, 500 map, 2 za minutu.
+// vypršení zkušebky 402 (middleware). Strop 500 map, 2 za minutu. A file of up to 50 MB: the app sends only the parts read
+// here (lib/exportAll.js); PocketBase itself refuses a request over 32 MB.
 kbRoute("POST", "/import-all", (e) => {
   const { minuteLimitHit, importJednuMapu } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const L = userLang(e.auth);
-  const clen = Number(e.request.header.get("Content-Length") || 0);
-  if (clen > 50 * 1024 * 1024) return e.json(413, { error: t(L, "err.importTooLarge") });
   if (minuteLimitHit($app.store(), "iarl:" + e.auth.id, 2)) return e.json(429, { error: t(L, "err.tooManyRequests") });
   const info = e.requestInfo().body || {};
   if (info.format !== "killbottleneck.export/1") return e.json(400, { error: t(L, "err.badImportFormat") });
@@ -6255,7 +6093,9 @@ kbRoute("POST", "/import-all", (e) => {
   }
   // události: jen VLASTNÍ (cizí, kam mě pozvali nebo firemní od kolegů, by se zdvojily, až je naimportuje autor);
   // kalendář podle názvu (neznámý = osobní), neznámí účastníci se vynechají, bez notifikací
-  out.events_imported = 0; out.events_skipped = 0;
+  // what is here already (the file came from this instance) is not founded a second time (S1-07); two alike in the file stay two
+  out.events_imported = 0; out.events_skipped = 0; out.events_duplicate = 0;
+  const kalMapa = E.kalendareMapa($app, e.auth), zeSouboru = {};
   const udalosti = (Array.isArray(info.events) ? info.events : []).slice(0, 2000);
   const jaEmail = e.auth.email();
   for (const ev of udalosti) {
@@ -6264,13 +6104,15 @@ kbRoute("POST", "/import-all", (e) => {
       remind: !!ev.remind, remind_before_min: Number(ev.remind_before_min) || 0 };
     const cal = ev.calendar_name ? E.kalendarZaznam($app, ev.calendar_name, { user: e.auth, presne: true }) : null;
     if (cal) body.calendar = cal.id;
+    const znama = E.najdiDuplicitu($app, e.auth, body, kalMapa, cal ? cal.id : "");
+    if (znama && !zeSouboru[znama.id]) { out.events_duplicate++; continue; }
     const lide = Array.isArray(ev.participants) ? ev.participants : (Array.isArray(ev.away) ? ev.away : []);
     body.participants = lide.filter((p) => { try { return !!$app.findFirstRecordByFilter("users", "email = {:e}", { e: String(p) }); } catch (err) { return false; } });
     try {
       // série z exportu zůstane (jinak by po importu zmizelo „Smazat celou sérii“); jen bezpečný tvar ID
       const series = /^[A-Za-z0-9]{1,40}$/.test(String(ev.series || "")) ? String(ev.series) : "";
       const r = E.saveEvent($app, e.auth, null, body, { lang: L, tise: true, series: series });
-      if (r.status === 200) out.events_imported++; else out.events_skipped++;
+      if (r.status === 200) { out.events_imported++; zeSouboru[(r.body.event || {}).id] = true; } else out.events_skipped++;
     } catch (err) { out.events_skipped++; }
   }
   return e.json(200, out);
@@ -6776,6 +6618,18 @@ kbRoute("POST", "/agent-callback", (e) => {
   }
   if (run.getString("token_hash") !== claim) return e.json(409, { error: t(L, "err.runAlreadyClosed") });
 
+  // The run is closed the moment its map is stored, BEFORE the rules of that save: a rule "done → run another agent" on the
+  // same step found it still open and started nothing (S1-04). Whatever was not stored is closed below, after the attempt.
+  let closedAs = "";
+  const closeRun = () => {
+    run.set("status", status);
+    run.set("result", result);
+    run.set("finished", nowUtcString());
+    run.set("token_hash", ""); // JEDNORÁZOVÝ: další volání se stejným tokenem už klíč nenajde
+    $app.save(run);
+    closedAs = status;
+  };
+
   let map = null, node = null;
   let queued = []; // the next agents' runs — their webhooks are sent after the lock is released
   // The node is ticked as one row action on a FRESH load of the map, repeated when the
@@ -6802,7 +6656,7 @@ kbRoute("POST", "/agent-callback", (e) => {
         ? Object.assign({}, n, { data: Object.assign({}, n.data, { status: "done" }) })
         : n));
       const saved = v1SaveMapData($app, map, nodes, origEdges, L, false, run.getString("agent_name") || "AI",
-        { rulesDepth: run.getInt("depth") || 0, queued: queued }); // hloubka řetězu pravidel platí i přes HTTP (S1-03)
+        { rulesDepth: run.getInt("depth") || 0, queued: queued, stored: closeRun }); // hloubka řetězu pravidel platí i přes HTTP (S1-03)
       if (saved.conflict) return HW.MAP_RETRY;
       if (saved.error) {
         // uzel se nedokončil → běh NENÍ „done": garant by dostal „hotovo" nad
@@ -6828,11 +6682,7 @@ kbRoute("POST", "/agent-callback", (e) => {
     result = ((result ? result + " | " : "") + t(L, "err.mapConflict")).slice(0, 4000);
   }
   // uzavření běhu AŽ po pokusu o zápis mapy — stav běhu odpovídá stavu mapy (S8-04)
-  run.set("status", status);
-  run.set("result", result);
-  run.set("finished", nowUtcString());
-  run.set("token_hash", ""); // JEDNORÁZOVÝ: další volání se stejným tokenem už klíč nenajde
-  $app.save(run);
+  if (closedAs !== status) closeRun();
 
   // výsledek běhu garantovi uzlu (+ správcům AI, když to selhalo)
   try {
@@ -7072,17 +6922,22 @@ kbRoute("GET", "/v1/pages/{id}", (e) => {
 // ---------- v1: obrázky (29. 10. 2026) — externí agent (MCP) nechá nakreslit obrázek, hned ho dostane ----------
 // {prompt, title, text?, format?} → zadání + kreslení v jednom požadavku (sekundy); stejná brzda a kredity jako karta
 kbRoute("POST", "/v1/images", (e) => {
-  const { apiKeyAuth, publicBaseUrlFromRequest } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, publicBaseUrlFromRequest, unknownFieldsError, V1_BODY_FIELDS } = require(`${__hooks}/helpers.js`);
   const { t, userLang } = require(`${__hooks}/i18n.js`);
   const O = require(`${__hooks}/obrazky.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
   if (!O.dostupne($app)) return e.json(404, { error: t(userLang(a.user), "err.imagesOff") });
   const b = e.requestInfo().body || {};
+  const badBody = unknownFieldsError(b, V1_BODY_FIELDS.image, a.lang);
+  if (badBody) return e.json(400, { error: badBody });
   const F = require(`${__hooks}/chat-obrazky.js`).FORMATY;
+  // a format nobody knows used to draw (and charge for) a square
+  const format = b.format == null || b.format === "" ? "square" : String(b.format);
+  if (Object.keys(F).indexOf(format) < 0) return e.json(400, { error: t(a.lang, "err.imageBadFormat", { format: format.slice(0, 40), allowed: Object.keys(F).join(", ") }) });
   let rec;
   try {
-    rec = O.zaloz($app, a.user.id, { prompt: String(b.prompt || ""), title: String(b.title || ""), text: String(b.text || ""), preset: F[String(b.format || "")] || "ctverec" }, {});
+    rec = O.zaloz($app, a.user.id, { prompt: String(b.prompt || ""), title: String(b.title || ""), text: String(b.text || ""), preset: F[format] }, {});
   } catch (err) {
     if (err && err.klic) return e.json(err.status || 400, { error: t(userLang(a.user), err.klic, err.params || {}) });
     throw err;
@@ -7096,11 +6951,13 @@ kbRoute("POST", "/v1/images", (e) => {
 
 // {title, html, team_visible?} → hotová stránka
 kbRoute("POST", "/v1/pages", (e) => {
-  const { apiKeyAuth } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, unknownFieldsError, V1_BODY_FIELDS } = require(`${__hooks}/helpers.js`);
   const S = require(`${__hooks}/stranky.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
   const b = e.requestInfo().body || {};
+  const badBody = unknownFieldsError(b, V1_BODY_FIELDS.page, a.lang);
+  if (badBody) return e.json(400, { error: badBody });
   try {
     const rec = S.zaloz($app, a.user.id, { title: String(b.title || ""), html: String(b.html || ""), team_visible: !!b.team_visible, zadani: "" });
     return e.json(200, { page: S.v1Dto($app, e, rec, false) });
@@ -7108,11 +6965,13 @@ kbRoute("POST", "/v1/pages", (e) => {
 });
 // {html?, title?} → nová verze (předchozí se schová)
 kbRoute("POST", "/v1/pages/{id}", (e) => {
-  const { apiKeyAuth } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, unknownFieldsError, V1_BODY_FIELDS } = require(`${__hooks}/helpers.js`);
   const S = require(`${__hooks}/stranky.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
   const b = e.requestInfo().body || {};
+  const badBody = unknownFieldsError(b, V1_BODY_FIELDS.pageUpdate, a.lang);
+  if (badBody) return e.json(400, { error: badBody });
   const id = e.request.pathValue("id");
   try {
     let rec;
@@ -7124,11 +6983,13 @@ kbRoute("POST", "/v1/pages/{id}", (e) => {
 });
 // {action: link_on|link_off|link_new|team_on|team_off}
 kbRoute("POST", "/v1/pages/{id}/share", (e) => {
-  const { apiKeyAuth } = require(`${__hooks}/helpers.js`);
+  const { apiKeyAuth, unknownFieldsError, V1_BODY_FIELDS } = require(`${__hooks}/helpers.js`);
   const S = require(`${__hooks}/stranky.js`);
   const a = apiKeyAuth($app, e, "read_write");
   if (a.error) return e.json(a.status, { error: a.error });
   const b = e.requestInfo().body || {};
+  const badBody = unknownFieldsError(b, V1_BODY_FIELDS.pageShare, a.lang);
+  if (badBody) return e.json(400, { error: badBody });
   const id = e.request.pathValue("id");
   const akce = { link_on: "zapnout", link_off: "vypnout", link_new: "obnovit" }[String(b.action || "")];
   try {
@@ -7542,7 +7403,7 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}", (e) => {
     if (info.status === undefined && !(work && (info.planned_on !== undefined || (added && renames)))) {
       return e.json(400, { error: t(a.lang, work ? "err.nothingToUpdateWork" : "err.statusRequired") }); // nothing to store
     }
-    if (!nodeIsMine($app, map.id, origNodes[idx], a.user.email())) {
+    if (!nodeIsMine(origNodes[idx], a.user.email())) {
       return e.json(403, { error: t(a.lang, renames ? "err.workRenameOwnAddedOnly" : info.status !== undefined ? "err.nodeStatusOwnOnly" : "err.nodePlanOwnOnly") });
     }
   }
@@ -7685,7 +7546,7 @@ kbRoute("POST", "/v1/maps/{id}/nodes/{nodeId}/delete", (e) => {
   if (!target) return e.json(404, { error: t(a.lang, "err.nodeNotFound") });
   if (target.type === "apexNode") return e.json(400, { error: t(a.lang, "err.apexDeleteForbidden") });
   if (w.level !== "edit") {
-    if (!stepAddedBy(target, a.user.email()) || !nodeIsMine($app, map.id, target, a.user.email())) return e.json(403, { error: t(a.lang, "err.workRemoveOwnAddedOnly") });
+    if (!stepAddedBy(target, a.user.email()) || !nodeIsMine(target, a.user.email())) return e.json(403, { error: t(a.lang, "err.workRemoveOwnAddedOnly") });
     if (hasChildSteps(nodes, edges, nodeId)) return e.json(403, { error: t(a.lang, "err.workRemoveHasChildren") });
   }
   // optional guard: the caller names what it believes it deletes (412, not 409 — 409 means a stale map)
@@ -8010,6 +7871,16 @@ kbRoute("GET", "/v1/away", (e) => {
   if (a.error) return e.json(a.status, { error: a.error });
   const q = e.requestInfo().query || {};
   const r = E.listAway($app, { from: q.from, to: q.to }, a.user);
+  return e.json(r.status, r.body);
+});
+
+// every reminder of the key owner in the projects they see; ?map_id= narrows it to one project (MCP list_reminders)
+kbRoute("GET", "/v1/reminders", (e) => {
+  const { apiKeyAuth } = require(`${__hooks}/helpers.js`);
+  const E = require(`${__hooks}/events-api.js`);
+  const a = apiKeyAuth($app, e, "read");
+  if (a.error) return e.json(a.status, { error: a.error });
+  const r = E.listMyReminders($app, a.user, String((e.requestInfo().query || {}).map_id || ""), a.lang);
   return e.json(r.status, r.body);
 });
 

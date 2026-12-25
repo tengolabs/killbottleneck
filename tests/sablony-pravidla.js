@@ -267,15 +267,16 @@ const FIXTURES = [
     // notify na neznámý e-mail jako JEDINÁ akce → pravidlo přiznaně přeskočeno
     r = await api('POST', '/api/kb/map-import', { token: B, body: exportJson([
       { name: 'S duchem', trigger: { type: 'node_status_changed', status: 'done' }, conditions: [{ field: 'parent', op: 'eq', value: 'S1' }],
-        actions: [{ type: 'move_node', to: 'S2' }, { type: 'set_owner', owner: 'duch@jina-instance.example' }] },
+        actions: [{ type: 'move_node', to: 'S2' }, { type: 'set_owner', owner: 'duch@jina-instance.example' }, { type: 'offer_assistant', mode: 'rozbor', to: 'duch6@jina-instance.example' }] },
       { name: 'Jen notify duchovi', trigger: { type: 'node_status_changed' }, actions: [{ type: 'notify', to: 'duch2@jina-instance.example' }] },
       { name: 'Notify roli', trigger: { type: 'node_status_changed' }, actions: [{ type: 'notify', to: 'map_owner' }] },
     ]) });
-    expect(r.status === 200 && r.json.rules_imported === 2 && r.json.rules_skipped === 1 && r.json.assignments_dropped >= 2,
+    expect(r.status === 200 && r.json.rules_imported === 2 && r.json.rules_skipped === 1 && r.json.assignments_dropped >= 3,
       `cizí e-maily dropnuty a spočítány (${r.json && r.json.rules_imported}/${r.json && r.json.rules_skipped}, dropped ${r.json && r.json.assignments_dropped})`);
     const ghostRules = await listRules(B, r.json.id);
     const sDuchem = ghostRules.find((x) => x.name === 'S duchem');
     expect(sDuchem && sDuchem.actions.every((a) => a.type !== 'set_owner'), 'set_owner na ducha v pravidle NENÍ (žádný cizí e-mail v instanci)');
+    expect(sDuchem && !/jina-instance/.test(JSON.stringify(sDuchem)), 'ani nabídka asistenta duchovi (S3-11)');
     expect(!!ghostRules.find((x) => x.name === 'Notify roli'), 'notify na ROLI (map_owner) prošlo — role není osoba');
     // checkup 15. 8.: enabled:false drží, osobní podmínka na ducha = skip celého
     // pravidla, neplatná pozice = skip (validace, NE počítání mezi lidi),

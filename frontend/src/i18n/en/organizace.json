@@ -86,7 +86,7 @@
     "emptyTitle": "No team or shared project yet.",
     "emptyHint": "The organization overview only counts projects that more people can see — team projects (team access in the Share dialog) or projects shared with specific people. Private projects stay private here too.",
     "emptyCta": "Projects →",
-    "truncated": "The overview is truncated: only the first 500 projects / 2,000 tasks / 500 changes are counted. The numbers below are not complete.",
+    "truncated": "The overview is truncated: only the first 500 projects and 500 changes are counted. The numbers below are not complete.",
     "footer": "Computed from the projects you can read: team ({{team}}) and shared ({{shared}}).",
     "footerExcluded": "Not counted: {{list}}.",
     "privateWhy": "private (owner only)",

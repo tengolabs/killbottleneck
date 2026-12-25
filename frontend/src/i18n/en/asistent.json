@@ -322,6 +322,7 @@
       "mocVelke": "The PDF is too large (30 MB at most).",
       "nenalezeno": "text not found on that page",
       "nevejdeSe": "the new text does not fit the space even when shrunk",
+      "znaky": "the new text has characters the font for corrections does not have (Cyrillic or emoji, for example)",
       "jinySoubor": "This is a different file (different page count) – choose the one the correction belongs to."
     },
     "cardDone": "Done",

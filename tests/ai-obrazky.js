@@ -221,6 +221,14 @@ H.beh(async () => {
   expect(branaPozadavky.length === predV1 + 1 && branaPozadavky[predV1].body.preset === 'siroky', 'v1: brána zavolána jednou, formát landscape = siroky');
   r = await inst.api('POST', '/api/kb/v1/images', { bearer: keyRO, body: { prompt: 'x', title: 'y' } });
   expect(r.status === 403 && branaPozadavky.length === predV1 + 1, `v1 klíčem jen pro čtení → 403, brána se nevolá (${r.status})`);
+  // S4-10: an unknown format drew (and charged for) a square, an unknown field was dropped without a word
+  const beforeTypos = [(await zaznamy()).length, branaPozadavky.length];
+  for (const [body, re] of [[{ prompt: 'a cat, no text', title: 'Kočka', format: 'wide' }, /wide.*square, banner, header, portrait, landscape/],
+    [{ prompt: 'a cat, no text', title: 'Kočka', format: 'constructor' }, /constructor/], [{ prompt: 'a cat, no text', title: 'Kočka', size: '1024x1024' }, /size.*prompt, title, text, format/]]) {
+    r = await inst.api('POST', '/api/kb/v1/images', { bearer: keyRW, body });
+    expect(r.status === 400 && re.test(r.json.error || ''), `v1/images ${Object.keys(body)[2]}=${Object.values(body)[2]} → 400 (${r.status} ${(r.json.error || '').slice(0, 110)})`);
+  }
+  expect((await zaznamy()).length === beforeTypos[0] && branaPozadavky.length === beforeTypos[1], 'nothing was drawn and nothing was stored');
   rezimBrany = 'down';
   const pocetV1 = (await zaznamy()).length;
   r = await inst.api('POST', '/api/kb/v1/images', { bearer: keyRW, body: { prompt: 'a lighthouse, no text', title: 'Maják 2' } });

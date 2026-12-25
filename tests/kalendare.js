@@ -339,8 +339,18 @@ H.beh(async () => {
   expect(r.status === 403 && /správce|admin/i.test(r.json.error), `člen nepřítomnost za kolegu nezapíše (${r.status})`);
   r = await inst.api('POST', '/api/kb/events/save', { token: C, body: { title: 'Za sebe', day: den(37), calendar: NEPRITOMNOSTI, participants: ['c@e2e.cz'] } });
   expect(r.status === 200 && JSON.stringify(r.json.event.away) === JSON.stringify(['c@e2e.cz']), 'člen za sebe výslovně ano');
+  const ZA_SEBE = r.json.event.id;
+  // … ani oklikou: schůzka s kolegou přesunutá mezi nepřítomnosti, o pozvaných není v požadavku řeč (S5-07)
+  r = await inst.api('POST', '/api/kb/events/save', { token: C, body: { title: 'Schůzka s kolegou', day: den(38), participants: ['d@e2e.cz'] } });
+  const OKLIKOU = r.json.event.id;
+  r = await inst.api('POST', '/api/kb/events/save', { token: C, body: { id: OKLIKOU, calendar: NEPRITOMNOSTI } });
+  expect(r.status === 403 && /správce|admin/i.test(r.json.error), `přesun schůzky s kolegou mezi nepřítomnosti člen neudělá (${r.status})`);
+  expect((await udalosti(C, `?from=${den(38)}&to=${den(38)}`)).find((e) => e.id === OKLIKOU).calendar !== NEPRITOMNOSTI, 'schůzka zůstala, kde byla');
+  r = await inst.api('POST', '/api/kb/events/save', { token: B, body: { title: 'Schůzka manažera', day: den(39), participants: ['d@e2e.cz'] } });
+  r = await inst.api('POST', '/api/kb/events/save', { token: B, body: { id: r.json.event.id, calendar: NEPRITOMNOSTI } });
+  expect(r.status === 200 && JSON.stringify(r.json.event.away) === JSON.stringify(['d@e2e.cz']), `manažer ano (${r.status})`);
   // (f) export: zamítnutá cizí nepřítomnost a cizí poznámka v exportu člena nejsou
-  r = await inst.api('POST', '/api/kb/events/decide', { token: A, body: { id: r.json.event.id, decision: 'rejected', note: 'DŮVĚRNÉ' } });
+  r = await inst.api('POST', '/api/kb/events/decide', { token: A, body: { id: ZA_SEBE, decision: 'rejected', note: 'DŮVĚRNÉ' } });
   const ZAMITNUTA = r.json.event.id;
   const exC = (await inst.api('GET', '/api/kb/export', { token: C })).json;
   const exD = (await inst.api('GET', '/api/kb/export', { token: D })).json;

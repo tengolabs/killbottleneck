@@ -98,7 +98,7 @@ export default function TimerWidget() {
       // closed elsewhere in the meantime (another tab, the phone): TimerContext said so; no "recorded" toast
       if (rec?.alreadyEnded) return;
       // nepřiřazené měření s poznámkou server uložil i jako nápad do zásobníku
-      const toInbox = rec && !rec.map_id && !rec.task_id && !rec.node_id && rec.note;
+      const toInbox = rec && !rec.map_id && !rec.node_id && rec.note;
       toast({
         title: t('timerWidget.timeRecorded'),
         description: `${t('common:time.minutesShort', { count: rec?.duration_min ?? 0 })}${rec?.label ? ` — ${rec.label}` : ''}${toInbox ? t('timerWidget.inboxSuffix') : ''}`,

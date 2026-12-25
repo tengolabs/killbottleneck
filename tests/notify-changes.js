@@ -179,6 +179,36 @@ H.beh(async () => {
   await setStatus('jana', H1.id, 'h2', 'done');
   expect((await bell('jana', (n) => !n.read)).length === 0, 'the assigner ticking it herself gets nothing');
 
+  console.log('== A3: finished work returned to its solver (code analysis 6, S2-08) ==');
+  {
+    const unread = (n) => !n.read;
+    const M = await makeMap('jana', 'Vrácení', ['v1', 'v2', 'v3', 'v4', 'v5'].map((id) => node(id, { title: `Krok ${id}`, owner: 'lucie@e2e.cz' })));
+    for (const id of ['v1', 'v2', 'v3', 'v4']) await setStatus('lucie', M.id, id, 'done');
+    await markRead('lucie'); await markRead('jana');
+    await save('jana', M.id, patchNode('v1', { status: 'in_progress' }));
+    l = await bell('lucie', unread);
+    expect(l.length === 1 && ofKind('returned')(l[0]) && l[0].node_id === 'v1' && l[0].text === 'Jana Dvořáková: úkol „Krok v1“ v projektu „Vrácení“ se vám vrací k dopracování',
+      `work she had finished is put back on her list → she hears of it, once (${l.length}: ${l[0] && l[0].text})`);
+    expect((await bell('jana', unread)).length === 0, 'the one who returned it gets nothing');
+    await setStatus('jana', M.id, 'v1', 'done');
+    expect((await bell('lucie', unread)).length === 0, 'closed again before she read it → the row is gone');
+    await setStatus('lucie', M.id, 'v2', 'todo');
+    await setStatus('jana', M.id, 'v5', 'done'); await setStatus('jana', M.id, 'v5', 'todo');
+    expect((await bell('lucie', unread)).length === 0, 'her own reopening, and a step the other one ticked by mistake and put back → nothing');
+    await markRead('jana');
+    await setStatus('lucie', M.id, 'v2', 'done'); await markRead('jana');
+    await save('jana', M.id, (nodes) => nodes.map((n) => (['v2', 'v3', 'v4'].includes(n.id) ? { ...n, data: { ...n.data, status: 'todo' } } : n)));
+    l = await bell('lucie', unread);
+    expect(l.length === 1 && !l[0].node_id && l[0].text === 'Jana Dvořáková: úkoly „Krok v2“, „Krok v3“ a 1 další v projektu „Vrácení“ se vám vracejí k dopracování', `three returned by one write → one row that leads to the project (${l.length}: ${l[0] && l[0].text})`);
+    await markRead('lucie');
+    // a rule that opens a finished step again is not somebody returning the work
+    const saved = await inst.api('POST', '/api/kb/rules/save', { token: T.jana, body: { map: M.id, name: 'Zpátky', node_id: 'v3', enabled: true, trigger: { type: 'node_status_changed', status: 'done' }, actions: [{ type: 'set_status', status: 'todo' }] } });
+    await setStatus('lucie', M.id, 'v3', 'done');
+    const v3 = (await load(M.id)).nodes.find((n) => n.id === 'v3').data.status;
+    expect(saved.status === 200 && v3 === 'todo' && (await bell('lucie', unread)).length === 0, `a rule opened it again → nobody "returned" it (${saved.status}, ${v3}, ${(await bell('lucie', unread)).length})`);
+    await markRead('lucie'); await markRead('jana');
+  }
+
   // the assigner is whoever set the due date — not necessarily the project's owner
   const H2 = await makeMap('jana', 'Zadává Petr', [node('z1', { title: 'Obklady', owner: 'lucie@e2e.cz' })]);
   await share('jana', { action: 'share', mapId: H2.id, email: 'petr@e2e.cz', permission: 'edit' });

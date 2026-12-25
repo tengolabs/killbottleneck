@@ -35,6 +35,12 @@ expect(C.firstName(user('jana nováková')) === 'Jana' && C.firstName(user('petr
 // the profile (and the app's menu) keeps the name in full_name — found on the staging 9 Dec 2026: "Dobré ráno!" without the name
 expect(C.firstName(user('', 'Jana Nováková')) === 'Jana' && C.firstName(user('jn', 'Petr Svoboda')) === 'Petr', 'first name from full_name first (what the profile edits), then name');
 
+// academic titles in front are not a first name; a lone initial greets nobody
+const FIRST = { 'Ing. Jan Novák': 'Jan', 'MUDr. Eva Malá': 'Eva', 'Ing. arch. Bc. Petr Dvořák': 'Petr', 'Jan Novák, Ph.D.': 'Jan', 'J. Novák': '', 'Ing.': '', 'Ing.Jan Novák': '', 'jan.novak': '' };
+const badFirst = Object.entries(FIRST).filter(([n, v]) => C.firstName(user('', n)) !== v).map(([n, v]) => `${n}→${C.firstName(user('', n))} (expected ${v || 'nothing'})`);
+expect(!badFirst.length, `first name without titles and initials ${badFirst.length ? badFirst.join(', ') : `(${Object.keys(FIRST).length})`}`);
+expect(C.vocative('JAN') === 'JAN' && C.vocative('JP') === 'JP', 'a name in capitals stays as written, no lower-case ending is glued on');
+
 console.log('== day and week labels ==');
 expect(C.shortDay('cs', '2026-12-05') === '5. 12.' && C.shortDay('en', '2026-12-05') === '5 Dec', 'short day: 5. 12. / 5 Dec');
 expect(C.weekRange('cs', '2026-12-01', '2026-12-07', false) === '1.–7. 12.' && C.weekRange('cs', '2026-12-01', '2026-12-07', true) === '1.–7. prosince', 'cs week: 1.–7. 12. / 1.–7. prosince');
@@ -65,8 +71,8 @@ expect(/3D render, soft clay style/.test(C.artPrompt('2026-12-09', 'calm')) && /
 expect(C.artPrompt('2026-12-09', 'angry') === '', 'unknown mood = no prompt');
 
 console.log('== digest boxes ==');
-const G = [['node_comment', {}, 'comments'], ['task_comment', {}, 'comments'], ['node_assigned', {}, 'assigned'], ['node_assigned', { kind: 'delegated' }, 'assigned'],
-  ['task_assigned', {}, 'assigned'], ['node_assigned', { kind: 'done' }, 'done'], ['node_assigned', { kind: 'deleted' }, 'other'], ['deadline', {}, 'due'],
+const G = [['node_comment', {}, 'comments'], ['node_assigned', {}, 'assigned'], ['node_assigned', { kind: 'delegated' }, 'assigned'],
+  ['node_assigned', { kind: 'done' }, 'done'], ['node_assigned', { kind: 'deleted' }, 'other'], ['deadline', {}, 'due'],
   ['deadline_request', {}, 'due'], ['map_shared', {}, 'other'], ['rule_broken', {}, 'other']];
 const gbad = G.filter(([t, e, g]) => C.digestGroup(t, e) !== g).map(([t, e]) => `${t}/${e.kind || ''}→${C.digestGroup(t, e)}`);
 expect(!gbad.length, `notification types go to the right box ${gbad.join(', ')}`);

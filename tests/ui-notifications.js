@@ -59,7 +59,7 @@ const api = async (method, p, { token, body } = {}) => {
     const prijemceId = ((await api('GET', `/api/collections/users/records?filter=${encodeURIComponent("email='prijemce@e2e.cz'")}`, { token: ST0 })).json.items || [])[0].id;
     for (let i = 0; i < 35; i++) {
       await api('POST', '/api/collections/notifications/records', { token: ST0, body: {
-        user: prijemceId, type: 'task_assigned', text: `admin@e2e.cz vám přiřadil práci: Úkol ${i + 1}`,
+        user: prijemceId, type: 'node_assigned', text: `admin@e2e.cz vám přiřadil práci: Úkol ${i + 1}`,
         map: map.id, count: 1, read: false, dedup_key: '',
       } });
     }
@@ -110,7 +110,7 @@ const api = async (method, p, { token, body } = {}) => {
     expect(!/Invalid Date|NaN/.test(body), 'žádné Invalid Date ani NaN v časech');
     expect(/35/.test(body), 'hlavička ukazuje 35 nepřečtených');
 
-    const rows = await page.evaluate(() => document.querySelectorAll('button svg.lucide-user-plus').length);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /přiřadil práci: Úkol \d+/.test(b.innerText)).length);
     expect(rows === 30, `první stránka má 30 položek (${rows})`);
     expect(/Strana 1 z 2|Page 1 of 2/.test(body), 'stránkování se objevilo (2 strany)');
 
@@ -120,7 +120,7 @@ const api = async (method, p, { token, body } = {}) => {
       if (b) b.click();
     });
     await sleep(1200);
-    const rows2 = await page.evaluate(() => document.querySelectorAll('button svg.lucide-user-plus').length);
+    const rows2 = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /přiřadil práci: Úkol \d+/.test(b.innerText)).length);
     expect(rows2 === 5, `druhá stránka má zbylých 5 položek (${rows2})`);
     await page.goto(`${BASE}/notifications`, { waitUntil: 'networkidle2' });
     await sleep(1200);

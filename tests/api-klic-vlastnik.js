@@ -77,7 +77,7 @@ const findNode = (tree, title) => {
     const nid = (tree, t) => (findNode(tree, t) || {}).id;
     const N = { W: nid(r.json.tree, 'N-W'), E: nid(r.json.tree, 'N-E'), V: nid(r.json.tree, 'N-V'), CIZI: nid(r.json.tree, 'N-CIZI'), TASK: nid(r.json.tree, 'N-TASK') };
     // TYM-READ: T tu NENÍ řešitel při založení (create_map by ho auto-nasdílel na work) — svou práci
-    // dostane až úkolem od superusera níž, takže zůstane na úrovni „týmový read + vlastní práce"
+    // dostane až uložením celé mapy níž (bez nasdílení), takže zůstane na úrovni „týmový read + vlastní práce"
     const M2r = await v1(V, '/maps', { title: 'TYM-READ', tree: [{ title: 'N2-T' }] });
     const M2 = M2r.json.id;
     const N2T = nid(M2r.json.tree, 'N2-T');
@@ -95,13 +95,18 @@ const findNode = (tree, title) => {
     const orgR = await api('/api/kb/org-map', { token: V.token, body: {} });
     const org = { id: ((orgR.json || {}).map || {}).id };
     expect(!!org.id, `org mapa založena adminem (${orgR.status} ${org.id})`);
-    // úkol pro W na uzlu bez garanta (právo plyne z práce i přes úkol)
     execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     const ST = (await api('/api/collections/_superusers/auth-with-password', { body: { identity: 'su@e2e.local', password: 'supersu12345' } })).json.token;
-    r = await api('/api/collections/tasks/records', { token: ST, body: { map: M1, node_id: N.TASK, owner: V.id, owner_email: V.email, title: 'UKOL-PRO-W', status: 'todo', assignee_email: W.email } });
-    expect(r.status === 200, `úkol pro W na N-TASK (${r.status})`);
-    r = await api('/api/collections/tasks/records', { token: ST, body: { map: M2, node_id: N2T, owner: V.id, owner_email: V.email, title: 'UKOL-PRO-T', status: 'todo', assignee_email: T.email } });
-    expect(r.status === 200, `úkol pro T na N2-T v TYM-READ (${r.status})`);
+    // W and T become the owners of a step through a save of the whole project: unlike the v1 routes it adds no named share
+    const zodpovida = async (mapId, nodeId, email) => {
+      const m = (await api(`/api/collections/goalmaps/records/${mapId}`, { token: V.token })).json;
+      return api(`/api/collections/goalmaps/records/${mapId}`, { token: V.token, method: 'PATCH', body: { base_updated: m.updated, edges: m.edges,
+        nodes: m.nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, owner: email } } : n)) } });
+    };
+    r = await zodpovida(M1, N.TASK, W.email);
+    expect(r.status === 200, `W zodpovídá za N-TASK (${r.status})`);
+    r = await zodpovida(M2, N2T, T.email);
+    expect(r.status === 200, `T zodpovídá za N2-T v TYM-READ (${r.status})`);
 
     console.log('== auto-sdílení řešitelům při create_map ==');
     let sh = await shares(M1);

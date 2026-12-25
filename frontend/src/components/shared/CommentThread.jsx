@@ -16,9 +16,7 @@ import { usePersonLabel } from '@/lib/people';
 
 const PAGE = 100; // comments loaded at once — the NEWEST ones
 
-// Jedno diskusní vlákno pro obě kolekce (comments uzlů i task_comments úkolů).
-// entity = 'Comment' | 'TaskComment'; filter = identifikace vlákna
-// (Comment: {goalmap_id, node_id}, TaskComment: {task_id}).
+// One thread of comments under a task. filter = which thread: {goalmap_id, node_id}.
 export default function CommentThread({ entity, filter, onCountChange }) {
   const nameOf = usePersonLabel(); // a person is shown by name (lib/people.js)
   const { t } = useTranslation('tasks');

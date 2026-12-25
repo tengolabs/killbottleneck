@@ -144,16 +144,15 @@ const portfolio = (u, today) => api(`/api/kb/portfolio?today=${today || day(0)}`
     expect((st.find((s) => s.title === 'T-BEZ-TERMINU') || {}).daysIdle >= 19, `dní bez pohybu ≈ 20 (${(st[0] || {}).daysIdle})`);
     expect(r.json.sections.projects.find((p) => p.title === 'TYMOVA').stuck === 1, 'projekt nese počet „nehýbe se"');
 
-    console.log('== úkoly: dedup do uzlu, změny za 7 dní ==');
+    console.log('== a record left in the old collection of tasks; the changes of the last 7 days ==');
     execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     const ST = (await api('/api/collections/_superusers/auth-with-password', { body: { identity: 'su@e2e.local', password: 'supersu12345' } })).json.token;
     const nodeId = (t) => (gm.nodes.find((n) => n.data?.title === t) || {}).id;
-    await api('/api/collections/tasks/records', { token: ST, body: { map: tymova.id, node_id: nodeId('T-PO-TERMINU-5'), owner: admin.id, owner_email: admin.email, title: 'UKOL-DETAIL-UZLU', status: 'todo', assignee_email: clen.email, deadline: day(-2) } });
-    await api('/api/collections/tasks/records', { token: ST, body: { map: tymova.id, node_id: nodeId('T-BEZ-TERMINU'), owner: admin.id, owner_email: admin.email, title: 'UKOL-JINY-RESITEL', status: 'todo', assignee_email: clen.email, deadline: day(-4) } });
+    const before = await portfolio(admin);
+    const old = await api('/api/collections/tasks/records', { token: ST, body: { map: tymova.id, node_id: nodeId('T-BEZ-TERMINU'), owner: admin.id, owner_email: admin.email, title: 'STARY-ZAZNAM', status: 'todo', assignee_email: clen.email, deadline: day(-40) } });
     r = await portfolio(admin);
-    const ov2 = titles(r.json.sections.overdue);
-    expect(!ov2.includes('UKOL-DETAIL-UZLU'), 'úkol na uzlu se STEJNÝM řešitelem je detail uzlu — nepočítá se dvakrát');
-    expect(ov2.includes('UKOL-JINY-RESITEL'), 'úkol s JINÝM řešitelem než uzel se počítá zvlášť');
+    expect(old.status === 200 && !JSON.stringify(r.json).includes('STARY-ZAZNAM') && JSON.stringify(r.json.counts) === JSON.stringify(before.json.counts),
+      `the record is nowhere in the overview and changes no number (${old.status}, ${JSON.stringify(r.json.counts)})`);
     const ch = r.json.sections.changes;
     expect(r.json.counts.changes > 0 && ch.every((c) => ['TYMOVA', 'SDILENA'].includes(c.mapTitle)), `změny za 7 dní jen ze sledovaných map (${r.json.counts.changes})`);
     expect(ch.some((c) => c.field === 'created' && c.title === 'T-PO-TERMINU-5'), 'založení uzlu je mezi změnami');
@@ -161,19 +160,13 @@ const portfolio = (u, today) => api(`/api/kb/portfolio?today=${today || day(0)}`
     expect(ch.length > 1 && ch[0].when >= ch[ch.length - 1].when, 'změny od nejnovější');
     expect(r.json.truncated === null, 'bez zkrácení = null (kontrakt jako Můj den)');
 
-    console.log('== okraje: velikost písmen, smazaný uzel, hotový uzel s otevřeným úkolem ==');
-    // úkol s řešitelem v jiné velikosti písmen než uzel → složí se (jeden člověk, ne dva)
-    await api('/api/collections/tasks/records', { token: ST, body: { map: tymova.id, node_id: nodeId('T-PO-TERMINU-1'), owner: admin.id, owner_email: admin.email, title: 'UKOL-VELKA-PISMENA', status: 'todo', assignee_email: 'EVA@E2E.CZ', deadline: day(-6) } });
-    // úkol na smazaném uzlu → počítá se samostatně, nesmí se ztratit
-    await api('/api/collections/tasks/records', { token: ST, body: { map: tymova.id, node_id: 'node-neexistuje', owner: admin.id, owner_email: admin.email, title: 'UKOL-SIROTEK', status: 'todo', assignee_email: clen.email, deadline: day(-8) } });
-    // úkol na HOTOVÉM uzlu téhož řešitele → nesmí zmizet spolu s uzlem
-    await api('/api/collections/tasks/records', { token: ST, body: { map: tymova.id, node_id: nodeId('T-HOTOVO'), owner: admin.id, owner_email: admin.email, title: 'UKOL-NA-HOTOVEM', status: 'todo', assignee_email: clen.email, deadline: day(-9) } });
+    console.log('== one person written in two ways ==');
+    const mt = (await api(`/api/collections/goalmaps/records/${tymova.id}`, { token: ST })).json;
+    await api(`/api/collections/goalmaps/records/${tymova.id}`, { token: ST, method: 'PATCH', body: { edges: mt.edges,
+      nodes: mt.nodes.concat([{ id: 'velka', type: 'goalNode', position: { x: 1500, y: 300 }, data: { title: 'VELKA-PISMENA', status: 'todo', owner: 'EVA@E2E.CZ', deadline: day(-6) } }]) } });
     r = await portfolio(admin);
-    const ov3 = titles(r.json.sections.overdue);
-    expect(!ov3.includes('UKOL-VELKA-PISMENA'), 'řešitel EVA@E2E.CZ = eva@e2e.cz → úkol složen do uzlu, nepočítá se dvakrát');
-    expect(r.json.sections.people.filter((p) => /eva@e2e\.cz/i.test(p.email)).length === 1, 'Eva je v tabulce lidí jednou (bez ohledu na velikost písmen)');
-    expect(ov3.includes('UKOL-SIROTEK'), 'úkol na smazaném uzlu se počítá samostatně');
-    expect(ov3.includes('UKOL-NA-HOTOVEM'), 'otevřený úkol na hotovém uzlu z přehledu nezmizí');
+    expect(titles(r.json.sections.overdue).includes('VELKA-PISMENA') && r.json.sections.people.filter((x) => /eva@e2e\.cz/i.test(x.email)).length === 1,
+      'Eva je v tabulce lidí jednou (bez ohledu na velikost písmen)');
 
     console.log('== přes API klíč (krok 4c): stejná čísla, bez čtení role ==');
     const kA = await api(`/api/kb/v1/portfolio?today=${day(0)}`, { bearer: admin.klic });

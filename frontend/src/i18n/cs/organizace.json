@@ -86,7 +86,7 @@
     "emptyTitle": "Zatím žádný týmový ani sdílený projekt.",
     "emptyHint": "Přehled organizace počítá jen z projektů, které vidí víc lidí — týmových (přístup pro tým v dialogu Sdílet) nebo sdílených konkrétním lidem. Soukromé projekty jsou soukromé i tady.",
     "emptyCta": "Projekty →",
-    "truncated": "Přehled je zkrácený: počítá se prvních 500 projektů / 2 000 úkolů / 500 změn. Čísla dole nejsou úplná.",
+    "truncated": "Přehled je zkrácený: počítá se prvních 500 projektů a 500 změn. Čísla dole nejsou úplná.",
     "footer": "Počítá se z projektů, které máš otevřené ke čtení: týmové ({{team}}) a sdílené ({{shared}}).",
     "footerExcluded": "Nezapočítány: {{list}}.",
     "privateWhy": "soukromá (jen vlastník)",

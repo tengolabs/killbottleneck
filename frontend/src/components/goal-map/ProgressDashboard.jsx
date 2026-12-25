@@ -321,7 +321,6 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">
                         {item.title}
-                        {item.kind === 'task' && <span className="ml-1.5 text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{t('dashboard.taskBadge')}</span>}
                       </p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         {item.owner && <span className="flex items-center gap-1">
@@ -349,7 +348,6 @@ export default function ProgressDashboard({ nodes, edges, mapTitle = '', mapId =
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">
                         {item.title}
-                        {item.kind === 'task' && <span className="ml-1.5 text-3xs font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{t('dashboard.taskBadge')}</span>}
                       </p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         {item.owner && <span className="flex items-center gap-1">

@@ -158,7 +158,7 @@ function loadDone(app, email, today) {
 function movedByRules(app, items) {
   const H = require(`${__hooks}/helpers.js`);
   const out = {};
-  const nodes = (items || []).filter((x) => x.kind !== "task" && x.map && x.day);
+  const nodes = (items || []).filter((x) => x.map && x.day);
   if (!nodes.length) return out;
   const [y, m, d] = nodes.map((x) => x.day).sort()[0].split("-").map(Number);
   const since = H.pbDateString(new Date(y, m - 1, d));
@@ -177,7 +177,7 @@ function movedByRules(app, items) {
   return out;
 }
 
-// the due day of done items (tasks by record, nodes from their map) — for 🎯 and "on time"
+// the due day of done items (steps of their map) — for 🎯 and "on time"
 function withDeadlines(app, items) {
   const H = require(`${__hooks}/helpers.js`);
   const maps = {};
@@ -194,8 +194,7 @@ function withDeadlines(app, items) {
   return (items || []).map((x) => {
     let due = "";
     const moved = (moves[x.map + ":" + x.id] || []).find((mv) => mv.day >= x.day);
-    if (x.kind === "task") { try { due = app.findRecordById("tasks", x.id).getString("deadline"); } catch (err) { due = ""; } }
-    else if (moved) due = moved.from;
+    if (moved) due = moved.from;
     else if (x.map) due = nodeDue(x.map, x.id);
     return Object.assign({}, x, { deadline: String(due || "").slice(0, 10) });
   });

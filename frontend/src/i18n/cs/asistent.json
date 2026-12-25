@@ -322,6 +322,7 @@
       "mocVelke": "PDF je moc velké (nejvýš 30 MB).",
       "nenalezeno": "text na té straně nenalezen",
       "nevejdeSe": "nový text se na místo nevejde ani po zmenšení",
+      "znaky": "nový text má znaky, které písmo pro opravy nemá (třeba azbuku nebo smajlíky)",
       "jinySoubor": "Tohle je jiný soubor (jiný počet stran) – vyberte ten, ke kterému oprava patří."
     },
     "cardDone": "Hotovo",

@@ -165,6 +165,37 @@ const item = (str, x, y, extra = {}) => ({ str, transform: [12, 0, 0, 12, x, y],
     expect(z3.zuzeno && z3.replace === 'buk,' && rz[0].text.slice(z3.fragmenty[0].od, z3.fragmenty[0].do) === 'dub,', 'změna uprostřed = jen to slovo');
     const vys4 = await J.nahradText({ pdfjs, PDFLib, fontkit, bytes: pdf, nactiFont, nahrady: [{ page: 1, find: 'Cena celkem: 12 500 Kč', replace: 'Cena celkem: 13 200 Kč' }] });
     expect(vys4.provedeno.length === 1 && vys4.provedeno[0].zuzeno === '13 200 Kč' && !vys4.provedeno[0].zbytekRadku, 'nahradText celý řádek → přelepí jen částku');
+    // F3-07 (code analysis 6): a character outside the font for corrections was drawn as a blank and reported as done — also
+    // in the rest of the line, which nobody asked to change. The arrow, the sign and the Greek letter of the source come
+    // from the standard font Symbol, KB Sans has none of them.
+    console.log('== characters the font for corrections does not have ==');
+    {
+      const doc = await PDFLib.PDFDocument.create();
+      doc.registerFontkit(fontkit);
+      const kb = await doc.embedFont(await nactiFont('KBSans-Regular'), { subset: true });
+      const symbol = await doc.embedFont(PDFLib.StandardFonts.Symbol);
+      const page = doc.addPage([595, 842]);
+      const line = (y, parts) => { let x = 60; for (const [text, font] of parts) { page.drawText(text, { x, y, size: 12, font }); x += font.widthOfTextAtSize(text, 12); } };
+      line(760, [['Cena 100 Kč ', kb], ['→', symbol], [' splatnost ', kb], ['≥', symbol], [' 14 dní', kb]]);
+      line(730, [['Úhel 30 stupňů ', kb], ['α', symbol], [' podle výkresu', kb]]);
+      line(700, [['Odběratel: Jan Novák, Praha', kb]]);
+      line(670, [['Termín: 3 dny', kb]]);
+      const source = new Uint8Array(await doc.save());
+      const swap = async (find, replace) => {
+        const r = await J.nahradText({ pdfjs, PDFLib, fontkit, bytes: source.slice(), nactiFont, nahrady: [{ page: 1, find, replace }] });
+        return { done: r.provedeno.length, code: (r.nenalezeno[0] || {}).kod || '', rest: !!(r.provedeno[0] || {}).zbytekRadku, text: (await J.nactiText({ pdfjs, bytes: r.bytes })).strany[0].text };
+      };
+      const before = (await J.nactiText({ pdfjs, bytes: source.slice() })).strany[0].text;
+      expect(before.includes('→') && before.includes('≥') && before.includes('α'), `the source has all three (${before.split('\n').slice(0, 2).join(' | ')})`);
+      let x = await swap('100 Kč', '125 000 Kč včetně DPH');
+      expect(x.done === 1 && x.rest && /125 000 Kč včetně DPH -> splatnost >= 14 dní/.test(x.text) && !x.text.includes('\u0000'), `the redrawn rest of the line keeps its signs as "->" and ">=" (${x.text.split('\n')[0]})`);
+      x = await swap('3 dny', '≥ 5 dní → dohoda ✓');
+      expect(x.done === 1 && x.text.includes('>= 5 dní -> dohoda [x]'), 'the new text gets the same stand-ins');
+      x = await swap('Jan Novák', 'Иван Петров');
+      expect(x.done === 0 && x.code === KOD.ZNAKY && x.text === before, `a name in Cyrillic is refused with the reason and the PDF stays as it was (${x.done}, ${x.code})`);
+      x = await swap('30 stupňů', '30 stupňů a 15 minut, měřeno od osy');
+      expect(x.done === 0 && x.code === KOD.NEVEJDE_SE && x.text === before, `a rest that would lose a letter is not redrawn — the new text does not fit (${x.done}, ${x.code})`);
+    }
     // dvě náhrady na témž řádku (jméno z první karty + město z druhé) = jedno překreslení, ne dvě přes sebe
     const vys5 = await J.nahradText({ pdfjs, PDFLib, fontkit, bytes: pdf, nactiFont, nahrady: [{ page: 1, find: 'Truhlářství Novák', replace: 'Truhlářství Nováková', klic: 'drive' }, { page: 1, find: 'Dlouhá 12', replace: 'Krátká 7' }] });
     expect(vys5.provedeno.length === 2 && vys5.provedeno.every((x) => x.slouceno) && vys5.provedeno[0].klic === 'drive' && vys5.provedeno[1].klic === undefined, 'obě náhrady provedeny jako sloučené, klíč prošel');

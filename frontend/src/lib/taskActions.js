@@ -6,10 +6,9 @@
 // tři různá chování téže věci a rozejdou se — přesně ten tichý drift, na který
 // se doplácí později. Změna sémantiky se dělá TADY, ne v komponentě.
 //
-// Práce má v aplikaci dvě podoby a obě musí umět totéž:
-//   • úkol   = záznam v kolekci `tasks`
-//   • uzel   = položka v JSON blobu mapy (`goalmaps.nodes`), bez vlastní DB identity
-//   • nápad  = `buffer_nodes` (zásobník) — nese jen termín, „hotovo" u něj nedává smysl
+// The work has two shapes here:
+//   • a task = a step of a project (an item of `goalmaps.nodes`, no record of its own)
+//   • an idea = `buffer_nodes` — carries dates only, "done" makes no sense for it
 // Volající proto nepracuje s kolekcemi, ale s cílem (`target`) z toTarget().
 
 import { base44 } from '@/api/base44Client';
@@ -53,20 +52,18 @@ export function planState(value) {
 }
 
 
-// Sjednocení dvou tvarů položky, které v aplikaci existují:
-//   „Můj den"  → { kind: 'task'|'node'|'delegated'|'idea', id, mapId, isNode }
-//   Úkoly      → { id, map_id, node_id, isNode }
-// Vrací { kind, id, mapId, nodeId } — nebo null, když položka není akční.
+// The two shapes of an item the app has, in one:
+//   My day → { kind: 'node'|'delegated'|'idea', id, mapId, isNode }
+//   Tasks  → { id, map_id, node_id, isNode }
+// Returns { kind, id, mapId, nodeId } — or null when nothing can be done with the item.
 export function toTarget(item) {
   if (!item) return null;
   const mapId = item.mapId || item.map_id || '';
   if (item.kind === 'idea') return { kind: 'idea', id: item.id, mapId: '', nodeId: '' };
-  if (item.kind === 'node' || item.isNode) {
-    const nodeId = item.nodeId || item.node_id || (item.kind === 'node' ? item.id : '');
-    if (!mapId || !nodeId) return null; // uzel bez mapy = osiřelý řádek, nesahat
-    return { kind: 'node', id: nodeId, mapId, nodeId };
-  }
-  return { kind: 'task', id: item.id, mapId, nodeId: item.node_id || '' };
+  if (item.kind !== 'node' && !item.isNode) return null;
+  const nodeId = item.nodeId || item.node_id || (item.kind === 'node' ? item.id : '');
+  if (!mapId || !nodeId) return null; // a step without its project = an orphaned row, hands off
+  return { kind: 'node', id: nodeId, mapId, nodeId };
 }
 
 // One step of a project is changed by the targeted route /api/kb/node-update: the server changes the
@@ -188,11 +185,6 @@ async function patchNodeDataLegacy(mapId, nodeId, patch, nodePatch, volby) {
 // Each action returns { target, patch } — the caller moves its own state by it without another request.
 // For a step also `node` = the step as the server left it: the rules of the project have already run, so
 // a recurring task ticked off is open again there, with its next due date (see nextDueAfter).
-const applyTask = async (target, patch) => {
-  await base44.entities.Task.update(target.id, patch);
-  return { target, patch };
-};
-
 const applyNode = async (target, patch) => {
   const saved = await patchNodeData(target.mapId, target.nodeId, patch);
   return { target, patch, node: saved.node || (saved.nodes || []).find((n) => n.id === target.nodeId) || null };
@@ -210,23 +202,18 @@ const applyIdea = async (target, patch) => {
   return { target, patch };
 };
 
-// Úkol i uzel nesou tutéž vlastnost pod jiným názvem — mapa polí na jednom místě.
+// A step and an idea carry the same property under different names — the map of the fields in one place.
 // `deadline` tu zůstává jako dokumentace modelu — ŽÁDNÁ řádková akce ho nemění:
 // termín je dohoda s někým jiným a mění se jen VĚDOMĚ, tj. v detailu úkolu, nebo
 // přetažením v kalendáři PO VÝSLOVNÉM POTVRZENÍ (Richard 7. 9. 2026,
 // hooks/useKalendarZapis.js přes patchNodeData s compare-and-set).
 const FIELD = {
-  task: { status: 'status', deadline: 'deadline', planned: 'planned_on', assignee: 'assignee_email' },
   node: { status: 'status', deadline: 'deadline', planned: 'plannedOn', assignee: 'owner' },
   // nápad ze zásobníku plánovat jde, hotovo u něj nedává smysl
   idea: { deadline: 'deadline', planned: 'planned_on' },
 };
 
-const apply = (target, patch) => {
-  if (target.kind === 'node') return applyNode(target, patch);
-  if (target.kind === 'idea') return applyIdea(target, patch);
-  return applyTask(target, patch);
-};
+const apply = (target, patch) => (target.kind === 'idea' ? applyIdea(target, patch) : applyNode(target, patch));
 
 const fieldPatch = (target, key, value) => {
   const name = FIELD[target.kind]?.[key];
@@ -264,8 +251,8 @@ export function availableActions(item) {
 // access = { level, mine, locked } (lib/permissions.js); without it nothing is denied — the
 // caller does not know the project (the row then behaves as before).
 // Returns { denied: { <action>: true }, reasonKey } — reasonKey = i18n key in `common`.
-// A step of a project follows the project's level; an idea and a leftover task record are my
-// own records, only the instance lock stops them. The focus star is kept on my account.
+// A step of a project follows the project's level; an idea is my own record, only the instance lock
+// stops it. The focus star is kept on my account.
 export function rowActionAccess(item, access) {
   const denied = {};
   if (!access) return { denied, reasonKey: '' };

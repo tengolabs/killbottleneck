@@ -206,6 +206,9 @@ H.beh(async () => {
   const clen = await auth(inst, 'clen@e2e.cz');
   const me2 = await inst.api('GET', `/api/collections/users/records/${clen.record.id}`, { token: clen.token });
   expect(me2.json.agent_setup_seen === true, 'přeskočení zapsalo příznak na účet');
+  // Every open page holds a stream to the server and Chrome lets six connections through to one address: with six
+  // pages left open the seventh waited half a minute for its turn (25 Dec 2026). So a finished page is closed.
+  await p2.close();
 
   console.log('== Escape = taky přeskočení (dialog zůstává v menu) ==');
   await inst.register('esc@e2e.cz');
@@ -218,6 +221,7 @@ H.beh(async () => {
   const esc = await auth(inst, 'esc@e2e.cz');
   const me3 = await inst.api('GET', `/api/collections/users/records/${esc.record.id}`, { token: esc.token });
   expect(!(await dialog(p3)) && me3.json.agent_setup_seen === true, 'Escape zavřel a zapsal příznak');
+  await p3.close();
 
   console.log('== Základ dialog nemá, ani na stránce plné aplikace; po přepnutí do Expertu ho dostane (plán 16. 12. 2026) ==');
   {
@@ -242,6 +246,7 @@ H.beh(async () => {
     await p6.goto(`${B}/tasks`, { waitUntil: 'networkidle2' });
     const prisel = await p6.waitForSelector('[data-testid="agent-setup-dialog"]', { timeout: 15000 }).then(() => true, () => false);
     expect(prisel, 'po přepnutí do Expertu ho tentýž člověk dostane');
+    await p5.close(); await p6.close();
   }
 
   console.log('== lite (telefon) dialog nemá ==');
@@ -255,6 +260,7 @@ H.beh(async () => {
   await p4.goto(`${B}/tasks`, { waitUntil: 'networkidle2' });
   await p4.waitForSelector('[data-testid="agent-setup-dialog"]', { timeout: 15000 });
   expect(!!(await dialog(p4)), 'tentýž uživatel v plné aplikaci dialog dostane');
+  await p4.close();
 
   console.log('== an English account reads the second tab in English ==');
   {

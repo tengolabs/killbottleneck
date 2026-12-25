@@ -11,6 +11,14 @@ export default defineConfig({
   plugins: [
     // babel-icon-label.js: an icon-only button with a `title` gets the same text as its `aria-label`
     react({ babel: { plugins: [iconLabel] } }),
+    // /files.json = the files of this build: public/sw.js clears those of old releases out of the browser by it
+    {
+      name: 'files-list',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        this.emitFile({ type: 'asset', fileName: 'files.json', source: JSON.stringify(Object.keys(bundle).filter((f) => f.startsWith('assets/'))) });
+      },
+    },
   ],
   resolve: {
     alias: {

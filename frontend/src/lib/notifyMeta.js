@@ -11,8 +11,6 @@ import {
 } from 'lucide-react';
 
 export const NOTIFY_TYPES = [
-  'task_assigned',
-  'task_comment',
   'node_assigned',
   'node_unassigned',
   'node_unblocked',
@@ -48,8 +46,6 @@ const META = {
   // Oznámení o nové verzi. ZÁMĚRNĚ není v NOTIFY_TYPES: chodí jednou za vydání
   // a nastavovat se nemá co. E-mailem nechodí nikdy (helpers.js).
   new_version: { icon: Sparkles, className: 'text-primary' },
-  task_assigned: { icon: UserPlus, className: 'text-primary' },
-  task_comment: { icon: MessageSquare, className: 'text-primary' },
   node_assigned: { icon: Target, className: 'text-primary' },
   node_unassigned: { icon: UserMinus, className: 'text-muted-foreground' },
   node_unblocked: { icon: PlayCircle, className: 'text-green-600' },
@@ -79,7 +75,7 @@ const META = {
   overflow: { icon: AlertTriangle, className: 'text-amber-600' },
 };
 
-// Neznámý typ (starší server, novější klient) nesmí shodit render — fallback ikona.
+// An unknown kind (an old row, an older server) must not break the page — a general icon.
 export const notifyMeta = (type) => META[type] || { icon: UserPlus, className: 'text-muted-foreground' };
 
 // Kam notifikace vede po kliknutí. Typy vázané na uzel/mapu otevírají mapu

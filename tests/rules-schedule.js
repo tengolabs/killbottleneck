@@ -210,6 +210,30 @@ const node = (id, data, type) => ({ id, type: type || 'goalNode', position: { x:
     const zaznam = r.json.rules.find((x) => x.id === rule1.id);
     expect(!!zaznam.last_fired, 'last_fired se po běhu zapsal (info pro UI)');
 
+    console.log('== a plan with a condition is judged once a day, at its hour (S3-10) ==');
+    {
+      const uloz = async (body) => (await api('POST', '/api/kb/rules/save', { token: V, body: Object.assign({ map: map.id }, body) })).json.rule;
+      const stavS = async () => (await api('GET', `/api/collections/goalmaps/records/${map.id}`, { token: V })).json.nodes.find((n) => n.id === 'S').data.status;
+      const jeHotovo = [{ field: 'status', op: 'eq', value: 'done' }];
+      const plan = await uloz({ name: 'V osm vrať hotové', node_id: 'S', trigger: { type: 'schedule', freq: 'daily', hour: 0 }, conditions: jeHotovo, actions: [{ type: 'set_status', status: 'todo' }] });
+      // the same condition on a due date rule: it must stay open, the condition may start to hold later that day
+      const termin = await uloz({ name: 'Rozpracované před termínem', trigger: { type: 'deadline_approaching', when: 'before', days: 1 }, conditions: [{ field: 'status', op: 'eq', value: 'in_progress' }], actions: [{ type: 'notify', to: 'map_owner', message: 'x' }] });
+      await api('POST', '/api/kb/run-rule-schedule', { token: ST, body: {} });
+      let rp = await runs(plan.id);
+      expect(rp.length === 1 && rp[0].status === 'skipped' && /podmínky neplatily/.test(rp[0].detail || ''), `the condition did not hold at the planned hour: one skipped run with the reason (${rp.length} ${rp[0] && rp[0].status} „${rp[0] && rp[0].detail}“)`);
+      expect((await runs(termin.id)).length === 0, 'a due date rule writes nothing while its condition does not hold');
+      await api('POST', '/api/kb/node-status', { token: W, body: { mapId: map.id, nodeId: 'S', status: 'done' } });
+      await api('POST', '/api/kb/node-status', { token: W, body: { mapId: map.id, nodeId: 'D1', status: 'in_progress' } });
+      await api('POST', '/api/kb/run-rule-schedule', { token: ST, body: {} });
+      expect((await stavS()) === 'done', `a task ticked off after the planned hour stays done (${await stavS()})`);
+      rp = await runs(plan.id);
+      expect(rp.length === 1, `and the day is settled by one line of the log (${rp.length})`);
+      const rt = await runs(termin.id);
+      expect(rt.length === 1 && rt[0].status === 'ok', `the due date rule fired once its condition held (${rt.length} ${rt[0] && rt[0].status})`);
+      for (const x of [plan, termin]) await api('POST', '/api/kb/rules/delete', { token: V, body: { id: x.id } });
+      for (const id of ['S', 'D1']) await api('POST', '/api/kb/node-status', { token: W, body: { mapId: map.id, nodeId: id, status: 'todo' } });
+    }
+
     console.log('== šablony pravidel: knihovna instance ==');
     r = await api('POST', '/api/kb/rule-templates/save', { token: V, body: {
       name: 'Šablona: propadlé eskaluj', trigger: { type: 'deadline_approaching', when: 'overdue', days: 1 },

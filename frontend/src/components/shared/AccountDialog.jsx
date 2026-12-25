@@ -39,7 +39,7 @@ export default function AccountDialog({ open, onClose, sekce }) {
   const [hesloOpen, setHesloOpen] = useState(false);
   const fileRef = useRef(null);
 
-  // nahrání souboru z exportu: ověřit formát v prohlížeči, poslat celý na /import-all
+  // a file from an export: checked here, then its projects, ideas, calendars and events go to /import-all
   const importFile = (file) => run(async () => {
     if (file.size > 50 * 1024 * 1024) { toast({ title: t('account.data.uploadTooLarge'), variant: 'destructive' }); return; }
     try {
@@ -51,8 +51,9 @@ export default function AccountDialog({ open, onClose, sekce }) {
         r.maps_skipped?.length ? t('account.data.uploadedSkipped', { count: r.maps_skipped.length }) : '',
         r.assignments_dropped ? t('account.data.uploadedDropped', { count: r.assignments_dropped }) : '',
         r.dates_cleared ? t('account.data.uploadedDatesCleared', { count: r.dates_cleared }) : '',
+        r.events_duplicate ? t('account.data.uploadedEventsKnown', { count: r.events_duplicate }) : '',
       ].filter(Boolean).join(' ');
-      toast({ title: t('account.data.uploaded', { maps: r.maps_imported, nodes: r.nodes_imported, rules: r.rules_imported, ideas: r.ideas_imported }), description: desc || undefined });
+      toast({ title: t('account.data.uploaded', { maps: r.maps_imported, nodes: r.nodes_imported, rules: r.rules_imported, ideas: r.ideas_imported, events: r.events_imported || 0 }), description: desc || undefined });
     } catch (e) {
       notifyFailure(t('account.data.uploadFailed'), e);
     }

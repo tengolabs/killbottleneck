@@ -5,8 +5,8 @@
 //
 // ⚠️ Celá logika žije v mcp-tools.js (require): PocketBase JSVM spouští route
 // handlery v odděleném VM, kde top-level proměnné TOHOTO souboru neexistují
-// (ReferenceError za běhu) — require() funguje vždy. Katalog nástrojů musí být
-// 1:1 se stdio serverem product/mcp/index.js (hlídá product/tests/mcp-http.js).
+// (ReferenceError za běhu) — require() funguje vždy. Sem volá i místní balíček
+// product/mcp/index.js, který vlastní nástroje nemá.
 //
 // Protokol 2025-06-18, bez SSE a bez session (každý požadavek samostatný):
 // pro tenhle katalog nástrojů není co streamovat a stav (base_updated) se řeší

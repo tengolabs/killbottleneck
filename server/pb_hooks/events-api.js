@@ -624,11 +624,14 @@ function saveEvent(app, user, rec, info, ctx) {
     const p = resolveParticipants(app, d.participants, rec ? rec.getString("owner") : user.id, lang, { keepOwner: absence });
     if (p.error) return { status: 400, body: { error: p.error } };
     participantIds = p.ids;
-    // nepřítomnost ZA KOLEGU zapisuje jen správce/manažer — člen by jinak kohokoli
-    // „poslal na dovolenou“ (Můj den, kdo je pryč) bez schvalování (panel 15. 10. 2026)
-    if (absence && !jeSpravce(user) && participantIds.some((id) => id !== user.id)) {
-      return { status: 403, body: { error: t(lang, "err.absenceForOtherAdminOnly") } };
-    }
+  }
+  // Time off FOR A COLLEAGUE is written only by an administrator or a manager — a member would otherwise send anybody
+  // "on holiday" (My day, who is away) without an approval (panel 15 Oct 2026). Moving a finished event into the time-off
+  // calendar counts too, even when the request says nothing about the invited (S5-07).
+  const movedIn = absence && !!rec && rec.getString("calendar") !== cal.id;
+  const away = participantIds || (movedIn ? rec.get("participants") || [] : []);
+  if (absence && !jeSpravce(user) && away.some((id) => id !== user.id)) {
+    return { status: 403, body: { error: t(lang, "err.absenceForOtherAdminOnly") } };
   }
   // vztah začátek × konec nad sloučenými hodnotami + pravidla druhu (zdroj = s časem)
   const eff = {
@@ -1225,6 +1228,28 @@ function listNodeReminders(app, user, mapId, nodeId) {
   return { status: 200, body: { reminders: rows.map(nodeReminderDto) } };
 }
 
+// Every reminder of one person, soonest first, with the names a reader needs — only in the projects they still see.
+// For agents: GET /v1/reminders and the MCP tool list_reminders (code analysis 6, S4-10).
+function listMyReminders(app, user, mapId, lang) {
+  const { t } = require(`${__hooks}/i18n.js`);
+  const H = require(`${__hooks}/helpers.js`);
+  if (mapId && !H.v1ReadableMap(app, mapId, user)) return { status: 404, body: { error: t(lang, "err.mapNotFound") } };
+  const maps = {};
+  const rows = [];
+  for (const r of listNodeReminders(app, user, mapId, "").body.reminders) {
+    if (maps[r.map_id] === undefined) {
+      const found = H.v1ReadableMap(app, r.map_id, user);
+      maps[r.map_id] = found && { title: found.map.getString("title"), names: {} };
+      for (const n of (found ? H.jsonVal(found.map, "nodes", []) : []) || []) {
+        if (n && n.id) maps[r.map_id].names[n.id] = String((n.data || {}).title || (n.data || {}).apexText || "");
+      }
+    }
+    const m = maps[r.map_id];
+    if (m && m.names[r.node_id] !== undefined) rows.push(Object.assign({}, r, { map_title: m.title, node_title: m.names[r.node_id] }));
+  }
+  return { status: 200, body: { reminders: rows } };
+}
+
 function deleteNodeReminder(app, user, id, lang) {
   const { t } = require(`${__hooks}/i18n.js`);
   let rec;
@@ -1239,6 +1264,6 @@ module.exports = {
   MAX_EVENTS_BATCH, rozborDavky, createEventsBatch, deleteSeries,
   validDay, dayDiff, validateEvent, checkEventRange, resolveParticipants, eventDto, findEvent, saveEvent, listEvents, deleteEvent, leaveEvent,
   kalendareMapa, kalendarZaznam, kalendarUdalosti, kalendarViditelny, calendarDto, listCalendars, saveCalendar, smiZapisovat, pravaUdalosti,
-  najdiKolizi, rozsahUdalosti, whoIsAway, listAway, decideAbsence, deleteCalendar, zalozVychoziKalendare, MAX_EVENTS_LIST,
-  nodeReminderDto, saveNodeReminder, listNodeReminders, deleteNodeReminder,
+  najdiKolizi, najdiDuplicitu, rozsahUdalosti, whoIsAway, listAway, decideAbsence, deleteCalendar, zalozVychoziKalendare, MAX_EVENTS_LIST,
+  nodeReminderDto, saveNodeReminder, listNodeReminders, listMyReminders, deleteNodeReminder,
 };

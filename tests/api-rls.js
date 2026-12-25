@@ -97,10 +97,10 @@ H.beh(async () => {
   expect(r.status === 200, `team_access=edit: člen edituje (${r.status})`);
   await api('POST', '/api/flowmap/share', { token: A, body: { action: 'set_team_access', mapId: m2.id, access: '' } });
 
-  console.log('== tasks (položky zanikly — zákaz create + RLS nad zbytky) ==');
-  // SLOVNÍK 17. 8. 2026: úkol = uzel s řešitelem nebo termínem; položky-úkoly
-  // nejde založit ŽÁDNOU uživatelskou cestou (create hook 403). Kolekce žije
-  // jen jako detektor zbytků — RLS čtení/úprav/mazání nad nimi musí dál držet.
+  console.log('== the old collection of tasks: nobody writes, reading follows the project ==');
+  // A task is a step of a project (17 Aug 2026). The collection stays for "Download my data"; since migration
+  // old_tasks_closed no signed-in person creates, changes, deletes or comments on a record in it, not even the one who
+  // assigned it or owns the project. Reading keeps its rules, for a tab left open on an older version.
   const m3 = (await api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Soukromá s úkoly',
     nodes: [
       { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Soukromá s úkoly', title: 'Soukromá s úkoly', status: 'todo' } },
@@ -111,12 +111,9 @@ H.beh(async () => {
     edges: [{ id: 'e1', source: 'apex', target: 'n1' }, { id: 'e2', source: 'apex', target: 'n2' }] } })).json;
   // create je zakázaný VŽDY — i s platným uzlem, i vlastníkovi mapy
   r = await api('POST', '/api/collections/tasks/records', { token: A, body: { title: 'Úkol na kroku', status: 'todo', map: m3.id, node_id: 'n1' } });
-  // createRule=null → 400 z datové vrstvy; hook by dal 403 — obě vrstvy znamenají NE
-  expect(r.status === 400 || r.status === 403, `create položky jako uživatel neprojde i s platným uzlem (${r.status})`);
+  expect(r.status === 403, `create položky jako uživatel neprojde i s platným uzlem (${r.status})`);
   r = await api('POST', '/api/collections/tasks/records', { token: B, body: { title: 'B na cizí mapě', status: 'todo', map: m3.id, node_id: 'n1' } });
-  // na cizí mapě padne dřív createRule kolekce (400) — hook 403 je pro povolené;
-  // podstatné je, že create neprojde NIKDY a nic neprozradí
-  expect(r.status === 400 || r.status === 403, `create položky na cizí mapě neprojde (${r.status})`);
+  expect(r.status === 403, `create položky na cizí mapě neprojde (${r.status})`);
 
   // zbytková data zakládá superuser (jediná povolená cesta — fixtury/admin)
   const ST = await inst.superuser(); // su@e2e.local / supersu12345 (výchozí v harnessu)
@@ -125,33 +122,24 @@ H.beh(async () => {
   const suTask = async (body) => (await api('POST', '/api/collections/tasks/records', { token: ST, body })).json;
   const t1 = await suTask({ title: 'Úkol na kroku', status: 'todo', map: m3.id, node_id: 'n1', owner: uidA, owner_email: 'a@example.com' });
   expect(!!t1.id && t1.node_id === 'n1', `zbytková položka založena superuserem (${t1.id})`);
-  // úprava zbytku nesmí model rozbít: odpojení, vrchol ani vymyšlený uzel neprojdou
-  r = await api('PATCH', `/api/collections/tasks/records/${t1.id}`, { token: A, body: { node_id: '' } });
-  expect(r.status === 400, `odpojení položky od uzlu server odmítne (${r.status})`);
-  r = await api('PATCH', `/api/collections/tasks/records/${t1.id}`, { token: A, body: { node_id: 'apex' } });
-  expect(r.status === 400, `přesun položky na vrchol server odmítne (${r.status})`);
-  r = await api('PATCH', `/api/collections/tasks/records/${t1.id}`, { token: A, body: { node_id: 'neexistuje-123' } });
-  expect(r.status === 400, `přesun na vymyšlený uzel server odmítne (${r.status})`);
-  // OSIŘELÝ zbytek: po smazání uzlu jde dál odbavit (ponechání původního node_id)
-  const tOs = await suTask({ title: 'Osiřelý', status: 'todo', map: m3.id, node_id: 'n2', owner: uidA, owner_email: 'a@example.com' });
-  const m3stav = (await api('GET', `/api/collections/goalmaps/records/${m3.id}`, { token: A })).json;
-  r = await api('PATCH', `/api/collections/goalmaps/records/${m3.id}`, { token: A, body: {
-    nodes: m3stav.nodes.filter((n) => n.id !== 'n2'),
-    edges: m3stav.edges.filter((ed) => ed.target !== 'n2'),
-    base_updated: m3stav.updated } });
-  expect(r.status === 200, `uzel n2 smazán z mapy (${r.status})`);
-  r = await api('PATCH', `/api/collections/tasks/records/${tOs.id}`, { token: A, body: { status: 'done' } });
-  expect(r.status === 200, `osiřelá položka jde dál odbavit (${r.status})`);
   r = await api('GET', `/api/collections/tasks/records/${t1.id}`, { token: B });
   expect(r.status === 404, `položku na cizí soukromé mapě B nevidí (${r.status})`);
   const t2 = await suTask({ title: 'Pro B', status: 'todo', map: m3.id, node_id: 'n1', assignee_email: 'b@example.com', owner: uidA, owner_email: 'a@example.com' });
   r = await api('GET', `/api/collections/tasks/records/${t2.id}`, { token: B });
-  const ru = await api('PATCH', `/api/collections/tasks/records/${t2.id}`, { token: B, body: { status: 'done' } });
-  expect(r.status === 200 && ru.status === 200, `assignee položku vidí a mění stav (${r.status}/${ru.status})`);
-  r = await api('DELETE', `/api/collections/tasks/records/${t2.id}`, { token: B });
-  expect(r.status === 404, `assignee položku NEsmaže (${r.status})`);
-  r = await api('DELETE', `/api/collections/tasks/records/${t1.id}`, { token: A });
-  expect(r.status === 204, `zadavatel zbytek smaže — jediná cesta k úklidu (${r.status})`);
+  expect(r.status === 200, `the one it was assigned to still reads it (${r.status})`);
+  for (const [who, token] of [['the one it was assigned to', B], ['the one who assigned it (and owns the project)', A]]) {
+    r = await api('PATCH', `/api/collections/tasks/records/${t2.id}`, { token, body: { status: 'done', node_id: 'n2' } });
+    const rd = await api('DELETE', `/api/collections/tasks/records/${t2.id}`, { token });
+    const rk = await api('POST', '/api/collections/task_comments/records', { token, body: { task: t2.id, text: 'jdu na to' } });
+    expect(r.status === 403 && rd.status === 403 && rk.status === 403, `${who} neither changes, deletes nor comments on it (${r.status}/${rd.status}/${rk.status})`);
+  }
+  r = await api('GET', `/api/collections/tasks/records/${t2.id}`, { token: A });
+  expect(r.json?.status === 'todo' && r.json?.node_id === 'n1', `and the record is as it was (${r.json?.status}, ${r.json?.node_id})`);
+  // … and it gives no right to the step it hangs on: only the owner of a step is "the one with the work" (nodeIsMine)
+  await api('POST', '/api/kb/share', { token: A, body: { action: 'share', mapId: m3.id, email: 'b@example.com', permission: 'read' } });
+  r = await api('POST', '/api/kb/node-status', { token: B, body: { mapId: m3.id, nodeId: 'n1', status: 'done' } });
+  expect(r.status === 403, `a reader with an old record on a step does not tick the step off (${r.status})`);
+  await api('POST', '/api/kb/share', { token: A, body: { action: 'unshare', mapId: m3.id, email: 'b@example.com' } });
 
   // is_public mapa ≠ veřejné úkoly (migrace 009)
   const tp = await suTask({ title: 'Na veřejné mapě', status: 'todo', map: m1.id, node_id: 'pub1', owner: uidA, owner_email: 'a@example.com' });
@@ -162,7 +150,7 @@ H.beh(async () => {
   const inv = await api('POST', '/api/flowmap/invite', { token: A, body: { email: 'd@example.com', role: 'manager' } });
   expect(inv.status === 200 && !!inv.json.temp_password, 'admin pozve manažera (temp heslo bez SMTP)');
   const D = await login('d@example.com', inv.json.temp_password);
-  r = await api('GET', `/api/collections/tasks/records/${tOs.id}`, { token: D });
+  r = await api('GET', `/api/collections/tasks/records/${t1.id}`, { token: D });
   // ⚠️ ZMĚNA 6. 8. 2026 (Richard): „privátní je privátní a to je extrémně
   // důležité, ty nikdy nesmí být vidět. Týmové ano." Do té doby tu stálo
   // opačné tvrzení — vedení vidělo úkoly i na cizích SOUKROMÝCH mapách,
@@ -188,8 +176,8 @@ H.beh(async () => {
   expect(!!cm.id && cm.author_email === 'c@example.com', 'read-share smí komentovat, autor z přihlášení');
   r = await api('PATCH', `/api/collections/comments/records/${cm.id}`, { token: B, body: { text: 'přepsáno' } });
   expect(r.status === 404, `cizí komentář nejde editovat (${r.status})`);
-  const tc = (await api('POST', '/api/collections/task_comments/records', { token: B, body: { task: t2.id, text: 'jdu na to' } })).json;
-  expect(!!tc.id, 'assignee komentuje svůj úkol');
+  const tc = (await api('POST', '/api/collections/task_comments/records', { token: ST, body: { task: t2.id, text: 'jdu na to', author: await uid('b@example.com'), author_email: 'b@example.com' } })).json;
+  expect(!!tc.id, `a comment left on an old record (${tc.id})`);
   r = await api('GET', `/api/collections/task_comments/records/${tc.id}`, { token: C });
   expect(r.status === 404, `komentář úkolu nevidí nezúčastněný (${r.status})`);
 
@@ -201,7 +189,7 @@ H.beh(async () => {
   expect(r.status === 400, `nápad s cizím ownerem nejde založit (${r.status})`);
 
   console.log('== notifikace ==');
-  r = await api('POST', '/api/collections/notifications/records', { token: B, body: { user: rB.json.id, type: 'task_assigned', text: 'podvrh' } });
+  r = await api('POST', '/api/collections/notifications/records', { token: B, body: { user: rB.json.id, type: 'node_assigned', text: 'podvrh' } });
   expect(r.status === 403, `notifikace klient nezaloží — jen server (${r.status})`);
   r = await api('GET', '/api/collections/notifications/records', { token: B });
   const mine = (r.json?.items || []);

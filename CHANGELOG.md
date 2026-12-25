@@ -7,6 +7,55 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.22.0 — 2026-12-25
+
+**Hand a project over to a colleague**
+
+**Upgrade notes:** one small migration: the old separate tasks and their comments are closed for writing (nobody has had any
+since August; "Download my data" still lists them). REST: `/v1/pages` and `/v1/images` refuse an unknown field and an unknown
+picture format with 400 — until now they ignored it and answered 200. Two switches that did nothing are gone from the
+notification settings ("Older task items — assigned", "— comments"). The `killbottleneck-mcp` package on npm 1.0.0 keeps
+working with this version. The service worker file changes, so a browser takes the new one on the next visit.
+
+- **Hand a project over** — **Share → Hand the project over**, at the bottom of the window: pick a colleague and confirm. The
+  colleague becomes the owner and finds it in the bell, you stay a co-manager. The guide advised it and there was no button.
+- **The Share window shows people by name**, with the e-mail under it, and opened from the home page it now gives the owner the
+  whole organization and the public link as well.
+- **A finished task somebody puts back tells its assignee** ("returned to you for more work") — not when the same person ticked
+  it off by mistake a moment ago.
+- **A task deleted in Everyday stays deleted when you reload the page or go to another address within the 7 seconds.** Since
+  v1.19.2 a browser could drop the delete on the way out and the task came back after the page loaded. Closing the page and moving
+  inside the app were fine, and so were the Windows and Android apps.
+- **A connection that hangs no longer leaves you with a spinner.** With a weak signal the app starts after a few seconds from what
+  the browser remembers and shows the last loaded My day, as it does with no connection at all.
+- **The browser no longer piles up files of older releases** — it keeps about the last one or two, and a missing file is never
+  replaced by the home page saved under its name.
+- **Templates in the gallery have their own pictures.** Most of them showed the same target.
+- **Loading an export does not create an event you already have**, and the message says how many events were added. A file up to
+  the promised 50 MB loads: the app sends only its projects, ideas, calendars and events, not the history and conversations.
+- **The morning e-mail also comes on an instance without AI** — the same overview, only without the AI's paragraph. The switch
+  was there and nothing ever came.
+- **The weekly e-mail does not go to an account created this week**, and the greeting leaves out a degree before the name.
+- **Agents can list and cancel reminders** — new tools `list_reminders` and `delete_reminder` (39 in total) and
+  `GET /api/kb/v1/reminders`. Until now an agent could only set one. The set of 19 tools for assistants connected from the web
+  stays as it was.
+- **The local MCP server has no tools of its own any more.** It hands every request over to the instance's `/mcp`, so an
+  assistant always gets the tools of the version your instance runs. The first write after somebody else's change no longer ends
+  with a conflict: it is made on the fresh version of the project, as with the remote connection.
+- **An automation rule says why an agent did not start** (unknown, switched off, not allowed for the author of the rule, still
+  busy with the task), and an agent that finished its step no longer blocks the next one.
+- **A rule by date whose conditions did not hold writes that to its log**, and "the rule does not work" is announced once a day
+  and person.
+- **"On time / late" of a process follows the local day**, and so do the days in the export of the Organization page.
+- **A planned template tells the people it assigns work to.**
+- **Time off for a colleague can no longer be created by moving an event** into the calendar of absences, and the absences of a
+  removed colleague go with the account.
+- **Changing an e-mail address also changes it in the list of who may run an AI agent.**
+- **The PDF editor says which text it cannot write** (Cyrillic, emoji) instead of leaving it out; `→` and `☑` get a stand-in.
+- **The windows for API keys and agents show the right address of the instance in the Android app too.**
+- **The server no longer reads the old separate tasks**: My day, Organization, the morning summary, due date notices, rights and
+  rules work with the tasks of projects only.
+
 ## v1.21.0 — 2026-12-25
 
 **Drag a card on the Kanban to another column**

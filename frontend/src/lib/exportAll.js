@@ -44,8 +44,10 @@ export async function downloadAllMyData() {
   return name;
 }
 
-// „Nahrát data z exportu" — celý soubor killbottleneck.export/1 → POST /api/kb/import-all
-// (projekty s pravidly + zásobník; ostatní zůstává v souboru). Zápis → po vypršení zkušebky 402.
-export async function uploadAllMyData(data) {
-  return pb.send('/api/kb/import-all', { method: 'POST', body: data });
+// "Upload data from an export": the file killbottleneck.export/1 → POST /api/kb/import-all, a write (402 after the trial).
+// Only what the server founds is sent: projects with their rules, ideas, calendars and events. The history, comments,
+// conversations, documents and pages make up most of a big file and a request over 32 MB is refused (S1-07).
+export async function uploadAllMyData({ format, maps, buffer_nodes, calendars, events }) {
+  const projects = (Array.isArray(maps) ? maps : []).map((m) => m && { format: m.format, map: m.map, tasks: m.tasks, rules: m.rules });
+  return pb.send('/api/kb/import-all', { method: 'POST', body: { format, maps: projects, buffer_nodes, calendars, events } });
 }

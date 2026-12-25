@@ -18,9 +18,7 @@ import { toast } from '@/components/ui/use-toast';
 export function RowTimerButton({ target }) {
   const { running, start, stop } = useTimer();
   const { t } = useTranslation('tasks');
-  const isMine = target.task_id
-    ? running?.task_id === target.task_id
-    : !!target.node_id && running?.node_id === target.node_id;
+  const isMine = !!target.node_id && running?.node_id === target.node_id;
   // while the server answers, the stopwatch is dimmed and a second click does nothing (hooks/useBusy.js);
   // not `disabled`: a click on a disabled button would fall through to the row and open the project
   const [busy, run] = useBusy();

@@ -71,6 +71,9 @@ H.beh(async () => {
     const pridal = await inst.api('POST', '/api/kb/node-add', { token: Bt, body: { mapId: vlastni.id, parentId: 'auto', title: 'Krok od B' } });
     const pridalId = (pridal.json || {}).nodeId;
     expect(pridal.status === 200 && ((pridal.json || {}).node || { data: {} }).data.addedBy === 'b@e2e.cz', `B přidal krok s razítkem své adresy (${pridal.status})`);
+    // S2-11 (code analysis 6): the list of people who may run an agent kept the old address — its owner lost the right and whoever registered it next got it
+    const agent = await inst.api('POST', '/api/kb/ai-agents/save', { token: A, body: { name: 'Jen pro B', enabled: true, secret: 'x'.repeat(20), webhook_url: 'https://example.com/hook', allowed_emails: ['a@e2e.cz', 'b@e2e.cz'] } });
+    expect(agent.status === 200, `agent jen pro dva lidi (${agent.status})`);
     const zm = await inst.api('PATCH', `/api/collections/users/records/${bid}`, { token: ST, body: { email: 'b-nova@e2e.cz' } });
     expect(zm.status === 200 && zm.json.email === 'b-nova@e2e.cz', `provozovatel změnil účtu adresu (${zm.status})`);
     const Bn = await inst.login('b-nova@e2e.cz');
@@ -81,6 +84,8 @@ H.beh(async () => {
     const pridany = (v2.nodes || []).find((n) => n.id === pridalId) || { data: {} };
     expect(pridany.data.addedBy === 'b-nova@e2e.cz', `razítko „kdo krok přidal“ nese novou adresu (${pridany.data.addedBy})`);
     expect(v2.owner_email === 'b-nova@e2e.cz', `vlastní projekt má vlastníka na nové adrese (${v2.owner_email})`);
+    const smi = ((await inst.api('GET', '/api/collections/ai_agents/records', { token: ST })).json.items || []).map((x) => (x.allowed_emails || []).join()).join('|');
+    expect(smi === 'a@e2e.cz,b-nova@e2e.cz', `kdo smí spouštět agenta, jde za novou adresou (${smi})`);
     const stareRadky = (await inst.api('GET', `/api/collections/map_shares/records?perPage=1&filter=${encodeURIComponent('email="b@e2e.cz"')}`, { token: ST })).json.totalItems;
     expect(stareRadky === 0, `na staré adrese nezůstal žádný řádek sdílení (${stareRadky})`);
     await inst.register('b@e2e.cz');
@@ -88,14 +93,12 @@ H.beh(async () => {
     expect((await inst.api('GET', `/api/collections/goalmaps/records/${cizi.id}`, { token: Bstary })).status === 404, 'kdo si starou adresu zaregistruje znovu, sdílený projekt nezdědí');
   }
 
-  console.log('== S2-11 + S3-06: krok s id „constructor“; převod projektů provozovatelem bez cílové adresy ==');
+  console.log('== S2-11: krok s id „constructor“ ==');
   {
     const ap = { id: 'root', type: 'apexNode', position: { x: 0, y: 0 }, data: { apexText: 'Divná id', title: 'Divná id', status: 'todo' } };
     const k = (id) => ({ id, type: 'goalNode', position: { x: 0, y: 100 }, data: { title: 'Krok ' + id, status: 'todo' } });
     const rr = await inst.api('POST', '/api/collections/goalmaps/records', { token: A, body: { title: 'Divná id', nodes: [ap, k('constructor'), k('toString')], edges: [{ id: 'e1', source: 'root', target: 'constructor' }, { id: 'e2', source: 'root', target: 'toString' }] } });
     expect(rr.status === 200, `projekt s kroky „constructor“ a „toString“ jde uložit (${rr.status} ${rr.json && (rr.json.message || rr.json.error) || ''})`);
-    const tr = await inst.api('POST', `/api/kb/users/${await uid('a@e2e.cz')}/transfer-maps`, { token: ST, body: {} });
-    expect(tr.status === 400 && /člen|member/i.test(JSON.stringify(tr.json)), `provozovatel bez cílové adresy dostane srozumitelné odmítnutí (${tr.status} ${JSON.stringify(tr.json).slice(0, 120)})`);
   }
 
   console.log('== M1-07, M1-08: jeden řádek nastavení; datum nápadu ==');

@@ -127,7 +127,9 @@ H.beh(async () => {
     await (await page.$('[data-testid="new-task-project"]')).click();
     await page.waitForSelector('[role="option"]', { visible: true, timeout: 5000 });
     const list = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((x) => x.innerText.trim()).sort().join(', '));
-    await page.keyboard.press('Escape');
+    // the list stays open, the next step loads a new page. An Escape in the very instant the list unfolds closes the
+    // window as well, and its two history steps (lib/backLayers.js) race that load: it is aborted, or the old address
+    // comes back (the regression before v1.22.0)
     return { chosen, list };
   };
   let n = await newTask(`&map=${HALA.id}`);

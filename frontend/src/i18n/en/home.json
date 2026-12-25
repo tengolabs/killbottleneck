@@ -96,7 +96,6 @@
     "ownersHeading": "Breakdown by owner",
     "overdueHeading": "Overdue ({{count}})",
     "noOverdue": "No overdue tasks.",
-    "taskBadge": "task",
     "upcomingHeading": "Deadline approaching ({{count}})",
     "noUpcoming": "No upcoming deadlines.",
     "pdf": "Save PDF",

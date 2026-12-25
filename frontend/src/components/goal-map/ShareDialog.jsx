@@ -23,6 +23,7 @@ import { serverOrigin } from '@/lib/serverUrl';
 import { useAuth } from '@/lib/AuthContext';
 import InviteDialog from '@/components/tasks/InviteDialog';
 import PersonPicker from '@/components/shared/PersonPicker';
+import TransferSection from '@/components/goal-map/TransferSection';
 
 // isOwner: spolusprávce (jmenované „Upravovat") spravuje jen jmenovitý seznam —
 // týmový přístup a zveřejnění vidí a mění jen vlastník (server je stejně odmítne).
@@ -33,8 +34,11 @@ import PersonPicker from '@/components/shared/PersonPicker';
 const PRAZDNE = []; // stabilní default, ať se useMemo kandidátů nepřepočítává při každém renderu bez prop
 // onAccessChanged({ sharedWith, sharedWithWork, sharedWithEdit, teamAccess }): the list as it is NOW — the editor's
 // person picker must know it at once, or it asks to share with somebody who was just added (analysis 5, c5-2).
-export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped, onAccessChanged, orgMembers = PRAZDNE }) {
+// onTransferred(ownerEmail): the project belongs to somebody else now; the dialog itself stops offering what only an owner may.
+export default function ShareDialog({ open, mapId, isOwner: opensAsOwner, onClose, onMapBumped, onAccessChanged, onTransferred, orgMembers = PRAZDNE }) {
   const { t } = useTranslation('editor');
+  const [handedOver, setHandedOver] = useState(false);
+  const isOwner = opensAsOwner && !handedOver;
   // Every change of the sharing moves `updated` of the map — tell the editor, so that it looks at the map again.
   // The new version itself is NOT handed over: taking it as known without the content behind it let the next
   // save overwrite what a colleague had changed meanwhile (analysis 6, F1-01).
@@ -110,6 +114,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
       setPozvanka(null);
       setPotvrzeni(null);
       setLinkCopied(false);
+      setHandedOver(false);
     }
   }, [open, mapId, loadMembers]);
 
@@ -299,6 +304,13 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
       setError(e?.message || t('shareDialog.publicFailed'));
     }
   });
+
+  const afterTransfer = (res) => {
+    setHandedOver(true);
+    bump(res);
+    onTransferred?.(res.owner_email);
+    return loadMembers(); // the new owner left the list, I am on it as a co-manager
+  };
 
   const handleCopyCredentials = async () => {
     if (!pozvanka?.tempPassword) return;
@@ -514,7 +526,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
                         <p className="text-sm font-medium truncate">
                           {memberLabel(m) || m.email}
                         </p>
-                        {m.full_name && (
+                        {memberLabel(m) !== m.email && (
                           <p className="text-xs text-muted-foreground truncate">{m.email}</p>
                         )}
                         {m.registered === false && (
@@ -638,7 +650,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-medium truncate">{memberLabel(m) || m.email}</p>
-                        {m.full_name && (
+                        {memberLabel(m) !== m.email && (
                           <p className="text-xs text-muted-foreground truncate">{m.email}</p>
                         )}
                         <p className="text-xs text-amber-600 dark:text-amber-500 truncate">{t('shareDialog.hasWorkNote')}</p>
@@ -655,7 +667,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
             <div className="p-3 rounded-lg border space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-muted-foreground" />
+                  <Building2 className="w-4 h-4 shrink-0 text-muted-foreground" />
                   <div>
                     <Label className="cursor-pointer">{t('shareDialog.teamLabel')}</Label>
                     <p className="text-xs text-muted-foreground mt-0.5">{t('shareDialog.teamDesc')}</p>
@@ -692,7 +704,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
             </div>
             <div className="flex items-center justify-between p-3 rounded-lg border">
               <div className="flex items-center gap-2">
-                <Globe className="w-4 h-4 text-muted-foreground" />
+                <Globe className="w-4 h-4 shrink-0 text-muted-foreground" />
                 <div>
                   <Label className="cursor-pointer">{t('shareDialog.publicLabel')}</Label>
                   <p className="text-xs text-muted-foreground mt-0.5">{t('shareDialog.publicDesc')}</p>
@@ -713,6 +725,7 @@ export default function ShareDialog({ open, mapId, isOwner, onClose, onMapBumped
                 </Button>
               </div>
             )}
+            <TransferSection mapId={mapId} members={orgMembers} me={user?.email} form={f} onDone={afterTransfer} />
           </div>
           )}
         </div>

@@ -68,6 +68,20 @@ const EDGES = [
       const full2 = buildMapExport({ map: { title: 'Onboarding' }, nodes: withAssigner, edges: EDGES, includePeople: true, exportedBy: 'a@example.com' });
       expect(full2.map.nodes.find((x) => x.id === 'n1').data.assignedBy === 'sef@example.com', 'with names the assigner stays');
     }
+    {
+      // a person named in a rule: both actions with a recipient are left out, a role stays (S3-11)
+      const trigger = { type: 'node_status_changed', status: 'done' };
+      const rules = [
+        { name: 'Lidem', trigger, actions: [{ type: 'notify', to: 'jana@example.com' }, { type: 'offer_assistant', mode: 'rozbor', to: 'jana@example.com' }, { type: 'notify', to: 'map_owner' }] },
+        { name: 'Jen Janě', trigger, actions: [{ type: 'offer_assistant', mode: 'rozbor', to: 'jana@example.com' }] },
+        { name: 'Roli', trigger, actions: [{ type: 'offer_assistant', mode: 'rozbor', to: 'node_owner' }] },
+      ];
+      const an3 = buildMapExport({ map: { title: 'Onboarding' }, nodes: NODES, edges: EDGES, rules, includePeople: false, exportedBy: 'a@example.com' });
+      expect(!/@example\.com/.test(JSON.stringify(an3)), 'without names: no e-mail in the rules either (notify, offer_assistant)');
+      expect(an3.rules.map((x) => `${x.name}:${x.actions.length}`).join() === 'Lidem:1,Roli:1', `a rule left without an action is not exported, a role stays (${an3.rules.map((x) => `${x.name}:${x.actions.length}`).join()})`);
+      const full3 = buildMapExport({ map: { title: 'Onboarding' }, nodes: NODES, edges: EDGES, rules, includePeople: true, exportedBy: 'a@example.com' });
+      expect(full3.rules.length === 3 && full3.rules[0].actions.length === 3, 'with names the rules stay whole');
+    }
     expect(anon.map.nodes[2].data.executorName === 'n8n smlouvy',
       'jméno agenta zůstává i bez jmen lidí (je to popis procesu)');
     expect(!looksLikeExport({ format: 'neco/jineho', map: { nodes: [] } }), 'cizí formát prekontrolou neprojde');

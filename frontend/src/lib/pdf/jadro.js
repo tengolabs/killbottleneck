@@ -4,6 +4,7 @@
 // totéž jádro běží v prohlížeči (index.js) i v node unit testu bez DOMu.
 import { ChybaPdf, KOD } from './chyby.js';
 import { indexyStran } from './rozsahy.js';
+import { drawableText, losesCharacters } from '../kancelar/textPdf.js';
 import { sestavRadky, textStranky, najdiText, bboxFragmentu, konecTextu, zuzNahradu } from './textLayout.js';
 
 const MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
@@ -292,13 +293,16 @@ export async function nahradText({ pdfjs, PDFLib, fontkit, bytes, nahrady, nacti
         // přelepit jen změněnou část (celý řádek od modelu → jen částka / jméno)
         const zuz = zuzNahradu(r, { fragmenty: it0.fragmenty }, replace);
         const v = { fragmenty: zuz.fragmenty };
-        const replaceJadro = zuz.replace;
         const prvniFr = v.fragmenty[0];
         const prvniRadek = r[prvniFr.radek];
         const prvniZnak = prvniRadek.znaky.slice(prvniFr.od, prvniFr.do).find((z) => z.item >= 0);
         const it = prvniZnak ? prvniRadek.items[prvniZnak.item] : prvniRadek.items[0];
         const f = await font(vyberRez(it.fontName, it.fontFamily));
         const sirka = (text, size) => f.widthOfTextAtSize(text, size);
+        // a character outside the font used to be drawn as a blank and reported as done (code analysis 6, F3-07): arrows and
+        // ticks get their stand-ins, a text that would lose a letter is refused
+        if (losesCharacters(zuz.replace, f)) { nenal(KOD.ZNAKY); continue; }
+        const replaceJadro = drawableText(zuz.replace, f);
         // rozdělit nový text do fragmentů (slova) podle místa; poslední fragment smí
         // růst doprava až k dalšímu znaku / kousku textu / okraji stránky
         const okraj = page.getWidth() - 12;
@@ -319,9 +323,10 @@ export async function nahradText({ pdfjs, PDFLib, fontkit, bytes, nahrady, nacti
           const posl = v.fragmenty[v.fragmenty.length - 1];
           const rad = r[posl.radek];
           const konec = konecTextu(rad);
-          if (konec > posl.do) {
+          // the rest nobody asked to change is not redrawn when it would lose a letter — then the new text simply does not fit
+          if (konec > posl.do && !losesCharacters(rad.text.slice(posl.do, konec), f)) {
             const fragmenty = v.fragmenty.slice(0, -1).concat([{ radek: posl.radek, od: posl.od, do: konec }]);
-            const zbytek = rad.text.slice(posl.do, konec);
+            const zbytek = drawableText(rad.text.slice(posl.do, konec), f);
             const kandidat = spocitej(fragmenty, replaceJadro + zbytek);
             if (kandidat && kandidat.rozlozeni) { vysl = kandidat; textNahrady = replaceJadro + zbytek; prekreslenZbytek = true; }
           }

@@ -1,10 +1,10 @@
-// Katalog MCP nástrojů pro in-product /mcp endpoint (Streamable HTTP).
-// ⚠️ MUSÍ zůstat 1:1 se stdio serverem product/mcp/index.js — jména, popisy
-// i pole vstupů. Drift hlídá product/tests/mcp-http.js paritním assertem
-// proti tools/list stdio serveru (jména, popisy, properties, required).
-// Popisy jsou anglicky (rozhodnutí 2026-07-25: API/MCP vrstva EN).
+// The catalogue of MCP tools and the /mcp endpoint of the instance (Streamable HTTP). The one place where the tools
+// are described: the local package (mcp/index.js) only hands requests over to /mcp. After a change of a name, a
+// description, an input or the instructions run `node mcp/gen-tools.mjs` (from product/) — it refreshes the list the
+// package shows without an instance; tests/mcp-package.js is red until then.
+// Descriptions are in English (decision of 25 Jul 2026: the API/MCP layer speaks English).
 
-// rekurzivní schéma položky stromu (outline) — zrcadlí treeItem (zod) z index.js
+// the recursive schema of an outline item for create_map and add_nodes
 const TREE_ITEM = {
   type: "object",
   properties: {
@@ -27,8 +27,7 @@ const TREE_ITEM = {
   additionalProperties: false,
 };
 
-// automatizační pravidla — schémata sdílená create_rule/update_rule; zrcadlí
-// serverový validateRuleInput (helpers.js) a zod schémata v mcp/index.js
+// automation rules — schemas shared by create_rule and update_rule; they mirror validateRuleInput (helpers.js)
 const RULE_TRIGGER = {
   type: "object",
   properties: {
@@ -383,6 +382,16 @@ const TOOLS = [
       time: { type: "string", description: "HH:MM (24h)" },
     }, required: ["map_id", "node_id", "time"], additionalProperties: false },
   },
+  {
+    name: "list_reminders",
+    description: "List the key owner's timed reminders on tasks, soonest first: when each one fires, the task and its project, with ids. Optional map_id = only that project. Read-only.",
+    inputSchema: { type: "object", properties: { map_id: { type: "string" } }, required: [], additionalProperties: false },
+  },
+  {
+    name: "delete_reminder",
+    description: "Cancel the key owner's timed reminder on a map node (one per node; list_reminders shows them). The node and its deadline stay as they are.",
+    inputSchema: { type: "object", properties: { map_id: { type: "string" }, node_id: { type: "string" } }, required: ["map_id", "node_id"], additionalProperties: false },
+  },
   // ---------- stránky (14. 10. 2026): externí agent HTML píše sám, stejné stropy a vlastnictví jako panel (stranky.js) ----------
   { name: "list_pages", description: "List the key owner's pages \u2014 single-file HTML artifacts (presentations, overviews, small apps) created by the assistant or an agent: id, title, status (ceka = queued, pise = being written, hotovo = ready, chyba = failed), size, public link, team visibility.",
     inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false } },
@@ -405,8 +414,7 @@ const TOOLS = [
 // without asking, and their directories reject a server that leaves them out. Kinds:
 //   r = reads only (readOnlyHint) · w = adds or changes · d = deletes for good (destructiveHint)
 //   o = reaches outside the workspace (openWorldHint), e.g. a public link
-// A tool is "r" exactly when it is in MCP_READ_TOOLS (lock-exceptions.js); tests/mcp-http.js
-// checks that, and that product/mcp/index.js (stdio) carries the same table.
+// A tool is "r" exactly when it is in MCP_READ_TOOLS (lock-exceptions.js); tests/mcp-http.js checks that.
 const TOOL_META = {
   list_maps: ["List maps", "r"], get_map: ["Read a map", "r"], create_map: ["Create a map", "w"],
   update_map: ["Rename a map", "w"], add_nodes: ["Add tasks", "w"], update_node: ["Update a task", "w"],
@@ -423,6 +431,7 @@ const TOOL_META = {
   list_events: ["List events", "r"], list_calendars: ["List calendars", "r"],
   create_calendar: ["Create a calendar", "w"], delete_calendar: ["Delete a calendar", "d"],
   who_is_away: ["Who is away", "r"], create_reminder: ["Create a reminder", "w"],
+  list_reminders: ["List reminders", "r"], delete_reminder: ["Cancel a reminder", "d"],
   list_pages: ["List pages", "r"], get_page: ["Read a page", "r"], create_page: ["Create a page", "w"],
   update_page: ["Update a page", "w"], share_page: ["Share a page", "wo"], delete_page: ["Delete a page", "d"],
   generate_image: ["Generate an image", "w"],
@@ -430,7 +439,7 @@ const TOOL_META = {
 // Czech titles. A client shows the title to the PERSON — ChatGPT's box before a change read "ChatGPT
 // will run the tool Delete a task" to a Czech user (live test 23 Dec 2026) — so /mcp sends it in the
 // language of the account (owner's decision, 23 Dec 2026). Descriptions stay English: those are for
-// the model. The stdio server has no account language at hand and keeps the English titles.
+// the model.
 const TITLES_CS = {
   list_maps: "Seznam projektů", get_map: "Přečíst projekt", create_map: "Založit projekt",
   update_map: "Přejmenovat projekt", add_nodes: "Přidat úkoly", update_node: "Upravit úkol",
@@ -447,6 +456,7 @@ const TITLES_CS = {
   list_events: "Seznam událostí", list_calendars: "Seznam kalendářů",
   create_calendar: "Vytvořit kalendář", delete_calendar: "Smazat kalendář",
   who_is_away: "Kdo je pryč", create_reminder: "Vytvořit připomínku",
+  list_reminders: "Seznam připomínek", delete_reminder: "Zrušit připomínku",
   list_pages: "Seznam stránek", get_page: "Přečíst stránku", create_page: "Vytvořit stránku",
   update_page: "Upravit stránku", share_page: "Sdílet stránku", delete_page: "Smazat stránku",
   generate_image: "Vytvořit obrázek",
@@ -625,8 +635,7 @@ function renderTree(roots, full) {
 function treeIsLong(tree) {
   return outline(tree || [], "hint").size > MAP_TEXT_MAX;
 }
-// číslo projektu (#12) jedním helperem (helpers.formatProjectNumber — stdio server product/mcp/index.js ho
-// zrcadlí inline, parita hlídá mcp-e2e.js); archivovaná mapa to v hlavičce říká
+// the project number (#12) comes from one helper (helpers.formatProjectNumber); an archived map says so in its header
 // `opts.fold` is an MCP answer: a long project comes folded and a cut says how to read the rest; with `opts.full`
 // one branch is read whole. Without opts it is the plain outline the in-app assistant (chat.js) has always got —
 // it cannot open a folded branch, so nothing is folded for it.
@@ -691,6 +700,9 @@ function renderCalendar(c) {
 function renderAway(x) {
   return `${x.from}${x.to !== x.from ? " → " + x.to : ""} — ${x.email}: ${x.title} (${x.calendar}, event id: ${x.event_id})`;
 }
+function renderReminder(x) {
+  return `${x.fires_at} — "${x.node_title}" in "${x.map_title}" (map id: ${x.map_id}, node id: ${x.node_id}${x.fired ? ", already fired" : ""})`;
+}
 // kompaktní řádek pravidla pro LLM výstupy (create/list/update_rule)
 function renderRule(r) {
   const t = r.trigger || {};
@@ -704,7 +716,7 @@ function renderRule(r) {
     + `${r.node_id ? `, node ${r.node_id}` : ""}${r.last_error ? `, ⚠ last_error: ${r.last_error.slice(0, 100)}` : ""})`;
 }
 
-// souhrn Organizace (get_portfolio) — 1:1 se stdio serverem (product/mcp/index.js)
+// the summary of the Organization page (get_portfolio)
 function renderPortfolio(p) {
   const { prefixProjectNumber } = require(`${__hooks}/helpers.js`);
   const c = p.counts || {};
@@ -747,11 +759,11 @@ function renderPortfolio(p) {
     for (const r of changes) out.push(`• ${r.when.slice(0, 10)} ${r.field}: ${r.title} ${r.from ? `${r.from} → ` : ""}${r.to || ""} by ${r.actor || "system"} in "${r.mapTitle}"`);
   }
   const tr = p.truncated;
-  if (tr && (tr.maps || tr.tasks || tr.changes)) out.push("", `[Truncated: ${["maps", "tasks", "changes"].filter((k) => tr[k]).join(", ")}]`);
+  if (tr && (tr.maps || tr.changes)) out.push("", `[Truncated: ${["maps", "changes"].filter((k) => tr[k]).join(", ")}]`);
   return DATA_FENCE + "\n\n" + out.join("\n");
 }
 
-// my_day and search (23 Dec 2026) — 1:1 with the stdio server (product/mcp/index.js)
+// my_day and search (23 Dec 2026)
 const DAY_SECTIONS = [["overdue", "Overdue"], ["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "This week"],
   ["blocking", "Blocks somebody else"], ["delegated", "Handed to others"], ["stuck", "No movement"],
   ["later", "Later"], ["noDate", "No date"], ["doneToday", "Done today"]];
@@ -763,10 +775,7 @@ function renderDayItem(it) {
   if (it.assignee) bits.push(`@${it.assignee_label ? `${it.assignee_label} (${it.assignee})` : it.assignee}`);
   if (it.blocks) bits.push(`blocks: ${it.blocks}`);
   const where = it.mapTitle ? ` in "${it.mapTitle}"` : "";
-  // A to-do of the `tasks` collection hangs on a step that belongs to somebody else; printed with that step's node id
-  // it sent update_node to the colleague's step. It has an id of its own and no tool here changes it.
-  const ids = it.kind === "task" ? `to-do id: ${it.id}${it.mapId ? `, attached to a step of map id: ${it.mapId}` : ""} — not a node, no tool here changes it`
-    : it.nodeId ? `map id: ${it.mapId}, node id: ${it.nodeId}` : (it.kind === "idea" ? "idea, not in a map yet" : `${it.kind} id: ${it.id}`);
+  const ids = it.nodeId ? `map id: ${it.mapId}, node id: ${it.nodeId}` : (it.kind === "idea" ? "idea, not in a map yet" : `${it.kind} id: ${it.id}`);
   return `• ${it.title || "(untitled)"}${bits.length ? ` — ${bits.join(", ")}` : ""}${where} (${ids})`;
 }
 function renderMyDay(d) {
@@ -794,7 +803,7 @@ function renderMyDay(d) {
   }
   if (!rows && !events.length) out.push("", "Nothing open and no events today.");
   const tr = d.truncated;
-  if (tr && (tr.maps || tr.tasks)) out.push("", `[Truncated: ${["maps", "tasks"].filter((k) => tr[k]).join(", ")} — the lists are not complete]`);
+  if (tr && tr.maps) out.push("", "[Truncated: maps — the lists are not complete]");
   return DATA_FENCE + "\n\n" + out.join("\n");
 }
 function renderSearch(r) {
@@ -843,9 +852,8 @@ function vcall(auth, method, path, body, timeoutS) {
 }
 const freshMap = (auth, mapId) => vcall(auth, "GET", `/api/kb/v1/maps/${enc(mapId)}`);
 
-// zápis do mapy: base_updated je na serveru povinné → verzi si vždy načteme
-// čerstvou (stateless obdoba mapWrite ze stdio serveru); 409 → vrátit aktuální
-// strom, ať se LLM zotaví samo
+// Writes to a map: the server requires base_updated and this endpoint keeps nothing between requests, so it always
+// reads the fresh version first. 409 (a change in between) → return the current tree, the model recovers by itself.
 function mapWrite(auth, mapId, fn) {
   let base = "";
   try { base = freshMap(auth, mapId).updated || ""; } catch (e) { return errText(e.message); }
@@ -862,7 +870,7 @@ function mapWrite(auth, mapId, fn) {
   }
 }
 
-// výkonná část nástrojů — 1:1 chování stdio serveru (product/mcp/index.js)
+// what the tools do
 const EXEC = {
   list_maps: (auth, a) => {
     const { prefixProjectNumber } = require(`${__hooks}/helpers.js`);
@@ -1024,6 +1032,18 @@ const EXEC = {
     const r = vcall(auth, "POST", `/api/kb/v1/maps/${enc(a.map_id)}/nodes/${enc(a.node_id)}/reminders`,
       { offset_days: a.offset_days === undefined ? 0 : a.offset_days, time: a.time });
     return text(`Reminder set for "${r.node_title}" (deadline ${r.deadline}): fires on ${r.reminder.fires_at} instance local time (in-app + e-mail if enabled). The deadline is unchanged.`);
+  },
+  list_reminders: (auth, a) => {
+    const r = vcall(auth, "GET", `/api/kb/v1/reminders${a.map_id ? "?map_id=" + enc(a.map_id) : ""}`);
+    if (!r.reminders.length) return text("No timed reminders.");
+    return text(DATA_FENCE + "\n\n" + r.reminders.map((x) => `• ${renderReminder(x)}`).join("\n"));
+  },
+  delete_reminder: (auth, a) => {
+    const path = `/api/kb/v1/maps/${enc(a.map_id)}/nodes/${enc(a.node_id)}/reminders`;
+    const mine = vcall(auth, "GET", path).reminders;
+    if (!mine.length) return text("There is no reminder on this node.");
+    vcall(auth, "POST", `${path}/${enc(mine[0].id)}/delete`, {});
+    return text(`Reminder cancelled (it was set for ${mine[0].fires_at}). The node and its deadline are unchanged.`);
   },
   get_org_structure: (auth) => {
     const r = vcall(auth, "GET", "/api/kb/v1/org-structure");
@@ -1224,10 +1244,9 @@ function zpracujMcpPost(e) {
     for (const req of tool.inputSchema.required || []) {
       if (args[req] === undefined) return e.json(200, rpcErr(msg.id, -32602, `Missing required argument: ${req}`));
     }
-    // typy, enumy a NEZNÁMÉ klíče (i uvnitř items[]/trigger/actions) — stdio (zod
-    // strict) odmítá `archived:"false"` i `priority`, HTTP dřív koercoval (S9-03)
-    // a neznámé klíče tiše přeskakoval (28. 8. 2026: agent „nastavil prioritu",
-    // server vrátil 200); parita chování obou transportů
+    // Types, enums and UNKNOWN keys (also inside items[]/trigger/actions) are refused. This endpoint used to coerce
+    // `archived:"false"` (S9-03) and to skip unknown keys silently (28 Aug 2026: an agent "set a priority" and the
+    // server answered 200).
     const chybaTypu = validujArgumenty(tool.inputSchema, args, tool.name);
     if (chybaTypu) return e.json(200, rpcErr(msg.id, -32602, chybaTypu));
     let vysledek;
@@ -1294,4 +1313,4 @@ function validujArgumenty(schema, args, toolName) {
 }
 
 // renderery a validátor sdílí i chat na boku (chat.js) — jedna podoba mapy pro LLM
-module.exports = { TOOLS, TOOL_META, TITLES_CS, PERSONAL_TOOLS, INSTRUCTIONS, zpracujMcpPost, renderMap, renderRule, renderEvent, renderCalendar, renderAway, renderPortfolio, validujArgumenty, DATA_FENCE };
+module.exports = { TOOLS, TOOL_META, TITLES_CS, PERSONAL_TOOLS, INSTRUCTIONS, toolWithMeta, zpracujMcpPost, renderMap, renderRule, renderEvent, renderCalendar, renderAway, renderPortfolio, validujArgumenty, DATA_FENCE };

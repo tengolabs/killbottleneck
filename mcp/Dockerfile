@@ -22,7 +22,7 @@ COPY package.json package-lock.json* ./
 # Bez dev závislostí; `npm ci` když je lockfile, jinak install.
 RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi
 
-COPY index.js README.md LICENSE ./
+COPY index.js tools.json README.md LICENSE ./
 
 # Server nepotřebuje práva roota — node uživatel je v obrazu předpřipravený.
 USER node

@@ -196,6 +196,23 @@ H.beh(async () => {
     expect(same(c.runs, ['robot Robot']), `a rule that names an agent which cannot run ("${name}") leaves the step its own one (${c.runs})`);
   }
   {
+    // the run of the agent that has just finished is closed before the rules of that save: it used to be still open, so a
+    // second agent on the same step never started, while the log of the rule said it did (code analysis 6, S1-04)
+    const map = await project({ robot: ROBOT }, [['apex', 'robot']]);
+    const act = await FINISH.agent(map, 'robot'), first = (await rows('agent_runs', map)).pop();
+    await rule(map, 'robot', [{ type: 'run_agent', agent_name: 'Robot' }]);
+    const c = await caused(map, act), log = (await rows('rule_runs', map)).pop() || {};
+    const runs = await rows('agent_runs', map), closed = runs.find((x) => x.id === first.id);
+    expect(c.http === 200 && same(c.runs, ['robot Robot']) && log.status === 'ok' && !!log.agent_run, `an agent finished a step and a rule calls another one on it → it starts (${c.http} ${c.runs}; ${log.status} ${log.detail})`);
+    expect(closed.status === 'done' && !!closed.finished && !closed.token_hash && (await data(map, 'robot')).status === 'done', `the finished run is closed and its token no longer works (${closed.status})`);
+  }
+  for (const [name, why] of [['Nobody', /„Nobody“ mezi agenty není/], ['Robot off', /„Robot off“ je vypnutý/], ['Robot of others', /spustit nesmí/]]) {
+    const map = await project({ a: {} }, [['apex', 'a']]);
+    await rule(map, 'a', [{ type: 'run_agent', agent_name: name }]);
+    const c = await caused(map, await FINISH['node-update'](map, 'a')), log = (await rows('rule_runs', map)).pop() || {};
+    expect(!c.runs.length && log.status === 'skipped' && why.test(log.detail), `a rule whose agent cannot run ("${name}") does not log a green OK (${log.status}: ${log.detail})`);
+  }
+  {
     const map = await project({ a: {} }, [['apex', 'a']]);
     await rule(map, 'a', [{ type: 'create_subnodes', items: [{ title: 'one', automation_wanted: true }] }]);
     await (await FINISH['node-update'](map, 'a'))();
@@ -238,7 +255,9 @@ H.beh(async () => {
       const map = await project({ robot: ROBOT }, [['apex', 'robot']]);
       await rule(map, 'robot', [{ type: 'run_agent', agent_name: 'Robot 2' }], 'Started', { type: 'node_status_changed', status: 'in_progress' });
       const c = await caused(map, START[way](map));
+      const log = (await rows('rule_runs', map)).pop() || {};
       expect(c.http === 200 && same(c.runs, ['robot Robot']), `${way}: a rule calls another agent for the step just started → the step's own one has the turn (${c.http} ${c.runs})`);
+      expect(log.status === 'skipped' && /už agent běží/.test(log.detail), `${way}: and the log of the rule says why (${log.status}: ${log.detail})`);
     }
   }
 

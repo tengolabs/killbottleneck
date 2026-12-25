@@ -22,6 +22,7 @@ import { useBusy } from '@/hooks/useBusy';
 import { notifyFailure } from '@/lib/notifyFailure';
 import ListState from '@/components/shared/ListState';
 import { todayKey } from '@/lib/day';
+import { serverOrigin } from '@/lib/serverUrl';
 
 // B2: správa per-user API klíčů. Token se ukáže JEN jednou po vytvoření/rotaci.
 // scope read = AI/integrace jen čte mapy; read_write = smí i zapisovat (MCP).
@@ -96,7 +97,7 @@ export default function ApiKeysDialog({ open, onClose }) {
 
   // Klient potřebuje DVA údaje — klíč A adresu instance (nález z provozní mapy
   // 16. 8. 2026 + P6-04). Adresa je v prohlížeči zadarmo; příkaz je 1:1 z README.
-  const instanceUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const instanceUrl = serverOrigin(); // in the Android app the page itself is served from the phone (F4-09)
   const mcpCommand = `claude mcp add killbottleneck -e KB_URL=${instanceUrl} -e KB_API_KEY=${freshToken || 'kb_user_…'} -- npx -y killbottleneck-mcp`;
 
   return (

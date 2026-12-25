@@ -49,7 +49,7 @@ const stripPeopleFromRules = (rules) => rules
       .filter((a) => {
         if (!a) return false;
         if (a.type === 'set_owner' && String(a.owner || '').includes('@')) return false;
-        if (a.type === 'notify' && String(a.to || '').includes('@')) return false;
+        if ((a.type === 'notify' || a.type === 'offer_assistant') && String(a.to || '').includes('@')) return false;
         return true;
       })
       .map((a) => (a.type === 'create_subnodes' ? { ...a, items: stripItemsOwners(a.items) } : a)),

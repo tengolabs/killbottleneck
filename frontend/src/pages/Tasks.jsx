@@ -391,7 +391,6 @@ export default function Tasks({ kalendar = false }) {
           defaultCollapsed
           // Klik vede DO MAPY na uzel, stejně jako u cíle (viz Home.jsx).
           // Editovat jde v mapě tužkou nebo dvojklikem a tady v tabulce.
-          onOpenTask={(item) => { if (item.mapId && item.nodeId) openNodeInMap({ map_id: item.mapId, node_id: item.nodeId }); }}
           onOpenNode={(item) => openNodeInMap({ map_id: item.mapId, node_id: item.id })}
           onChanged={loadMaps}
           // chip → filters is written once (lib/myDayChips.js), Home builds its link from the same

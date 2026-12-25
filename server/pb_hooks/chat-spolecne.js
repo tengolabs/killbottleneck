@@ -397,7 +397,7 @@ function chybaPrav(app, auth, name, a) {
     const smi = work ? (added ? ["status", "planned_on", "title"] : ["status", "planned_on"]) : ["status"];
     const co = work ? (added ? "the status, the plan (planned_on) and the title" : "the status and the plan (planned_on)") : "the status";
     if (jen.length && jen.every((k) => smi.includes(k))) {
-      if (n && nodeIsMine(app, p.map.id, n, auth.email())) return null;
+      if (n && nodeIsMine(n, auth.email())) return null;
       return `Error: ${vMape} — ${co} can be changed only on the user's OWN node (this node is not theirs). Do not offer other changes there.`;
     }
     const titulek = work && !added && jen.includes("title") ? " (the title only on a task the user added themselves)" : "";
@@ -407,7 +407,7 @@ function chybaPrav(app, auth, name, a) {
   if (work && name === "delete_node") {
     const { nodeIsMine, stepAddedBy, hasChildSteps, nodesOf, edgesOf } = require(`${__hooks}/helpers.js`);
     const n = stepsOf(p.map).find(a.node_id).rec;
-    if (n && stepAddedBy(n, auth.email()) && nodeIsMine(app, p.map.id, n, auth.email())) {
+    if (n && stepAddedBy(n, auth.email()) && nodeIsMine(n, auth.email())) {
       if (!hasChildSteps(nodesOf(p.map), edgesOf(p.map), n.id)) return null;
       return `Error: ${vMape} — the task has subtasks, so only the map owner or an editor can delete it. Tell the user plainly and do not offer it again.`;
     }

@@ -3,19 +3,26 @@
 //  - summaryHour() čte FLOWMAP_SUMMARY_HOUR s defaultem 6 a rozsahem 0–23 (unit);
 //  - summaryMinute/summaryCronDue: minuta instance 1–30 z adresy, dávka od <hodina>:<minuta> (unit);
 //  - provider none: force routa generuje 0, refresh vrací 503;
-//  - provider ollama (reálný model na E2E_OLLAMA_URL): force vygeneruje sumář JEN
+//  - real model (E2E_AI_*, see below): force vygeneruje sumář JEN
 //    uživateli s otevřenou prací, druhý běh 0 (idempotence, guard = dnešní záznam);
 //  - refresh routa přegeneruje dnešní záznam (stále 1 řádek, updated se zvedne);
 //  - RLS: sumář vidí jen vlastník, přímý create/update přes API je zamčený.
 // Pozn.: hodinovou bránu (necron) kryje unit summaryHour — stejný vzor jako
 // auto-templates.js; force cesta se testuje e2e.
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 const BASE = 'http://127.0.0.1:20494';
 const NAME = 'flowmap-e2e-summaries';
 const SU = { email: 'su@e2e.local', pw: 'superheslo123' };
 const PW = 'testheslo123';
-const OLLAMA_URL = process.env.E2E_OLLAMA_URL || 'http://127.0.0.1:11434';
-const OLLAMA_MODEL = process.env.E2E_OLLAMA_MODEL || 'gemma3:12b';
+// The real model that writes the texts. Default: a local Ollama. Any OpenAI-compatible server works too:
+// E2E_AI_PROVIDER=openai, E2E_AI_URL, E2E_AI_MODEL, E2E_AI_TOKEN, E2E_AI_EXTRA (JSON added to the request).
+const AI = {
+  provider: process.env.E2E_AI_PROVIDER || 'ollama',
+  url: process.env.E2E_AI_URL || 'http://127.0.0.1:11434',
+  model: process.env.E2E_AI_MODEL || 'gemma3:12b',
+  token: process.env.E2E_AI_TOKEN || '',
+};
+const AI_EXTRA = process.env.E2E_AI_EXTRA || '';
 let pass = 0, fail = 0;
 const expect = (c, m) => (c ? (pass++, console.log(`  ✅ ${m}`)) : (fail++, console.log(`  ❌ ${m}`)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -93,13 +100,13 @@ const api = async (method, path, { token, body } = {}) => {
 
   try {
     execSync(`docker rm -f ${NAME} 2>/dev/null; true`);
-    execSync(`docker run -d -e KB_RATE_LIMITS=0 --name ${NAME} -e TZ=Europe/Prague -e KB_UVODNI_MAPA=0 -p 20494:8090 ${process.env.KB_TEST_IMAGE || 'product-flowmap'}`, { stdio: 'ignore' });
+    execFileSync('docker', ['run', '-d', '-e', 'KB_RATE_LIMITS=0', '--name', NAME, '-e', 'TZ=Europe/Prague', '-e', 'KB_UVODNI_MAPA=0',
+      ...(AI_EXTRA ? ['-e', `KB_AI_OPENAI_EXTRA=${AI_EXTRA}`] : []),
+      '-p', '20494:8090', process.env.KB_TEST_IMAGE || 'product-flowmap'], { stdio: 'ignore' });
     for (let i = 0; i < 30; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch {} await sleep(1000); }
 
     execSync(`docker exec ${NAME} /app/pocketbase superuser upsert ${SU.email} ${SU.pw}`, { stdio: 'ignore' });
     const ST = (await api('POST', '/api/collections/_superusers/auth-with-password', { body: { identity: SU.email, password: SU.pw } })).json.token;
-    // SLOVNÍK 17. 8. 2026: položky sází superuser (uživatelský create = 403)
-    const uidOf = async (email) => ((await api('GET', `/api/collections/users/records?filter=${encodeURIComponent(`email='${email}'`)}`, { token: ST })).json.items || [])[0].id;
     // A = aktivní s prací; B = aktivní bez práce; C = má práci, ale NEpřihlášený
     // (filtr FLOWMAP_SUMMARY_ACTIVE_DAYS ho z ranní dávky vynechá)
     await api('POST', '/api/collections/users/records', { body: { email: 'a@e2e.local', password: PW, passwordConfirm: PW, language: 'cs' } });
@@ -112,11 +119,8 @@ const api = async (method, path, { token, body } = {}) => {
     // loginlog = „aktivita" (frontend ho zapisuje při každém přihlášení) — jen A a B
     await api('POST', '/api/collections/loginlogs/records', { token: AT, body: {} });
     await api('POST', '/api/collections/loginlogs/records', { token: BT, body: {} });
-    // úkol vždy patří do projektu (server volné úkoly odmítá)
-    // úkol navíc musí viset na KONKRÉTNÍM uzlu (ne vrcholu) — neutrální uzel bez
-    // garanta a termínu, aby nepřidal žádnou „práci" navíc do sumářů
-    const mapC = (await api('POST', '/api/collections/goalmaps/records', { token: CT, body: { title: 'C projekt', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'C projekt', title: 'C projekt', status: 'todo' } }, { id: 'c1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Provoz', status: 'todo' } }], edges: [{ id: 'e-c1', source: 'apex', target: 'c1' }] } })).json;
-    await api('POST', '/api/collections/tasks/records', { token: ST, body: { title: 'Úkol neaktivního C', status: 'todo', deadline: '2026-07-01', assignee_email: 'c@e2e.local', map: mapC.id, node_id: 'c1', owner: await uidOf('c@e2e.local'), owner_email: 'c@e2e.local' } });
+    const mapC = (await api('POST', '/api/collections/goalmaps/records', { token: CT, body: { title: 'C projekt', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'C projekt', title: 'C projekt', status: 'todo' } }, { id: 'c1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Úkol neaktivního C', status: 'todo', owner: 'c@e2e.local', deadline: '2026-07-01' } }], edges: [{ id: 'e-c1', source: 'apex', target: 'c1' }] } })).json;
+    expect(!!mapC.id, 'projekt C s jedním krokem po termínu');
 
     console.log('== e2e: provider none ==');
     const r0 = await api('POST', '/api/flowmap/run-daily-summaries', { token: ST });
@@ -126,19 +130,17 @@ const api = async (method, path, { token, body } = {}) => {
     const rGuest = await api('POST', '/api/flowmap/run-daily-summaries', {});
     expect(rGuest.status === 404, `force routa bez superusera = 404 (dostal ${rGuest.status})`);
 
-    console.log('== e2e: provider ollama (reálný model) ==');
+    console.log(`== e2e: real model (${AI.provider}, ${AI.model}) ==`);
     // AI konfigurace přes zamčenou kolekci ai_settings (superuser obchází rules)
     await api('POST', '/api/collections/ai_settings/records', {
-      token: ST, body: { provider: 'ollama', url: OLLAMA_URL, model: OLLAMA_MODEL },
+      token: ST, body: AI,
     });
     // A: úkol po termínu + úkol na dnešek + „lákavý" projekt bez termínu
     // + uzel, který BLOKUJE čekající uzel jiného člověka (priorita č. 1)
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Prague' });
-    // digest počítá jako panel Můj den: jen PŘIŘAZENÉ úkoly (assignee_email)
-    const mapA = (await api('POST', '/api/collections/goalmaps/records', { token: AT, body: { title: 'Administrativa', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Administrativa', title: 'Administrativa', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Agenda', status: 'todo' } }], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
-    const uidA2 = await uidOf('a@e2e.local');
-    await api('POST', '/api/collections/tasks/records', { token: ST, body: { title: 'Zaplatit fakturu Novák', status: 'todo', deadline: '2026-07-01', assignee_email: 'a@e2e.local', map: mapA.id, node_id: 'a1', owner: uidA2, owner_email: 'a@e2e.local' } });
-    await api('POST', '/api/collections/tasks/records', { token: ST, body: { title: 'Připravit podklady pro schůzku', status: 'in_progress', deadline: today, assignee_email: 'a@e2e.local', map: mapA.id, node_id: 'a1', owner: uidA2, owner_email: 'a@e2e.local' } });
+    // digest počítá jako panel Můj den: jen kroky, za které člověk zodpovídá
+    const mapA = (await api('POST', '/api/collections/goalmaps/records', { token: AT, body: { title: 'Administrativa', nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Administrativa', title: 'Administrativa', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Zaplatit fakturu Novák', status: 'todo', owner: 'a@e2e.local', deadline: '2026-07-01' } }, { id: 'a2', type: 'goalNode', position: { x: 300, y: 120 }, data: { title: 'Připravit podklady pro schůzku', status: 'in_progress', owner: 'a@e2e.local', deadline: today } }], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }, { id: 'e-a2', source: 'apex', target: 'a2' }] } })).json;
+    expect(!!mapA.id, 'projekt A s krokem po termínu a s krokem na dnešek');
     await api('POST', '/api/collections/goalmaps/records', { token: AT, body: {
       title: 'Zdravý životní styl',
       nodes: [
@@ -163,7 +165,7 @@ const api = async (method, path, { token, body } = {}) => {
     expect(listA.items?.length === 1, `A vidí svůj 1 sumář (dostal ${listA.items?.length})`);
     const sumA = listA.items?.[0] || {};
     expect(sumA.date === today && (sumA.text || '').length > 30, `sumář má dnešní datum a netriviální text (${sumA.date}, ${String(sumA.text || '').length} znaků)`);
-    if (!(sumA.text || '').toLowerCase().includes('pitný režim')) console.log('  ⚠️ soft check: povzbuzení nezmiňuje blokující „Pitný režim" (priorita 1) — mrknout okem');
+    if (!/pitn\S+ režim/i.test(sumA.text || '')) console.log('  ⚠️ soft check: povzbuzení nezmiňuje blokující „Pitný režim" (priorita 1) — mrknout okem');
     console.log('  --- text sumáře A ---\n  ' + String(sumA.text || '').split('\n').join('\n  ') + '\n  ---');
     const listB = (await api('GET', '/api/collections/daily_summaries/records', { token: BT })).json;
     expect(listB.items?.length === 0, `B (bez práce) nemá sumář a cizí nevidí (dostal ${listB.items?.length})`);

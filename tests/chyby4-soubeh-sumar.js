@@ -51,9 +51,9 @@ H.beh(async () => {
   for (const e of LIDE) {
     const u = (await inst.api('GET', `/api/collections/users/records?filter=${encodeURIComponent(`email="${e}"`)}`, { token: su })).json.items[0];
     const mapa = (await inst.api('POST', '/api/collections/goalmaps/records', { token: tok[e], body: { title: 'Dílna ' + e[0],
-      nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Agenda', status: 'todo' } }],
+      nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: `Schůzka ${e[0]}`, status: 'todo', owner: e, deadline: today } }],
       edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
-    await inst.api('POST', '/api/collections/tasks/records', { token: su, body: { title: `Schůzka ${e[0]}`, status: 'todo', deadline: today, assignee_email: e, map: mapa.id, node_id: 'a1', owner: u.id, owner_email: e } });
+    if (!mapa.id) throw new Error(`projekt pro ${e}: ${JSON.stringify(mapa).slice(0, 120)}`);
     const r = await inst.api('PATCH', `/api/collections/users/records/${u.id}`, { token: tok[e], body: { sumar_email: true } });
     if (r.status !== 200 || r.json.sumar_email !== true) throw new Error(`zapnutí sumáře e-mailem ${e}: ${r.status}`);
   }
@@ -114,9 +114,9 @@ H.beh(async () => {
   const tS = await inst2.login('solo@example.com');
   const uS = (await inst2.api('GET', `/api/collections/users/records?filter=${encodeURIComponent('email="solo@example.com"')}`, { token: su2 })).json.items[0];
   const mapaS = (await inst2.api('POST', '/api/collections/goalmaps/records', { token: tS, body: { title: 'Dílna s',
-    nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Agenda', status: 'todo' } }],
+    nodes: [{ id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Dílna', title: 'Dílna', status: 'todo' } }, { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Schůzka s', status: 'todo', owner: 'solo@example.com', deadline: today } }],
     edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
-  await inst2.api('POST', '/api/collections/tasks/records', { token: su2, body: { title: 'Schůzka s', status: 'todo', deadline: today, assignee_email: 'solo@example.com', map: mapaS.id, node_id: 'a1', owner: uS.id, owner_email: 'solo@example.com' } });
+  if (!mapaS.id) throw new Error(`projekt pro solo: ${JSON.stringify(mapaS).slice(0, 120)}`);
   await inst2.api('PATCH', `/api/collections/users/records/${uS.id}`, { token: tS, body: { sumar_email: true } });
   sink.maily.length = 0;
   const predBanner = bannerVolani;

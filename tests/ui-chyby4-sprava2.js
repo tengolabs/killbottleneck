@@ -16,7 +16,9 @@
 //     the password), the next click leads to the sign-in page, which says why — instead of
 //     an app that looks empty. After signing in again the person lands where they were going.
 //  G) F5-02: without network the last "My day" is shown instead of the sign-in form; the
-//     sign-in is confirmed again when the network is back.
+//     sign-in is confirmed again when the network is back. The same with a network that does
+//     not fail but hangs (analysis 6, F4-06): the connection is there and nothing answers.
+const net = require('net');
 const H = require('./_harness');
 const { expect, sleep } = H;
 
@@ -28,6 +30,20 @@ const telo = (title) => ({
   ],
   edges: [{ id: 'e1', source: 'root', target: 'k1' }],
 });
+
+// The instance behind a network that can hang: it takes the connection and never answers. Letting go cuts what hung.
+const hangingNetwork = async (base) => {
+  const to = new URL(base); const open = new Set(); let hangs = false;
+  const server = net.createServer((a) => {
+    const b = net.connect(Number(to.port), to.hostname); open.add(a);
+    const end = () => { a.destroy(); b.destroy(); open.delete(a); };
+    a.on('data', (d) => { if (!hangs) b.write(d); }); b.on('data', (d) => { if (!hangs) a.write(d); });
+    for (const s of [a, b]) { s.on('error', end); s.on('close', end); }
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const cut = () => { for (const s of open) s.destroy(); };
+  return { base: `http://127.0.0.1:${server.address().port}`, hang: (on) => { hangs = on; if (!on) cut(); }, close: () => { cut(); server.close(); } };
+};
 
 H.beh(async () => {
   const inst = await H.startInstance({ slug: 'ui-chyby4-sprava2', env: { KB_UVODNI_MAPA: 0 } });
@@ -362,6 +378,78 @@ H.beh(async () => {
     odpoved = { status: 400, body: { status: 400, message: 'Failed to create record.', data: {} } };
     h = await pridej();
     expect(h === 'Úkol se nepodařilo přidat', `lite: anglická věta PocketBase se nahradí naší („${h}")`);
+    await ctx.close();
+  }
+
+  console.log('== H) F4-06: síť visí (spojení je, nic neodpovídá) → uložená aplikace a poslední „Můj den“, ne kolečko ==');
+  {
+    const link = await hangingNetwork(inst.base);
+    const { ctx, p } = await kontext({ mobil: true });
+    const me = (await inst.api('POST', '/api/collections/users/auth-with-password', { body: { identity: mobil.email, password: H.PW } })).json;
+    await p.goto(`${link.base}/api/health`, { waitUntil: 'domcontentloaded' });
+    await p.evaluate((x) => localStorage.setItem('pocketbase_auth', JSON.stringify({ token: x.token, record: x.record })), me);
+    const task = (timeout) => p.waitForFunction(() => document.body && document.body.innerText.includes('UKOL-NA-DNESEK'), { timeout }).then(() => true, () => false);
+    await p.goto(`${link.base}/lite`, { waitUntil: 'networkidle2' });
+    await task(20000);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await p.reload({ waitUntil: 'networkidle2' }); // now under the worker: the page, its files and My day get saved
+    const saved = await H.waitFor(() => p.evaluate(async () => !!navigator.serviceWorker.controller && !!(await caches.match('/api/kb/my-day')) && !!(await caches.match('/'))), { timeout: 15000, popis: 'uložená aplikace' }).catch(() => false);
+    expect(!!saved, 'předpoklad: aplikace i „Můj den“ jsou v prohlížeči uložené');
+    // Files of older releases (analysis 6, F4-08). Here ours are the oldest ones and Chrome reads them from its memory
+    // without telling the worker: the clean-up goes by the server's list and must take the others.
+    await p.evaluate(async () => {
+      const c = await caches.open((await caches.keys()).find((k) => k.startsWith('kb-shell-')));
+      await Promise.all(Array.from({ length: 600 }, (_, i) => c.put(`/assets/old-${i}.js`, new Response('1', { headers: { 'content-type': 'text/javascript' } }))));
+    });
+    await p.reload({ waitUntil: 'networkidle2' });
+    await task(20000);
+    const files = () => p.evaluate(async () => {
+      const kept = (await (await caches.open((await caches.keys()).find((k) => k.startsWith('kb-shell-')))).keys()).map((r) => r.url).filter((u) => u.includes('/assets/'));
+      const ours = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.includes('/assets/'));
+      const list = await (await fetch('/files.json')).json();
+      return { old: kept.filter((u) => u.includes('/assets/old-')).length, ours: ours.length, missing: ours.filter((u) => !kept.includes(u)).length, unlisted: ours.filter((u) => !list.includes(new URL(u).pathname.slice(1))).length };
+    });
+    const f = await H.waitFor(async () => { const x = await files(); return x.old < 600 && x; }, { timeout: 10000, popis: 'úklid starých souborů' }).catch(() => files());
+    expect(f.old === 150 && f.ours > 10 && f.missing === 0 && f.unlisted === 0, `soubory starých vydání se uklidí (z 600 zůstalo ${f.old}) a z ${f.ours} souborů, které stránka používá, nechybí žádný (chybí ${f.missing}, mimo seznam ${f.unlisted})`);
+    link.hang(true);
+    const t0 = Date.now();
+    p.reload({ waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+    await sleep(500); // the old page is gone, whatever is on the screen from now on is the new start
+    const shown = await task(30000);
+    const s = ((Date.now() - t0) / 1000).toFixed(1);
+    expect(shown, `poslední „Můj den“ se ukáže, i když síť visí (${shown ? `za ${s} s` : `po ${s} s pořád ne`})`);
+    const inApp = p.evaluate(() => location.pathname.startsWith('/lite') && !document.querySelector('#password')).catch(() => false);
+    expect(await Promise.race([inApp, sleep(3000).then(() => false)]), 'a není to přihlášení');
+    const checks = [];
+    p.on('response', (res) => { if (res.url().includes('/auth-refresh')) checks.push(res.status()); });
+    link.hang(false);
+    await H.waitFor(() => checks.includes(200), { timeout: 25000, popis: 'ověření po návratu sítě' }).catch(() => {});
+    expect(checks.includes(200), `když se síť rozjede, přihlášení se samo ověří u serveru (${checks.join(',') || 'žádný dotaz'})`);
+    await ctx.close(); link.close();
+  }
+
+  // Right after the first sign-in on a device only the remembered sign-in knows the account's language and skin.
+  console.log('== I) ověření přihlášení neodpovídá na zařízení, kde účet ještě nebyl → jazyk a vzhled účtu stejně platí ==');
+  {
+    const eva = await ucet('eva@sprava2.cz', { language: 'en' });
+    await inst.api('PATCH', `/api/collections/users/records/${eva.id}`, { token: eva.token, body: { skin_id: 'terminal' } });
+    const me = (await inst.api('POST', '/api/collections/users/auth-with-password', { body: { identity: eva.email, password: H.PW } })).json;
+    expect(me.record.language === 'en' && me.record.skin_id === 'terminal', `předpoklad: účet má angličtinu a Terminál (${me.record.language}, ${me.record.skin_id})`);
+    const { ctx, p } = await kontext();
+    await p.evaluateOnNewDocument((x) => {
+      if (localStorage.getItem('pocketbase_auth')) return;
+      localStorage.setItem('kb-lang', 'cs'); // somebody else's Czech browser
+      localStorage.setItem('pocketbase_auth', JSON.stringify({ token: x.token, record: x.record }));
+    }, me);
+    let held = 0;
+    await p.setRequestInterception(true);
+    p.on('request', (r) => { if (r.url().includes('/auth-refresh')) held++; else r.continue(); });
+    await p.goto(`${inst.base}/`, { waitUntil: 'domcontentloaded' });
+    const state = () => p.evaluate(() => ({ lang: document.documentElement.lang, skin: (JSON.parse(localStorage.getItem('kb-skin-cache') || 'null') || {}).id || '', login: !!document.querySelector('#password') }));
+    const x = await H.waitFor(async () => { const y = await state(); return y.lang === 'en' && y.skin === 'terminal' && y; }, { timeout: 20000, popis: 'jazyk a vzhled účtu' }).catch(() => state());
+    expect(held > 0 && !x.login, `předpoklad: ověření visí (${held}×) a člověk je uvnitř, ne na přihlášení`);
+    expect(x.lang === 'en', `aplikace mluví jazykem účtu (${x.lang})`);
+    expect(x.skin === 'terminal', `a má jeho vzhled (${x.skin || 'výchozí'})`);
     await ctx.close();
   }
 

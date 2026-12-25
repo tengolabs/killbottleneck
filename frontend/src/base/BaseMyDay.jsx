@@ -23,7 +23,7 @@ export default function BaseMyDay({ data, me, meName, nameOf, ops, onOpenTask, o
   const rowOf = (it, owner) => {
     const p = byId[it.mapId];
     return {
-      key: `${it.kind}:${it.id}`, kind: it.kind === 'task' ? 'task' : 'node', id: it.id, mapId: it.mapId, nodeId: it.nodeId || it.id,
+      key: `${it.kind}:${it.id}`, id: it.id, mapId: it.mapId, nodeId: it.nodeId || it.id,
       title: it.title, status: it.status, deadline: it.deadline, planned: it.planned, owner,
       projectTitle: p ? p.title : it.mapTitle, projectIcon: p && isEmoji(p.icon) ? p.icon : '',
     };
@@ -34,9 +34,9 @@ export default function BaseMyDay({ data, me, meName, nameOf, ops, onOpenTask, o
     return (
       <TaskRow key={item.key} item={item} opts={{
         project: true, me, meLabel: meName, nameOf, ...extra,
-        canStatus: acc.perms.status, deniedStatus: acc.reason, canPlan: acc.perms.plan && item.kind === 'node', canAssign: acc.perms.assign && item.kind === 'node',
+        canStatus: acc.perms.status, deniedStatus: acc.reason, canPlan: acc.perms.plan, canAssign: acc.perms.assign,
         onToggle: () => ops.toggle(item, acc),
-        onOpen: () => (item.kind === 'node' ? onOpenTask(item.mapId, item.nodeId) : item.mapId && onProject(item.mapId)),
+        onOpen: () => onOpenTask(item.mapId, item.nodeId),
         onProject: () => item.mapId && onProject(item.mapId),
         onPlan: (el) => onPlanMenu(el, item, acc),
         onAssign: (el) => onAssignMenu(el, item, project, acc),

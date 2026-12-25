@@ -78,7 +78,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
       setNote('');
       // closed elsewhere in the meantime (another tab, the phone): TimerContext said so; no "recorded" toast
       if (rec?.alreadyEnded) return;
-      const unassigned = rec && !rec.map_id && !rec.task_id && !rec.node_id;
+      const unassigned = rec && !rec.map_id && !rec.node_id;
       toast({
         title: t('timeLog.timeRecorded'),
         description: t(unassigned && rec?.note ? 'timeLog.recordedDescInbox' : 'timeLog.recordedDesc', { minutes: rec?.duration_min ?? 0 }),
@@ -169,7 +169,7 @@ export default function TimeLogPanel({ mapId = '', nodes = [], fixed = false, op
         <ListState compact testid="timelog" error={loadError} onRetry={load} empty={entries.length === 0}
           emptyState={<p className="text-xs text-muted-foreground text-center py-6">{t('timeLog.empty')}</p>}>
           {entries.map((e) => {
-            const unassigned = !e.map_id && !e.task_id && !e.node_id;
+            const unassigned = !e.map_id && !e.node_id;
             return (
               // karta MUSÍ mít vlastní pozadí — bez něj splývá s panelem a název
               // úkolu + lišta výběrů vypadají jako prosvítající cizí okno

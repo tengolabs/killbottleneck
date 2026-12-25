@@ -41,9 +41,7 @@ export function useMap(mapId) {
   return { map: shown, failed, reload, setMap };
 }
 
-const targetOf = (item) => (item.kind === 'task'
-  ? { kind: 'task', id: item.id, mapId: item.mapId, nodeId: '' }
-  : { kind: 'node', id: item.nodeId, mapId: item.mapId, nodeId: item.nodeId });
+const targetOf = (item) => ({ kind: 'node', id: item.nodeId, mapId: item.mapId, nodeId: item.nodeId });
 
 export function useTaskOps({ user, locked, refresh }) {
   const { t, i18n } = useTranslation(['base', 'common']);

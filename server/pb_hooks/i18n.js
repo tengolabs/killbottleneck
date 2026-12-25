@@ -40,7 +40,7 @@ function requestLang(e) {
   }
 }
 
-// {x} interpolace: t(lang, "notify.taskAssigned", { who: "...", title: "..." })
+// {x} interpolace: t(lang, "notify.nodeUnblocked", { title: "...", project: "..." })
 function t(lang, key, params) {
   const entry = STRINGS[key];
   let s = entry ? (entry[lang] || entry.en) : key;
@@ -448,14 +448,6 @@ const STRINGS = {
     cs: "Člen {member} byl odebrán — uvolnily se pozice: {positions}. Jmenujte nové obsazení ve Správě organizace.",
     en: "Member {member} was removed — these positions are now vacant: {positions}. Appoint new holders in Organization settings.",
   },
-  "notify.taskAssigned": {
-    cs: "{actor} vám přiřazuje úkol „{title}“",
-    en: "{actor} assigned you the task \"{title}\"",
-  },
-  "notify.taskComment": {
-    cs: "{actor} komentuje úkol „{title}“",
-    en: "{actor} commented on the task \"{title}\"",
-  },
   // {steps} = the step's title, or the first two titles and "and N more" (helpers.js stepList)
   "notify.planSetByOther": {
     cs: "{who} vám plánuje „{step}“ na {day} (projekt „{project}“)",
@@ -518,6 +510,14 @@ const STRINGS = {
     cs: "{actor}: úkol „{title}“ v projektu „{project}“ je hotový",
     en: "{actor} completed the task \"{title}\" in project \"{project}\"",
   },
+  "notify.stepReturned": {
+    cs: "{actor}: úkol „{title}“ v projektu „{project}“ se vám vrací k dopracování",
+    en: "{actor} returned the task \"{title}\" in project \"{project}\" to you for more work",
+  },
+  "notify.stepsReturned": {
+    cs: "{actor}: {steps} v projektu „{project}“ se vám vracejí k dopracování",
+    en: "{actor} returned {steps} in project \"{project}\" to you for more work",
+  },
   "notify.mapArchived": {
     cs: "{actor}: projekt „{project}“ archivován. {tasks} z přehledu práce.",
     en: "{actor} archived the project \"{project}\". {tasks} your work overview.",
@@ -576,6 +576,10 @@ const STRINGS = {
   "notify.mapTransferred": {
     cs: "{actor}: váš projekt „{project}“ převeden na nového vlastníka ({owner}). Zůstáváte spolusprávcem.",
     en: "{actor} transferred your project \"{project}\" to a new owner ({owner}). You stay a co-admin.",
+  },
+  "notify.mapGiven": {
+    cs: "{actor}: projekt „{project}“ přešel na vás — jste jeho novým vlastníkem.",
+    en: "{actor} handed the project \"{project}\" over to you — you are its new owner.",
   },
   // deleting a member hands their shared projects over (decision 11 Nov 2026)
   "notify.mapHandedOver": {
@@ -816,14 +820,6 @@ const STRINGS = {
     cs: "Mapa byla mezitím upravena z jiného místa. Načtěte ji prosím znovu.",
     en: "The map was edited elsewhere in the meantime. Please reload it.",
   },
-  "err.subtaskNoChildren": {
-    cs: "Podúkol nemůže mít vlastní podúkoly.",
-    en: "A subtask cannot have its own subtasks.",
-  },
-  "err.taskOwnParent": {
-    cs: "Úkol nemůže být svým rodičem.",
-    en: "A task cannot be its own parent.",
-  },
   "err.invalidTimeEntry": { cs: "Neplatný záznam času: {reason}", en: "Invalid time entry: {reason}" },
 
   // sumáře / advisor / AI
@@ -891,7 +887,6 @@ const STRINGS = {
   "ruleRun.noParent": { cs: "úkol nemá nadřazený úkol", en: "the task has no parent task" },
   "ruleRun.targetGone": { cs: "cílový úkol už v mapě není", en: "the target task is no longer in the map" },
   "ruleRun.ambiguousDeputy": { cs: "zodpovědná osoba drží více pozic s různými zástupci ({emails}) — nastavte v pravidle zástupce konkrétní pozice", en: "the responsible person holds several positions with different deputies ({emails}) — set the deputy of a specific position in the rule" },
-  "ruleRun.tasksNotRestored": { cs: "podúkoly se nepodařilo obnovit", en: "the subtasks could not be restored" },
   "ruleRun.orgNoRestructure": { cs: "organizační strukturu přeskládává jen správce přímo, ne pravidla", en: "the organisation structure is rearranged only by an administrator directly, not by rules" },
   "ruleRun.apexNoMove": { cs: "vrchol mapy nejde přesunout", en: "the top of the map cannot be moved" },
   "ruleRun.selfMove": { cs: "úkol nejde přesunout sám pod sebe", en: "a task cannot be moved under itself" },
@@ -900,6 +895,12 @@ const STRINGS = {
   "ruleRun.unknownAssignee": { cs: "neznámý řešitel ({who}) — podúkol vznikl bez řešitele", en: "unknown assignee ({who}) — the subtask was created without an assignee" },
   "ruleRun.nodeGone": { cs: "úkol už v mapě není (mapa se změnila za běhu pravidla)", en: "the task is no longer in the map (it changed while the rule was running)" },
   "ruleRun.conditionsGone": { cs: "podmínky už neplatí (mapa se změnila za běhu pravidla)", en: "the conditions no longer hold (the map changed while the rule was running)" },
+  "ruleRun.conditionsNotMet": { cs: "v naplánovaný čas podmínky neplatily", en: "the conditions did not hold at the planned time" },
+  "ruleRun.agentBusy": { cs: "na úkolu už agent běží", en: "an agent is already running on the task" },
+  "ruleRun.agentUnknown": { cs: "„{agent}“ mezi agenty není", en: "\"{agent}\" is not among the agents" },
+  "ruleRun.agentOff": { cs: "agent „{agent}“ je vypnutý", en: "the agent \"{agent}\" is switched off" },
+  "ruleRun.agentNotAllowed": { cs: "agenta „{agent}“ autor pravidla spustit nesmí", en: "the author of the rule may not run the agent \"{agent}\"" },
+  "ruleRun.agentNotQueued": { cs: "agenta „{agent}“ se nepodařilo zařadit", en: "the agent \"{agent}\" could not be queued" },
   "ruleRun.chainCut": { cs: "řetěz pravidel přerušen (pojistka proti smyčce, hloubka {depth})", en: "rule chain interrupted (loop guard, depth {depth})" },
   "ruleRun.saveCap": { cs: "strop spuštění na jedno uložení ({n}, vč. řetězu)", en: "cap of rule runs per save ({n}, including the chain)" },
   "ruleRun.saveCapLater": { cs: "strop spuštění na jedno uložení ({n}, vč. řetězu) — úkol se vrátí do hodiny", en: "cap of rule runs per save ({n}, including the chain) — the task comes back within the hour" },
@@ -913,25 +914,9 @@ const STRINGS = {
   "err.transferSameOwner": { cs: "Tento účet už je vlastníkem projektu.", en: "This account already owns the project." },
   "err.nothingToUpdate": { cs: "Není co změnit — pošlete title nebo description.", en: "Nothing to update — send title or description." },
   "err.badMapKind": { cs: "Neplatný styl mapy — povolené hodnoty jsou project (dokončit) a process (nepřetržitý běh).", en: "Invalid map kind — allowed values are project (to finish) and process (keeps running)." },
-  "err.taskCreateDisabled": {
-    cs: "Samostatné položky už nejde zakládat — práce se zapisuje jako úkol v mapě. Založte nový úkol.",
-    en: "Standalone task items can no longer be created — work is written as a task on the map. Create a new task instead.",
-  },
   "err.tasksApiRemoved": {
     cs: "Rozhraní /v1/tasks bylo odstraněno — úkol je uzel s řešitelem nebo termínem. Používejte /v1/maps/{id}/nodes (MCP: add_nodes, update_node).",
     en: "The /v1/tasks endpoints were removed — a task is a node with an assignee or deadline. Use /v1/maps/{id}/nodes (MCP: add_nodes, update_node).",
-  },
-  "err.taskNeedsNode": {
-    cs: "Položka musí patřit ke konkrétnímu úkolu v mapě. Vyberte úkol, nebo ho pro tu práci nejdřív založte.",
-    en: "An item must belong to a specific task in the map. Pick a task, or create one for this work first.",
-  },
-  "err.taskNotOnApex": {
-    cs: "Na cíl projektu se položky věšet nedají — plní se splněním svých úkolů. Vyberte konkrétní úkol.",
-    en: "Items can't be attached to the project goal — it completes through its tasks. Pick a specific task.",
-  },
-  "err.taskDeadlineOwnerOnly": {
-    cs: "Termín úkolu „{title}\" smí změnit jen zadavatel nebo vlastník projektu.",
-    en: "Only the assigner or project owner can change the due date of task \"{title}\".",
   },
   "err.onlyOwnerCanShare": {
     cs: "Sdílení smí spravovat jen vlastník mapy nebo jmenovaný spolusprávce (úroveň Upravovat).",
@@ -1421,6 +1406,7 @@ const STRINGS = {
   "err.docImageSlot": { cs: "Takový snímek v prezentaci není.", en: "There is no such slide in the presentation." },
   "err.docImageMax": { cs: "Víc než {max} obrázky dokument mít nemůže — nejdřív jeden odeberte.", en: "A document can have at most {max} pictures — remove one first." },
   "err.imagesOff": { cs: "Obrázky jsou na této instanci vypnuté.", en: "Pictures are disabled on this instance." },
+  "err.imageBadFormat": { cs: "Formát obrázku „{format}“ neznám. Použít jde: {allowed}.", en: "Unknown picture format \"{format}\". Use one of: {allowed}." },
   "err.imageNotFound": { cs: "Obrázek nenalezen.", en: "Picture not found." },
   "err.imagePromptFailed": { cs: "Asistent teď nedokázal popis obrázku připravit — zkuste to za chvíli znovu.", en: "The assistant could not prepare the picture description right now — please try again in a moment." },
   "err.imageInPage": { cs: "Obrázek je ve stránce ({kde}) — nakreslením znovu by z ní zmizel. Nakreslete raději nový.", en: "The picture is on a page ({kde}) — redrawing it would remove it from there. Draw a new one instead." },
@@ -1647,8 +1633,8 @@ const STRINGS = {
     en: "Only the requester can withdraw the request.",
   },
   "err.nodeStatusOwnOnly": {
-    cs: "Stav úkolu smí měnit jen ten, kdo na něm má svou práci (zodpovědná osoba nebo řešitel).",
-    en: "Only someone with their own work on this task (responsible person or assignee) can change its status.",
+    cs: "Stav úkolu smí měnit jen ten, kdo na něm má svou práci (jeho řešitel).",
+    en: "Only someone with their own work on this task (its assignee) can change its status.",
   },
   "err.apiWorkStatusOnly": {
     cs: "Bez práva upravovat mapu lze přes API měnit jen stav (status) vlastního úkolu; ostatní pole mění vlastník nebo editor.",
@@ -1689,8 +1675,8 @@ const STRINGS = {
     en: "As a collaborator you add tasks under the project's goal (leave parent_id out) or under a task of your own (owner = you). Under someone else's task they are for the map owner or an editor.",
   },
   "err.nodePlanOwnOnly": {
-    cs: "Plán úkolu smí jako spolupracovník měnit jen ten, kdo na něm má svou práci (zodpovědná osoba nebo řešitel).",
-    en: "As a collaborator only someone with their own work on this task (responsible person or assignee) can change its plan.",
+    cs: "Plán úkolu smí jako spolupracovník měnit jen ten, kdo na něm má svou práci (jeho řešitel).",
+    en: "As a collaborator only someone with their own work on this task (its assignee) can change its plan.",
   },
   "err.apiWorkScope": {
     cs: "Jako spolupracovník lze přes API u vlastního úkolu měnit jen stav (status) a plán (planned_on), u úkolu, který jste sami přidali, i název (title); ostatní pole mění vlastník nebo editor.",

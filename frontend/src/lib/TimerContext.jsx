@@ -73,14 +73,13 @@ export function TimerProvider({ children }) {
     return () => clearInterval(t);
   }, [running]);
 
-  // start({map_id, task_id, node_id, client_id, label}) — server případný běžící záznam zavře
+  // start({map_id, node_id, client_id, label}) — server případný běžící záznam zavře
   // A start that is still on its way is not sent again for the same target: on a slow connection the second
   // click (nothing on the screen had changed yet) used to create a second entry. Both callers get the one entry.
   const starting = useRef(null); // { key, promise }
   const start = useCallback((target = {}) => {
     const body = {
       map_id: target.map_id || '',
-      task_id: target.task_id || '',
       node_id: target.node_id || '',
       client_id: target.client_id || '',
       label: (target.label || '').slice(0, 200),

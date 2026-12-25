@@ -1,6 +1,6 @@
 {
   "name": "killbottleneck-mcp",
-  "version": "1.0.0",
+  "version": "1.22.0",
   "description": "MCP server for killBottleneck — connect your AI assistant (Claude Desktop, Claude Code, …) to your killBottleneck instance and build goal maps conversationally.",
   "type": "module",
   "bin": {
@@ -8,6 +8,7 @@
   },
   "files": [
     "index.js",
+    "tools.json",
     "README.md",
     "LICENSE"
   ],
@@ -15,8 +16,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^3.24.0"
+    "@modelcontextprotocol/sdk": "^1.32.2"
   },
   "repository": {
     "type": "git",

@@ -6,7 +6,7 @@
 // počítají všechno v prohlížeči z kompletně stažených dat. Dokud nemáme vlastní
 // číslo, NESMÍME v marketingu slibovat nic o velkých týmech.
 //
-// Test nasype 500 uzlů / 2000 úkolů, změří dobu do použitelné stránky na
+// Test nasype 500 uzlů, změří dobu do použitelné stránky na
 // desktopu i na mobilní šířce a zapíše naměřené hodnoty do
 // /tmp/flowmap-scale-limits.json. PADÁ jen tehdy, když se něco skutečně rozbije
 // (chyba v konzoli, nedoručený obsah, překročený strop SLOW_MS) — samotná čísla
@@ -21,7 +21,6 @@ const OUT = '/tmp/flowmap-scale-limits.json';
 
 const MAPS = Number(process.env.SCALE_MAPS || 10);
 const NODES_PER_MAP = Number(process.env.SCALE_NODES_PER_MAP || 50);   // 10 × 50 = 500 uzlů
-const TASKS = Number(process.env.SCALE_TASKS || 2000);
 // Strop „ještě použitelné" stránky. Vyšší číslo neznamená chybu v kódu, ale
 // znamená, že se limit MUSÍ deklarovat a řešit (serverová agregace) — proto pád.
 const SLOW_MS = Number(process.env.SCALE_SLOW_MS || 15000);
@@ -66,20 +65,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ]);
     await sleep(1500);
 
-    console.log(`== nasypání dat: ${MAPS} map × ${NODES_PER_MAP} uzlů = ${MAPS * NODES_PER_MAP} uzlů, ${TASKS} zbytkových položek ==`);
-    // SLOVNÍK 17. 8. 2026: položky nejde založit uživatelem — dávky sází superuser
-    // (zátěž tabulky zbytkovými řádky se pořád měří, jen se sází povolenou cestou)
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
+    console.log(`== nasypání dat: ${MAPS} map × ${NODES_PER_MAP} uzlů = ${MAPS * NODES_PER_MAP} uzlů ==`);
     const seedStart = Date.now();
-    const seed = await page.evaluate(async (MAPS, NODES_PER_MAP, TASKS) => {
+    const seed = await page.evaluate(async (MAPS, NODES_PER_MAP) => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
       const H = { 'Content-Type': 'application/json', Authorization: auth.token };
       const me = 'admin@e2e.cz';
-      const su = await (await fetch('/api/collections/_superusers/auth-with-password', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
-      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
-      const myId = auth.record && auth.record.id;
       const day = (offset) => {
         const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offset);
         return d.toLocaleDateString('en-CA');
@@ -105,38 +96,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const r = await (await fetch('/api/collections/goalmaps/records', { method: 'POST', headers: H, body })).json();
         if (r.id) mapIds.push(r.id);
       }
-      // úkoly po dávkách (sériově by 2000 requestů trvalo věčnost)
-      let made = 0;
-      const BATCH = 25;
-      for (let i = 0; i < TASKS; i += BATCH) {
-        const chunk = [];
-        for (let k = 0; k < BATCH && i + k < TASKS; k++) {
-          const idx = i + k;
-          chunk.push(fetch('/api/collections/tasks/records', {
-            method: 'POST', headers: HS,
-            body: JSON.stringify({
-              owner: myId, owner_email: me,
-              title: `Úkol ${idx}`,
-              status: idx % 4 === 0 ? 'done' : 'todo',
-              assignee_email: me,
-              map: mapIds[idx % mapIds.length],
-              // úkol musí viset na konkrétním NE-vrcholovém uzlu; n1 je LICHÝ
-              // (owner '', bez termínu), takže se úkol nesloží do „mého" uzlu
-              // a měřená zátěž Můj den zůstává stejná
-              node_id: 'n1',
-              deadline: idx % 3 === 0 ? day((idx % 21) - 5) : '',
-            }),
-          }).then((r) => (r.ok ? 1 : 0)).catch(() => 0));
-        }
-        made += (await Promise.all(chunk)).reduce((a, b) => a + b, 0);
-      }
-      return { mapIds, tasksCreated: made, blobMaxBytes: blobMax };
-    }, MAPS, NODES_PER_MAP, TASKS);
+      return { mapIds, blobMaxBytes: blobMax };
+    }, MAPS, NODES_PER_MAP);
     const seedSec = Math.round((Date.now() - seedStart) / 1000);
-    console.log(`   nasypáno za ${seedSec}s — map: ${seed.mapIds.length}, úkolů: ${seed.tasksCreated}, ` +
+    console.log(`   nasypáno za ${seedSec}s — map: ${seed.mapIds.length}, ` +
       `největší JSON blob uzlů: ${Math.round(seed.blobMaxBytes / 1024)} kB (limit pole je 5 MB)`);
     expect(seed.mapIds.length === MAPS, `založeno ${seed.mapIds.length}/${MAPS} map`);
-    expect(seed.tasksCreated >= TASKS * 0.98, `založeno ${seed.tasksCreated}/${TASKS} úkolů`);
 
     // Doba do POUŽITELNÉ stránky: čeká se na skutečný obsah, ne na networkidle
     // (ten u SPA nastane dřív, než se dopočítá „Můj den" z dat v prohlížeči).
@@ -252,24 +217,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       };
       return {
         mapsBytes: await size('/api/collections/goalmaps/records?perPage=200&sort=-updated'),
-        tasksBytes: await size('/api/collections/tasks/records?perPage=1000&sort=-created'),
       };
     });
-    const totalKb = Math.round((payload.mapsBytes + payload.tasksBytes) / 1024);
+    const totalKb = Math.round(payload.mapsBytes / 1024);
     measured.payload = { ...payload, totalKb };
-    console.log(`   plná appka stáhne na stránku mapy ${Math.round(payload.mapsBytes / 1024)} kB ` +
-      `+ úkoly ${Math.round(payload.tasksBytes / 1024)} kB = ${totalKb} kB ` +
-      `(sám „Můj den" už ne — má serverový endpoint; tohle spotřebují seznam projektů a tabulka úkolů)`);
-    // Strop výpisu úkolů je 1000. `|| true` tu bývalo, takže kontrola nemohla
-    // NIKDY spadnout — vypadala jako pojistka a nebyla. Měření nad stropem je
-    // ale legitimní (schválně sáháme za hranu), takže se to jen HLÁSÍ, ne testuje.
-    if (TASKS > 1000) {
-      console.log(`   ⚠️ úkolů je ${TASKS}, klient jich načítá max 1000 — nad tím tabulka nevidí všechno`);
-    }
+    console.log(`   plná appka stáhne na stránku projekty ${totalKb} kB (sám „Můj den" už ne — má serverový endpoint; tohle spotřebují seznam projektů a tabulka úkolů)`);
 
     fs.writeFileSync(OUT, JSON.stringify({
       when: new Date().toISOString(),
-      scale: { maps: MAPS, nodesPerMap: NODES_PER_MAP, nodesTotal: MAPS * NODES_PER_MAP, tasks: seed.tasksCreated },
+      scale: { maps: MAPS, nodesPerMap: NODES_PER_MAP, nodesTotal: MAPS * NODES_PER_MAP },
       blobMaxBytes: seed.blobMaxBytes,
       measured,
     }, null, 2));

@@ -309,7 +309,7 @@ const catcher = http.createServer((req, res) => {
     const listWeb = (await rpc(web.access_token, 'tools/list')).tools;
     const listLocal = (await rpc(local.access_token, 'tools/list')).tools;
     const listHand = (await rpc(handKey.token, 'tools/list')).tools;
-    expect(listLocal.length === 37 && listHand.length === 37 && listWeb.length === PERSONAL_TOOLS.length && listWeb.every((t) => PERSONAL_TOOLS.includes(t.name)),
+    expect(listLocal.length === 39 && listHand.length === 39 && listWeb.length === PERSONAL_TOOLS.length && listWeb.every((t) => PERSONAL_TOOLS.includes(t.name)),
       `tools/list: the web agent sees the personal set, the others everything (${listWeb.length} / ${listLocal.length} / ${listHand.length})`);
     expect(!listWeb.some((t) => /page|rule|image|create_calendar|delete_calendar|org_structure/.test(t.name))
       && ['create_map', 'update_map', 'delete_node', 'delete_event', 'list_calendars'].every((n) => listWeb.some((t) => t.name === n)),
@@ -402,9 +402,9 @@ const catcher = http.createServer((req, res) => {
     const open = [await v1P('GET', '/api/kb/v1/maps'), await v1P('GET', '/api/kb/v1/members'), await v1P('GET', '/api/flowmap/v1/maps'), await v1P('GET', '/api/kb/v1/calendars'),
       await v1P('GET', '/api/kb/v1/my-day'), await v1P('GET', '/api/kb/v1/search?q=letenky')];
     expect(open.every((r) => r.status === 200), `v1 directly: maps, people, the list of calendars, my day and search stay open (${open.map((r) => r.status).join(' ')})`);
-    // what no tool of the personal set calls is closed too: the list of a task's reminders and deleting one, deleting a
+    // what no tool of the personal set calls is closed too: the list of reminders and deleting one, deleting a
     // whole series of events, deciding about somebody's time off (security review, 25 Dec 2026)
-    const unused = [await v1P('GET', `/api/kb/v1/maps/${mapP}/nodes/x/reminders`), await v1P('POST', `/api/kb/v1/maps/${mapP}/nodes/x/reminders/y/delete`, {}),
+    const unused = [await v1P('GET', '/api/kb/v1/reminders'), await v1P('GET', `/api/kb/v1/maps/${mapP}/nodes/x/reminders`), await v1P('POST', `/api/kb/v1/maps/${mapP}/nodes/x/reminders/y/delete`, {}),
       await v1P('POST', '/api/kb/v1/events/series/x/delete', {}), await v1P('POST', '/api/kb/v1/events/x/decide', { decision: 'approved' })];
     expect(unused.every((r) => r.status === 403 && /osobního asistenta/.test(r.json.error || '')),
       `v1 directly: reminders (list, delete), a series of events and a decision about time off are closed (${unused.map((r) => r.status).join(' ')})`);

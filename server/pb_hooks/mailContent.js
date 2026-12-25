@@ -120,6 +120,7 @@ const VOC_KEEP = ["dagmar", "ester", "miriam", "ingrid", "carmen", "karin", "ive
 function vocative(name) {
   const n = String(name || "").trim();
   if (!/^[A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž]{2,}$/.test(n)) return n;
+  if (n === n.toUpperCase()) return n;                                     // JAN, JP: no lower-case ending on capitals
   const lo = n.toLowerCase();
   if (VOC_EXCEPT[lo]) return VOC_EXCEPT[lo];
   if (VOC_KEEP.includes(lo)) return n;
@@ -132,12 +133,13 @@ function vocative(name) {
   if (/el$/.test(lo)) return n + "i";                                      // Daniel → Danieli, Michael → Michaeli
   return n + "e";                                                          // Jan → Jane, Richard → Richarde
 }
-// first name from the account name; an e-mail-like or empty name greets without a name
+// first name from the account name without the titles in front ("Ing. arch. Jan Novák"); an e-mail-like or empty name
+// and a lone initial ("J. Novák") greet without a name
 function firstName(u) {
   let n = "";
   // full_name is what the app shows and the profile edits (UserMenu, helpers userLabel); name is the older field
-  try { n = String(u.getString("full_name") || u.getString("name") || "").trim().split(/\s+/)[0] || ""; } catch (err) { n = ""; }
-  if (/[@\d]/.test(n) || n.length > 30) return "";
+  try { n = String(u.getString("full_name") || u.getString("name") || "").trim().replace(/^(?:[^\s.]{2,}\.\s+)+/, "").split(/\s+/)[0] || ""; } catch (err) { n = ""; }
+  if (/[@\d.]/.test(n) || n.length > 30) return "";
   return n.charAt(0).toUpperCase() + n.slice(1); // "jana" typed in lower case still greets "Jano"
 }
 // short day: cs "5. 12.", en "5 Dec"
@@ -272,9 +274,9 @@ function dailyMail(app, u, sumar, L, now, ds, art) {
 // which box of the digest a notification goes to
 function digestGroup(type, extra) {
   const kind = String((extra && extra.kind) || "");
-  if (type === "node_comment" || type === "task_comment") return "comments";
+  if (type === "node_comment") return "comments";
   if (type === "node_assigned" && kind === "done") return "done";
-  if ((type === "node_assigned" && (kind === "" || kind === "delegated")) || type === "task_assigned") return "assigned";
+  if (type === "node_assigned" && (kind === "" || kind === "delegated")) return "assigned";
   if (type === "deadline" || type.indexOf("deadline_request") === 0) return "due";
   return "other";
 }
@@ -320,7 +322,7 @@ function digestMail(app, u, rows, L, art) {
       if (left <= 0) break;
       left--;
       const url = notifyTargetUrl(app, { type: r.getString("type"), mapId: r.getString("map"), nodeId: r.getString("node_id"),
-        eventId: r.getString("event_id"), taskId: r.getString("task"), extra: jsonVal(r, "extra", {}) || {} });
+        eventId: r.getString("event_id"), extra: jsonVal(r, "extra", {}) || {} });
       // the project after the row — unless the notification's own text already names it
       const text = oneLine(r.getString("text"), 200), project = oneLine(titleOf(r.getString("map")), 60);
       items.push({ text: text + (key === "done" ? " 🎉" : ""), meta: project && text.indexOf(project) < 0 ? project : "",

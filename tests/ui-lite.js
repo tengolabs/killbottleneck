@@ -59,30 +59,23 @@ const clickText = async (page, text, sel = 'button, a') => {
     await sleep(1500);
 
     const today = new Date().toLocaleDateString('en-CA');
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     await page.evaluate(async (today) => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
       const H = { 'Content-Type': 'application/json', Authorization: auth.token };
-      const m = await (await fetch('/api/collections/goalmaps/records', {
+      const krok = (id, title, owner, deadline) => ({ id, type: 'goalNode', position: { x: 0, y: 120 }, data: { title, status: 'todo', owner, deadline } });
+      await (await fetch('/api/collections/goalmaps/records', {
         method: 'POST', headers: H,
         body: JSON.stringify({
           title: 'PROJEKT-LITE',
-          // n1 = neutrální uzel pro úkoly (bez garanta/termínu se v seznamech
-          // neukáže) — úkol musí viset na konkrétním NE-vrcholovém uzlu
           nodes: [
             { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'PROJEKT-LITE', title: 'PROJEKT-LITE', status: 'todo' } },
-            { id: 'n1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Zázemí úkolů', status: 'todo' } },
+            krok('dnes', 'LITE-DNES – objednat materiál na celou rekonstrukci kuchyně u Nováků', 'admin@e2e.cz', today),
+            krok('po', 'LITE-PO-TERMINU', 'admin@e2e.cz', '2026-07-01'),
+            krok('zadany', 'LITE-ZADANY', 'kolega@e2e.cz', today),
           ],
-          edges: [{ id: 'e-n1', source: 'apex', target: 'n1' }],
+          edges: ['dnes', 'po', 'zadany'].map((id) => ({ id: `e-${id}`, source: 'apex', target: id })),
         }),
       })).json();
-      const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
-      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
-      const myId = (auth.record || auth.model || {}).id;
-      const mk = (b) => fetch('/api/collections/tasks/records', { method: 'POST', headers: HS, body: JSON.stringify({ map: m.id, node_id: 'n1', owner: myId, owner_email: 'admin@e2e.cz', ...b }) });
-      await mk({ title: 'LITE-DNES – objednat materiál na celou rekonstrukci kuchyně u Nováků', status: 'todo', assignee_email: 'admin@e2e.cz', deadline: today });
-      await mk({ title: 'LITE-PO-TERMINU', status: 'todo', assignee_email: 'admin@e2e.cz', deadline: '2026-07-01' });
-      await mk({ title: 'LITE-ZADANY', status: 'todo', assignee_email: 'kolega@e2e.cz', deadline: today });
     }, today);
 
     console.log('== na telefonu naskočí lite sám ==');
@@ -170,12 +163,13 @@ const clickText = async (page, text, sel = 'button, a') => {
     txt = await page.evaluate(() => document.body.innerText);
     expect(txt.includes('Zprávy'), 'stránka zpráv se otevřela');
     // DeepSeek docs tester 16. 12. 2026: after "Mark all as read" nothing visibly changed (a 5 % tint)
+    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     await page.evaluate(async () => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
       const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
       const HS = { 'Content-Type': 'application/json', Authorization: su.token };
       const myId = (auth.record || auth.model || {}).id;
-      for (const text of ['LITE-ZPRAVA-1', 'LITE-ZPRAVA-2']) await fetch('/api/collections/notifications/records', { method: 'POST', headers: HS, body: JSON.stringify({ user: myId, type: 'task_assigned', text, read: false }) });
+      for (const text of ['LITE-ZPRAVA-1', 'LITE-ZPRAVA-2']) await fetch('/api/collections/notifications/records', { method: 'POST', headers: HS, body: JSON.stringify({ user: myId, type: 'node_assigned', text, read: false }) });
     });
     await page.reload({ waitUntil: 'networkidle2' });
     await page.waitForSelector('[data-testid="lite-zprava"]', { timeout: 10000 }).catch(() => {});
@@ -288,9 +282,9 @@ const clickText = async (page, text, sel = 'button, a') => {
     console.log('== plánování v lite režimu dá potvrzení a nesahá na termín ==');
     const beforePlan = await page.evaluate(async () => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
-      const r = await (await fetch('/api/collections/tasks/records?perPage=50', { headers: { Authorization: auth.token } })).json();
-      const t = (r.items || []).find((x) => x.title === 'LITE-PO-TERMINU');
-      return t ? { deadline: t.deadline, planned: t.planned_on } : null;
+      const r = await (await fetch('/api/collections/goalmaps/records?perPage=50', { headers: { Authorization: auth.token } })).json();
+      const d = (r.items || []).flatMap((x) => x.nodes || []).map((x) => x.data || {}).find((x) => x.title === 'LITE-PO-TERMINU');
+      return d ? { deadline: d.deadline, planned: d.plannedOn } : null;
     });
     const planned = await page.evaluate((title) => {
       const rows = [...document.querySelectorAll('div')].filter((el) => (el.innerText || '').includes(title)
@@ -308,9 +302,9 @@ const clickText = async (page, text, sel = 'button, a') => {
     expect(/Naplánováno na zítra/.test(txt), 'akce v lite režimu dá potvrzení');
     const afterPlan = await page.evaluate(async () => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
-      const r = await (await fetch('/api/collections/tasks/records?perPage=50', { headers: { Authorization: auth.token } })).json();
-      const t = (r.items || []).find((x) => x.title === 'LITE-PO-TERMINU');
-      return t ? { deadline: t.deadline, planned: t.planned_on } : null;
+      const r = await (await fetch('/api/collections/goalmaps/records?perPage=50', { headers: { Authorization: auth.token } })).json();
+      const d = (r.items || []).flatMap((x) => x.nodes || []).map((x) => x.data || {}).find((x) => x.title === 'LITE-PO-TERMINU');
+      return d ? { deadline: d.deadline, planned: d.plannedOn } : null;
     });
     expect(afterPlan?.deadline === beforePlan?.deadline,
       `TERMÍN se plánováním nezměnil (${afterPlan?.deadline} = ${beforePlan?.deadline})`);
@@ -325,18 +319,14 @@ const clickText = async (page, text, sel = 'button, a') => {
       const H = { 'Content-Type': 'application/json', Authorization: auth.token };
       // ⚠️ PROJEKT-LITE NENÍ jediná mapa (každý nový účet dostává úvodní mapu)
       // a bez sortu vrací PB pořadí náhodně → items[0] občas byla úvodní mapa
-      // bez uzlu n1 a zakládání úkolů tiše padalo na 400 (zdroj flaku sady).
+      // a kroky by přibyly do ní (zdroj flaku sady).
       const maps = await (await fetch('/api/collections/goalmaps/records?perPage=10&filter=' + encodeURIComponent('title="PROJEKT-LITE"'), { headers: H })).json();
       const map = maps.items[0];
       const day = (o) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + o); return d.toLocaleDateString('en-CA'); };
-      // node_id: 'n1' = neutrální uzel založený na začátku sady v mapě PROJEKT-LITE
-      const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
-      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
-      const myId = (auth.record || auth.model || {}).id;
-      const mk = (b) => fetch('/api/collections/tasks/records', { method: 'POST', headers: HS, body: JSON.stringify({ map: map.id, node_id: 'n1', assignee_email: 'admin@e2e.cz', status: 'todo', owner: myId, owner_email: 'admin@e2e.cz', ...b }) });
-      await mk({ title: 'LITE-DO-TYDNE', deadline: day(5) });
-      await mk({ title: 'LITE-POZDEJI', deadline: day(20) });
-      await mk({ title: 'LITE-BEZ-TERMINU' });
+      const add = (title, deadline) => fetch('/api/kb/node-add', { method: 'POST', headers: H, body: JSON.stringify({ mapId: map.id, title, parentId: 'auto', data: { owner: 'admin@e2e.cz', deadline } }) });
+      await add('LITE-DO-TYDNE', day(5));
+      await add('LITE-POZDEJI', day(20));
+      await add('LITE-BEZ-TERMINU', '');
     });
     await page.goto(`${BASE}/lite`, { waitUntil: 'networkidle2' });
     await sleep(2500);

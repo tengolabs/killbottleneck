@@ -234,7 +234,6 @@ export default function Home() {
                 orgLogo={org?.logo_url}
                 // Klik vede DO MAPY na uzel. Editace je v mapě (tužka / dvojklik)
                 // a v tabulce úkolů.
-                onOpenTask={(item) => navigate(item.mapId && item.nodeId ? `/map/${item.mapId}?node=${item.nodeId}` : '/tasks')}
                 onOpenNode={(item) => navigate(`/map/${item.mapId}?node=${item.id}`)}
                 onChanged={() => loadMaps()}
                 // chip → filters is written once (lib/myDayChips.js), Tasks uses the same function
@@ -458,10 +457,13 @@ export default function Home() {
         )}
       </div>
       </div>
+      {/* the icon is on MY projects only, so the window opens as the owner's: without `isOwner` it hid the whole
+          organization and the public link (since 20 Aug 2026). The cards show who has access: read again on closing. */}
       <ShareDialog
         open={!!shareMapId}
         mapId={shareMapId}
-        onClose={() => setShareMapId(null)}
+        isOwner
+        onClose={() => { setShareMapId(null); loadMaps(); }}
         orgMembers={orgMembers}
       />
       {mapCreationDialogs}

@@ -38,7 +38,7 @@ const MCP_READ_METHODS = ["initialize", "notifications/initialized", "ping", "to
 const MCP_READ_TOOLS = [
   "list_maps", "get_map", "list_rules", "list_rule_runs", "list_rule_templates", "get_org_structure",
   "list_people", "get_portfolio", "list_pages", "get_page", "list_events", "list_calendars", "who_is_away",
-  "my_day", "search",
+  "my_day", "search", "list_reminders",
 ];
 
 const LOCK_EXCEPTIONS = [

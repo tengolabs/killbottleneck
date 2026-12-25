@@ -1,8 +1,7 @@
-// MCP e2e: čerstvý kontejner (:20503) → uživatel + read_write API klíč přes REST →
-// spawn product/mcp/index.js (stdio) → ruční JSON-RPC dialog (initialize, tools/list,
-// create_map → get_map → add_nodes → update_node → delete_node; task nástroje NEEXISTUJÍ)
-// — celý řetěz MCP → v1 API → PocketBase naostro, bez SDK klienta v testu.
-// Předpoklad: v product/mcp proběhl `npm install`.
+// MCP end to end through the local package: a fresh container (:20503) → a user and a read_write key over REST →
+// product/mcp/index.js (stdio) → a JSON-RPC dialogue by hand (initialize, tools/list, create_map → get_map →
+// add_nodes → update_node → delete_node; there are no task tools) — the whole chain package → /mcp → v1 API →
+// PocketBase, without the client from the SDK. Needs `npm install` in product/mcp.
 const { execSync, spawn } = require('child_process');
 const path = require('path');
 const BASE = 'http://127.0.0.1:20503';
@@ -75,8 +74,8 @@ let mcp = null;
     mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
     const tools = await rpc('tools/list', {});
     const names = (tools.result.tools || []).map((t) => t.name).sort();
-    expect(names.length === 37 && names.includes('my_day') && names.includes('search') && names.includes('update_map') && names.includes('generate_image') && names.includes('create_events') && names.includes('create_map') && names.includes('create_page') && names.includes('create_rule') && names.includes('get_org_structure') && names.includes('list_people') && names.includes('get_portfolio'),
-      `tools/list → 37 nástrojů vč. my_day, search, update_map, generate_image, create_events, create_page, list_people a get_portfolio (${names.join(', ')})`);
+    expect(names.length === 39 && names.includes('list_reminders') && names.includes('delete_reminder') && names.includes('my_day') && names.includes('search') && names.includes('update_map') && names.includes('generate_image') && names.includes('create_events') && names.includes('create_map') && names.includes('create_page') && names.includes('create_rule') && names.includes('get_org_structure') && names.includes('list_people') && names.includes('get_portfolio'),
+      `tools/list → 39 nástrojů vč. my_day, search, update_map, generate_image, create_events, create_page, list_people a get_portfolio (${names.join(', ')})`);
     // Slovník 17. 8. 2026: úkol = uzel s řešitelem nebo termínem — task nástroje zanikly
     expect(!names.includes('add_task') && !names.includes('list_tasks') && !names.includes('update_task'),
       'task nástroje (add/list/update_task) NEEXISTUJÍ');
@@ -170,16 +169,17 @@ let mcp = null;
     r = await callTool('list_rules', { map_id: mapId });
     expect(!r.isError && /No rules/.test(r.text), 'po smazání žádná pravidla');
 
-    console.log('== konfliktní zápis (409 recovery) ==');
-    // cizí zápis mimo MCP session (přes PB session) posune updated → další MCP zápis
-    // s uloženou base_updated dostane 409 a nástroj vrátí aktuální strom k re-apply
+    console.log('== somebody else changes the project between two calls ==');
+    // The package keeps nothing between calls and the instance reads the fresh version before every write: the change
+    // made in the app stays and the write goes through at the first attempt.
     const mapRec = (await api('GET', `/api/collections/goalmaps/records/${mapId}`, { token: A })).json;
-    await api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: A, body: { title: 'MCP demo projekt (přejmenováno v UI)', nodes: mapRec.nodes, edges: mapRec.edges } });
-    r = await callTool('add_nodes', { map_id: mapId, items: [{ title: 'Po konfliktu' }] });
-    expect(r.isError && /modified elsewhere|409/.test(r.text) && /Current tree/.test(r.text),
-      '409 → nástroj vrátí aktuální strom k zopakování úpravy');
-    r = await callTool('add_nodes', { map_id: mapId, items: [{ title: 'Po konfliktu' }] });
-    expect(!r.isError && /Po konfliktu/.test(r.text), 'opakování po přenačtení projde');
+    const renamed = mapRec.nodes.map((n) => (n.id === krokA1 ? { ...n, data: { ...n.data, title: 'Krok A1 (přejmenováno v aplikaci)' } } : n));
+    const inApp = await api('PATCH', `/api/collections/goalmaps/records/${mapId}`, { token: A, body: { title: 'MCP demo projekt (přejmenováno v aplikaci)', nodes: renamed, edges: mapRec.edges } });
+    r = await callTool('add_nodes', { map_id: mapId, items: [{ title: 'Po cizí změně' }] });
+    expect(inApp.status === 200 && !r.isError && /Added 1 node/.test(r.text), `the write goes through (${inApp.status}, ${r.text.slice(0, 40)})`);
+    r = await callTool('get_map', { map_id: mapId });
+    expect(/MCP demo projekt \(přejmenováno v aplikaci\)/.test(r.text) && /Krok A1 \(přejmenováno v aplikaci\) \(id: /.test(r.text) && /Po cizí změně/.test(r.text),
+      'both changes are there: the new names from the app and the task added by the agent');
   } catch (e) {
     fail++; console.log('  ❌ výjimka:', e.message.slice(0, 200));
   } finally {

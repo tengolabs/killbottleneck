@@ -65,15 +65,16 @@ export const createOrgMap = () => kbSend('/api/kb/org-map');
 export const getMembers = () => kbSend('/api/kb/members', { method: 'GET' }).then((r) => (r && r.members) || []);
 export const resetUserPassword = (email) => kbSend('/api/kb/reset-user-password', { body: { email } });
 export const memberDeputy = (id, deputy) => kbSend('/api/kb/member-deputy', { body: { id, deputy } });
-// projects an account owns (before deleting the account — deletion cascades) and their transfer
+// the project gets another owner (its owner or an administrator); the previous one stays a co-manager
+export const transferMap = (id, email) => kbSend(`/api/kb/maps/${encodeURIComponent(id)}/transfer`, { body: { email } });
 // time entries left by deleted members — administrators only (the entries themselves stay personal)
 export const formerMembersTimeCount = () => kbSend('/api/kb/time/former-members?count=1', { method: 'GET' }).then((r) => (r && r.count) || 0);
 export const formerMembersTime = () => kbSend('/api/kb/time/former-members', { method: 'GET' }).then((r) => (r && r.entries) || []);
 export const userMapCounts = () => kbSend('/api/kb/users/map-counts', { method: 'GET' }).then((r) => (r && r.counts) || {});
-// `reassignTo` (e-mail): the answer also says how many open steps that member would receive
+// projects an account owns (before deleting the account); `reassignTo` (e-mail): the answer also says how many open steps
+// that member would receive
 export const userMaps = (id, reassignTo) => kbSend(`/api/kb/users/${encodeURIComponent(id)}/maps${reassignTo ? `?reassign_to=${encodeURIComponent(reassignTo)}` : ''}`, { method: 'GET' });
 // deleting an account; `reassignTo` passes the member's open steps to that member (server: users delete hooks)
 export const deleteMember = (id, reassignTo) => pb.collection('users').delete(id, reassignTo ? { query: { reassign_to: reassignTo } } : undefined);
-export const transferUserMaps = (id, email) => kbSend(`/api/kb/users/${encodeURIComponent(id)}/transfer-maps`, { body: email ? { email } : {} });
 export const savePurpose = (purpose, { replace } = {}) => kbSend('/api/kb/purpose', { body: { purpose, ...(replace ? { replace: true } : {}) } });
 

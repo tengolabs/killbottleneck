@@ -70,35 +70,25 @@ const clickButtonWithText = async (page, text) => {
     ]);
     await sleep(1500);
     const todayIso = new Date().toLocaleDateString('en-CA');
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
     await page.evaluate(async (todayIso) => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
       const H = { 'Content-Type': 'application/json', Authorization: auth.token };
-      // mapa napřed — úkol vždy patří do projektu (server volné úkoly odmítá);
-      // bez mapy by Home navíc ukazovala uvítací prázdný stav (panel se nerenderuje)
-      const m = await (await fetch('/api/collections/goalmaps/records', {
+      const krok = (id, title, owner, deadline) => ({ id, type: 'goalNode', position: { x: 0, y: 300 }, data: { title, status: 'todo', owner, deadline } });
+      // bez mapy by Home ukazovala uvítací prázdný stav (panel se nerenderuje)
+      await (await fetch('/api/collections/goalmaps/records', {
         method: 'POST', headers: H,
         body: JSON.stringify({
           title: 'Testovací projekt',
           nodes: [
             { id: 'node-1', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Testovací projekt', title: 'Testovací projekt', status: 'todo', owner: '', deadline: '' } },
-            // úkol musí ležet na uzlu → neutrální krok (bez ownera/termínu, ať nehne čísly sekcí)
-            { id: 'krok', type: 'goalNode', position: { x: 0, y: 300 }, data: { title: 'Krok', status: 'todo' } },
+            krok('presly', 'PRESLY-UKOL-XYZ', 'admin@e2e.cz', '2026-07-01'),
+            krok('dnesni', 'DNESNI-UKOL-XYZ', 'admin@e2e.cz', todayIso),
+            // úkol, který jsem ZADAL někomu jinému
+            krok('zadany', 'ZADANY-UKOL-XYZ', 'kolega@e2e.cz', '2026-07-02'),
           ],
-          edges: [{ id: 'e1', source: 'node-1', target: 'krok' }],
+          edges: ['presly', 'dnesni', 'zadany'].map((id) => ({ id: `e-${id}`, source: 'node-1', target: id })),
         }),
       })).json();
-      const su = await (await fetch('/api/collections/_superusers/auth-with-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identity: 'su@e2e.local', password: 'supersu12345' }) })).json();
-      const HS = { 'Content-Type': 'application/json', Authorization: su.token };
-      const myId = (auth.record || auth.model || {}).id;
-      const mk = (body) => fetch('/api/collections/tasks/records', {
-        method: 'POST', headers: HS,
-        body: JSON.stringify({ map: m.id, node_id: 'krok', assignee_email: 'admin@e2e.cz', owner: myId, owner_email: 'admin@e2e.cz', ...body }),
-      });
-      await mk({ title: 'PRESLY-UKOL-XYZ', status: 'todo', deadline: '2026-07-01' });
-      await mk({ title: 'DNESNI-UKOL-XYZ', status: 'todo', deadline: todayIso });
-      // úkol, který jsem ZADAL někomu jinému (owner=admin server-side, řešitel=kolega)
-      await mk({ title: 'ZADANY-UKOL-XYZ', status: 'todo', deadline: '2026-07-02', assignee_email: 'kolega@e2e.cz' });
       // nápad ze zásobníku s termínem po termínu → má se ukázat v Můj den s badge „nápad"
       await fetch('/api/collections/buffer_nodes/records', {
         method: 'POST', headers: H,
@@ -251,11 +241,9 @@ const clickButtonWithText = async (page, text) => {
     // stav v DB je jediný nesporný důkaz, že akce opravdu zapsala
     const taskState = (title) => page.evaluate(async (title) => {
       const auth = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}');
-      const r = await (await fetch('/api/collections/tasks/records?perPage=200', {
-        headers: { Authorization: auth.token },
-      })).json();
-      const t = (r.items || []).find((x) => x.title === title);
-      return t ? { deadline: t.deadline, status: t.status, planned_on: t.planned_on } : null;
+      const r = await (await fetch('/api/collections/goalmaps/records?perPage=50', { headers: { Authorization: auth.token } })).json();
+      const d = (r.items || []).flatMap((x) => x.nodes || []).map((x) => x.data || {}).find((x) => x.title === title);
+      return d ? { deadline: d.deadline, status: d.status, planned_on: d.plannedOn } : null;
     }, title);
 
     await page.goto(`${BASE}/`, { waitUntil: 'networkidle2' });

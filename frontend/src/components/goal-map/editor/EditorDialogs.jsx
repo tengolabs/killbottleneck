@@ -30,7 +30,7 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
   const {
     rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
     saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
-    shareOpen, setShareOpen, handleAccessChanged, takeOverOwnWrite,
+    shareOpen, setShareOpen, handleAccessChanged, handleTransferred, takeOverOwnWrite,
   } = dialogs;
   return (
     <>
@@ -118,6 +118,7 @@ export default function EditorDialogs({ mapa, access, node, dialogs }) {
         onClose={() => setShareOpen(false)}
         onMapBumped={() => takeOverOwnWrite({ duvera: false })}
         onAccessChanged={handleAccessChanged}
+        onTransferred={handleTransferred}
       />
     </>
   );

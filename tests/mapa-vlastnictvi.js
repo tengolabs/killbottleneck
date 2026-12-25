@@ -3,8 +3,7 @@
 //   • archivace nevlastníkem → nahlas 400, ne tichá 200 bez účinku;
 //   • /maps/{id}/transfer (vlastník nebo admin): owner + owner_email, nový vlastník
 //     bez řádku sdílení, dosavadní zůstává spolusprávcem; cizí adresa ne;
-//   • /users/{id}/maps + /users/{id}/transfer-maps (jen admin) — krok před smazáním účtu:
-//     mazaný vlastník spolusprávcem NEzůstává a po smazání účtu jeho e-mail zmizí ze sdílení
+//   • /users/{id}/maps (jen admin) — co účet vlastní, krok před jeho smazáním; po smazání účtu jeho e-mail zmizí ze sdílení
 //     VŠECH map (jinak by znovuregistrace téže adresy přístup oživila — nález 17. 8. u org mapy);
 //   • PATCH pole owner vlastníkem jde stejnou cestou (owner_email dopočítán);
 // On the shared harness since code analysis 4 (T1-09): the port is assigned by Docker, no own `docker run`.
@@ -82,24 +81,19 @@ H.beh(async () => {
     expect(r.status === 403, `výčet projektů cizího účtu vidí jen admin (${r.status})`);
     r = await api('GET', `/api/kb/users/${clen3.id}/maps`, { token: admin.token });
     expect(r.status === 200 && r.json.count >= 1 && r.json.maps.some((x) => x.id === m.id), `admin vidí, co clen3 vlastní (${r.json && r.json.count})`);
-    r = await api('POST', `/api/kb/users/${clen3.id}/transfer-maps`, { token: clen1.token, body: {} });
-    expect(r.status === 403, `převzetí všech projektů jen admin (${r.status})`);
     // clen3 má navíc work sdílení na cizí mapě (adminově druhé) — po smazání účtu musí zmizet i to
     const m2 = (await api('POST', '/api/collections/goalmaps/records', { token: admin.token,
       body: Object.assign(mapaTelo('Projekt B', [uzel('x', 'Krok')]), { owner: admin.id, owner_email: admin.email }) })).json;
     await api('POST', '/api/kb/share', { token: admin.token, body: { action: 'share', mapId: m2.id, email: clen3.email, permission: 'work' } });
-    // Decision 11 Nov 2026 (code analysis 4, S4-01/S3-02): the administrator takes over ONLY the projects
-    // they already have access to. clen3 also owns the private intro projects — those are not transferred
-    // (and not listed by title); they go away with the account. Until 11 Nov this block expected
-    // `transferred === count` (everything, private included) and the deleted owner removed from the shares
-    // right at the transfer; now the previous owner stays a co-admin until the account is really deleted.
+    // Decision 11 Nov 2026 (code analysis 4, S4-01/S3-02): the administrator takes over ONLY the projects they already
+    // have access to. clen3 also owns the private intro projects — those are not listed by title and go away with the
+    // account. The previous owner stays a co-admin until the account is really deleted.
     const pred = (await api('GET', `/api/kb/users/${clen3.id}/maps`, { token: admin.token })).json;
     const pocetPred = pred.count;
     expect(pred.maps.length === 1 && pred.maps[0].id === m.id && pred.private_count === pocetPred - 1 && pocetPred >= 2,
       `admin vidí názvem jen sdílený projekt, soukromé úvodní jen počtem (${pred.maps.length} + ${pred.private_count} soukromých z ${pocetPred})`);
-    r = await api('POST', `/api/kb/users/${clen3.id}/transfer-maps`, { token: admin.token, body: {} });
-    expect(r.status === 200 && r.json.transferred === 1 && r.json.private_count === pocetPred - 1 && Array.isArray(r.json.skipped) && r.json.skipped.length === 0 && r.json.owner_email === admin.email,
-      `admin převzal jen projekt, ke kterému má přístup; soukromé nechal být (${r.status} ${JSON.stringify(r.json)})`);
+    r = await api('POST', `/api/kb/maps/${m.id}/transfer`, { token: admin.token, body: { email: admin.email } });
+    expect(r.status === 200 && r.json.owner_email === admin.email, `admin převzal projekt, ke kterému má přístup (${r.status} ${JSON.stringify(r.json)})`);
     mm = (await mapu(m.id, admin)).json;
     expect(mm.owner === admin.id && mm.owner_email === admin.email, 'mapa je adminova');
     expect((mm.shared_with_edit || []).includes(clen3.email),
@@ -141,11 +135,8 @@ H.beh(async () => {
     expect(r.status === 400, `owner na neexistující účet → 400 (${r.status})`);
 
     console.log('== adresa nového vlastníka s velkými písmeny (nález S3-05) ==');
-    // accounts are stored lower-case; the routes must find the account whatever case the caller typed
+    // accounts are stored lower-case; the route must find the account whatever case the caller typed
     r = await api('POST', `/api/kb/maps/${m.id}/transfer`, { token: clen1.token, body: { email: '  ' + clen2.email.toUpperCase() + ' ' } });
     expect(r.status === 200 && r.json.owner_email === clen2.email, `převod jednoho projektu na „${clen2.email.toUpperCase()}“ najde účet (${r.status} ${errOf(r)})`);
-    r = await api('POST', `/api/kb/users/${clen2.id}/transfer-maps`, { token: admin.token, body: { email: clen1.email.toUpperCase() } });
-    mm = (await mapu(m.id, clen1)).json;
-    expect(r.status === 200 && mm.owner === clen1.id, `hromadný převod na adresu s velkými písmeny najde účet (${r.status} ${errOf(r)})`);
   }
 }, { nazev: 'MAPA-VLASTNICTVI' });

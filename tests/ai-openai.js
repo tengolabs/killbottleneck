@@ -244,17 +244,11 @@ const api = async (path, { token, body, method } = {}) => {
     console.log('== ranní shrnutí (jiná cesta než poradce: prostý text, bez auth kontextu) ==');
     // Shrnutí generuje i cron bez přihlášeného uživatele — proto má vlastní
     // větev v helpers.js. Aby bylo co shrnovat, musí mít uživatel otevřenou práci.
-    execSync(`docker exec ${NAME} /app/pocketbase superuser upsert su@e2e.local supersu12345`, { stdio: 'ignore' });
-    const ST = (await api('/api/collections/_superusers/auth-with-password', { body: { identity: 'su@e2e.local', password: 'supersu12345' } })).json.token;
-    const uid = ((await api(`/api/collections/users/records?filter=${encodeURIComponent("email='a@x.cz'")}`, { token: ST })).json.items || [])[0].id;
     const mapa = (await api('/api/collections/goalmaps/records', { token: T, body: { title: 'Administrativa', nodes: [
       { id: 'apex', type: 'apexNode', position: { x: 0, y: 0 }, data: { nodeType: 'apex', apexText: 'Administrativa', title: 'Administrativa', status: 'todo' } },
-      { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Agenda', status: 'todo' } },
+      { id: 'a1', type: 'goalNode', position: { x: 0, y: 120 }, data: { title: 'Zaplatit fakturu Novák', status: 'todo', owner: 'a@x.cz', deadline: '2026-07-01' } },
     ], edges: [{ id: 'e-a1', source: 'apex', target: 'a1' }] } })).json;
-    await api('/api/collections/tasks/records', { token: ST, body: {
-      title: 'Zaplatit fakturu Novák', status: 'todo', deadline: '2026-07-01',
-      assignee_email: 'a@x.cz', map: mapa.id, node_id: 'a1', owner: uid, owner_email: 'a@x.cz',
-    } });
+    expect(!!mapa.id, 'projekt s jedním krokem po termínu');
     r = await api('/api/kb/my-summary/refresh', { token: T, body: {} });
     // routa vrací celý záznam: { summary: { date, provider, text } }
     const shrnuti = ((r.json || {}).summary || {});

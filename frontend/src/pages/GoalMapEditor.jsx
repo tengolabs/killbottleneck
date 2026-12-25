@@ -338,6 +338,11 @@ function EditorContent({ mapId, personalMap = false }) {
     setMapShare((s) => (s ? { ...s, ...list } : s));
     setSharedCount(new Set([...(list.sharedWith || []), ...(list.sharedWithEdit || [])]).size);
   }, []);
+  // the project was handed over in the sharing dialog: it has another owner and I stay a co-manager
+  const handleTransferred = useCallback((ownerEmail) => {
+    setIsMapOwner(false);
+    setMapShare((s) => (s ? { ...s, ownerEmail } : s));
+  }, []);
   // vybraný uzel → AI asistent („tenhle krok“ = vybraný uzel; Richard 14. 9. 2026).
   // Jen id + název (ne poloha), ať se kontext nemění při tažení uzlu.
   const { setUzel: hlasUzelAsistentovi, spust: spustAsistenta } = useAsistent();
@@ -2036,7 +2041,7 @@ function EditorContent({ mapId, personalMap = false }) {
         dialogs={{
           rulesOpen, rulesDefaults, setRulesOpen, handleEnableWaiting,
           saveTplOpen, setSaveTplOpen, skinOpen, setSkinOpen,
-          shareOpen, setShareOpen, handleAccessChanged, takeOverOwnWrite,
+          shareOpen, setShareOpen, handleAccessChanged, handleTransferred, takeOverOwnWrite,
         }}
       />
     </div>
