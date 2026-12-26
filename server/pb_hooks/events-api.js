@@ -300,7 +300,8 @@ function pocetUdalostiKalendare(app, calId) {
 
 // kdo je pryč v okně dní (nepřítomnosti, které nečekají na schválení a nebyly
 // zamítnuty). Jeden řádek na člověka a událost; řazeno od začátku.
-function whoIsAway(app, from, to, user) {
+// waiting = the other half: time off that was asked for and nobody has decided yet
+function whoIsAway(app, from, to, user, waiting) {
   const kal = kalendareMapa(app, user);
   const absence = Object.keys(kal).filter((id) => kal[id].getString("kind") === "absence" && !kal[id].getBool("archived"));
   if (!absence.length) return [];
@@ -313,7 +314,7 @@ function whoIsAway(app, from, to, user) {
       "(" + kalFiltr + ') && day <= {:to} && (end_day >= {:from} || day >= {:from})',
       "day,time", MAX_EVENTS_LIST, 0, params);
   } catch (err) { rows = []; }
-  rows = rows.filter((r) => r.getString("status") !== "requested" && r.getString("status") !== "rejected");
+  rows = rows.filter((r) => (waiting ? r.getString("status") === "requested" : r.getString("status") !== "requested" && r.getString("status") !== "rejected"));
   const ids = new Set();
   for (const r of rows) { ids.add(r.getString("owner")); for (const p of r.get("participants") || []) ids.add(p); }
   const emaily = {};

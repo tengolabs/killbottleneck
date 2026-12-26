@@ -161,7 +161,7 @@ function vykonej(app, auth, L, name, args, ktx) {
       const MAX_LIDI = 150;
       const radky = rows.slice(0, MAX_LIDI).map((m) => `• ${m.email}${m.name || m.full_name ? ` — ${m.name || m.full_name}` : ""} (${m.role || "member"})`);
       if (rows.length > MAX_LIDI) radky.push(`… and ${rows.length - MAX_LIDI} more members (ask the user for a name or e-mail to narrow it down)`);
-      return { text: radky.join("\n") || "No members." };
+      return { text: rows.length ? `${rows.length} member${rows.length === 1 ? "" : "s"}:\n${radky.join("\n")}` : "No members." };
     }
     default: return { text: "Error: unknown tool " + name };
   }

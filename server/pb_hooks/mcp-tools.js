@@ -568,6 +568,8 @@ function renderNode(n, depth, out, how) {
   const mine = how === "root" ? (depth === 0 ? "full" : "hint") : how;
   if (desc) putLine(out, depth, `${ind}    ↳ ${clipText(desc, ind, mine)}`);
   if (note) putLine(out, depth, `${ind}    ⚙ automation wish: ${clipText(note, ind, mine)}`);
+  const ask = n.deadline_request;
+  if (ask) putLine(out, depth, `${ind}    ⏳ ${ask.by || "somebody"} asks for the deadline ${ask.wanted}, waiting for an answer (accept = set that deadline)${ask.note ? `: ${clipText(ask.note, ind, mine)}` : ""}`);
   const inside = { all: 0, done: 0 };
   const kids = n.children || [];
   if (!kids.length) return inside;
@@ -698,7 +700,7 @@ function renderCalendar(c) {
   return `${c.name} [${c.kind}] (id: ${c.id}${c.color ? ", " + c.color : ""}, write: ${c.write_access}${kdo}${c.needs_approval ? ", time off needs approval" : ""}${c.archived ? ", archived" : ""})${c.description ? ` ↳ ${String(c.description).slice(0, 120)}` : ""}`;
 }
 function renderAway(x) {
-  return `${x.from}${x.to !== x.from ? " → " + x.to : ""} — ${x.email}: ${x.title} (${x.calendar}, event id: ${x.event_id})`;
+  return `${x.from}${x.to !== x.from ? " → " + x.to : ""} — ${x.email}${x.name ? ` (${x.name})` : ""}: ${x.title} (${x.calendar}, event id: ${x.event_id})`;
 }
 function renderReminder(x) {
   return `${x.fires_at} — "${x.node_title}" in "${x.map_title}" (map id: ${x.map_id}, node id: ${x.node_id}${x.fired ? ", already fired" : ""})`;

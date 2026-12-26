@@ -213,7 +213,7 @@ only the address differs.
    }
    ```
 
-Tools (39; the npm package 35): projects and tasks (`list_maps`, `get_map`, `create_map`, `update_map`,
+Tools (39): projects and tasks (`list_maps`, `get_map`, `create_map`, `update_map`,
 `add_nodes`, `update_node`, `delete_node`, `my_day`, `search`), people and overviews (`list_people`,
 `get_portfolio`, `get_org_structure`), calendar events and timed reminders (`create_event`, `list_events`,
 `create_reminder`, `list_reminders`, `delete_reminder` and others), pages and pictures (`create_page`,

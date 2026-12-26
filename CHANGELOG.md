@@ -7,6 +7,29 @@ The version you are running is shown in the **About** dialog; the same string is
 (see [Updating](https://killbottleneck.com/guide/updating)) — read the **Upgrade notes**
 below before you jump several versions.
 
+## v1.23.0 — 2026-12-26
+
+**The assistant talks a plan through first and keeps the day you said**
+
+**Upgrade notes:** no migration and no new setting. The answers of the MCP tools `get_map` and `who_is_away` carry a little
+more text (below), their input stays the same.
+
+- **A new plan is talked through first.** The assistant says how it understands it, proposes stages with the reasons, points out
+  what people often underestimate and asks one question; the project is created when you agree. When you list the steps yourself
+  or want the project right away, the card comes at once as before.
+- **The day you say for a new task ends up in the task.** "Add ordering the carpets for Wednesday" was often confirmed in the
+  reply and created without a date. The same fix ends the long wait some models had when creating a project.
+- **Answers explain why** and are longer where there is something to discuss; a simple instruction is still handled briefly.
+- **It says right away what it cannot do** — send a text message or an e-mail, call, order, pay, print — and prepares the text,
+  points for the call, a task or a reminder instead of asking for details.
+- **It finishes what it announced.** A reply that only promised an action ("I'll check the calendar") used to be the end of it.
+- **A reply that ends with a question comes with answers to click**, short ones as well.
+- **Waiting requests for another deadline are visible** to the assistant and to connected agents in `get_map`: who asks, for
+  which date and why. `who_is_away` names the person next to the e-mail.
+- **Deleting one of two ideas whose titles differ only in accents** deletes that one; until now both went.
+- Everyday sentences open the right tools more often (larger text, a simpler app, what moved in a project, a client's address),
+  and "9:00" is accepted as a time.
+
 ## v1.22.0 — 2026-12-25
 
 **Hand a project over to a colleague**

@@ -485,7 +485,7 @@ H.beh(async () => {
     { title: 'Povolení a živnost' }, { title: 'Stánek a vybavení', children: [{ title: 'Gril a chladnička', icon: '🔥' }] }, { title: 'Dodavatelé surovin' }, { title: 'První prodejní den' } ] }));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Chtěl bych vytvořit novou mapu: hotdog stánek, prodávat párky v rohlíku.' } });
   expect((posledniVolani().tools || []).some((t) => t.function.name === 'create_project'), 'věta „vytvořit novou mapu“ nabídne modelu create_project (skupina projekt)');
-  expect(/vlastníkem je VŽDY uživatel/.test(systemZ(posledniVolani())) && /ROVNOU zavolej create_project/.test(systemZ(posledniVolani())), 'pravidlo: vlastník = uživatel, návrh kroků a rovnou nástroj');
+  expect(/vlastníkem je VŽDY uživatel/.test(systemZ(posledniVolani())) && /NOVÝ ZÁMĚR/.test(systemZ(posledniVolani())) && /zavolej create_project ROVNOU/.test(systemZ(posledniVolani())), 'pravidlo: vlastník = uživatel, návrh kroků a rovnou nástroj');
   chat = r.json.chat;
   const kP = (chat.messages[chat.messages.length - 1].karty || []).find((k) => k.type === 'akce');
   expect(!!kP && /Založit nový projekt 🌭 „Hotdog stánek“ — cíl: Prodávat párky/.test(kP.popis) && /5 prvními kroky/.test(kP.popis), `karta: emoji projektu, název, cíl, počet kroků vč. vnořených (${kP && kP.popis})`);
@@ -1793,7 +1793,7 @@ H.beh(async () => {
   expect(dov.length === 1 && dov[0].kind === 'absence' && JSON.stringify(dov[0].away) === JSON.stringify(['clen@example.com']) && dov[0].end_day === den(9), `dovolená zapsána za kolegyni, kolegyně ji vidí (${JSON.stringify(dov[0])})`);
   fronta.push(nastroj('who_is_away', { from: den(5), to: den(12) }), text('Jana je pryč.'));
   r = await inst.api('POST', '/api/kb/chat', { token: A, body: { chat_id: chat.id, message: 'Kdo bude příští týden pryč?' } });
-  expect(r.json.chat.pending.length === 0 && toolZ(posledniVolani()).some((m) => m.tool_name === 'who_is_away' && new RegExp(`${den(5)} → ${den(9)} — clen@example.com: Dovolená \\(Nepřítomnosti`).test(m.content)), 'who_is_away vrátil řádek s kolegyní');
+  expect(r.json.chat.pending.length === 0 && toolZ(posledniVolani()).some((m) => m.tool_name === 'who_is_away' && new RegExp(`${den(5)} → ${den(9)} — clen@example.com \\([^)]+\\): Dovolená \\(Nepřítomnosti`).test(m.content)), 'who_is_away vrátil řádek s kolegyní i se jménem');
   fronta.push(nastroj('list_calendars', {}), text('Máte dva kalendáře.'));
   r = await inst.api('POST', '/api/kb/chat', { token: B, body: { message: 'Jaké máme sdílené kalendáře?' } });
   expect(toolZ(posledniVolani()).some((m) => m.tool_name === 'list_calendars' && /Nepřítomnosti \[absence\]/.test(m.content) && /Zasedačka \[resource\]/.test(m.content)), 'list_calendars vypíše oba');

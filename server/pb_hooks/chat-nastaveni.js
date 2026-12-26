@@ -224,7 +224,7 @@ function ctiSdileni(app, auth, a) {
     `Sharing of "${m.getString("title")}" (owner ${vlastnikEmail(app, m) || "?"}):`,
     `team access (every member of the instance): ${m.getString("team_access") || "none"}`,
     `public link: ${m.getBool("is_public") ? "yes" : "no"}`,
-    lide.length ? "shared by name (read = views and comments, work = collaborator, edit = co-manager):" : "shared by name: nobody",
+    lide.length ? "shared by name (read = views and comments, work = collaborator, edit = co-manager; tell the user in their own words, never print read / work / edit):" : "shared by name: nobody",
   ].concat(lide);
   return { text: out.join("\n") };
 }
@@ -360,7 +360,7 @@ function ctiNastaveni(app, auth, ktx, L) {
         out.push(`  · ${m.email}${m.name || m.full_name ? ` — ${m.name || m.full_name}` : ""} [${m.role || "user"}${pr.length ? "; " + pr.join(", ") : ""}]${m.deputy ? ` deputy: ${m.deputy}` : ""}`);
       }
       if (rows.length > MAX_CLENU) out.push(`  · … and ${rows.length - MAX_CLENU} more (list_people shows everyone)`);
-      out.push(`  (invite_member${admin ? "; update_member changes role, flags and deputy" : (H.smiEditovatOrgStrukturu(auth) ? "; deputy via update_member" : "; a deputy is set by an administrator or the org structure manager")}; deleting an account or resetting a colleague's password is done only in Organization settings)`);
+      out.push(`  (invite_member${admin ? "; update_member changes role, flags and deputy" : (H.smiEditovatOrgStrukturu(auth) ? "; deputy via update_member" : "; a deputy is set by an administrator or the org structure manager")}${admin ? "" : "; the user is NOT an administrator and cannot change anybody's role — say so at once, do not offer it or ask to confirm it"}; deleting an account or resetting a colleague's password is done only in Organization settings)`);
     }
   }
   out.push("");

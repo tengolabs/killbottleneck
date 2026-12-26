@@ -40,7 +40,7 @@ const chatHandler = (req, res, body) => {
   if (req.url.startsWith('/api/tags')) { res.end('{"models":[{"name":"m-a"}]}'); return; }
   volaniChatu.push(JSON.parse(body || '{}'));
   if (chatSpadne > 0) { chatSpadne -= 1; res.statusCode = 500; res.end('{"error":"model spadl"}'); return; }
-  const odpoved = JSON.stringify({ message: { role: 'assistant', content: 'Mám to, roztřídím.' }, prompt_eval_count: 10, eval_count: 5, done: true });
+  const odpoved = JSON.stringify({ message: { role: 'assistant', content: 'Obojí je v pořádku.' }, prompt_eval_count: 10, eval_count: 5, done: true });
   if (chatZdrzeni > 0) setTimeout(() => res.end(odpoved), chatZdrzeni); else res.end(odpoved);
 };
 

@@ -192,8 +192,10 @@ function vykonej(app, auth, L, name, args, ktx) {
       const E = require(`${__hooks}/events-api.js`);
       const r = E.listAway(app, { from: a.from, to: a.to }, auth);
       const w = (r.body && r.body.away) || [];
-      if (!w.length) return { text: `Nobody is away between ${r.body.from} and ${r.body.to}.` };
-      return { text: M.DATA_FENCE + "\n\n" + w.map((x) => `• ${M.renderAway(x)}`).join("\n") };
+      const asked = E.whoIsAway(app, r.body.from, r.body.to, auth, true); // "nobody" with two requests on the table misled (25 Dec 2026)
+      if (!w.length && !asked.length) return { text: `Nobody is away between ${r.body.from} and ${r.body.to}.` };
+      const list = (rows) => rows.map((x) => `• ${M.renderAway(x)}`).join("\n");
+      return { text: M.DATA_FENCE + "\n\n" + (w.length ? list(w) : "Nobody has approved time off in this range.") + (asked.length ? `\n\nRequested, waiting for approval (mention them, they are not decided yet):\n${list(asked)}` : "") };
     }
     case "create_calendar": {
       return SPOL().sDocasnymKlicem(app, auth, (v1) => {

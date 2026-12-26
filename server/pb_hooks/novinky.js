@@ -10,6 +10,22 @@
 //
 // Tři až pět bodů, každý jedna věta, jazykem uživatele. Ne changelog.
 module.exports = {
+  "v1.23.0": {
+    cs: [
+      "Nový záměr s vámi asistent nejdřív probere: navrhne postup po etapách s důvody a projekt založí, až řeknete.",
+      "Když u nového úkolu řeknete den („na středu“, „za čtrnáct dní“), úkol se s tím dnem opravdu založí.",
+      "Asistent odpovídá podrobněji a vysvětluje proč; jednoduché pokyny vyřídí dál krátce.",
+      "Když něco neumí, třeba poslat SMS nebo zavolat, řekne to hned a připraví vám text nebo připomínku.",
+      "Asistent vidí čekající žádosti o jiný termín a u nepřítomností říká jméno.",
+    ],
+    en: [
+      "The assistant talks a new plan through with you first: it proposes stages with the reasons and creates the project when you say so.",
+      "When you name a day for a new task (\"on Wednesday\", \"in two weeks\"), the task is really created with that day.",
+      "The assistant answers in more detail and explains why; simple instructions stay short.",
+      "When it cannot do something, such as sending a text message or calling, it says so right away and prepares the text or a reminder.",
+      "The assistant sees waiting requests for another deadline and names the person who is away.",
+    ],
+  },
   "v1.22.0": {
     cs: [
       "Projekt předáte kolegovi v okně Sdílet dole: stane se vlastníkem, dozví se to ve zvonečku a vy zůstanete spolusprávcem.",

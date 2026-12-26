@@ -3660,6 +3660,8 @@ function mapToTree(nodes, edges) {
       automation_note: d.automationNote || "",
       color: d.color || "",
       icon: d.icon || "",
+      // only while somebody waits for an answer: without it an AI client could not say who asks for what, or accept it
+      ...(d.deadlineChangeWanted ? { deadline_request: { wanted: d.deadlineChangeWanted, by: d.deadlineChangeRequestedBy || "", note: d.deadlineChangeNote || "" } } : {}),
       children: [],
     };
   };

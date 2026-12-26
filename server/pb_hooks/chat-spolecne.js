@@ -25,7 +25,10 @@ const quotedName = (s) => withoutUnseen(s).replace(/\s+/g, " ").trim().replace(/
 function cleanArgs(v) {
   if (typeof v === "string") return withoutUnseen(v);
   if (Array.isArray(v)) return v.map(cleanArgs);
-  return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cleanArgs(x)])) : v;
+  if (!v || typeof v !== "object") return v;
+  // "9:00" is a time as well as "09:00": refused, the model called again and explained the format to the user
+  const clean = (k, x) => (/^(end_)?time$/.test(k) && typeof x === "string" && /^\d:\d\d$/.test(x.trim()) ? "0" + x.trim() : cleanArgs(x));
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(k, x)]));
 }
 // The assistant's "today" = the day of the person who is asking (the web client sends it, the chat routes run
 // inside helpers.withUserDay); without a client it is the day of the instance (TZ of the container). Never UTC —
@@ -207,6 +210,9 @@ function napadyProSmazani(app, auth, ref) {
   const n = norm(id);
   if (!n) return [];
   const nazev = (r) => r.getString("title");
+  // written to the letter first: "Koupit vrtacku" next to "Koupit vrtačku" are two ideas and the card must not take both
+  const literal = vse.filter((r) => nazev(r).trim() === id.trim());
+  if (literal.length) return literal;
   const { findByName } = NAMES();
   const presne = findByName(vse, id, nazev, { exact: true });
   const f = presne.exact ? presne : findByName(vse, id, nazev);
